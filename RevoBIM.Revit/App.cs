@@ -477,10 +477,24 @@ namespace RevoBIM
                 Image = Icon("FamilyManagementPlacer", 16),
             };
 
-            // BIM Tools (first on the panel): Filter Manager, Model Cleanup, Workset Management, View Manager and Family Management Placer.
+            var styleManager = new PushButtonData(
+                "RevoBIM_StyleManager", "Style\nManager", dll, typeof(Commands.StyleManagerCommand).FullName)
+            {
+                ToolTip = "One window for view filters, line styles and text styles. Audit every style in the project, isolate duplicates " +
+                          "that look identical under different names, merge them into a single style, rename in place or in bulk, delete " +
+                          "with an impact warning, and round-trip the whole table through Excel. Every edit is staged until you press " +
+                          "APPLY CHANGES, then written in one transaction.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("StyleManager", 32),
+                Image = Icon("StyleManager", 16),
+            };
+
+            // BIM Tools (first on the panel): Filter Manager, Model Cleanup, Workset Management, View Manager, Family Management
+            // Placer and Style Manager.
             var bimTools = new PulldownButtonData("RevoBIM_BIMTools", "BIM\nTools")
             {
-                ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager and Family Management Placer.",
+                ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, Family Management Placer " +
+                          "and Style Manager.",
                 LargeImage = Icon("BIMToolsFolder", 32),
                 Image = Icon("BIMToolsFolder", 16),
             };
@@ -490,6 +504,7 @@ namespace RevoBIM
             bimToolsButton?.AddPushButton(worksetManagement);
             bimToolsButton?.AddPushButton(viewManager);
             bimToolsButton?.AddPushButton(familyManagementPlacer);
+            bimToolsButton?.AddPushButton(styleManager);
             management.AddItem(excelForRevit);
             management.AddItem(legendCreator);
             var familyFindReplace = new PushButtonData(

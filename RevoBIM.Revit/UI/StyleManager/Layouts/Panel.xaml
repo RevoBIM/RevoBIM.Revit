@@ -1,0 +1,133 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="{DynamicResource Panel}">
+  <Grid.RowDefinitions>
+    <RowDefinition Height="Auto"/>
+    <RowDefinition Height="Auto"/>
+    <RowDefinition Height="Auto"/>
+    <RowDefinition Height="*"/>
+    <RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+
+  <Border Grid.Row="0" Padding="12,10,12,6">
+    <StackPanel Orientation="Horizontal">
+      <Button x:Name="BtnRefresh" Style="{DynamicResource RevoBtn}" Content="Refresh"/>
+      <Button x:Name="BtnAnalyze" Style="{DynamicResource RevoBtn}" Content="Analyze"
+              ToolTip="Count what actually uses the selected styles"/>
+      <Button x:Name="BtnDupes" Style="{DynamicResource RevoBtn}" Content="Find Duplicates"/>
+      <Button x:Name="BtnDupRules" Style="{DynamicResource RevoBtn}"
+              ToolTip="Choose which settings must match for two styles to count as duplicates">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="Duplicate Rules" VerticalAlignment="Center"/>
+          <Path Data="M 0 0 L 8 0 L 4 5 Z" Fill="{DynamicResource Soft}" Margin="8,1,0,0"
+                VerticalAlignment="Center"/>
+        </StackPanel>
+      </Button>
+      <Button x:Name="BtnMerge" Style="{DynamicResource AccentBtn}" Content="Merge Selected..."/>
+      <Button x:Name="BtnDelete" Style="{DynamicResource DangerBtn}" Content="Delete Selected..."/>
+      <Border Width="1" Background="{DynamicResource Line}" Margin="6,2,12,2"/>
+      <Button x:Name="BtnExcel" Style="{DynamicResource IconBtn}"
+              ToolTip="Excel - export this table, or import an edited workbook">
+        <Grid Width="30" Height="30">
+          <!-- Excel sheet glyph, drawn rather than set in a symbol font -->
+          <Border Background="#2E7D4F" CornerRadius="2" Margin="3,2,3,2"/>
+          <Border Background="#FFFFFF" Opacity="0.92" CornerRadius="1"
+                  Margin="6,7,6,6"/>
+          <Grid Margin="6,7,6,6">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="*"/>
+              <RowDefinition Height="*"/>
+              <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border Grid.Row="0" Grid.ColumnSpan="2" Background="#2E7D4F"/>
+            <Border Grid.Row="1" Grid.Column="0" Background="#BFD9C8" Margin="0,1,1,0"/>
+            <Border Grid.Row="1" Grid.Column="1" Background="#BFD9C8" Margin="1,1,0,0"/>
+            <Border Grid.Row="2" Grid.Column="0" Background="#BFD9C8" Margin="0,1,1,0"/>
+            <Border Grid.Row="2" Grid.Column="1" Background="#BFD9C8" Margin="1,1,0,0"/>
+          </Grid>
+        </Grid>
+      </Button>
+      <Border Width="1" Background="{DynamicResource Line}" Margin="6,2,12,2"/>
+      <Button x:Name="BtnCollapse" Style="{DynamicResource RevoBtn}" Content="Collapse All"
+              Visibility="Collapsed"/>
+      <Button x:Name="BtnExpand" Style="{DynamicResource RevoBtn}" Content="Expand All"
+              Visibility="Collapsed"/>
+      <Button x:Name="BtnUnused" Style="{DynamicResource RevoBtn}" Content="Select Unused"/>
+      <Button x:Name="BtnRevit" Style="{DynamicResource RevoBtn}" Content="Edit in Revit..."/>
+    </StackPanel>
+  </Border>
+
+  <Border Grid.Row="1" Padding="12,0,12,10">
+    <StackPanel Orientation="Horizontal">
+      <TextBlock Text="Search" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
+                 Margin="0,0,8,0"/>
+      <TextBox x:Name="SearchBox" Style="{DynamicResource RevoBox}" Width="240"
+               VerticalContentAlignment="Center"/>
+      <CheckBox x:Name="ChkDupOnly" Content="Duplicates only"/>
+      <CheckBox x:Name="ChkUnusedOnly" Content="Unused only"/>
+      <CheckBox x:Name="ChkChangedOnly" Content="Changed only"/>
+      <TextBlock x:Name="GroupFilterLabel" Text="Category" Foreground="{DynamicResource Muted}"
+                 VerticalAlignment="Center" Margin="16,0,8,0" Visibility="Collapsed"/>
+      <ComboBox x:Name="GroupFilter" Width="220" Visibility="Collapsed"/>
+      <TextBlock x:Name="CountText" Foreground="{DynamicResource Faint}" VerticalAlignment="Center"
+                 Margin="16,0,0,0" FontSize="11"/>
+    </StackPanel>
+  </Border>
+
+  <Border Grid.Row="2" Background="{DynamicResource Bar}" Margin="12,0,12,8"
+          BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="12,9">
+    <StackPanel Orientation="Horizontal">
+      <TextBlock Text="Rename selected" Foreground="{DynamicResource Orange}" FontWeight="SemiBold"
+                 VerticalAlignment="Center" Margin="0,0,14,0"/>
+      <TextBlock Text="Find" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+      <TextBox x:Name="FindBox" Style="{DynamicResource RevoBox}" Width="210"
+               VerticalContentAlignment="Center"/>
+      <TextBlock Text="Replace with" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
+                 Margin="14,0,8,0"/>
+      <TextBox x:Name="ReplaceBox" Style="{DynamicResource RevoBox}" Width="210"
+               VerticalContentAlignment="Center"/>
+      <Button x:Name="BtnRenameApply" Style="{DynamicResource AccentBtn}" Content="Apply"
+              Margin="14,0,0,0"/>
+      <TextBlock Foreground="{DynamicResource Faint}" VerticalAlignment="Center" Margin="14,0,0,0"
+                 FontSize="11" Text="Staged only - nothing is written until APPLY CHANGES."/>
+    </StackPanel>
+  </Border>
+
+  <Border Grid.Row="3" Margin="12,0,12,0" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+    <DataGrid x:Name="Grid" Background="{DynamicResource GridBg}" BorderThickness="0"
+              AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+              IsReadOnly="False" SelectionMode="Extended" SelectionUnit="FullRow"
+              HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+              HorizontalGridLinesBrush="{DynamicResource GridLine}" VerticalGridLinesBrush="{DynamicResource GridLine}"
+              RowHeaderWidth="0" EnableRowVirtualization="True"
+              ColumnWidth="SizeToHeader" AlternationCount="0"/>
+  </Border>
+
+  <Border x:Name="LegendBar" Grid.Row="4" Margin="12,8,12,10">
+    <StackPanel>
+      <Grid>
+        <TextBlock x:Name="LegendTitle" VerticalAlignment="Center"
+                   Text="Duplicate groups - click swatches to pick groups, then Merge Groups"
+                   Foreground="{DynamicResource Muted}" Margin="0,0,4,0"/>
+        <StackPanel x:Name="GroupMergeBar" Orientation="Horizontal"
+                    HorizontalAlignment="Right">
+          <Button x:Name="BtnAllGroups" Style="{DynamicResource RevoBtn}"
+                  Content="Pick All" MinWidth="70" Padding="10,3"/>
+          <Button x:Name="BtnNoGroups" Style="{DynamicResource RevoBtn}"
+                  Content="Clear" MinWidth="60" Padding="10,3"/>
+          <Button x:Name="BtnMergeGroups" Style="{DynamicResource RevoBtn}"
+                  Content="Merge Groups" MinWidth="150" Padding="12,3"
+                  FontWeight="SemiBold" IsEnabled="False"
+                  ToolTip="Merge every picked group into its most-used style"/>
+        </StackPanel>
+      </Grid>
+      <ScrollViewer MaxHeight="54" VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled">
+        <WrapPanel x:Name="LegendPanel" Margin="0,4,0,0"/>
+      </ScrollViewer>
+    </StackPanel>
+  </Border>
+</Grid>

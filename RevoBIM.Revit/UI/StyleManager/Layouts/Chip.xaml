@@ -1,0 +1,8 @@
+<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+  <StackPanel Orientation="Horizontal" Margin="4,0,0,0">
+    <Rectangle Width="11" Height="11" RadiusX="2" RadiusY="2" Fill="{Binding ChipBrush}"
+               VerticalAlignment="Center"/>
+    <TextBlock Text="{Binding Group}" Margin="6,0,0,0" VerticalAlignment="Center"
+               FontWeight="Bold"/>
+  </StackPanel>
+</DataTemplate>

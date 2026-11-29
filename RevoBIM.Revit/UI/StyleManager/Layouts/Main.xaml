@@ -1,0 +1,237 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="RevoBIM PY - Style Manager"
+        Height="820" Width="1320" MinHeight="600" MinWidth="1000"
+        WindowStartupLocation="CenterScreen" WindowStyle="None"
+        ResizeMode="CanResize" Background="{DynamicResource WindowBg}"
+        TextOptions.TextFormattingMode="Display"
+        FontFamily="Segoe UI" FontSize="12">
+  <Window.Resources>
+__STYLES__
+    <Style x:Key="ChromeBtn" TargetType="Button">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Width" Value="34"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bd" Background="{TemplateBinding Background}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource Hover}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="CloseBtn" TargetType="Button" BasedOn="{StaticResource ChromeBtn}">
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Background" Value="{DynamicResource Red}"/>
+          <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="ApplyBtn" TargetType="Button">
+      <Setter Property="Background" Value="{DynamicResource Red}"/>
+      <Setter Property="Foreground" Value="#FFFFFF"/>
+      <Setter Property="BorderBrush" Value="#E74C3C"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Margin" Value="8,0,0,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bd" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Margin="16,0"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#E04B39"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#8E2B20"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource BtnDisabled}"/>
+                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Line}"/>
+                <Setter Property="Foreground" Value="{DynamicResource Disabled}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+
+  <Border BorderBrush="{DynamicResource Frame}" BorderThickness="1">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="40"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="28"/>
+      </Grid.RowDefinitions>
+
+      <Border x:Name="HeaderBar" Grid.Row="0" Background="{DynamicResource HeadBar}">
+        <Grid>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+            <TextBlock Text="RevoBIM" Foreground="{DynamicResource Accent}" FontSize="15" FontWeight="Bold"/>
+            <TextBlock Text=" PY" Foreground="{DynamicResource Orange}" FontSize="15" FontWeight="Bold"/>
+            <TextBlock Text="  |  " Foreground="{DynamicResource Faint}" FontSize="15"/>
+            <TextBlock Text="Style Manager" Foreground="{DynamicResource Text}" FontSize="15"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                      VerticalAlignment="Center">
+            <Button x:Name="ThemeChip" Style="{StaticResource ChipBtn}" Margin="0,0,10,0">
+              <TextBlock x:Name="ThemeChipText" Text="Auto" FontSize="11"
+                         Foreground="{DynamicResource Soft}"/>
+            </Button>
+            <TextBlock x:Name="VersionText" Text="v0.0.0" Foreground="{DynamicResource Muted}"
+                       VerticalAlignment="Center" Margin="0,0,12,0" FontSize="11"/>
+            <Button x:Name="BtnShrink" Style="{StaticResource DrawerBtn}"
+                    ToolTip="Shrink to taskbar (Ctrl+Shift+H)">
+              <Grid Width="14" Height="14">
+                <Path x:Name="ShrinkGlyph" Stroke="{DynamicResource Text}" StrokeThickness="1.6"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                      StrokeLineJoin="Round"
+                      Data="M 7,1 L 7,9.5 M 3.5,6 L 7,9.5 L 10.5,6 M 2,13 L 12,13"/>
+                <Path x:Name="ExpandGlyph" Stroke="{DynamicResource Green}" StrokeThickness="2"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                      StrokeLineJoin="Round" Visibility="Collapsed"
+                      Data="M 2,1 L 12,1 M 7,13 L 7,4.5 M 3.5,8 L 7,4.5 L 10.5,8"/>
+              </Grid>
+            </Button>
+            <Button x:Name="BtnMin" Style="{StaticResource ChromeBtn}" Content="&#8211;"/>
+            <Button x:Name="BtnMax" Style="{StaticResource ChromeBtn}" Content="&#9633;"/>
+            <Button x:Name="BtnClose" Style="{StaticResource CloseBtn}" Content="&#10005;"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Grid Grid.Row="1" Margin="10,8,10,0">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="{DynamicResource Bar}" BorderBrush="{DynamicResource Line}"
+                BorderThickness="1" CornerRadius="3,3,0,0" Padding="6,5">
+          <WrapPanel x:Name="NavBar" Orientation="Horizontal"/>
+        </Border>
+        <Border Grid.Row="1" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}"
+                BorderThickness="1,0,1,1">
+          <ContentControl x:Name="TabHost"/>
+        </Border>
+      </Grid>
+
+      <Border x:Name="ProgressPanel" Grid.Row="2" Margin="12,8,12,0"
+              Visibility="Collapsed">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0">
+            <TextBlock x:Name="ProgressText" Text="" Foreground="{DynamicResource Soft}" FontSize="11"
+                       Margin="0,0,0,4" TextTrimming="CharacterEllipsis"/>
+            <ProgressBar x:Name="ProgressBarCtl" Minimum="0" Maximum="100" Value="0"/>
+          </StackPanel>
+          <TextBlock x:Name="ProgressPercent" Grid.Column="1" Text="0%"
+                     Foreground="{DynamicResource Accent}" FontWeight="Bold" FontSize="16"
+                     VerticalAlignment="Bottom" Margin="12,0,2,0"/>
+        </Grid>
+      </Border>
+
+      <Border x:Name="LogPanel" Grid.Row="3" Margin="12,10,12,8" BorderBrush="{DynamicResource Line}"
+              BorderThickness="1" Height="190" Visibility="Collapsed">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+          </Grid.RowDefinitions>
+          <Border Grid.Row="0" Background="{DynamicResource Bar}" BorderBrush="{DynamicResource Line}"
+                  BorderThickness="0,0,0,1" Padding="8,4">
+            <Grid>
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Debug log" Foreground="{DynamicResource Text}" FontWeight="Bold"
+                           FontSize="11"/>
+                <TextBlock x:Name="LogCount" Text="" Foreground="{DynamicResource Muted}" FontSize="11"
+                           Margin="10,0,0,0"/>
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="BtnLogCopy" Style="{StaticResource AccentBtn}"
+                        Content="Copy All" Height="24" MinWidth="80" FontSize="11"
+                        Margin="0,0,6,0"
+                        ToolTip="Copy the environment and the whole log, ready to paste back"/>
+                <Button x:Name="BtnLogSave" Style="{StaticResource RevoBtn}"
+                        Content="Save..." Height="24" MinWidth="64" FontSize="11"
+                        Margin="0,0,6,0" ToolTip="Write it to the RevoBIM PY Logs folder in Documents"/>
+                <Button x:Name="BtnLogClear" Style="{StaticResource RevoBtn}"
+                        Content="Clear" Height="24" MinWidth="56" FontSize="11"/>
+              </StackPanel>
+            </Grid>
+          </Border>
+          <TextBox x:Name="StatusBox" Grid.Row="1" Background="{DynamicResource Input}"
+                   Foreground="{DynamicResource Soft}" BorderThickness="0" IsReadOnly="True"
+                   TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto"
+                   HorizontalScrollBarVisibility="Auto" FontFamily="Consolas"
+                   FontSize="11" Padding="8,6"/>
+        </Grid>
+      </Border>
+
+      <Border Grid.Row="4" Background="{DynamicResource Bar}" BorderBrush="{DynamicResource Line}"
+              BorderThickness="0,1,0,0" Padding="12,10">
+        <Grid>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock x:Name="PendingText" Text="No pending changes"
+                       Foreground="{DynamicResource Muted}" FontSize="12"/>
+            <TextBlock x:Name="PendingHint"
+                       Text="Edits on every tab are held in the table until you apply them."
+                       Foreground="{DynamicResource Faint}" FontSize="11" Margin="0,2,0,0"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="BtnDiscard" Style="{StaticResource RevoBtn}"
+                    Content="Discard Changes" Height="44" MinWidth="150" FontSize="13"
+                    VerticalAlignment="Center"/>
+            <Button x:Name="BtnApply" Style="{StaticResource ApplyBtn}"
+                    Content="APPLY CHANGES" Height="44" MinWidth="240" FontSize="15"
+                    VerticalAlignment="Center"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Border Grid.Row="5" Background="{DynamicResource HeadBar}">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <CheckBox x:Name="ChkDebug" Grid.Column="0" Content="Debug" FontSize="11"
+                    Margin="12,0,14,0" VerticalAlignment="Center"
+                    ToolTip="Show the log, with debug detail and Copy All"/>
+          <TextBlock x:Name="FooterLeft" Grid.Column="1" Text="" Foreground="{DynamicResource Muted}"
+                     VerticalAlignment="Center" FontSize="11"/>
+          <TextBlock x:Name="LastLogText" Grid.Column="2" Text="" Foreground="{DynamicResource Soft}"
+                     Margin="18,0,12,0" VerticalAlignment="Center" FontSize="11"
+                     TextTrimming="CharacterEllipsis"/>
+          <TextBlock x:Name="FooterRight" Grid.Column="3" Text="" Foreground="{DynamicResource Muted}"
+                     Margin="0,0,12,0" VerticalAlignment="Center" FontSize="11"/>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</Window>
