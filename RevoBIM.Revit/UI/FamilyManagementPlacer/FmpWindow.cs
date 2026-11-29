@@ -558,6 +558,7 @@ namespace RevoBIM.UI.FamilyManagementPlacer
                          + (req.FamilyTagId != null) + " type " + (req.TypeTagId != null));
             handler.Request = req;
             handler.Message = FmpUi.Message;
+            handler.Hint = () => FmpUi.ShowHint("Click for family placement.");
             handler.Finish = keepOpen =>
             {
                 if (keepOpen) Restore();

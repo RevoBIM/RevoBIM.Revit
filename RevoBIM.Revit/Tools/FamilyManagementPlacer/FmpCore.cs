@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -14,7 +14,7 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
     /// </summary>
     public static class FmpCore
     {
-        public const string Version = "2.0.1";
+        public const string Version = "2.1.0";
         public const string ToolName = "Family Management Placer";
         public const string ToolKey = "family_management_placer";
 
@@ -484,3 +484,4 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
         }
     }
 }
+

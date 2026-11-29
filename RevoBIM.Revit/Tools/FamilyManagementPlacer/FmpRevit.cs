@@ -480,7 +480,7 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
         /// Runs a placement. Returns null when nothing was attempted (refused view, escaped pick). Must run in
         /// Revit's API context, which the ExternalEvent gives it.
         /// </summary>
-        public static PlacementResult Execute(UIApplication uiapp, PlacementRequest req, Action<string, List<MsgLine>, string, List<ResultRow>> message)
+        public static PlacementResult Execute(UIApplication uiapp, PlacementRequest req, Action<string, List<MsgLine>, string, List<ResultRow>> message, Func<IDisposable> hintFactory = null)
         {
             UIDocument uidoc = uiapp.ActiveUIDocument;
             Document doc = uidoc.Document;
@@ -513,6 +513,7 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
             Level level = isDrafting ? null : (view as ViewPlan)?.GenLevel;
 
             XYZ start;
+            IDisposable hint = hintFactory == null ? null : hintFactory();
             try
             {
                 start = uidoc.Selection.PickPoint("Click the start point - the top of the first category column");
@@ -521,6 +522,10 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
             {
                 FmpLog.Write("run: pick cancelled");
                 return null;
+            }
+            finally
+            {
+                if (hint != null) hint.Dispose();
             }
 
             double baseZ = level != null ? level.Elevation : start.Z;
@@ -734,6 +739,8 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
         public Action<string, List<MsgLine>, string, List<ResultRow>> Message;
         /// <summary>Called when the run is over: true leaves the window open (restored), false closes it.</summary>
         public Action<bool> Finish;
+        /// <summary>Shows the floating "click to place" prompt while the pick is open; dispose to close it.</summary>
+        public Func<IDisposable> Hint;
 
         public void Execute(UIApplication uiapp)
         {
@@ -743,7 +750,7 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
             string footer = "RevoBIM  v" + FmpCore.Version;
             try
             {
-                PlacementResult result = FmpRevit.Execute(uiapp, req, Message);
+                PlacementResult result = FmpRevit.Execute(uiapp, req, Message, Hint);
                 if (result == null)
                 {
                     Finish(true);

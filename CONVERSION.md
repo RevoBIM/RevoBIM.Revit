@@ -1,4 +1,4 @@
-# Conversion tracker
+﻿# Conversion tracker
 
 Status values: Not started, Converted (built, not yet tried in Revit), Tested (works in Revit 2024).
 
@@ -103,6 +103,7 @@ Status values: Not started, Converted (built, not yet tried in Revit), Tested (w
 | Pro Sheets Exporter | Sheet Tools | Tested | v1.56.1 port. Code in `Tools\ProSheets\`, windows in `UI\ProSheets\` (pyRevit XAML embedded verbatim in `UI\ProSheets\Layouts\`, loaded at runtime). Shares settings, profiles, templates and register files under `%APPDATA%\RevoBIM\` with the pyRevit version. Right-click menu (Revit 2025+, `Commands\RevoBimContextMenu.cs`, one creator for every RevoBIM entry): "Open in ProSheets" (was "Print in ProSheets"), "Express Export" and, with two or more renamable Project Browser items selected, "Run Bulk Rename". If the pyRevit RevoBIM PY extension is still loaded its own "Print in ProSheets" (from its `startup.py`) shows as a second group above these: that one is not built by this add-in. "Express Export" (selected sheets, last template, no prompts, floating progress strip, opens the folder; `UI\ProSheets\PsExpress.cs`) - added after testing, not yet tried in Revit. Also on the Modify tab ("RevoBIM" panel with Revision Manager, shown while a sheet or view is selected; `UI\Ribbon\ModifyTabPanel.cs`, via AdWindows) - not yet tried in Revit. Not ported: Express print from Project Browser Pro (PBP not converted). Logo easter egg: armed on the main window (and on Revision Manager when opened from its own button), opens the RevoBIM Arcade. |
 | Revision Manager | Sheet Tools | Tested | Shares Pro Sheets Exporter's code (`UI\ProSheets\PsRevWin*.cs`, `Tools\ProSheets\PsRevisions*.cs`, `PsRevData.cs`). Revision data in Extensible Storage uses the same schema as the pyRevit version. |
 | Sheet Manager | Sheet Tools | Not started |  |
+
 
 
 

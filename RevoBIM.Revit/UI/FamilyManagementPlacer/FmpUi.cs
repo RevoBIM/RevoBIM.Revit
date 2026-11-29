@@ -246,6 +246,59 @@ namespace RevoBIM.UI.FamilyManagementPlacer
             return drawer;
         }
 
+        /// <summary>
+        /// A small floating prompt that stays up while Revit waits for the click. It never takes focus, so the
+        /// pick keeps working. Dispose it to close it. Cosmetic: any failure returns a no-op.
+        /// </summary>
+        public static IDisposable ShowHint(string text)
+        {
+            try
+            {
+                var label = new TextBlock { Text = text, FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+                Paint(label, TextBlock.ForegroundProperty, "Text");
+                var box = new Border { BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(4), Padding = new Thickness(22, 12, 22, 12), Child = label };
+                Paint(box, Border.BorderBrushProperty, "Blue");
+                Paint(box, Border.BackgroundProperty, "HeadBar");
+                var win = new Window
+                {
+                    WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Topmost = true,
+                    ShowActivated = false, SizeToContent = SizeToContent.WidthAndHeight, Content = box,
+                    WindowStartupLocation = WindowStartupLocation.Manual, Focusable = false,
+                };
+                ApplyPalette(win, Name);
+                var theme = XamlReader.Parse(ReadLayout("Theme.xaml")) as ResourceDictionary;
+                if (theme != null) win.Resources.MergedDictionaries.Add(theme);
+                ApplyPalette(win, Name);
+                win.Left = SystemParameters.WorkArea.Left + (SystemParameters.WorkArea.Width - 340) / 2;
+                win.Top = SystemParameters.WorkArea.Top + 90;
+                OwnToRevit(win);
+                win.Show();
+                return new HintCloser(win);
+            }
+            catch (Exception err)
+            {
+                FmpLog.Write("hint: could not show (" + err.Message + ")");
+                return new HintCloser(null);
+            }
+        }
+
+        private sealed class HintCloser : IDisposable
+        {
+            private readonly Window win;
+            public HintCloser(Window w) { win = w; }
+
+            public void Dispose()
+            {
+                try
+                {
+                    if (win != null) win.Close();
+                }
+                catch (Exception)
+                {
+                }
+            }
+        }
+
         // ---- message window (results, refusals, errors) -----------------------------------------------
 
         private static void Paint(FrameworkElement element, DependencyProperty prop, string key)
