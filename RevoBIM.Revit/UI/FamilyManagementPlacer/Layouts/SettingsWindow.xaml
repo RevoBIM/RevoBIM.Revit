@@ -1,0 +1,157 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="RevoBIM - Settings"
+        Height="720" Width="460" MinHeight="460" MinWidth="420"
+        WindowStartupLocation="CenterOwner" WindowStyle="None"
+        ResizeMode="CanResize" ShowInTaskbar="False"
+        Background="{DynamicResource WindowBg}" FontFamily="Segoe UI" FontSize="12">
+  <shell:WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="6"
+                        GlassFrameThickness="0" CornerRadius="0"/>
+  </shell:WindowChrome.WindowChrome>
+
+  <Border BorderBrush="{DynamicResource Line}" BorderThickness="1">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="40"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <!-- ==================== header ==================== -->
+      <Border x:Name="headerBar" Grid.Row="0" Background="{DynamicResource HeadBar}">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center">
+            <TextBlock x:Name="logoMark" Text="RevoBIM" Foreground="{DynamicResource Blue}" FontSize="15" FontWeight="Bold"/>
+            <TextBlock Text="   Settings" Foreground="{DynamicResource Text}" FontSize="13"
+                       VerticalAlignment="Bottom" Margin="0,0,0,1"/>
+          </StackPanel>
+          <Button x:Name="btnTheme" Grid.Column="1" Style="{DynamicResource ThemeChip}" Content="Auto"/>
+          <TextBlock x:Name="verLabel" Grid.Column="2" Text="v0.0.0" Foreground="{DynamicResource Muted}"
+                     FontSize="11" Margin="2,0,8,0" VerticalAlignment="Center"/>
+          <Button x:Name="btnShrink" Grid.Column="3" Style="{DynamicResource BtnShrink}"/>
+          <Button x:Name="btnClose" Grid.Column="4" Style="{DynamicResource BtnX}"/>
+        </Grid>
+      </Border>
+
+      <!-- ==================== body ==================== -->
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="18,14,18,16">
+
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+            <Border Width="4" Height="13" Background="{DynamicResource Blue}" Margin="0,0,7,0" CornerRadius="1"/>
+            <TextBlock Style="{DynamicResource Sec}" Text="VIEW SCALE"/>
+          </StackPanel>
+          <ComboBox x:Name="cboScale" Style="{DynamicResource Combo}"/>
+          <TextBlock x:Name="scaleLabel" Style="{DynamicResource Hint}" Text="-"/>
+          <TextBlock Style="{DynamicResource Hint}"
+                     Text="Set from the active view on open. Changing it rescales every distance below."/>
+
+          <Border Height="1" Background="{DynamicResource Line}" Margin="0,16,0,14"/>
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+            <Border Width="4" Height="13" Background="{DynamicResource Blue}" Margin="0,0,7,0" CornerRadius="1"/>
+            <TextBlock Style="{DynamicResource Sec}" Text="LAYOUT"/>
+          </StackPanel>
+
+          <TextBlock Style="{DynamicResource Cap}" Text="Family vertical spacing (mm)"/>
+          <TextBox x:Name="txtVert" Style="{DynamicResource Fld}"/>
+
+          <TextBlock Style="{DynamicResource Cap}" Text="Category column spacing (mm)" Margin="0,10,0,3"/>
+          <TextBox x:Name="txtCol" Style="{DynamicResource Fld}"/>
+
+          <TextBlock Style="{DynamicResource Cap}" Text="Family group gap (% of vertical spacing)" Margin="0,10,0,3"/>
+          <TextBox x:Name="txtGap" Style="{DynamicResource Fld}"/>
+          <TextBlock Style="{DynamicResource Hint}"
+                     Text="Types of one family stay together. Each new family group in a column drops by this extra percentage, leaving room for the family tag above it."/>
+
+          <Border Height="1" Background="{DynamicResource Line}" Margin="0,16,0,14"/>
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+            <Border Width="4" Height="13" Background="{DynamicResource Orange}" Margin="0,0,7,0" CornerRadius="1"/>
+            <TextBlock Style="{DynamicResource Sec}" Text="TAGGING"/>
+          </StackPanel>
+
+          <CheckBox x:Name="chkTag" Content="Tag placed families" Margin="0,0,0,10"/>
+
+          <TextBlock Style="{DynamicResource Cap}" Text="Multi-Category tag - family name"/>
+          <ComboBox x:Name="cboFamTag" Style="{DynamicResource Combo}"/>
+
+          <TextBlock Style="{DynamicResource Cap}" Text="Family tag vertical offset (mm)" Margin="0,10,0,3"/>
+          <TextBox x:Name="txtFamOff" Style="{DynamicResource Fld}"/>
+          <TextBlock x:Name="famOffLabel" Style="{DynamicResource Hint}" Text="-"/>
+
+          <TextBlock Style="{DynamicResource Cap}" Text="Multi-Category tag - type name" Margin="0,12,0,3"/>
+          <ComboBox x:Name="cboTypeTag" Style="{DynamicResource Combo}"/>
+
+          <TextBlock Style="{DynamicResource Cap}" Text="Type tag horizontal offset (mm)" Margin="0,10,0,3"/>
+          <TextBox x:Name="txtTypeOff" Style="{DynamicResource Fld}"/>
+          <TextBlock x:Name="typeOffLabel" Style="{DynamicResource Hint}" Text="-"/>
+
+          <TextBlock Style="{DynamicResource Hint}"
+                     Text="The family tag sits above the first type of each family group. The type tag sits right of every instance."/>
+
+          <Border Height="1" Background="{DynamicResource Line}" Margin="0,16,0,14"/>
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+            <Border Width="4" Height="13" Background="{DynamicResource Orange}" Margin="0,0,7,0" CornerRadius="1"/>
+            <TextBlock Style="{DynamicResource Sec}" Text="HEADINGS"/>
+          </StackPanel>
+
+          <CheckBox x:Name="chkHead" Content="Place a heading above each column" Margin="0,0,0,10"/>
+
+          <TextBlock Style="{DynamicResource Cap}" Text="Text style"/>
+          <ComboBox x:Name="cboHeadStyle" Style="{DynamicResource Combo}"/>
+          <TextBlock x:Name="headStyleLabel" Style="{DynamicResource Hint}" Text="-"/>
+
+          <TextBlock Style="{DynamicResource Cap}" Text="Heading height above first placement (mm)" Margin="0,10,0,3"/>
+          <TextBox x:Name="txtHeadOff" Style="{DynamicResource Fld}"/>
+          <TextBlock x:Name="headOffLabel" Style="{DynamicResource Hint}" Text="-"/>
+
+          <Border Height="1" Background="{DynamicResource Line}" Margin="0,16,0,14"/>
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+            <Border Width="4" Height="13" Background="{DynamicResource Blue}" Margin="0,0,7,0" CornerRadius="1"/>
+            <TextBlock Style="{DynamicResource Sec}" Text="AFTER PLACEMENT"/>
+          </StackPanel>
+
+          <CheckBox x:Name="chkResults" Content="Show the results summary" Margin="0,0,0,8"/>
+          <CheckBox x:Name="chkKeepOpen" Content="Keep the tool open after placing"/>
+          <TextBlock Style="{DynamicResource Hint}"
+                     Text="Both off by default: the tool places, closes and gets out of the way. A failure, or a run that placed nothing, is always reported and leaves the tool open."/>
+
+          <Border Height="1" Background="{DynamicResource Line}" Margin="0,16,0,14"/>
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+            <Border Width="4" Height="13" Background="{DynamicResource Blue}" Margin="0,0,7,0" CornerRadius="1"/>
+            <TextBlock Style="{DynamicResource Sec}" Text="WORKSET"/>
+          </StackPanel>
+
+          <TextBlock Style="{DynamicResource Cap}" Text="Target workset"/>
+          <ComboBox x:Name="cboWorkset" Style="{DynamicResource Combo}"/>
+          <TextBlock x:Name="wsLabel" Style="{DynamicResource Hint}" Text="-"/>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- ==================== footer ==================== -->
+      <Border Grid.Row="2" Background="{DynamicResource HeadBar}" BorderBrush="{DynamicResource Line}"
+              BorderThickness="0,1,0,0">
+        <Grid Margin="14,10,12,10">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <Button x:Name="btnReset" Grid.Column="0" Style="{DynamicResource Btn}" Content="Reset defaults"/>
+          <StackPanel Grid.Column="2" Orientation="Horizontal">
+            <Button x:Name="btnCancel" Style="{DynamicResource Btn}" Content="Cancel"/>
+            <Button x:Name="btnSave" Style="{DynamicResource BtnGo}" Content="Save" Margin="8,0,0,0"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</Window>
