@@ -489,12 +489,23 @@ namespace RevoBIM
                 Image = Icon("StyleManager", 16),
             };
 
-            // BIM Tools (first on the panel): Filter Manager, Model Cleanup, Workset Management, View Manager, Family Management
-            // Placer and Style Manager.
+            var viewTemplateManager = new PushButtonData(
+                "RevoBIM_ViewTemplateManager", "View Template\nManager", dll, typeof(Commands.ViewTemplateManagerCommand).FullName)
+            {
+                ToolTip = "Every view template in the project as an editable table: what each one is set to, how many views use it, " +
+                          "and which settings it actually controls. Double click to edit, copy and paste across cells, drag columns into the " +
+                          "order you want, Apply to write, and delete the templates nothing is using.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("ViewTemplateManager", 32),
+                Image = Icon("ViewTemplateManager", 16),
+            };
+
+            // BIM Tools (first on the panel): Filter Manager, Model Cleanup, Workset Management, View Manager, View Template
+            // Manager, Family Management Placer and Style Manager.
             var bimTools = new PulldownButtonData("RevoBIM_BIMTools", "BIM\nTools")
             {
-                ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, Family Management Placer " +
-                          "and Style Manager.",
+                ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, View Template Manager, " +
+                          "Family Management Placer and Style Manager.",
                 LargeImage = Icon("BIMToolsFolder", 32),
                 Image = Icon("BIMToolsFolder", 16),
             };
@@ -503,6 +514,7 @@ namespace RevoBIM
             bimToolsButton?.AddPushButton(modelCleanup);
             bimToolsButton?.AddPushButton(worksetManagement);
             bimToolsButton?.AddPushButton(viewManager);
+            bimToolsButton?.AddPushButton(viewTemplateManager);
             bimToolsButton?.AddPushButton(familyManagementPlacer);
             bimToolsButton?.AddPushButton(styleManager);
             management.AddItem(excelForRevit);
