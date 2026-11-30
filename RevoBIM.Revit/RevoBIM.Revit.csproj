@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.34.0</Version>
+    <Version>0.35.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -202,6 +202,13 @@
     <Page Remove="UI\SpaceCreator\Layouts\**" />
     <None Remove="UI\SpaceCreator\Layouts\**" />
     <EmbeddedResource Include="UI\SpaceCreator\Layouts\*.xaml" LogicalName="RevoBIM.UI.SpaceCreator.Layouts.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <!-- Level Manager layouts: the pyRevit XAML verbatim, loaded at runtime by UI\LevelManager\LvmUi.cs (no handlers in the XAML).
+       Embedded as RevoBIM.UI.LevelManager.Layouts.<file>. -->
+  <ItemGroup>
+    <Page Remove="UI\LevelManager\Layouts\**" />
+    <None Remove="UI\LevelManager\Layouts\**" />
+    <EmbeddedResource Include="UI\LevelManager\Layouts\*.xaml" LogicalName="RevoBIM.UI.LevelManager.Layouts.%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- Schematic Marriage layouts: the pyRevit XAML verbatim, loaded at runtime by UI\SchematicMarriage\SmWpf.cs; handlers are
        wired in code. Embedded as RevoBIM.UI.SchematicMarriage.Layouts.<file>. -->

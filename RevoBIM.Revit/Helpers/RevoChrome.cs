@@ -286,6 +286,32 @@ namespace RevoBIM.Helpers
             return list;
         }
 
+        /// <summary>
+        /// Show or hide an element of the window. While parked a change to a hidden part goes to the stored value, so it
+        /// cannot appear inside the bar and is right when the window opens again.
+        /// </summary>
+        public void SetVisibility(UIElement element, Visibility value)
+        {
+            if (element == null) return;
+            if (Parked)
+            {
+                for (int i = 0; i < savedVisibility.Count; i++)
+                {
+                    if (!ReferenceEquals(savedVisibility[i].Key, element)) continue;
+                    savedVisibility[i] = new KeyValuePair<UIElement, Visibility>(element, value);
+                    return;
+                }
+            }
+            element.Visibility = value;
+        }
+
+        /// <summary>(left, top, width, height) the window had before it was parked; null while it is open.</summary>
+        public double[] SavedBounds()
+        {
+            if (!Parked) return null;
+            return new[] { savedLeft, savedTop, window.Width, savedHeight };
+        }
+
         public void SetOwner(WindowDrawer owner)
         {
             Owner = owner;

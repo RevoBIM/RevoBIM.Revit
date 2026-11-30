@@ -500,6 +500,16 @@ namespace RevoBIM
                 Image = Icon("ViewTemplateManager", 16),
             };
 
+            var levelManager = new PushButtonData(
+                "RevoBIM_LevelManager", "Level\nManager", dll, typeof(Commands.LevelManagerCommand).FullName)
+            {
+                ToolTip = "Every level with the elements associated to it, grouped by category, with parameter columns to filter by. " +
+                          "Tick a level or Shift/Ctrl-select elements, then Assign Level - nothing moves, only the associated level changes.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("LevelManager", 32),
+                Image = Icon("LevelManager", 16),
+            };
+
             var spaceCreator = new PushButtonData(
                 "RevoBIM_SpaceCreator", "Space\nCreator", dll, typeof(Commands.SpaceCreatorCommand).FullName)
             {
@@ -513,11 +523,11 @@ namespace RevoBIM
             };
 
             // BIM Tools (first on the panel): Filter Manager, Model Cleanup, Workset Management, View Manager, View Template
-            // Manager, Space Creator, Family Management Placer and Style Manager.
+            // Manager, Level Manager, Space Creator, Family Management Placer and Style Manager.
             var bimTools = new PulldownButtonData("RevoBIM_BIMTools", "BIM\nTools")
             {
                 ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, View Template Manager, " +
-                          "Space Creator, Family Management Placer and Style Manager.",
+                          "Level Manager, Space Creator, Family Management Placer and Style Manager.",
                 LargeImage = Icon("BIMToolsFolder", 32),
                 Image = Icon("BIMToolsFolder", 16),
             };
@@ -527,6 +537,7 @@ namespace RevoBIM
             bimToolsButton?.AddPushButton(worksetManagement);
             bimToolsButton?.AddPushButton(viewManager);
             bimToolsButton?.AddPushButton(viewTemplateManager);
+            bimToolsButton?.AddPushButton(levelManager);
             bimToolsButton?.AddPushButton(spaceCreator);
             bimToolsButton?.AddPushButton(familyManagementPlacer);
             bimToolsButton?.AddPushButton(styleManager);
