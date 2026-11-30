@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <!--
     One project, one build per Revit version. Pick the version with the configuration:
@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.35.0</Version>
+    <Version>0.36.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -159,6 +159,11 @@
     <Page Remove="UI\Align3D\Layouts\**" />
     <None Remove="UI\Align3D\Layouts\**" />
     <EmbeddedResource Include="UI\Align3D\Layouts\*.xaml" LogicalName="RevoBIM.UI.Align3D.Layouts.%(Filename)%(Extension)" />
+    <!-- MEP Link layout: the pyRevit XAML verbatim, loaded at runtime by UI\MepLink\MlSettingsWindow.cs (handlers wired by
+         Helpers\XamlLoader.cs). Embedded as RevoBIM.UI.MepLink.Layouts.<file>. -->
+    <Page Remove="UI\MepLink\Layouts\**" />
+    <None Remove="UI\MepLink\Layouts\**" />
+    <EmbeddedResource Include="UI\MepLink\Layouts\*.xaml" LogicalName="RevoBIM.UI.MepLink.Layouts.%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- Number Sequencer layouts: the pyRevit XAML verbatim, loaded at runtime by UI\NumberSequencer\NsqUi.cs.
        Embedded as RevoBIM.UI.NumberSequencer.Layouts.<file>. -->

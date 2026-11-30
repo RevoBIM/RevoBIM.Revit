@@ -141,6 +141,45 @@ namespace RevoBIM
                     LargeImage = Icon("Align3DSettings", 32),
                     Image = Icon("Align3DSettings", 16),
                 });
+
+                // MEP Link (pyRevit: MEP Link.pulldown). A dropdown cannot sit inside another, so its four buttons follow a separator.
+                modelToolsButton.AddSeparator();
+                modelToolsButton.AddPushButton(new PushButtonData(
+                    "RevoBIM_MepRiserLink", "Riser Link", dll, typeof(Commands.MepRiserLinkCommand).FullName)
+                {
+                    ToolTip = "Link two level runs on the same X-Y line at different elevations.\n\nOpens no window: it reads the saved settings " +
+                              "and goes straight to the picks, so a keyboard shortcut makes it keys, click, click. Settings are behind Link Settings.",
+                    AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                    LargeImage = Icon("MepLinkRiser", 32),
+                    Image = Icon("MepLinkRiser", 16),
+                });
+                modelToolsButton.AddPushButton(new PushButtonData(
+                    "RevoBIM_MepCornerLink", "Corner Link", dll, typeof(Commands.MepCornerLinkCommand).FullName)
+                {
+                    ToolTip = "Link two runs at any rotation, slope or level, working out the route.\n\nOpens no window: it reads the saved settings " +
+                              "and goes straight to the picks, so a keyboard shortcut makes it keys, click, click. Settings are behind Link Settings.",
+                    AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                    LargeImage = Icon("MepLinkCorner", 32),
+                    Image = Icon("MepLinkCorner", 16),
+                });
+                modelToolsButton.AddPushButton(new PushButtonData(
+                    "RevoBIM_MepCentrelineSnap", "Centreline Snap", dll, typeof(Commands.MepCentrelineSnapCommand).FullName)
+                {
+                    ToolTip = "Rotate an element parallel to another and set it on its centreline.\n\nOpens no window: it reads the saved settings " +
+                              "and goes straight to the picks, so a keyboard shortcut makes it keys, click, click. Settings are behind Link Settings.",
+                    AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                    LargeImage = Icon("MepLinkSnap", 32),
+                    Image = Icon("MepLinkSnap", 16),
+                });
+                modelToolsButton.AddPushButton(new PushButtonData(
+                    "RevoBIM_MepLinkSettings", "Link Settings", dll, typeof(Commands.MepLinkSettingsCommand).FullName)
+                {
+                    ToolTip = "Settings for Riser Link, Corner Link and Centreline Snap. The one window in the set: everything else is a " +
+                              "windowless command that reads what is set here, so it can be driven from a keyboard shortcut.",
+                    AvailabilityClassName = typeof(Commands.AlwaysAvailable).FullName,
+                    LargeImage = Icon("MepLinkSettings", 32),
+                    Image = Icon("MepLinkSettings", 16),
+                });
             }
 
             if (routinesButton != null)
