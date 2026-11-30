@@ -230,6 +230,63 @@ namespace RevoBIM
                     LargeImage = Icon("ServiceSpacingSettings", 32),
                     Image = Icon("ServiceSpacingSettings", 16),
                 });
+
+                // System Offset Tools (pyRevit: System Offset Tools.pulldown): four windowless commands and their settings.
+                modelToolsButton.AddSeparator();
+                modelToolsButton.AddPushButton(new PushButtonData(
+                    "RevoBIM_SystemOffset", "System Offset", dll, typeof(Commands.SystemOffsetCommand).FullName)
+                {
+                    ToolTip = "Two clicks and a run is offset. Click the start of the offset on a pipe, duct, cable tray or conduit, then click the " +
+                              "end. A prompt offers the distance and four directions; the middle length moves across at that distance and the four " +
+                              "bends take elbow fittings from the element's own type. Select several parallel runs first to offset them together.\n\n" +
+                              "No window before the picks, so it can be bound to a key in View > User Interface > Keyboard Shortcuts. Escape finishes.",
+                    AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                    LargeImage = Icon("SystemOffset", 32),
+                    Image = Icon("SystemOffset", 16),
+                });
+                modelToolsButton.AddPushButton(new PushButtonData(
+                    "RevoBIM_OffsetBreak", "Offset Break", dll, typeof(Commands.OffsetBreakCommand).FullName)
+                {
+                    ToolTip = "Two clicks and a run steps onto a new line. Click where the break starts on a pipe, duct, cable tray or conduit, then " +
+                              "click where to cut it. The prompt offers the distance and four directions, the same as System Offset, and the same " +
+                              "settings drive both.\n\nThe run does not come back: it is cut at the second click, the piece between the clicks steps " +
+                              "across on two bends, and whatever lies beyond the cut stays exactly where it was. Escape finishes.",
+                    AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                    LargeImage = Icon("OffsetBreak", 32),
+                    Image = Icon("OffsetBreak", 16),
+                });
+                modelToolsButton.AddPushButton(new PushButtonData(
+                    "RevoBIM_ClickSystem", "Click System", dll, typeof(Commands.ClickSystemCommand).FullName)
+                {
+                    ToolTip = "Route a service by clicking. Click a pipe, duct, cable tray or conduit, then click where it should go: the run carries " +
+                              "on to the corner, a bend goes in, and a new length runs out to the click. Every click after that adds another bend " +
+                              "and another length. Set Up / Set Down take the run up or down at the next click.\n\nThe new lengths are copied from " +
+                              "the run itself, so size, type, system, insulation, level and workset all come across. Escape reopens the prompt; " +
+                              "Finish ends it.",
+                    AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                    LargeImage = Icon("ClickSystem", 32),
+                    Image = Icon("ClickSystem", 16),
+                });
+                modelToolsButton.AddPushButton(new PushButtonData(
+                    "RevoBIM_ClashOffset", "Clash Offset", dll, typeof(Commands.ClashOffsetCommand).FullName)
+                {
+                    ToolTip = "Jog services around whatever is in the way. Select the services and the things to avoid together and press the " +
+                              "button, or select nothing and it asks: the services, then what is in the way in this model, then in a link.\n\n" +
+                              "A column is gone round, a beam is gone under, and a preference that costs far more than the alternative is given " +
+                              "up for the shorter way. It shows what it worked out before it writes anything, and the direction can be overruled per clash.",
+                    AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                    LargeImage = Icon("ClashOffset", 32),
+                    Image = Icon("ClashOffset", 16),
+                });
+                modelToolsButton.AddPushButton(new PushButtonData(
+                    "RevoBIM_SystemOffsetSettings", "System Offset Settings", dll, typeof(Commands.SystemOffsetSettingsCommand).FullName)
+                {
+                    ToolTip = "How far System Offset and Offset Break offset by default (a multiple of the service's width) and the bend angle, " +
+                              "and the dark or light theme. Saved to %APPDATA%\\RevoBIM\\system_offset.txt and used by every later run.",
+                    AvailabilityClassName = typeof(Commands.AlwaysAvailable).FullName,
+                    LargeImage = Icon("SystemOffsetSettings", 32),
+                    Image = Icon("SystemOffsetSettings", 16),
+                });
             }
 
             if (routinesButton != null)
