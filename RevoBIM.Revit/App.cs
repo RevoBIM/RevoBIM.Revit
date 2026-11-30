@@ -111,10 +111,12 @@ namespace RevoBIM
                 });
             }
 
-            // Model Tools: tools that change the model geometry. 3D Align and its settings are the first members.
+            // Model Tools: tools that change and check the model geometry - 3D Align, 3D Extend, MEP Link, Service Spacing,
+            // System Offset and Clash Analysis, each group after a separator (a dropdown cannot sit inside another dropdown).
             var modelTools = new PulldownButtonData("RevoBIM_ModelTools", "Model\nTools")
             {
-                ToolTip = "Tools that change the geometry of the model.",
+                ToolTip = "Tools that change and check the geometry of the model: 3D Align, 3D Extend, MEP Link (Riser Link, Corner Link, " +
+                          "Centreline Snap), Service Spacing, System Offset (Offset Break, Click System, Clash Offset) and Clash Analysis.",
                 LargeImage = Icon("ModelToolsFolder", 32),
                 Image = Icon("ModelToolsFolder", 16),
             };
@@ -286,6 +288,21 @@ namespace RevoBIM
                     AvailabilityClassName = typeof(Commands.AlwaysAvailable).FullName,
                     LargeImage = Icon("SystemOffsetSettings", 32),
                     Image = Icon("SystemOffsetSettings", 16),
+                });
+
+                // Clash Analysis (pyRevit: ClashAnalysis.pushbutton).
+                modelToolsButton.AddSeparator();
+                modelToolsButton.AddPushButton(new PushButtonData(
+                    "RevoBIM_ClashAnalysis", "Clash Analysis", dll, typeof(Commands.ClashAnalysisCommand).FullName)
+                {
+                    ToolTip = "Clash review for host and linked models. Build clash tests from categories and families (Set A vs Set B), save them " +
+                              "to run again, count the clashes, place a clash family centred on each intersection with an \"A-vs-B\" comment, group " +
+                              "them per floor as CLASH-<Year>_<Month>_<Day>_<Hour>-<Minute>_<Level>-<Clash name> (skipping clashes already marked) " +
+                              "on a chosen workset (or create Z_BIM_Clash_Sphere), run on the whole project or the current view, schedule them in " +
+                              "BIM_Clash Analysis Schedule, then review, re-workset or delete those groups. Opens modeless.",
+                    AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                    LargeImage = Icon("ClashAnalysis", 32),
+                    Image = Icon("ClashAnalysis", 16),
                 });
             }
 
