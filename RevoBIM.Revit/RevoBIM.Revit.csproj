@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.32.0</Version>
+    <Version>0.33.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -194,6 +194,13 @@
     <Page Remove="UI\ViewTemplateManager\Layouts\**" />
     <None Remove="UI\ViewTemplateManager\Layouts\**" />
     <EmbeddedResource Include="UI\ViewTemplateManager\Layouts\*.xaml" LogicalName="RevoBIM.UI.ViewTemplateManager.Layouts.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <!-- Schematic Marriage layouts: the pyRevit XAML verbatim, loaded at runtime by UI\SchematicMarriage\SmWpf.cs; handlers are
+       wired in code. Embedded as RevoBIM.UI.SchematicMarriage.Layouts.<file>. -->
+  <ItemGroup>
+    <Page Remove="UI\SchematicMarriage\Layouts\**" />
+    <None Remove="UI\SchematicMarriage\Layouts\**" />
+    <EmbeddedResource Include="UI\SchematicMarriage\Layouts\*.xaml" LogicalName="RevoBIM.UI.SchematicMarriage.Layouts.%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- Family Management Placer layouts: the pyRevit XAML (wordmark only changed from "RevoBIM PY" to "RevoBIM"), loaded at runtime by
        UI\FamilyManagementPlacer\FmpUi.cs; handlers are wired in code. Embedded as RevoBIM.UI.FamilyManagementPlacer.Layouts.<file>. -->

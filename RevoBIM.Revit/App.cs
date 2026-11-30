@@ -608,6 +608,18 @@ namespace RevoBIM
             };
             sheetTools.AddItem(revisionManager);
 
+            // --- Schematic (pyRevit: Schematic.panel)
+            RibbonPanel schematic = app.CreateRibbonPanel(TabName, "Schematic");
+            schematic.AddItem(new PushButtonData(
+                "RevoBIM_SchematicMarriage", "Schematic\nMarriage", dll, typeof(Commands.SchematicMarriageCommand).FullName)
+            {
+                ToolTip = "Marry a source element to a target element or detail item, keep the pairs in the model, and push parameter " +
+                          "values from each source to its target with Parameter Push Templates (Update Data).",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("SchematicMarriage", 32),
+                Image = Icon("SchematicMarriage", 16),
+            });
+
             // --- "RevoBIM" panel on the Modify tab, shown only while a sheet or view is selected.
             //     Built here with the normal API on the RevoBIM tab, then moved across by
             //     UI\Ribbon\ModifyTabPanel.cs: Revit's API cannot add to the Modify tab itself.
