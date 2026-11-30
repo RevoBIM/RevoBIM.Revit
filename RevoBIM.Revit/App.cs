@@ -500,12 +500,24 @@ namespace RevoBIM
                 Image = Icon("ViewTemplateManager", 16),
             };
 
+            var spaceCreator = new PushButtonData(
+                "RevoBIM_SpaceCreator", "Space\nCreator", dll, typeof(Commands.SpaceCreatorCommand).FullName)
+            {
+                ToolTip = "Creates and manages MEP spaces. Automatic fills every room in the view or project; Manual places spaces " +
+                          "from rooms picked in a linked model; Manage lists every space with editable Base / Limit offsets and pushes " +
+                          "selected spaces up to the underside of the floor above without running into a space above. Nothing is " +
+                          "written until Apply.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("SpaceCreator", 32),
+                Image = Icon("SpaceCreator", 16),
+            };
+
             // BIM Tools (first on the panel): Filter Manager, Model Cleanup, Workset Management, View Manager, View Template
-            // Manager, Family Management Placer and Style Manager.
+            // Manager, Space Creator, Family Management Placer and Style Manager.
             var bimTools = new PulldownButtonData("RevoBIM_BIMTools", "BIM\nTools")
             {
                 ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, View Template Manager, " +
-                          "Family Management Placer and Style Manager.",
+                          "Space Creator, Family Management Placer and Style Manager.",
                 LargeImage = Icon("BIMToolsFolder", 32),
                 Image = Icon("BIMToolsFolder", 16),
             };
@@ -515,6 +527,7 @@ namespace RevoBIM
             bimToolsButton?.AddPushButton(worksetManagement);
             bimToolsButton?.AddPushButton(viewManager);
             bimToolsButton?.AddPushButton(viewTemplateManager);
+            bimToolsButton?.AddPushButton(spaceCreator);
             bimToolsButton?.AddPushButton(familyManagementPlacer);
             bimToolsButton?.AddPushButton(styleManager);
             management.AddItem(excelForRevit);
