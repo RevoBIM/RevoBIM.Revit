@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.36.0</Version>
+    <Version>0.37.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -164,6 +164,11 @@
     <Page Remove="UI\MepLink\Layouts\**" />
     <None Remove="UI\MepLink\Layouts\**" />
     <EmbeddedResource Include="UI\MepLink\Layouts\*.xaml" LogicalName="RevoBIM.UI.MepLink.Layouts.%(Filename)%(Extension)" />
+    <!-- 3D Extend layout: the pyRevit XAML verbatim, loaded at runtime by UI\Extend3D\ExtSettingsWindow.cs (handlers wired by
+         Helpers\XamlLoader.cs). Embedded as RevoBIM.UI.Extend3D.Layouts.<file>. -->
+    <Page Remove="UI\Extend3D\Layouts\**" />
+    <None Remove="UI\Extend3D\Layouts\**" />
+    <EmbeddedResource Include="UI\Extend3D\Layouts\*.xaml" LogicalName="RevoBIM.UI.Extend3D.Layouts.%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- Number Sequencer layouts: the pyRevit XAML verbatim, loaded at runtime by UI\NumberSequencer\NsqUi.cs.
        Embedded as RevoBIM.UI.NumberSequencer.Layouts.<file>. -->

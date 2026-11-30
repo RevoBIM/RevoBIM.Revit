@@ -10,6 +10,7 @@ namespace RevoBIM
     public class App : IExternalApplication
     {
         private const string TabName = "RevoBIM";
+        private const string ExtendButtonId = UI.Extend3D.ExtSettingsWindow.ToolButtonId;
 
         public Result OnStartup(UIControlledApplication app)
         {
@@ -140,6 +141,31 @@ namespace RevoBIM
                     AvailabilityClassName = typeof(Commands.AlwaysAvailable).FullName,
                     LargeImage = Icon("Align3DSettings", 32),
                     Image = Icon("Align3DSettings", 16),
+                });
+
+                // 3D Extend (pyRevit: 3D Extend Tools.pulldown) and its settings.
+                modelToolsButton.AddSeparator();
+                modelToolsButton.AddPushButton(new PushButtonData(
+                    ExtendButtonId, "3D Extend", dll, typeof(Commands.Extend3DCommand).FullName)
+                {
+                    ToolTip = "Extends cable trays, pipes or ducts up or down onto another run.\n\nSelect the runs you want to extend - all of one " +
+                              "category - then run the tool and click the run you want them to reach. Each source is trimmed to the point where " +
+                              "the two centrelines cross in plan, and a branch is modelled with a bend landing on the target's centreline.\n\n" +
+                              "Pipes and ducts get a tee where the crossing falls inside the target. If the target stops short of the crossing it " +
+                              "is brought out to meet the branch and joined with a bend instead. Cable trays can be connected with no fitting.\n\n" +
+                              "Angles are set in 3D Extend Settings.",
+                    AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                    LargeImage = Icon("Extend3D", 32),
+                    Image = Icon("Extend3D", 16),
+                });
+                modelToolsButton.AddPushButton(new PushButtonData(
+                    UI.Extend3D.ExtSettingsWindow.SettingsButtonId, "3D Extend Settings", dll, typeof(Commands.Extend3DSettingsCommand).FullName)
+                {
+                    ToolTip = "Settings for 3D Extend: drop angle for cable trays, pipes and ducts, whether a tray branch is connected into the " +
+                              "tray system, shoe or tee for ducts, and the Revit keyboard shortcuts for both buttons.",
+                    AvailabilityClassName = typeof(Commands.AlwaysAvailable).FullName,
+                    LargeImage = Icon("Extend3DSettings", 32),
+                    Image = Icon("Extend3DSettings", 16),
                 });
 
                 // MEP Link (pyRevit: MEP Link.pulldown). A dropdown cannot sit inside another, so its four buttons follow a separator.

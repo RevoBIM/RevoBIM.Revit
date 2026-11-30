@@ -14,6 +14,7 @@ Coordination|NudgeUp|Nudge Up|Raise selected elements by the Nudge increment (de
 Coordination|NudgeDown|Nudge Down|Lower selected elements by the Nudge increment (default 50mm).
 Coordination|NudgeSettings|Nudge Settings|Set the Nudge increment and how the buttons behave.
 Coordination|Align3D|3D Align|Centre one pipe, duct, cable tray or conduit on another in plan; keeps going until Escape.
+Coordination|Extend3D|3D Extend|Extend the selected cable trays, pipes or ducts up or down onto another run, with the bend and the tee, shoe or joint.
 Coordination|MepLinkCorner|MEP Link|Riser Link, Corner Link and Centreline Snap: join two runs with bends and fittings, or snap one onto another's centreline.
 Annotation|SheetNamePush|Sheet Name Push|Browse and edit sheet numbers and names, stage find/replace and prefix/suffix, and push name segments into sheet parameters.
 Coordination|UnhideInView|Unhide in View|List the elements and categories hidden in each view and unhide what you tick.
