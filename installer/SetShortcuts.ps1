@@ -50,7 +50,10 @@ try {
         $wanted += [pscustomobject]@{
             Keys  = $p[0].Trim().ToUpperInvariant()
             Panel = $panel
-            Id    = "CustomCtrl_%CustomCtrl_%RevoBIM%$panel%$button"
+            # Revit puts one CustomCtrl_% per level: two for a panel button, one more for each pulldown it
+            # sits in (Coordination%RevoBIM_ModelTools -> three). Lines an older script wrote with only two
+            # are not ours any more, so the loop below takes the shortcut off them.
+            Id    = ('CustomCtrl_%' * (2 + ($panel.Split('%').Count - 1))) + "RevoBIM%$panel%$button"
             Name  = ($p[3..($p.Count - 1)] -join '|').Trim().Replace('\n', "`n")
             Path  = "RevoBIM>" + ($panel -split '%')[0]   # a button inside a pulldown has Panel = <panel>%<pulldown id>
         }

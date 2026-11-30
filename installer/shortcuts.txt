@@ -18,4 +18,7 @@ A1|Coordination|RevoBIM_FindInView|Find in\nView
 AB|Coordination%RevoBIM_Routines|RevoBIM_MatchOffsetBottom|Match Offset Bottom
 AQ|Coordination%RevoBIM_Routines|RevoBIM_MatchOffsetMiddle|Match Offset Middle
 3A|Coordination%RevoBIM_ModelTools|RevoBIM_Align3D|3D Align
+3E|Coordination%RevoBIM_ModelTools|RevoBIM_Extend3D|3D Extend
+1R|Coordination%RevoBIM_ModelTools|RevoBIM_MepRiserLink|Riser Link
+1C|Coordination%RevoBIM_ModelTools|RevoBIM_MepCornerLink|Corner Link
 W2|BWIC Tools%RevoBIM_BwicTools|RevoBIM_BwicPenetration|BWIC\nPenetration
