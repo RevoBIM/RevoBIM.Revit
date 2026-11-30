@@ -206,6 +206,30 @@ namespace RevoBIM
                     LargeImage = Icon("MepLinkSettings", 32),
                     Image = Icon("MepLinkSettings", 16),
                 });
+
+                // Service Spacing (pyRevit: Service Spacing.pulldown) and its settings.
+                modelToolsButton.AddSeparator();
+                modelToolsButton.AddPushButton(new PushButtonData(
+                    "RevoBIM_ServiceSpacing", "Service Spacing", dll, typeof(Commands.ServiceSpacingCommand).FullName)
+                {
+                    ToolTip = "Space the selected services centre to centre.\n\nCentre to centre = half width + half width + clear gap + insulation, " +
+                              "rounded up to the nearest 5mm. Services default to 75mm clear edge to edge, cable trays to 50mm, and trunking to 70mm " +
+                              "against anything else. Part of the selection sitting more than 60mm above or below the rest is spaced as its own row.\n\n" +
+                              "Runs straight off the current selection with no window and no prompts. With nothing selected it asks for the services - " +
+                              "press Return to finish.",
+                    AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                    LargeImage = Icon("ServiceSpacing", 32),
+                    Image = Icon("ServiceSpacing", 16),
+                });
+                modelToolsButton.AddPushButton(new PushButtonData(
+                    "RevoBIM_ServiceSpacingSettings", "Service Spacing Settings", dll, typeof(Commands.ServiceSpacingSettingsCommand).FullName)
+                {
+                    ToolTip = "Clear gaps, rounding, insulation, the spacing axis, the anchor and what travels with each service. Written to " +
+                              "%APPDATA%\\RevoBIM\\service_spacing.txt; every later run uses them.",
+                    AvailabilityClassName = typeof(Commands.AlwaysAvailable).FullName,
+                    LargeImage = Icon("ServiceSpacingSettings", 32),
+                    Image = Icon("ServiceSpacingSettings", 16),
+                });
             }
 
             if (routinesButton != null)
