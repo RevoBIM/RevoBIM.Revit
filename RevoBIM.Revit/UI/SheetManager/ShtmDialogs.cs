@@ -102,7 +102,7 @@ namespace RevoBIM.UI.SheetManager
             scopeSelected.Checked += (s, e) => ShtmUi.Safe(Refresh);
             scopeShown.Checked += (s, e) => ShtmUi.Safe(Refresh);
             var search = F<TextBox>("ColumnSearch");
-            search.TextChanged += (s, e) => ShtmUi.Safe(() => FillColumns(search.Text));
+            search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => ShtmUi.Safe(() => FillColumns(search.Text)));
             foreach (string name in new[] { "FindBox", "ReplaceBox", "PrefixBox", "SuffixBox", "FillBox" })
                 F<TextBox>(name).TextChanged += (s, e) => ShtmUi.Safe(Refresh);
             F<CheckBox>("MatchCase").Checked += (s, e) => ShtmUi.Safe(Refresh);

@@ -301,7 +301,7 @@ namespace RevoBIM.UI.ClashAnalysis
             F<FrameworkElement>("SetsHeader").MouseLeftButtonUp += (s, a) => ToggleSection("sets");
             F<Thumb>("SplitA").DragCompleted += (s, a) => OnModelsSplit("a");
             F<Thumb>("SplitB").DragCompleted += (s, a) => OnModelsSplit("b");
-            F<TextBox>("TestSearch").TextChanged += (s, a) => FillTestList();
+            F<TextBox>("TestSearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => FillTestList());
             F<ListBox>("TestList").SelectionChanged += (s, a) => OnTestPicked();
             F<Button>("NewTestBtn").Click += (s, a) => OnNewTest();
             F<Button>("DuplicateTestBtn").Click += (s, a) => OnDuplicateTest();
@@ -315,8 +315,8 @@ namespace RevoBIM.UI.ClashAnalysis
                 if (SaveForm() != null) Status("Saved clash test \"" + currentName + "\"");
             };
             F<Button>("RunTestBtn").Click += (s, a) => OnRunTest();
-            F<TextBox>("SearchA").TextChanged += (s, a) => DrawTree("a");
-            F<TextBox>("SearchB").TextChanged += (s, a) => DrawTree("b");
+            F<TextBox>("SearchA").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => DrawTree("a"));
+            F<TextBox>("SearchB").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => DrawTree("b"));
             F<Button>("ClearA").Click += (s, a) => ClearTree("a");
             F<Button>("ClearB").Click += (s, a) => ClearTree("b");
             F<Button>("ExpandA").Click += (s, a) => ExpandTree("a");
@@ -330,11 +330,11 @@ namespace RevoBIM.UI.ClashAnalysis
                 F<DataGrid>("PairGrid").UnselectAll();
                 FillClashes();
             };
-            F<TextBox>("ClashSearch").TextChanged += (s, a) =>
+            F<TextBox>("ClashSearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) =>
             {
                 clashTable.DefaultView.RowFilter = CaCore.RowFilter(F<TextBox>("ClashSearch").Text);
                 PaintPlaceLabel();
-            };
+            });
             F<DataGrid>("ClashGrid").MouseDoubleClick += (s, a) => OnShow();
             F<DataGrid>("ClashGrid").SelectionChanged += (s, a) => PaintPlaceLabel();
             F<ComboBox>("ScopeCombo").SelectionChanged += (s, a) => PaintPlaceLabel();
@@ -347,7 +347,7 @@ namespace RevoBIM.UI.ClashAnalysis
             F<ComboBox>("MarkerCombo").SelectionChanged += (s, a) => PaintScheduleBtn();
             // groups tab
             F<Button>("RefreshGroupsBtn").Click += (s, a) => RefreshGroups(null);
-            F<TextBox>("GroupSearch").TextChanged += (s, a) => groupTable.DefaultView.RowFilter = CaCore.RowFilter(F<TextBox>("GroupSearch").Text);
+            F<TextBox>("GroupSearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => groupTable.DefaultView.RowFilter = CaCore.RowFilter(F<TextBox>("GroupSearch").Text));
             F<DataGrid>("GroupGrid").SelectionChanged += (s, a) => OnGroupPicked();
             F<Button>("CopyReportBtn").Click += (s, a) => OnCopyReport();
             F<Button>("SelectGroupBtn").Click += (s, a) => OnSelectGroup();

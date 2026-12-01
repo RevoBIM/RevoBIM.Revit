@@ -30,7 +30,7 @@ namespace RevoBIM.Tools.MatchOffset
     /// </summary>
     public static class MoCore
     {
-        public const string Version = "1.18.0";
+        public const string Version = "1.18.1";
         public const string ToolName = "Match Offset";
 
         public const int SettingsVersion = 7;

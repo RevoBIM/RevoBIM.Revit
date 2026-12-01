@@ -327,7 +327,7 @@ namespace RevoBIM.UI.HangerAutomation
             C<Selector>("CmbFamDimType").SelectionChanged += MirrorSel("CmbFamDimType", "CmbFamAutoDimType");
             C<Selector>("CmbFamAutoDimType").SelectionChanged += MirrorSel("CmbFamAutoDimType", "CmbFamDimType");
             C<Selector>("CmbFamCategory").SelectionChanged += FilterChanged;
-            C<TextBoxBase>("TxtFamSearch").TextChanged += FilterChanged;
+            C<TextBoxBase>("TxtFamSearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap(FilterChanged);
             C<ToggleButton>("ChkFamSetOnly").Checked += FilterChanged;
             C<ToggleButton>("ChkFamSetOnly").Unchecked += FilterChanged;
             C<Selector>("LstFamilies").SelectionChanged += Picked;

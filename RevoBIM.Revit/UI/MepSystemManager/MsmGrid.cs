@@ -291,7 +291,7 @@ namespace RevoBIM.UI.MepSystemManager
             outer.Children.Add(top);
 
             var box = new TextBox { Tag = "filter", MinHeight = 26, Height = 26, FontSize = 11.5, Margin = new Thickness(0, 3, 0, 0) };
-            box.TextChanged += (s, a) => OnKeyword(f, (TextBox)s);
+            box.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => OnKeyword(f, (TextBox)s));
             outer.Children.Add(box);
             filterBoxes[field] = box;
             return frame;
@@ -647,7 +647,7 @@ namespace RevoBIM.UI.MepSystemManager
             MsmSection.Res(border, Border.BorderBrushProperty, "Edge");
             var panel = new StackPanel();
             var search = new TextBox { Tag = "Search values...", Margin = new Thickness(0, 0, 0, 6) };
-            search.TextChanged += (s, a) => OnSearch(((TextBox)s).Text);
+            search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => OnSearch(((TextBox)s).Text));
             panel.Children.Add(search);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
             foreach (var pair in new[] { Tuple.Create("All", true), Tuple.Create("None", false) })

@@ -95,9 +95,10 @@ namespace RevoBIM.UI.SpaceNameToElement
 
             builder = new SnteTree(catTree, treeEmpty, SelectionChanged);
 
+            var searchLater = new RevoBIM.Helpers.TypingDelay(() => builder.Rebuild(searchTb.Text));
             searchTb.TextChanged += (s, a) =>
             {
-                if (!busy) builder.Rebuild(searchTb.Text);
+                if (!busy) searchLater.Poke();
             };
             allBtn.Click += (s, a) => builder.SetVisible(true, searchTb.Text);
             noneBtn.Click += (s, a) => builder.SetVisible(false, searchTb.Text);

@@ -893,7 +893,7 @@ namespace RevoBIM.UI.WorksetManagement
                         }
                     };
                     fill("");
-                    if (box != null) { TextBox b = box; b.TextChanged += (s, a) => fill(b.Text); }
+                    if (box != null) { TextBox b = box; b.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => fill(b.Text)); }
                     listing.SelectionChanged += (s, a) =>
                     {
                         var item = listing.SelectedItem as ListBoxItem;
@@ -1195,7 +1195,7 @@ namespace RevoBIM.UI.WorksetManagement
                 if (choices.Items.Count == 1) choices.SelectedIndex = 0;
             };
             fill("");
-            search.TextChanged += (s, a) => fill(search.Text);
+            search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => fill(search.Text));
             RoutedEventHandler done = (s, a) =>
             {
                 var item = choices.SelectedItem as ListBoxItem;
@@ -1242,7 +1242,7 @@ namespace RevoBIM.UI.WorksetManagement
                 if (choices.Items.Count == 1) choices.SelectedIndex = 0;
             };
             fill("");
-            search.TextChanged += (s, a) => fill(search.Text);
+            search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => fill(search.Text));
             RoutedEventHandler done = (s, a) =>
             {
                 var item = choices.SelectedItem as ListBoxItem;

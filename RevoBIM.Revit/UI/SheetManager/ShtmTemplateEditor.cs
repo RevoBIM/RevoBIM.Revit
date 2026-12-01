@@ -99,7 +99,7 @@ namespace RevoBIM.UI.SheetManager
                 string key = pair[0];
                 F<Button>(pair[1]).Click += ShtmUi.Click(() => ShowTab(key));
             }
-            F<TextBox>("ParamSearch").TextChanged += (s, e) => ShtmUi.Safe(Filter);
+            F<TextBox>("ParamSearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => ShtmUi.Safe(Filter));
             F<TextBox>("TemplateName").TextChanged += (s, e) => ShtmUi.Safe(PaintApply);
         }
 

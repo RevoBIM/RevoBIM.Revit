@@ -160,7 +160,7 @@ namespace RevoBIM.Tools.MepSystemManager
     public static partial class MsmCore
     {
         /// <summary>The tool's own version: the pyRevit 3.9.0 port.</summary>
-        public const string Version = "3.9.2";
+        public const string Version = "3.9.3";
         public const string ToolName = "MEP System Manager";
         public const string SettingsName = "mep_system_manager.txt";
         public const string DebugName = "mep_system_manager_debug.txt";

@@ -75,7 +75,7 @@ namespace RevoBIM.UI.HangerAutomation
             }
             foreach (Row r in rows) r.Ticked = stored.Contains(r.Bic);
             Refill();
-            ((TextBoxBase)C("RodCatsSearch")).TextChanged += SearchChanged;
+            ((TextBoxBase)C("RodCatsSearch")).TextChanged += RevoBIM.Helpers.TypingDelay.Wrap(SearchChanged);
             ((ButtonBase)C("RodCatsOk")).Click += Save;
             ((ButtonBase)C("RodCatsCancel")).Click += Cancel;
             ((ButtonBase)C("RodCatsCloseBtn")).Click += Cancel;

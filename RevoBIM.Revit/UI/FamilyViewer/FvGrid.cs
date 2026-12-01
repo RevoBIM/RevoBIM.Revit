@@ -578,7 +578,7 @@ namespace RevoBIM.UI.FamilyViewer
                 else if (needle.Length > 0) note.Text = shown.Count + " of " + offer.Count + " parameters";
                 else note.Text = offer.Count + " parameters on the categories shown";
             };
-            search.TextChanged += (s, a) => fill();
+            search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => fill());
             names.SelectionChanged += (s, a) =>
             {
                 var item = names.SelectedItem as ListBoxItem;
@@ -632,7 +632,7 @@ namespace RevoBIM.UI.FamilyViewer
             column.ListBox = ticks;
             shell.Child = body;
             popup.Child = shell;
-            search.TextChanged += (s, a) => owner.FillTickList(column);
+            search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => owner.FillTickList(column));
             all.Click += (s, a) => owner.SetAllTicks(column, true);
             none.Click += (s, a) => owner.SetAllTicks(column, false);
             return popup;

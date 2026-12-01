@@ -87,7 +87,7 @@ namespace RevoBIM.Tools.ClashAnalysis
     /// </summary>
     public static class CaCore
     {
-        public const string Version = "1.4.1";
+        public const string Version = "1.4.2";
         public const string ToolName = "Clash Analysis";
         public const double MmPerFt = 304.8;
         public static double MmToFt(double mm) { return mm / MmPerFt; }

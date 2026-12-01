@@ -740,7 +740,7 @@ namespace RevoBIM.UI.ParaManager
             view.RowFilter = "vis = '1'";
             E<DataGrid>("PickGrid").ItemsSource = view;
             E<Button>("BrowseBtn").Click += (s, a) => OnBrowse();
-            E<TextBox>("SearchBox").TextChanged += (s, a) => OnSearch();
+            E<TextBox>("SearchBox").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => OnSearch());
             if (!string.IsNullOrEmpty(path) && File.Exists(path)) Load(path);
         }
 

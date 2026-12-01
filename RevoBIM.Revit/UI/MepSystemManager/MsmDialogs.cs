@@ -273,7 +273,7 @@ namespace RevoBIM.UI.MepSystemManager
             var combo = E<ComboBox>("CmbService");
             foreach (string service in services) combo.Items.Add(ServiceLabel(service));
             combo.SelectionChanged += (a, b) => OnService();
-            E<TextBox>("TxtTypeSearch").TextChanged += (a, b) => SearchTypes();
+            E<TextBox>("TxtTypeSearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((a, b) => SearchTypes());
             E<Button>("BtnTypesAll").Click += Safe(() => TickShown(true), "All");
             E<Button>("BtnTypesNone").Click += Safe(() => TickShown(false), "None");
             E<Button>("BtnCancel").Click += (a, b) => W.Close();

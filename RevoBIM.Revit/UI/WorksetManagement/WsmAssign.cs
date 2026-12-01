@@ -281,7 +281,7 @@ namespace RevoBIM.UI.WorksetManagement
             var outer = new StackPanel();
             var search = new TextBox { Tag = "Search categories", Height = 30, Margin = new Thickness(0, 0, 0, 6) };
             WsmUi.Style(search, "WsTextBox");
-            search.TextChanged += (s, a) => Tab.Main.Safe("the assigner", () => FillList(search.Text));
+            search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => Tab.Main.Safe("the assigner", () => FillList(search.Text)));
             outer.Children.Add(search);
             _listPanel = new StackPanel();
             outer.Children.Add(new ScrollViewer
@@ -585,7 +585,7 @@ namespace RevoBIM.UI.WorksetManagement
             Main = main;
             Library = WsmRules.LoadLibrary();
             _saveTimer = WsmUi.Debounce(400, SaveNow);
-            ((TextBox)main.W<TextBox>("AssignSearch")).TextChanged += (s, a) => Main.Safe("the assigner", FilterRows);
+            ((TextBox)main.W<TextBox>("AssignSearch")).TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => Main.Safe("the assigner", FilterRows));
             main.W<Button>("RefreshAssignButton").Click += (s, a) => Main.Safe("Refresh", Main.OnRefresh);
             main.W<Button>("SortAssignButton").Click += (s, a) => Main.Safe("the assigner", OnSort);
             main.W<Button>("SaveRoutineButton").Click += (s, a) => Main.Safe("Save routine", OnSaveRoutine);

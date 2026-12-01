@@ -15,7 +15,7 @@ namespace RevoBIM.Tools.ParaManager
     public static class PmCore
     {
         /// <summary>The tool's own version: the pyRevit 1.0.0 port.</summary>
-        public const string Version = "1.0.1";
+        public const string Version = "1.0.2";
 
         public const string KindShared = "Shared Parameter";
         public const string KindProject = "Project Parameter";

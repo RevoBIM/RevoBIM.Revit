@@ -142,7 +142,7 @@ namespace RevoBIM.UI.CircuitManager
                 list.Items.Add(cb);
                 items.Add(new KeyValuePair<string, CheckBox>(p.Name, cb));
             }
-            Find<TextBox>("search_box").TextChanged += OnSearch;
+            Find<TextBox>("search_box").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap(OnSearch);
             Find<Button>("all_btn").Click += (s, a) => TickShown(true);
             Find<Button>("none_btn").Click += (s, a) => TickShown(false);
             Find<Button>("ok_btn").Click += (s, a) =>

@@ -1257,7 +1257,7 @@ namespace RevoBIM.UI.ProSheets
                 box.SetResourceReference(FrameworkElement.StyleProperty, "ColumnSearchBox");
                 box.ToolTip = "Search this column";
                 box.Margin = new Thickness(0, 0, 3, 0);
-                box.TextChanged += MakeSearch(field);
+                box.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap(MakeSearch(field));
                 Filters[field] = "";
                 Grid.SetColumn(box, 0);
                 line.Children.Add(box);
@@ -1565,7 +1565,7 @@ namespace RevoBIM.UI.ProSheets
                 shell.KeyDown += (s, a) => Swallow(s, a);
                 shell.PreviewKeyDown += OnShellKey;
                 listing.PreviewKeyDown += OnListKey;
-                search.TextChanged += OnSearch;
+                search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap(OnSearch);
                 every.Click += (s, a) => SetAll(Shown(), true);
                 none.Click += (s, a) => SetAll(Shown(), false);
                 tick.Click += (s, a) => SetAll(SelectedPairs(), true);

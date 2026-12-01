@@ -190,11 +190,11 @@ namespace RevoBIM.UI.ViewManager
                 if (ReferenceEquals(Current, this)) Current = null;
             };
 
-            viewSearch.TextChanged += (s, e) => Guard("search", () => BuildViews(viewSearch.Text));
-            boxSearch.TextChanged += (s, e) => Guard("search", () => BuildBoxes(boxSearch.Text));
-            tplSearch.TextChanged += (s, e) => Guard("search", () => BuildTemplates(tplSearch.Text));
-            lvlSearch.TextChanged += (s, e) => Guard("search", () => BuildLevels(lvlSearch.Text));
-            cvboxSearch.TextChanged += (s, e) => Guard("search", () => BuildCvBoxes(cvboxSearch.Text));
+            viewSearch.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => Guard("search", () => BuildViews(viewSearch.Text)));
+            boxSearch.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => Guard("search", () => BuildBoxes(boxSearch.Text)));
+            tplSearch.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => Guard("search", () => BuildTemplates(tplSearch.Text)));
+            lvlSearch.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => Guard("search", () => BuildLevels(lvlSearch.Text)));
+            cvboxSearch.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => Guard("search", () => BuildCvBoxes(cvboxSearch.Text)));
             C<Button>("BtnViewsAll").Click += (s, e) => Guard("all", () => Bulk("views", viewState, true));
             C<Button>("BtnViewsNone").Click += (s, e) => Guard("none", () => Bulk("views", viewState, false));
             C<Button>("BtnBoxesAll").Click += (s, e) => Guard("all", () => Bulk("boxes", boxState, true));

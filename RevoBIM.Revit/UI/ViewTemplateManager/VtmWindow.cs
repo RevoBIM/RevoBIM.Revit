@@ -262,7 +262,7 @@ namespace RevoBIM.UI.ViewTemplateManager
             Win.SizeChanged += (s, a) => RememberNormalSize();
 
             // tool bar
-            search.TextChanged += (s, a) => Safe(OnFilterChanged);
+            search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => Safe(OnFilterChanged));
             typeCombo.SelectionChanged += (s, a) => Safe(OnFilterChanged);
             unusedToggle.Checked += (s, a) => Safe(OnFilterChanged);
             unusedToggle.Unchecked += (s, a) => Safe(OnFilterChanged);
@@ -273,7 +273,7 @@ namespace RevoBIM.UI.ViewTemplateManager
             controlledToggle.Unchecked += (s, a) => Safe(() => OnModeGuard(controlledToggle));
             columnsButton.Click += (s, a) => Safe(OnColumns);
             columnsPopup.Closed += (s, a) => Safe(OnColumnsClosed);
-            columnSearch.TextChanged += (s, a) => Safe(BuildColumnList);
+            columnSearch.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => Safe(BuildColumnList));
             F<Button>("ColumnsAll").Click += (s, a) => Safe(OnColumnsAll);
             F<Button>("ColumnsNone").Click += (s, a) => Safe(() => SetColumns(new List<string>()));
             F<Button>("ColumnsCore").Click += (s, a) => Safe(() => SetColumns(DefaultColumns(Mode)));
@@ -303,9 +303,10 @@ namespace RevoBIM.UI.ViewTemplateManager
             F<Button>("FilterNone").Click += (s, a) => Safe(() => SetAllTicks(false));
             F<Button>("FilterClear").Click += (s, a) => Safe(OnFilterClear);
             F<Button>("FilterApply").Click += (s, a) => Safe(OnFilterApply);
+            var filterSearchLater = new RevoBIM.Helpers.TypingDelay(() => Safe(BuildFilterList));
             filterSearch.TextChanged += (s, a) => Safe(() =>
             {
-                if (!suspend) BuildFilterList();
+                if (!suspend) filterSearchLater.Poke();
             });
 
             // right-click menu on a cell

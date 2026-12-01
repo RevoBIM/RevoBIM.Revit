@@ -190,8 +190,8 @@ namespace RevoBIM.UI.HangerAutomation
         {
             ((ButtonBase)C("TabDvSheets")).Click += (s, e) => ShowTab("sheets");
             ((ButtonBase)C("TabDvViews")).Click += (s, e) => ShowTab("views");
-            ((TextBoxBase)C("TxtSheetsSearch")).TextChanged += (s, e) => Refill();
-            ((TextBoxBase)C("TxtViewsSearch")).TextChanged += (s, e) => Refill();
+            ((TextBoxBase)C("TxtSheetsSearch")).TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => Refill());
+            ((TextBoxBase)C("TxtViewsSearch")).TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => Refill());
             ((Selector)C("CmbViewsKind")).SelectionChanged += (s, e) => Refill();
             ((ButtonBase)C("BtnSheetsTickShown")).Click += (s, e) => TickShown("Sheets", true);
             ((ButtonBase)C("BtnSheetsUntickShown")).Click += (s, e) => TickShown("Sheets", false);

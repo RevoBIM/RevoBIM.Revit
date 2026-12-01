@@ -561,7 +561,7 @@ namespace RevoBIM.UI.ProSheets
                 Styled(search, "ColumnSearchBox");
                 search.Tag = "Search";
                 search.Text = ColumnSearch.TryGetValue(colId, out string typed) ? typed : "";
-                search.TextChanged += MakeColumnSearch(colId);
+                search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap(MakeColumnSearch(colId));
                 // Clicking a heading sorts it, and that must not happen when the
                 // click was aimed at the search box. Handling the preview stops the
                 // sort, so the focus has to be given by hand.

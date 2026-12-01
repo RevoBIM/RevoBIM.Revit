@@ -16,7 +16,7 @@ namespace RevoBIM.Tools.WorksetManagement
     /// </summary>
     public static partial class WsmCore
     {
-        public const string Version = "3.1.0";
+        public const string Version = "3.1.1";
         public const string ToolName = "Workset Management";
         public const string ToolKey = "workset_management";
 

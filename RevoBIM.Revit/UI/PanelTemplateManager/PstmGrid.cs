@@ -177,10 +177,11 @@ namespace RevoBIM.UI.PanelTemplateManager
             if (searchable)
             {
                 var box = new TextBox { Height = 32, Tag = "search" };
+                var searchLater = new RevoBIM.Helpers.TypingDelay(() => { if (this.onSearch != null) this.onSearch(); });
                 box.TextChanged += (s, a) =>
                 {
                     if (Suppress) return;
-                    if (this.onSearch != null) this.onSearch();
+                    searchLater.Poke();
                 };
                 SearchBox = box;
                 panel.Children.Add(box);
@@ -299,7 +300,7 @@ namespace RevoBIM.UI.PanelTemplateManager
             border.SetResourceReference(Border.BorderBrushProperty, "WindowEdge");
             var panel = new StackPanel();
             search = new TextBox { Height = 30, Margin = new Thickness(0, 0, 0, 5) };
-            search.TextChanged += (s, a) => Search();
+            search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => Search());
             panel.Children.Add(search);
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 5) };
             var allBtn = new Button { Content = "All", Margin = new Thickness(0, 0, 4, 0) };

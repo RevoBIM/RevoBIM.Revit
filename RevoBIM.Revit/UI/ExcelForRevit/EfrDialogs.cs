@@ -171,7 +171,7 @@ namespace RevoBIM.UI.ExcelForRevit
             };
             fill("");
 
-            box.TextChanged += (sender, args) => fill(box.Text);
+            box.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((sender, args) => fill(box.Text));
 
             Action openSelected = () =>
             {
@@ -977,7 +977,7 @@ namespace RevoBIM.UI.ExcelForRevit
             else if (Shown.Count > 0)
                 lst.SelectedIndex = 0;
 
-            box.TextChanged += (sender, args) => Fill(Box.Text);
+            box.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((sender, args) => Fill(Box.Text));
             lst.PreviewMouseLeftButtonUp += OnClick;
             w.PreviewKeyDown += OnKeys;
             w.Deactivated += OnDeactivated;

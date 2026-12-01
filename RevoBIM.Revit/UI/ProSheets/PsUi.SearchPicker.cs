@@ -102,7 +102,7 @@ namespace RevoBIM.UI.ProSheets
                 // tree and its DynamicResource colours resolve.
                 Element.Children.Add(Popup);
 
-                Box.TextChanged += Typed;
+                Box.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap(Typed);
                 Box.PreviewKeyDown += KeyPressed;
                 Caret.Click += ShowAll;
                 List.PreviewMouseLeftButtonUp += Clicked;

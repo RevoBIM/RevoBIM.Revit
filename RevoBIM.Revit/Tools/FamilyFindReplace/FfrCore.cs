@@ -18,7 +18,7 @@ namespace RevoBIM.Tools.FamilyFindReplace
     /// </summary>
     public static partial class FfrCore
     {
-        public const string Version = "1.8.0";
+        public const string Version = "1.8.1";
         public const string ToolName = "Family Find & Replace";
 
         // ---- constants worth finding at the top of the file -------------------------------------------

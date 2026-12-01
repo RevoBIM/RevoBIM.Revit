@@ -272,7 +272,7 @@ namespace RevoBIM.UI.ViewManager
                 btnApply = (Button)w.FindName(prefix + "Apply");
                 btnClear = (Button)w.FindName(prefix + "Clear");
 
-                search.TextChanged += (s, e) => { try { Build(); } catch (Exception) { } };
+                search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => { try { Build(); } catch (Exception) { } });
                 abbrevBox.KeyDown += (s, e) => { try { if (e.Key == Key.Enter) OnApply(); } catch (Exception) { } };
                 btnApply.Click += (s, e) => { try { OnApply(); } catch (Exception) { } };
                 btnClear.Click += (s, e) => { try { OnClear(); } catch (Exception) { } };

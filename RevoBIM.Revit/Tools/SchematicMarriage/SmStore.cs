@@ -14,7 +14,7 @@ namespace RevoBIM.Tools.SchematicMarriage
     /// </summary>
     public static class SmStore
     {
-        public const string Version = "1.8.0";
+        public const string Version = "1.8.1";
 
         public const string KindMarriage = "marriage";
         public const string KindTemplate = "template";

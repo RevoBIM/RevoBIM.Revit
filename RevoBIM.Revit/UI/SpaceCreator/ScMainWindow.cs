@@ -1225,7 +1225,7 @@ namespace RevoBIM.UI.SpaceCreator
                 foreach (string g in Groups) groupCombo.Items.Add(g);
                 groupCombo.SelectedIndex = 0;
                 groupCombo.SelectionChanged += (s, a) => Refresh();
-                search.TextChanged += (s, a) => Refresh();
+                search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => Refresh());
                 flaggedOnly.Click += (s, a) => Refresh();
             }
 

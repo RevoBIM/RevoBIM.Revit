@@ -88,7 +88,7 @@ namespace RevoBIM.UI.NumberSequencer
             _w.Ctl<Button>("TagViewTickBtn").Click += (s, e) => _w.Try("tick shown", () => OnTickShown());
             _w.Ctl<Button>("TagViewUntickBtn").Click += (s, e) => _w.Try("untick all", () => OnUntickAll());
             _w.Ctl<Button>("TagViewClearFiltersBtn").Click += (s, e) => _w.Try("clear filters", () => OnClearFilters());
-            _w.Ctl<TextBox>("TagSheetSearch").TextChanged += (s, e) => _w.Try("sheet search", () => BuildSheets());
+            _w.Ctl<TextBox>("TagSheetSearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => _w.Try("sheet search", () => BuildSheets()));
             var tab = _w.Ctl<RadioButton>(_w.Settings["tag_tab"] == "views" ? "TagTabViews" : "TagTabSheets");
             tab.IsChecked = true;
             ShowTagTab();
@@ -246,7 +246,7 @@ namespace RevoBIM.UI.NumberSequencer
             {
                 string col = cols[k];
                 var box = new TextBox { Tag = "Filter", Height = 24, FontSize = 11, Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(0, 0, 4, 0) };
-                box.TextChanged += (s, e) => _w.Try("filter", () => { _filters[col] = box.Text ?? ""; Build(); });
+                box.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => _w.Try("filter", () => { _filters[col] = box.Text ?? ""; Build(); }));
                 Grid.SetColumn(box, idx[k]);
                 filt.Children.Add(box);
                 _filterBoxes.Add(box);
@@ -349,7 +349,7 @@ namespace RevoBIM.UI.NumberSequencer
                 ValuesChanged();
                 fill(search.Text ?? "");
             });
-            search.TextChanged += (s, e) => _w.Try("search values", () => fill(search.Text ?? ""));
+            search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => _w.Try("search values", () => fill(search.Text ?? "")));
             allBtn.Click += setAll(true);
             noneBtn.Click += setAll(false);
             fill("");

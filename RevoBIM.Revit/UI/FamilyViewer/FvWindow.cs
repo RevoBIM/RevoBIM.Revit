@@ -230,7 +230,7 @@ namespace RevoBIM.UI.FamilyViewer
             Click("SettingsChip", OnSettingsClick);
             Click("DockSettingsChip", OnSettingsClick);
             Click("CatToggle", OnCatToggle);
-            E<TextBox>("CatSearch").TextChanged += (s, a) => FillCategoryList();
+            E<TextBox>("CatSearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => FillCategoryList());
             Click("CatAll", OnCatAll);
             Click("CatNone", OnCatNone);
             Click("CatFromView", OnCatFromView);
@@ -244,7 +244,7 @@ namespace RevoBIM.UI.FamilyViewer
             E<Popup>("PhasePopup").Closed += (s, a) => E<ToggleButton>("PhaseToggle").IsChecked = false;
             E<ListBox>("PhaseList").SelectionChanged += (s, a) => Guard(OnPhaseChanged, "phase");
             Click("SearchToggle", OnSearchToggle);
-            GlobalSearchBox.TextChanged += (s, a) => OnFilterChanged();
+            GlobalSearchBox.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => OnFilterChanged());
             Click("FoldBtn", OnFold);
             Click("ImagesToggle", OnImagesToggle);
             Click("InstancesBtn", OnInstances);

@@ -259,20 +259,21 @@ namespace RevoBIM.UI.PanelTemplateManager
 
             C<ComboBox>("TemplateTypeCombo").SelectionChanged += (s, a) => TemplateFilterChanged();
             C<ComboBox>("TemplateFilterCombo").SelectionChanged += (s, a) => TemplateFilterChanged();
+            var templateSearchLater = new RevoBIM.Helpers.TypingDelay(FillTemplateList);
             C<TextBox>("TemplateSearchBox").TextChanged += (s, a) =>
             {
                 if (populating) return;
-                FillTemplateList();
+                templateSearchLater.Poke();
             };
             C<MenuItem>("EditTemplateItem").Click += (s, a) => EditTemplateClicked();
             C<MenuItem>("CopyTemplateNameItem").Click += (s, a) => CopyTemplateName();
-            C<TextBox>("PanelSearchBox").TextChanged += (s, a) => AnyFilter();
+            C<TextBox>("PanelSearchBox").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => AnyFilter());
             C<Button>("ClearFiltersButton").Click += (s, a) => ClearFilters();
             C<Button>("AutoAssignAllButton").Click += (s, a) => AutoAssign(null);
             C<Button>("AutoAssignSelectedButton").Click += (s, a) => AutoAssignSelected();
             C<Button>("ResetChangesButton").Click += (s, a) => ResetClicked();
 
-            C<TextBox>("DupSearchBox").TextChanged += (s, a) => DupFilterChanged();
+            C<TextBox>("DupSearchBox").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => DupFilterChanged());
             C<CheckBox>("UnusedOnlyCheck").Click += (s, a) => DupFilterChanged();
             C<CheckBox>("DupUseFiltersCheck").Click += (s, a) => DupFilterChanged();
             C<Button>("DeleteTemplatesButton").Click += (s, a) => DeleteClicked();

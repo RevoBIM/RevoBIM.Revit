@@ -75,14 +75,14 @@ namespace RevoBIM.UI.WorksetManagement
             W<Button>("DoneButton").Click += (s, a) => Window.Close();
             W<Button>("ThemeButton").Click += (s, a) => Safe("Theme", _main.OnTheme);
             W<Button>("DebugButton").Click += (s, a) => Safe("Debug report", _main.OnDebugReport);
-            W<TextBox>("TemplateSearch").TextChanged += (s, a) => Safe("Templates", () => FillTemplates(CurrentName()));
+            W<TextBox>("TemplateSearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => Safe("Templates", () => FillTemplates(CurrentName())));
             W<ListBox>("TemplateList").SelectionChanged += (s, a) => Safe("Templates", OnPickTemplate);
             W<ListBox>("TemplateList").MouseDoubleClick += (s, a) => Safe("Rename", OnRename);
             W<Button>("NewButton").Click += (s, a) => Safe("New routine template", OnNew);
             W<Button>("DuplicateButton").Click += (s, a) => Safe("Duplicate", OnDuplicate);
             W<Button>("RenameButton").Click += (s, a) => Safe("Rename", OnRename);
             W<Button>("DeleteButton").Click += (s, a) => Safe("Delete", OnDelete);
-            W<TextBox>("CategorySearch").TextChanged += (s, a) => Safe("Categories", FillCategories);
+            W<TextBox>("CategorySearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => Safe("Categories", FillCategories));
             W<CheckBox>("HideUncheckedCheck").Click += (s, a) => Safe("Categories", FillCategories);
             W<Button>("CheckAllButton").Click += (s, a) => Safe("Categories", () => CheckShown(true));
             W<Button>("CheckNoneButton").Click += (s, a) => Safe("Categories", () => CheckShown(false));

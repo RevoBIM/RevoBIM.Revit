@@ -124,7 +124,7 @@ namespace RevoBIM.UI.MatchOffset
             // leaves a window that looks right and does nothing.
             F<Button>("CategoryAll").Click += (s, a) => SetVisibleCategories(true);
             F<Button>("CategoryNone").Click += (s, a) => SetVisibleCategories(false);
-            F<TextBox>("CategorySearch").TextChanged += (s, a) => FilterCategories();
+            F<TextBox>("CategorySearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => FilterCategories());
             F<Button>("ApplyShortcuts").Click += (s, a) => ApplyShortcuts();
             F<Button>("OpenShortcuts").Click += (s, a) => OpenShortcuts();
             F<Button>("ApplyButton").Click += (s, a) => Apply();

@@ -270,7 +270,7 @@ namespace RevoBIM.UI.LegendCreator
             theme_btn.Click += ToggleTheme;
             tabs.SelectionChanged += TabChanged;
 
-            filter_tb.TextChanged += (s, e) => FilterChanged();
+            filter_tb.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => FilterChanged());
             sel_all_btn.Click += (s, e) => SelectAll();
             clear_btn.Click += (s, e) => { foreach (var r in rows) r.Check.IsChecked = false; };
             phase_cb.SelectionChanged += (s, e) => { if (!loading) ReloadCategories(); };

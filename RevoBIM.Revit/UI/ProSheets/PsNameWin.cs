@@ -300,7 +300,7 @@ namespace RevoBIM.UI.ProSheets
                 {
                     try
                     {
-                        SearchBox.TextChanged += SearchChanged;
+                        SearchBox.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap(SearchChanged);
                     }
                     catch (Exception)
                     {

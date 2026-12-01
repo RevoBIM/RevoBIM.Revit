@@ -40,7 +40,7 @@ namespace RevoBIM.Tools.SheetManager
     public static class ShtmCore
     {
         /// <summary>The C# port of pyRevit Sheet Manager 1.10.0.</summary>
-        public const string Version = "1.10.1";
+        public const string Version = "1.10.2";
         public const string ToolName = "Sheet Manager";
         public const string SettingsFile = "sheet_manager.txt";
 

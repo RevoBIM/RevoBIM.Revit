@@ -606,7 +606,7 @@ namespace RevoBIM.UI.ProSheets
                 PaintAllRevsButton();
                 try { SetCombo.SelectionChanged += SetPicked; }
                 catch (Exception) { }
-                try { SearchBox.TextChanged += SearchChanged; }
+                try { SearchBox.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap(SearchChanged); }
                 catch (Exception) { }
                 try { Root.PreviewKeyDown += KeyDown; }
                 catch (Exception) { }

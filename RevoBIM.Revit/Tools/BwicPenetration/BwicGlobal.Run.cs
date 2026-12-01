@@ -195,12 +195,12 @@ namespace RevoBIM.Tools.BwicPenetration
             foreach (var w in writes)
                 if (BwicCore.HasLengthParam(placeSymbol, w.Item1))
                     if (!BwicCore.SetLengthParam(placeSymbol, w.Item1, w.Item2, out msg)) notes.Add(msg);
-            doc.Regenerate();
+            // no regenerate between the type writes, the placement and the instance writes: none of them
+            // reads geometry; the one below, before FacingOrientation is read, covers all three (was four per penetration, now two)
 
             FamilyInstance instance;
             try { instance = doc.Create.NewFamilyInstance(targetPoint, placeSymbol, level, StructuralType.NonStructural); }
             catch (Exception) { instance = doc.Create.NewFamilyInstance(targetPoint, placeSymbol, StructuralType.NonStructural); }
-            doc.Regenerate();
 
             foreach (var w in writes)
             {

@@ -26,7 +26,7 @@ namespace RevoBIM.Tools.PanelTemplateManager
     /// </summary>
     public static class PstmCore
     {
-        public const string Version = "1.10.0";
+        public const string Version = "1.10.1";
         public const string ToolName = "Panel Template Mngr";
 
         // ------------------------------------------------------------------ names

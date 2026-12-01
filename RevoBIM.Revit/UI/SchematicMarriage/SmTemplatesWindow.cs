@@ -139,8 +139,8 @@ namespace RevoBIM.UI.SchematicMarriage
             N<TextBox>("TxtName").TextChanged += (s, a) => OnName();
             catPick["src"] = new SearchPick(N<TextBox>("TxtSrcCat"), N<Popup>("PopSrcCat"), N<ListBox>("LstSrcCat"), e => OnCatPicked("src", e));
             catPick["tgt"] = new SearchPick(N<TextBox>("TxtTgtCat"), N<Popup>("PopTgtCat"), N<ListBox>("LstTgtCat"), e => OnCatPicked("tgt", e));
-            N<TextBox>("TxtSrcParSearch").TextChanged += (s, a) => FillParams("src");
-            N<TextBox>("TxtTgtParSearch").TextChanged += (s, a) => FillParams("tgt");
+            N<TextBox>("TxtSrcParSearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => FillParams("src"));
+            N<TextBox>("TxtTgtParSearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => FillParams("tgt"));
             N<ListBox>("LstSrcPar").SelectionChanged += (s, a) => UpdateAdd();
             N<ListBox>("LstTgtPar").SelectionChanged += (s, a) => UpdateAdd();
             N<ListBox>("LstTgtPar").MouseDoubleClick += (s, a) => AddPush();

@@ -74,7 +74,7 @@ namespace RevoBIM.UI.FamilyThumbnail
             Get<Button>("btnClose").Click += (a, b) => RequestClose();
             Get<Button>("btnTickShown").Click += (a, b) => OnTickShown();
             Get<Button>("btnClear").Click += (a, b) => OnClear();
-            Get<TextBox>("tbFilter").TextChanged += (a, b) => ApplyFilter();
+            Get<TextBox>("tbFilter").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((a, b) => ApplyFilter());
             Get<Button>("btnShowAll").Click += (a, b) => OnShowAll();
             Get<Button>("btnDebug").Click += (a, b) => OnDebug();
             hasPreselected = entries.Any(e => e.Preselected);

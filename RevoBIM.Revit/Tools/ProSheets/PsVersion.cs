@@ -9,7 +9,7 @@ namespace RevoBIM.Tools.ProSheets
     public static partial class PsVersion
     {
         // Python: __version__
-        public const string Version = "1.56.1";
+        public const string Version = "1.56.2";
 
         public const string ToolName = "Pro Sheets Exporter";
         public const string ToolKey = "pro_sheets_exporter";

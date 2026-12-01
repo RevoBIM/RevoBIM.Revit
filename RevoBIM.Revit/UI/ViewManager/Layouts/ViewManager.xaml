@@ -335,7 +335,7 @@
                       CanUserAddRows="False" CanUserDeleteRows="False"
                       CanUserReorderColumns="True" CanUserResizeColumns="True"
                       SelectionMode="Extended" SelectionUnit="FullRow"
-                      EnableRowVirtualization="False"/>
+                      EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Standard" VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.ScrollUnit="Pixel"/>
 
             <DockPanel Grid.Row="4" LastChildFill="False">
               <TextBlock x:Name="RgSummary" DockPanel.Dock="Left" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Text=""/>
@@ -448,7 +448,7 @@
                       CanUserAddRows="False" CanUserDeleteRows="False"
                       CanUserReorderColumns="True" CanUserResizeColumns="True"
                       SelectionMode="Extended" SelectionUnit="FullRow"
-                      EnableRowVirtualization="False"/>
+                      EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Standard" VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.ScrollUnit="Pixel"/>
 
             <DockPanel Grid.Row="4" LastChildFill="False">
               <TextBlock x:Name="VwSummary" DockPanel.Dock="Left" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Text=""/>

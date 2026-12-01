@@ -179,7 +179,7 @@ namespace RevoBIM.UI.ParaManager
             foreach (string name in new[] { "TabParams", "TabCats", "TabTransfer", "TabFamilies", "TabShared" })
                 E<RadioButton>(name).Checked += (s, a) => OnTab();
             foreach (string name in new[] { "SearchP", "SearchC", "SearchS" })
-                E<TextBox>(name).TextChanged += (s, a) => OnSearch(s);
+                E<TextBox>(name).TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => OnSearch(s));
             foreach (string name in new[] { "KindP", "KindC" })
             {
                 var combo = E<ComboBox>(name);

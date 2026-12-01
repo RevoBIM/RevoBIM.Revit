@@ -56,7 +56,7 @@ namespace RevoBIM.Tools.BwicPenetration
     /// </summary>
     public static partial class BwicCore
     {
-        public const string ToolVersion = "2.21.0";
+        public const string ToolVersion = "2.21.1";
         public const string ToolName = "BWIC Penetration";
 
         public static string FamilyName = "BGL_BWIC_Penetration_Horizontal_Rectangular-Dynamic";

@@ -72,7 +72,7 @@ namespace RevoBIM.Tools.LevelManager
     public static class LvmCore
     {
         /// <summary>The tool's own version (pyRevit 1.3.0, ported as 1.3.1).</summary>
-        public const string Version = "1.3.1";
+        public const string Version = "1.3.2";
 
         public const string ToolName = "Level Manager";
         public const string SettingsName = "level_manager.txt";

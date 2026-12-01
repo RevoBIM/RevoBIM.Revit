@@ -240,7 +240,7 @@ namespace RevoBIM.UI.HangerAutomation
             Btn("BtnSvcApply").Click += ApplyClick;
             Cmb("CmbSvcParam").SelectionChanged += ParamChanged;
             Cmb("CmbSvcCategory").SelectionChanged += FilterSelectionChanged;
-            Txt("TxtSvcSearch").TextChanged += FilterTextChanged;
+            Txt("TxtSvcSearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap(FilterTextChanged);
             foreach (KeyValuePair<string, string> fc in ByChecks)
             {
                 Chk(fc.Value).Checked += GroupChanged;

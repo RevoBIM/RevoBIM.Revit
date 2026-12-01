@@ -1254,7 +1254,7 @@ namespace RevoBIM.UI.SheetManager
 
             Caret.Click += ShtmUi.Click(Open);
             list.SelectionChanged += (s, e) => ShtmUi.Safe(Pick);
-            search.TextChanged += (s, e) => ShtmUi.Safe(() => Fill(search.Text));
+            search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => ShtmUi.Safe(() => Fill(search.Text)));
             Fill();
         }
 

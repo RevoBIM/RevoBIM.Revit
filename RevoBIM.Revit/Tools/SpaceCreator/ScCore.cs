@@ -17,7 +17,7 @@ namespace RevoBIM.Tools.SpaceCreator
     public static class ScSettings
     {
         /// <summary>The C# port of pyRevit Space Creator 4.0.0.</summary>
-        public const string Version = "4.0.1";
+        public const string Version = "4.0.2";
 
         /// <summary>Rooms per transaction (sc_context.CHUNK_SIZE).</summary>
         public const int ChunkSize = 25;

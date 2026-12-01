@@ -558,7 +558,7 @@ namespace RevoBIM.UI.CircuitManager
             // in the window's tree so it inherits the theme and palette
             Find<Panel>("root_grid").Children.Add(pop);
             var t = new TickPopup { Popup = pop, Search = search, List = lst, Count = count };
-            search.TextChanged += (s, a) => TickSearch(t);
+            search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => TickSearch(t));
             bAll.Click += (s, a) => TickSet(t, true);
             bNone.Click += (s, a) => TickSet(t, false);
             cancel.Click += (s, a) => TickClose(t, false);

@@ -249,7 +249,7 @@ namespace RevoBIM.UI.NumberSequencer
             On<Button>("SelGroupBtn", () => OnGroup(true));
             On<Button>("SelUngroupBtn", OnUngroup);
             On<Button>("SelGroupOrderBtn", OnGroupOrder);
-            _w.Ctl<TextBox>("SelSearchBox").TextChanged += (s, e) => _w.Try("search", () => St().Tree.Build());
+            _w.Ctl<TextBox>("SelSearchBox").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => _w.Try("search", () => St().Tree.Build()));
             On<Button>("SelExpandAllBtn", () => St().Tree.ExpandAll());
             On<Button>("SelCollapseAllBtn", () => St().Tree.CollapseAll());
             On<Button>("SelTickAllBtn", () => St().Tree.TickAll());

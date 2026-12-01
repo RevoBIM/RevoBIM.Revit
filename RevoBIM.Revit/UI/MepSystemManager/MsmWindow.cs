@@ -133,8 +133,8 @@ namespace RevoBIM.UI.MepSystemManager
             Click("BtnClearAll", ClearStaged, "Clear all");
             Click("BtnApplyWs", ApplyWorksets, "Apply worksets");
             F<ComboBox>("CmbWorkset").SelectionChanged += (s, a) => Safe(OnSelectionChanged, "Workset");
-            F<TextBox>("TxtWorksetSearch").TextChanged += (s, a) => Safe(OnWorksetSearch, "Workset search");
-            F<TextBox>("TxtTypeSearch").TextChanged += (s, a) => Safe(OnTypeSearch, "Type search");
+            F<TextBox>("TxtWorksetSearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => Safe(OnWorksetSearch, "Workset search"));
+            F<TextBox>("TxtTypeSearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => Safe(OnTypeSearch, "Type search"));
             F<ComboBox>("CmbWsGrouping").SelectionChanged += (s, a) => Safe(OnWsGrouping, "Group by");
             Hook("ChkMixedOnly", OnMixedOnly, "Mixed only", true);
             Hook("ChkMultiType", OnMultiType, "Multi-type only", true);
@@ -148,7 +148,7 @@ namespace RevoBIM.UI.MepSystemManager
             Click("BtnRefresh", Reload, "Refresh");
             Click("BtnExpandAll", () => ExpandAll(true), "Expand all");
             Click("BtnCollapseAll", () => ExpandAll(false), "Collapse all");
-            F<TextBox>("TxtSearch").TextChanged += (s, a) => Safe(OnSearch, "Search");
+            F<TextBox>("TxtSearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => Safe(OnSearch, "Search"));
             foreach (string name in new[] { "ChkSplitSystem", "ChkSplitType", "ChkSplitSize" }) Hook(name, OnSplit, "Rows split by", true);
             F<ComboBox>("CmbScope").SelectionChanged += (s, a) => Safe(OnScope, "Scope");
             Click("BtnIsolate", Isolate, "Isolate Selected");

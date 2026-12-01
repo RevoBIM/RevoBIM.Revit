@@ -177,7 +177,7 @@ namespace RevoBIM.UI.ProSheets
                 {
                     try
                     {
-                        SearchBox.TextChanged += (sender, args) => FilterChanged(sender, args);
+                        SearchBox.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((sender, args) => FilterChanged(sender, args));
                     }
                     catch (Exception)
                     {

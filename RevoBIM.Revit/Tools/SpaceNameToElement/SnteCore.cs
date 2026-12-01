@@ -16,7 +16,7 @@ namespace RevoBIM.Tools.SpaceNameToElement
     public static class SnteCore
     {
         /// <summary>The tool's own version: 2.1.0 is the C# port of pyRevit 2.0.2, in the house dark chrome.</summary>
-        public const string Version = "2.1.0";
+        public const string Version = "2.1.1";
 
         public const string ToolName = "Space Name To Element";
         public const string PartDelim = " - ";   // between space name and space number

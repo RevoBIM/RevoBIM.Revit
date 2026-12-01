@@ -16,7 +16,7 @@ namespace RevoBIM.Tools.LegendCreator
     /// </summary>
     public static class LgcCore
     {
-        public const string Version = "3.0.0";
+        public const string Version = "3.0.1";
 
         public static readonly string SettingsDir =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevoBIM");

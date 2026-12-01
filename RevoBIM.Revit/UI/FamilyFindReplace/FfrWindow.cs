@@ -156,7 +156,7 @@ namespace RevoBIM.UI.FamilyFindReplace
             window.Closed += OnClosed;
 
             Combo("SrcCategoryCombo").SelectionChanged += (s, a) => { if (!muting) FillFamilies("Src"); };
-            Box("SrcSearchBox").TextChanged += (s, a) => { if (!muting) FillFamilies("Src"); };
+            Box("SrcSearchBox").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => { if (!muting) FillFamilies("Src"); });
             List("SrcFamilyList").SelectionChanged += (s, a) => { if (!muting) FillTypes("Src"); };
             List("SrcTypeList").SelectionChanged += (s, a) =>
             {
@@ -168,7 +168,7 @@ namespace RevoBIM.UI.FamilyFindReplace
             Combo("ScopeCombo").SelectionChanged += (s, a) => { if (!muting) RefreshSource(); };
 
             Combo("TgtCategoryCombo").SelectionChanged += (s, a) => { if (!muting) FillFamilies("Tgt"); };
-            Box("TgtSearchBox").TextChanged += (s, a) => { if (!muting) FillFamilies("Tgt"); };
+            Box("TgtSearchBox").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => { if (!muting) FillFamilies("Tgt"); });
             List("TgtFamilyList").SelectionChanged += (s, a) => { if (!muting) FillTypes("Tgt"); };
             List("TgtTypeList").SelectionChanged += (s, a) =>
             {
@@ -181,7 +181,7 @@ namespace RevoBIM.UI.FamilyFindReplace
             Btn("SrcPickBtn").Click += (s, a) => PickSource();
             Btn("PickTargetBtn").Click += (s, a) => PickTarget();
 
-            Box("ParamSearchBox").TextChanged += (s, a) => FillParamList();
+            Box("ParamSearchBox").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => FillParamList());
             Btn("ParamAllBtn").Click += (s, a) =>
             {
                 foreach (FfrCore.ParamRow row in paramRows) row.Checked = row.OnTarget;

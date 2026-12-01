@@ -131,7 +131,7 @@ namespace RevoBIM.UI.FamilyManagementPlacer
             Click("btnNone", (s, a) => SetAll(false));
             Click("btnExpand", (s, a) => ExpandAll(true));
             Click("btnCollapse", (s, a) => ExpandAll(false));
-            filter.TextChanged += (s, a) => BuildTree();
+            filter.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => BuildTree());
             Win.Closing += OnClosing;
         }
 

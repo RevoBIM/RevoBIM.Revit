@@ -95,7 +95,7 @@ namespace RevoBIM.UI.ViewManager
             BtnApply.Click += (s, e) => Guard("apply", Apply);
             BtnRevert.Click += (s, e) => Guard("revert", Revert);
             Find<Button>("ColClose").Click += (s, e) => Guard("close", HidePanels);
-            ColSearch.TextChanged += (s, e) => Guard("col search", BuildColumnList);
+            ColSearch.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => Guard("col search", BuildColumnList));
             Fields = SavedFields();
         }
 

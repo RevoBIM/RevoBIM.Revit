@@ -14,7 +14,7 @@ namespace RevoBIM.Tools.ViewManager
     /// </summary>
     public static class VmCore
     {
-        public const string Version = "1.14.0";
+        public const string Version = "1.14.1";
         public const string ToolName = "View Manager";
 
         public const string NamePrefix = "DEP_";

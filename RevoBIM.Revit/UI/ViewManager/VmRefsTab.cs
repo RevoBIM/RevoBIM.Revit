@@ -105,7 +105,7 @@ namespace RevoBIM.UI.ViewManager
             btnDetail.Click += (s, e) => Guard("detail builder", () => OpenBuilder("detail"));
             sheetCombo.SelectionChanged += (s, e) => Guard("sheet filter", OnSheetMode);
             ((Button)w.FindName("RfPickClose")).Click += (s, e) => Guard("close", OnClosePanels);
-            pickSearch.TextChanged += (s, e) => Guard("pick search", BuildPickList);
+            pickSearch.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => Guard("pick search", BuildPickList));
             foreach (string label in new[] { "All views", "On a sheet", "Not on a sheet" }) sheetCombo.Items.Add(label);
             sheetCombo.SelectedIndex = 0;
             ((Button)w.FindName("BtnRfPush")).Click += (s, e) => Guard("push", OnPush);
@@ -113,7 +113,7 @@ namespace RevoBIM.UI.ViewManager
             ((Button)w.FindName("RfReportStage")).Click += (s, e) => Guard("stage", OnStagePlan);
             ((Button)w.FindName("RfReportCancel")).Click += (s, e) => Guard("close", OnClosePanels);
             ((Button)w.FindName("RfColClose")).Click += (s, e) => Guard("close", OnClosePanels);
-            colSearch.TextChanged += (s, e) => Guard("col search", BuildColumnList);
+            colSearch.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => Guard("col search", BuildColumnList));
             filterCol.SelectionChanged += (s, e) => Guard("filter col", OnFilterCol);
             filterVal.SelectionChanged += (s, e) => Guard("filter val", OnFilterVal);
             setCol.SelectionChanged += (s, e) => Guard("set col", () => { if (!loading) ShowSetInput(); });

@@ -14,7 +14,7 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
     /// </summary>
     public static class FmpCore
     {
-        public const string Version = "2.1.0";
+        public const string Version = "2.1.1";
         public const string ToolName = "Family Management Placer";
         public const string ToolKey = "family_management_placer";
 

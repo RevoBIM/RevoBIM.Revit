@@ -241,7 +241,7 @@ namespace RevoBIM.UI.NumberSequencer
             On<Button>("CollapseAllBtn", () => _tree.CollapseAll());
             On<Button>("TickAllBtn", () => { if (_data != null) _tree.TickAll(); });
             On<Button>("UntickAllBtn", () => { if (_data != null) _tree.UntickAll(); });
-            Ctl<TextBox>("SearchBox").TextChanged += (s, e) => Try("search", () => _tree.Build());
+            Ctl<TextBox>("SearchBox").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => Try("search", () => _tree.Build()));
             var pb = Ctl<TextBox>("ParamBox");
             pb.TextChanged += (s, e) => Try("param typed", OnParamTyped);
             pb.PreviewKeyDown += (s, e) => Try("param keys", () => OnParamKeys(e));

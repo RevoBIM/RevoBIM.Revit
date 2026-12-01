@@ -648,7 +648,7 @@ namespace RevoBIM.UI.ClashAnalysis
             search = (TextBox)window.FindName("ViewSearch");
             openBtn = (Button)window.FindName("OpenBtn");
             CaTable.Setup(grid, ViewCols, table);
-            search.TextChanged += (s, a) => Fill();
+            search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => Fill());
             onLevel.Click += (s, a) => Fill();
             grid.MouseDoubleClick += (s, a) => Open();
             openBtn.Click += (s, a) => Open();

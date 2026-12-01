@@ -16,7 +16,7 @@ namespace RevoBIM.Tools.ExcelForRevit
     public static partial class Efr
     {
         /// <summary>Tool version (efr_core.__version__).</summary>
-        public const string Version = "1.20.0";
+        public const string Version = "1.20.1";
 
         /// <summary>Why the Excel layer could not load (Python EXCEL_ERROR). Empty when it loaded.
         /// Nothing in the C# port can fail to load that layer, so this stays empty.</summary>

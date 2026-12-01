@@ -1002,8 +1002,8 @@ namespace RevoBIM.UI.SheetManager
             F<CheckBox>("PickedOnlyBox").Unchecked += (s, e) => ShtmUi.Safe(PickedOnlyChanged);
             F<ListBox>("TemplateList").SelectionChanged += (s, e) => ShtmUi.Safe(PaintTemplateButtons);
             F<ComboBox>("FindPresetBox").SelectionChanged += (s, e) => ShtmUi.Safe(FindPresetPicked);
-            F<TextBox>("SourceSearch").TextChanged += (s, e) => ShtmUi.Safe(FilterSources);
-            F<TextBox>("TemplateSearch").TextChanged += (s, e) => ShtmUi.Safe(FilterTemplates);
+            F<TextBox>("SourceSearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => ShtmUi.Safe(FilterSources));
+            F<TextBox>("TemplateSearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => ShtmUi.Safe(FilterTemplates));
             F<ComboBox>("FamilyFilter").SelectionChanged += (s, e) => ShtmUi.Safe(() =>
             {
                 FillTypeFilter();

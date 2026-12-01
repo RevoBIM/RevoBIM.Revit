@@ -321,7 +321,7 @@ namespace RevoBIM.UI.LevelManager
             Btn("ReadSelBtn").Click += Click("read selection", RefreshSelection);
             Btn("ClearSelBtn").Click += Click("clear selection", OnClearSelection);
             Btn("SetLevelBtn").Click += Click("set level", OnSetLevel);
-            ((TextBox)Find("AutoLevelSearch")).TextChanged += (s, a) => Try("level search", () => OnAutoLevelSearch(((TextBox)s).Text));
+            ((TextBox)Find("AutoLevelSearch")).TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => Try("level search", () => OnAutoLevelSearch(((TextBox)s).Text)));
             ((ListBox)Find("AutoLevelList")).SelectionChanged += (s, a) => Try("level pick", OnAutoLevelPick);
             themeBtn.Click += Click("theme", OnTheme);
             debugChk.Click += Click("debug", OnDebug);

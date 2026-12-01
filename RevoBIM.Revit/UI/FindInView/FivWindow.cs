@@ -338,8 +338,8 @@ namespace RevoBIM.UI.FindInView
             F<Button>("ShowMeBtn").Click += (s, a) => ShowMe();
             F<Button>("TypeAll").Click += (s, a) => { foreach (CheckBox box in typeBoxes.Values) box.IsChecked = true; };
             F<Button>("TypeNone").Click += (s, a) => { foreach (CheckBox box in typeBoxes.Values) box.IsChecked = false; };
-            F<TextBox>("TypeSearch").TextChanged += (s, a) => FillTypeList(F<TextBox>("TypeSearch").Text ?? "");
-            F<TextBox>("SearchBox").TextChanged += (s, a) => Refresh();
+            F<TextBox>("TypeSearch").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => FillTypeList(F<TextBox>("TypeSearch").Text ?? ""));
+            F<TextBox>("SearchBox").TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => Refresh());
             F<CheckBox>("ChkShowAll").Checked += (s, a) => ShowAllChanged();
             F<CheckBox>("ChkShowAll").Unchecked += (s, a) => ShowAllChanged();
             F<TextBox>("IdBox").TextChanged += (s, a) => IdTyped();

@@ -660,7 +660,7 @@ namespace RevoBIM.UI.SheetManager
                     listing.Items.Add(item);
                 }
             };
-            search.TextChanged += (s, e) => ShtmUi.Safe(() => fill(search.Text ?? ""));
+            search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => ShtmUi.Safe(() => fill(search.Text ?? "")));
             popup.Closed += (s, e) => ShtmUi.Safe(() =>
             {
                 var columns = new List<string>(ShtmGridState.FixedColumns);

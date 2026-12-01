@@ -193,11 +193,11 @@ namespace RevoBIM.UI.SpaceCreator
             SetText(chrome, "DialogIntro", "Every room in the chosen source. Ctrl-click or Shift-click for several, then Add Selected.");
             Action update = () => SetText(chrome, "DialogStatus", table.Visible.Count + " of " + rows.Count + " rooms shown, " +
                                                                    table.List.SelectedItems.Count + " selected");
-            search.TextChanged += (s, a) =>
+            search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) =>
             {
                 table.Search(search.Text);
                 update();
-            };
+            });
             table.List.SelectionChanged += (s, a) => update();
 
             var ok = (Button)chrome.Find("DialogOk");

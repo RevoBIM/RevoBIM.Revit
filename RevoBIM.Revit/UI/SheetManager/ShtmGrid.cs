@@ -372,7 +372,7 @@ namespace RevoBIM.UI.SheetManager
             {
                 if (popup.IsOpen) fill(search.Text ?? "");
             });
-            search.TextChanged += (s, e) => ShtmUi.Safe(() => fill(search.Text ?? ""));
+            search.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, e) => ShtmUi.Safe(() => fill(search.Text ?? "")));
             allButton.Click += ShtmUi.Click(() =>
             {
                 state.Filters.Remove(key);
