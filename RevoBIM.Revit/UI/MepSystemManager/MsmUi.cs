@@ -38,13 +38,14 @@ namespace RevoBIM.UI.MepSystemManager
 
         public static readonly Dictionary<string, string> Dark = new Dictionary<string, string>
         {
-            { "Bg", "#232326" }, { "Card", "#2B2B2E" }, { "Field", "#1C1C1F" }, { "Bar", "#1C1C1F" }, { "Edge", "#3E3E42" }, { "WinEdge", "#4A4A50" },
-            { "Text", "#E4E4E4" }, { "Muted", "#9A9A9E" }, { "Blue", "#4FA3E3" }, { "Orange", "#E8912D" }, { "OrangeHover", "#F2A24A" },
-            { "Green", "#3FA75A" }, { "GreenHover", "#4EC06D" }, { "BlueHover", "#6BB6EC" }, { "Red", "#D9534F" }, { "RedWash", "#3A2426" },
-            { "OrangeWash", "#3B2F1E" }, { "Type0", "#4FA3E3" }, { "Type1", "#E8912D" }, { "Type2", "#3FA75A" }, { "Type3", "#C678DD" },
+            // the house dark theme (the blue-grey slate the other RevoBIM tools use), not the pyRevit tool's charcoal
+            { "Bg", "#3C4454" }, { "Card", "#323C48" }, { "Field", "#2D3441" }, { "Bar", "#222933" }, { "Edge", "#48525F" }, { "WinEdge", "#515C6B" },
+            { "Text", "#EEF0F4" }, { "Muted", "#A4AAB1" }, { "Blue", "#5AAEEB" }, { "Orange", "#E8912D" }, { "OrangeHover", "#F2A24A" },
+            { "Green", "#3FA75A" }, { "GreenHover", "#4EC06D" }, { "BlueHover", "#7DC0F0" }, { "Red", "#D9534F" }, { "RedWash", "#4A2B30" },
+            { "OrangeWash", "#5C4B30" }, { "Type0", "#5AAEEB" }, { "Type1", "#E8912D" }, { "Type2", "#3FA75A" }, { "Type3", "#C678DD" },
             { "Type4", "#E5C07B" }, { "Type5", "#56B6C2" }, { "Type6", "#FF79C6" }, { "Type7", "#98C379" }, { "Type8", "#B08968" },
-            { "Type9", "#C8CDD3" }, { "Select", "#2B5473" }, { "Hover", "#333338" }, { "RowAlt", "#202023" }, { "OnAccent", "#FFFFFF" },
-            { "GroupHead", "#28282C" },
+            { "Type9", "#C8CDD3" }, { "Select", "#3A7392" }, { "Hover", "#444E5E" }, { "RowAlt", "#333B49" }, { "OnAccent", "#FFFFFF" },
+            { "GroupHead", "#29303B" },
         };
 
         public static readonly Dictionary<string, string> Light = new Dictionary<string, string>

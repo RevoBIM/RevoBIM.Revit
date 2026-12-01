@@ -308,19 +308,28 @@ namespace RevoBIM.UI.MepSystemManager
                 List<MsmRow> passing = MsmCore.FilterRows(Rows, ColKeywords, ColTicks, Host.GlobalSearch());
                 if (Host.IssuesOnly()) passing = passing.Where(r => r.Flag).ToList();
                 VisibleRows = MsmCore.SortRows(passing, SortStack);
-                Table.Rows.Clear();
                 Dictionary<string, int> colours = Host.TypeColoursNow();
-                foreach (MsmRow row in VisibleRows)
+                // one change notification for the whole refill instead of one per row cleared and one per row added
+                Table.BeginLoadData();
+                try
                 {
-                    DataRow data = Table.NewRow();
-                    foreach (string field in Fields) data[field] = MsmCore.CellText(row, field);
-                    data["key"] = row.Key;
-                    data["pend"] = row.Pend ? "1" : "";
-                    data["mixed"] = row.Mixed ? "1" : "";
-                    int colour;
-                    data["tcol"] = row.Ptype != null && colours.TryGetValue(row.Ptype, out colour) ? colour.ToString() : "";
-                    data["flag"] = row.Flag ? "1" : "";
-                    Table.Rows.Add(data);
+                    Table.Rows.Clear();
+                    foreach (MsmRow row in VisibleRows)
+                    {
+                        DataRow data = Table.NewRow();
+                        foreach (string field in Fields) data[field] = MsmCore.CellText(row, field);
+                        data["key"] = row.Key;
+                        data["pend"] = row.Pend ? "1" : "";
+                        data["mixed"] = row.Mixed ? "1" : "";
+                        int colour;
+                        data["tcol"] = row.Ptype != null && colours.TryGetValue(row.Ptype, out colour) ? colour.ToString() : "";
+                        data["flag"] = row.Flag ? "1" : "";
+                        Table.Rows.Add(data);
+                    }
+                }
+                finally
+                {
+                    Table.EndLoadData();
                 }
                 Grid.SelectedItems.Clear();
                 if (keep.Count > 0)

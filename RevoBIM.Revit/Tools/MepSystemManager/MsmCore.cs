@@ -160,7 +160,7 @@ namespace RevoBIM.Tools.MepSystemManager
     public static partial class MsmCore
     {
         /// <summary>The tool's own version: the pyRevit 3.9.0 port.</summary>
-        public const string Version = "3.9.1";
+        public const string Version = "3.9.2";
         public const string ToolName = "MEP System Manager";
         public const string SettingsName = "mep_system_manager.txt";
         public const string DebugName = "mep_system_manager_debug.txt";
@@ -761,10 +761,13 @@ namespace RevoBIM.Tools.MepSystemManager
                 {
                     Building b = pair.Value[key];
                     MsmRow row = b.Row;
-                    var known = b.Sizes.Where(s => s.Key != null && !string.IsNullOrEmpty(s.Value)).ToList();
+                    // a row can hold thousands of elements of a handful of sizes: the distinct (number, text) pairs are sorted, not every
+                    // element's - identical pairs sort together, so the result is the same
+                    var known = b.Sizes.Where(s => s.Key != null && !string.IsNullOrEmpty(s.Value)).Distinct().ToList();
                     var sizeTexts = new List<string>();
+                    var seenTexts = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var s in known.OrderBy(s => s.Key.Value).ThenBy(s => new NatKey(s.Value)))
-                        if (!sizeTexts.Contains(s.Value)) sizeTexts.Add(s.Value);
+                        if (seenTexts.Add(s.Value)) sizeTexts.Add(s.Value);
                     row.System = Summarise(b.SystemsSeen, "systems");
                     row.Ptype = Summarise(b.Types, "types");
                     if (sizeTexts.Count == 1) row.Size = sizeTexts[0];

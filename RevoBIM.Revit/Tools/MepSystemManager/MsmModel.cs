@@ -37,16 +37,37 @@ namespace RevoBIM.Tools.MepSystemManager
             return RevitCompat.Id(number);
         }
 
+        // Enum.TryParse is a reflection walk over thousands of members, and the read asks for the same few names on every element:
+        // each name is parsed once and kept.
+        private static readonly Dictionary<string, BuiltInParameter?> BipCache = new Dictionary<string, BuiltInParameter?>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, BuiltInCategory?> BicCache = new Dictionary<string, BuiltInCategory?>(StringComparer.Ordinal);
+
         public static BuiltInParameter? Bip(string name)
         {
-            BuiltInParameter value;
-            return Enum.TryParse(name, out value) ? value : (BuiltInParameter?)null;
+            if (name == null) return null;
+            lock (BipCache)
+            {
+                BuiltInParameter? found;
+                if (BipCache.TryGetValue(name, out found)) return found;
+                BuiltInParameter value;
+                found = Enum.TryParse(name, out value) ? value : (BuiltInParameter?)null;
+                BipCache[name] = found;
+                return found;
+            }
         }
 
         public static BuiltInCategory? Bic(string name)
         {
-            BuiltInCategory value;
-            return Enum.TryParse(name, out value) ? value : (BuiltInCategory?)null;
+            if (name == null) return null;
+            lock (BicCache)
+            {
+                BuiltInCategory? found;
+                if (BicCache.TryGetValue(name, out found)) return found;
+                BuiltInCategory value;
+                found = Enum.TryParse(name, out value) ? value : (BuiltInCategory?)null;
+                BicCache[name] = found;
+                return found;
+            }
         }
 
         public static string ElemName(Element element)
@@ -181,9 +202,28 @@ namespace RevoBIM.Tools.MepSystemManager
             return output;
         }
 
+        /// <summary>
+        /// Set only for the length of one <see cref="Read"/>: a tray or conduit's service is asked for by the run labelling, the record and
+        /// the fitting check, and by every neighbour the run walk passes, so it is worked out once per element per read. Nothing can
+        /// change the model inside a read, and outside one there is no cache, so a later call always sees the model as it is.
+        /// </summary>
+        [ThreadStatic] private static Dictionary<long, string> serviceCache;
+
         public static string ServiceOf(Element element, MsmSettings settings)
         {
             if (element == null) return "";
+            Dictionary<long, string> cache = serviceCache;
+            if (cache == null) return ServiceUncached(element, settings);
+            long id = Eid(element.Id);
+            string found;
+            if (cache.TryGetValue(id, out found)) return found;
+            found = ServiceUncached(element, settings);
+            cache[id] = found;
+            return found;
+        }
+
+        private static string ServiceUncached(Element element, MsmSettings settings)
+        {
             if (settings != null && settings.Get("group_by") == "param")
             {
                 string name = settings.Get("group_param", "") ?? "";
@@ -378,7 +418,23 @@ namespace RevoBIM.Tools.MepSystemManager
 
         public static MsmSnapshot Read(Document doc, MsmSettings settings, View view, string domain)
         {
+            Dictionary<long, string> outer = serviceCache;
+            serviceCache = new Dictionary<long, string>();
+            try
+            {
+                return ReadUncached(doc, settings, view, domain);
+            }
+            finally
+            {
+                serviceCache = outer;
+            }
+        }
+
+        private static MsmSnapshot ReadUncached(Document doc, MsmSettings settings, View view, string domain)
+        {
             var snap = new MsmSnapshot();
+            // a type's own value of the grouping parameter, looked up once per type rather than once per element that falls back to it
+            var typeGroupText = new Dictionary<long, string>();
             string groupBy = settings.Get("group_by", "system_type");
             string groupParam = settings.Get("group_param", "");
             string systemFrom = settings.Get("system_from", "");
@@ -462,9 +518,15 @@ namespace RevoBIM.Tools.MepSystemManager
                     string text = ParamText(curve, groupParam);
                     if (text.Length == 0)
                     {
+                        long typeKey = 0;
                         try
                         {
-                            text = ParamText(doc.GetElement(curve.GetTypeId()), groupParam);
+                            typeKey = Eid(curve.GetTypeId());
+                            if (!typeGroupText.TryGetValue(typeKey, out text))
+                            {
+                                text = ParamText(doc.GetElement(curve.GetTypeId()), groupParam);
+                                typeGroupText[typeKey] = text;
+                            }
                         }
                         catch (Exception)
                         {
@@ -530,8 +592,9 @@ namespace RevoBIM.Tools.MepSystemManager
                     try
                     {
                         BuiltInCategory? bic = Bic(name);
+                        // enumerated lazily: ToElements() first would wrap every fitting in the model to keep the first few
                         if (bic != null)
-                            samples.AddRange(new FilteredElementCollector(doc).OfCategory(bic.Value).WhereElementIsNotElementType().ToElements().Take(sample));
+                            samples.AddRange(new FilteredElementCollector(doc).OfCategory(bic.Value).WhereElementIsNotElementType().Take(sample));
                     }
                     catch (Exception)
                     {
@@ -1328,11 +1391,14 @@ namespace RevoBIM.Tools.MepSystemManager
 
         public void Read(Element pipe, MsmRecord record)
         {
-            record.OpenEnds = OpenEnds(pipe);
+            // one pass over the connectors gives both the open ends and the neighbours (OpenEnds and Neighbours each walked them)
+            int openEnds;
+            List<Element> neighbours = ScanConnectors(pipe, out openEnds);
+            record.OpenEnds = openEnds;
             var fittings = new List<long>();
             int mismatch = 0;
             HashSet<object> own = OwnMembership(pipe, record);
-            foreach (Element owner in MsmModel.Neighbours(pipe))
+            foreach (Element owner in neighbours)
             {
                 if (!MsmModel.IsFittingOrAccessory(owner)) continue;
                 long oid = MsmModel.Eid(owner.Id);
@@ -1346,6 +1412,58 @@ namespace RevoBIM.Tools.MepSystemManager
             record.Fittings = fittings;
             record.Mismatch = mismatch;
             record.SizeOk = SizeOk(pipe);
+        }
+
+        /// <summary>The same results as <see cref="OpenEnds"/> and <see cref="MsmModel.Neighbours"/>, from a single walk of the connectors.</summary>
+        private static List<Element> ScanConnectors(Element element, out int openEnds)
+        {
+            openEnds = 0;
+            var output = new List<Element>();
+            if (element == null) return output;
+            var seen = new HashSet<long>();
+            long own = MsmModel.Eid(element.Id);
+            foreach (Connector connector in MsmModel.ConnectorsOf(element))
+            {
+                bool connected;
+                try
+                {
+                    connected = connector.IsConnected;
+                }
+                catch (Exception)
+                {
+                    continue;
+                }
+                if (!connected)
+                {
+                    try
+                    {
+                        if (connector.ConnectorType == ConnectorType.End) openEnds++;
+                    }
+                    catch (Exception)
+                    {
+                    }
+                    continue;
+                }
+                try
+                {
+                    foreach (Connector other in connector.AllRefs)
+                    {
+                        try
+                        {
+                            Element owner = other.Owner;
+                            long oid = MsmModel.Eid(owner.Id);
+                            if (oid != own && seen.Add(oid)) output.Add(owner);
+                        }
+                        catch (Exception)
+                        {
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                }
+            }
+            return output;
         }
 
         public int OpenEnds(Element pipe)

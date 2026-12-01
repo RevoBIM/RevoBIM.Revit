@@ -2,25 +2,25 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- ==================== brushes (dark defaults, replaced by the palette) ==================== -->
-    <SolidColorBrush x:Key="Bg" Color="#232326"/>
-    <SolidColorBrush x:Key="Card" Color="#2B2B2E"/>
-    <SolidColorBrush x:Key="Field" Color="#1C1C1F"/>
-    <SolidColorBrush x:Key="Bar" Color="#1C1C1F"/>
-    <SolidColorBrush x:Key="Edge" Color="#3E3E42"/>
-    <SolidColorBrush x:Key="WinEdge" Color="#4A4A50"/>
-    <SolidColorBrush x:Key="Text" Color="#E4E4E4"/>
-    <SolidColorBrush x:Key="Muted" Color="#9A9A9E"/>
-    <SolidColorBrush x:Key="Blue" Color="#4FA3E3"/>
+    <SolidColorBrush x:Key="Bg" Color="#3C4454"/>
+    <SolidColorBrush x:Key="Card" Color="#323C48"/>
+    <SolidColorBrush x:Key="Field" Color="#2D3441"/>
+    <SolidColorBrush x:Key="Bar" Color="#222933"/>
+    <SolidColorBrush x:Key="Edge" Color="#48525F"/>
+    <SolidColorBrush x:Key="WinEdge" Color="#515C6B"/>
+    <SolidColorBrush x:Key="Text" Color="#EEF0F4"/>
+    <SolidColorBrush x:Key="Muted" Color="#A4AAB1"/>
+    <SolidColorBrush x:Key="Blue" Color="#5AAEEB"/>
     <SolidColorBrush x:Key="Orange" Color="#E8912D"/>
     <SolidColorBrush x:Key="OrangeHover" Color="#F2A24A"/>
     <SolidColorBrush x:Key="Green" Color="#3FA75A"/>
     <SolidColorBrush x:Key="GreenHover" Color="#4EC06D"/>
-    <SolidColorBrush x:Key="BlueHover" Color="#6BB6EC"/>
+    <SolidColorBrush x:Key="BlueHover" Color="#7DC0F0"/>
     <SolidColorBrush x:Key="Red" Color="#D9534F"/>
-    <SolidColorBrush x:Key="RedWash" Color="#3A2426"/>
-    <SolidColorBrush x:Key="OrangeWash" Color="#3B2F1E"/>
+    <SolidColorBrush x:Key="RedWash" Color="#4A2B30"/>
+    <SolidColorBrush x:Key="OrangeWash" Color="#5C4B30"/>
     <!-- a colour per type: the Type column's bar and the heading's type list -->
-    <SolidColorBrush x:Key="Type0" Color="#4FA3E3"/>
+    <SolidColorBrush x:Key="Type0" Color="#5AAEEB"/>
     <SolidColorBrush x:Key="Type1" Color="#E8912D"/>
     <SolidColorBrush x:Key="Type2" Color="#3FA75A"/>
     <SolidColorBrush x:Key="Type3" Color="#C678DD"/>
@@ -30,11 +30,11 @@
     <SolidColorBrush x:Key="Type7" Color="#98C379"/>
     <SolidColorBrush x:Key="Type8" Color="#B08968"/>
     <SolidColorBrush x:Key="Type9" Color="#C8CDD3"/>
-    <SolidColorBrush x:Key="Select" Color="#2B5473"/>
-    <SolidColorBrush x:Key="Hover" Color="#333338"/>
-    <SolidColorBrush x:Key="RowAlt" Color="#202023"/>
+    <SolidColorBrush x:Key="Select" Color="#3A7392"/>
+    <SolidColorBrush x:Key="Hover" Color="#444E5E"/>
+    <SolidColorBrush x:Key="RowAlt" Color="#333B49"/>
     <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="GroupHead" Color="#28282C"/>
+    <SolidColorBrush x:Key="GroupHead" Color="#29303B"/>
 
     <!-- ==================== resize grips ==================== -->
     <Style x:Key="GripThumb" TargetType="Thumb">
