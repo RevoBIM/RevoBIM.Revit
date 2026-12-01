@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.44.1</Version>
+    <Version>0.45.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -350,6 +350,12 @@
     <Page Remove="UI\SheetManager\Layouts\**" />
     <None Remove="UI\SheetManager\Layouts\**" />
     <EmbeddedResource Include="UI\SheetManager\Layouts\*.xaml" LogicalName="RevoBIM.UI.SheetManager.Layouts.%(Filename)%(Extension)" />
+  <!-- Space Name To Element layouts: SpaceNameToElement.xaml (the pyRevit layout on the house chrome), Message.xaml and Theme.xaml
+       (the dark palette shared with the other RevoBIM tools), loaded at runtime by UI\SpaceNameToElement\SnteWindow.cs.
+       Embedded as RevoBIM.UI.SpaceNameToElement.Layouts.<file>. -->
+    <Page Remove="UI\SpaceNameToElement\Layouts\**" />
+    <None Remove="UI\SpaceNameToElement\Layouts\**" />
+    <EmbeddedResource Include="UI\SpaceNameToElement\Layouts\*.xaml" LogicalName="RevoBIM.UI.SpaceNameToElement.Layouts.%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- Per-user deploy for the version being built: no admin rights needed. Copies the DLL and writes the .addin manifest. -->
   <Target Name="DeployAddin" AfterTargets="Build">
