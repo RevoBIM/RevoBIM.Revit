@@ -739,13 +739,27 @@ namespace RevoBIM
                 Image = Icon("FamilyViewer", 16),
             };
 
+            var sheetManager = new PushButtonData(
+                "RevoBIM_SheetManager", "Sheet Manager", dll, typeof(Commands.SheetManagerCommand).FullName)
+            {
+                ToolTip = "RevoBIM Sheet Manager. Every sheet in the project in one table with the parameter columns you choose, Excel style " +
+                          "column search and tick filters, and up to three levels of grouping you can cascade open and shut.\n\n" +
+                          "Select any number of sheets and duplicate them together with the views on them - dependent views keep their parent " +
+                          "and the rest of the family, new sheet numbers, names and view names come from find and replace rules with a live " +
+                          "preview, and the project browser grouping is set as they are made.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("SheetManager", 32),
+                Image = Icon("SheetManager", 16),
+            };
+
             // BIM Tools (first on the panel): Filter Manager, Model Cleanup, Workset Management, View Manager, View Template
-            // Manager, Level Manager, Space Creator, Family Management Placer, Style Manager, ParaManager, MEP System Manager and
-            // Family Viewer.
+            // Manager, Level Manager, Space Creator, Family Management Placer, Style Manager, ParaManager, MEP System Manager,
+            // Family Viewer and Sheet Manager.
             var bimTools = new PulldownButtonData("RevoBIM_BIMTools", "BIM\nTools")
             {
                 ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, View Template Manager, " +
-                          "Level Manager, Space Creator, Family Management Placer, Style Manager, ParaManager, MEP System Manager and Family Viewer.",
+                          "Level Manager, Space Creator, Family Management Placer, Style Manager, ParaManager, MEP System Manager, Family Viewer " +
+                          "and Sheet Manager.",
                 LargeImage = Icon("BIMToolsFolder", 32),
                 Image = Icon("BIMToolsFolder", 16),
             };
@@ -762,6 +776,7 @@ namespace RevoBIM
             bimToolsButton?.AddPushButton(paraManager);
             bimToolsButton?.AddPushButton(mepSystemManager);
             bimToolsButton?.AddPushButton(familyViewer);
+            bimToolsButton?.AddPushButton(sheetManager);
             management.AddItem(excelForRevit);
             management.AddItem(legendCreator);
             var familyFindReplace = new PushButtonData(
