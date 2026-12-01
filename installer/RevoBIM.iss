@@ -140,6 +140,9 @@ const
 var
   RevitPage: TWizardPage;
   RevitStatus: TNewStaticText;
+  // Revit versions that hold an earlier RevoBIM build the user chose to remove rather than update
+  // (comma separated, e.g. ',2023,'); cleared in ssPostInstall.
+  RemoveYears: String;
 
 // ---------------------------------------------------------------- helpers
 
@@ -157,6 +160,36 @@ end;
 function RevitFolderFound(Year: String): Boolean;
 begin
   Result := DirExists(ExpandConstant('{commonpf64}\Autodesk\Revit ') + Year);
+end;
+
+// Where an earlier install (or a developer build) put one Revit version's DLL. DefaultDirName, spelled
+// out: {app} cannot be expanded before the wizard has its directory.
+function YearDir(Year: String): String;
+begin
+  Result := ExpandConstant('{userappdata}\RevoBIM\') + Year;
+end;
+
+function ManifestFile(Year: String): String;
+begin
+  Result := ExpandConstant('{userappdata}\Autodesk\Revit\Addins\') + Year + '\RevoBIM.addin';
+end;
+
+// True when this Revit version already loads some RevoBIM build: the manifest or a DLL (including the
+// name before the project was renamed) is there.
+function RevoBimInstalledFor(Year: String): Boolean;
+begin
+  Result := FileExists(ManifestFile(Year)) or
+            FileExists(YearDir(Year) + '\RevoBIM.Revit.dll') or
+            FileExists(YearDir(Year) + '\RevoBIM.Revit2024.dll');
+end;
+
+// Take an earlier RevoBIM build out of one Revit version: its manifest (so Revit stops loading it)
+// and its DLL folder. Settings and logs in %AppData%\RevoBIM are left alone.
+procedure RemoveOldBuild(Year: String);
+begin
+  DeleteFile(ManifestFile(Year));
+  DelTree(YearDir(Year), True, True, True);
+  Log('Removed the earlier RevoBIM build from Revit ' + Year);
 end;
 
 // A word-wrapped text label placed at pixel position (all values already scaled).
@@ -311,16 +344,52 @@ begin
   WizardForm.TypesCombo.Visible := False;
   WizardForm.ComponentsDiskSpaceLabel.Visible := False;
 
+  // Ticked: every Revit version found on this PC, and every version that already has a RevoBIM build,
+  // so an upgrade brings them all to this version rather than leaving an old build behind.
   Years[0] := '2023'; Years[1] := '2024'; Years[2] := '2025'; Years[3] := '2026'; Years[4] := '2027';
   AnyFound := False;
   for I := 0 to 4 do
-    if RevitFolderFound(Years[I]) then AnyFound := True;
+    if RevitFolderFound(Years[I]) or RevoBimInstalledFor(Years[I]) then AnyFound := True;
   if AnyFound then
     for I := 0 to 4 do
     begin
-      WizardForm.ComponentsList.Checked[I] := RevitFolderFound(Years[I]);
-      if RevitFolderFound(Years[I]) then
+      WizardForm.ComponentsList.Checked[I] := RevitFolderFound(Years[I]) or RevoBimInstalledFor(Years[I]);
+      if RevoBimInstalledFor(Years[I]) then
+        WizardForm.ComponentsList.ItemCaption[I] := 'Revit ' + Years[I] + '   (RevoBIM installed: will be updated)'
+      else if RevitFolderFound(Years[I]) then
         WizardForm.ComponentsList.ItemCaption[I] := 'Revit ' + Years[I] + '   (found on this PC)';
+    end;
+end;
+
+// An unticked Revit version that still has an earlier RevoBIM build: update it too (Yes, the default,
+// also what a silent install does) or take the old build out (No). Never leave a stale build loading.
+// False when the user cancels, to stay on the components page.
+function SettleOldBuilds(): Boolean;
+var
+  Years: array[0..4] of String;
+  I, Answer: Integer;
+begin
+  Result := True;
+  RemoveYears := ',';
+  Years[0] := '2023'; Years[1] := '2024'; Years[2] := '2025'; Years[3] := '2026'; Years[4] := '2027';
+  for I := 0 to 4 do
+    if RevoBimInstalledFor(Years[I]) and not WizardIsComponentSelected('r' + Years[I]) then
+    begin
+      Answer := SuppressibleMsgBox('Revit ' + Years[I] + ' still has an earlier RevoBIM Tools build.' + #13#10#13#10 +
+        'Yes: update it to version {#MyAppVersion} as well.' + #13#10 +
+        'No: remove the old build from Revit ' + Years[I] + ' (your settings are kept).' + #13#10 +
+        'Cancel: go back to the list.',
+        mbConfirmation, MB_YESNOCANCEL, IDYES);
+      if Answer = IDYES then
+        WizardSelectComponents('r' + Years[I])
+      else if Answer = IDNO then
+        RemoveYears := RemoveYears + Years[I] + ','
+      else
+      begin
+        Result := False;
+        RemoveYears := ',';
+        Exit;
+      end;
     end;
 end;
 
@@ -367,7 +436,9 @@ begin
     begin
       MsgBox('Tick at least one Revit version to install for.', mbError, MB_OK);
       Result := False;
-    end;
+    end
+    else
+      Result := SettleOldBuilds();
   end;
 end;
 
@@ -439,9 +510,15 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Years: array[0..4] of String;
+  I: Integer;
 begin
   if CurStep = ssPostInstall then
   begin
+    Years[0] := '2023'; Years[1] := '2024'; Years[2] := '2025'; Years[3] := '2026'; Years[4] := '2027';
+    for I := 0 to 4 do
+      if Pos(',' + Years[I] + ',', RemoveYears) > 0 then RemoveOldBuild(Years[I]);
     if WizardIsComponentSelected('r2023') then WriteManifest('2023');
     if WizardIsComponentSelected('r2024') then WriteManifest('2024');
     if WizardIsComponentSelected('r2025') then WriteManifest('2025');
