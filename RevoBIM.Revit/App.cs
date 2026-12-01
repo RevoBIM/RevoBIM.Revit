@@ -685,12 +685,25 @@ namespace RevoBIM
                 Image = Icon("SpaceCreator", 16),
             };
 
+            var paraManager = new PushButtonData(
+                "RevoBIM_ParaManager", "ParaManager", dll, typeof(Commands.ParaManagerCommand).FullName)
+            {
+                ToolTip = "Project parameters, their categories and shared parameter file editing, in one window.\n\n" +
+                          "Parameters: every project and shared parameter with Discipline, Type, Group Under and Instance/Type; add new " +
+                          "ones by hand or from a shared parameter file, Excel export and import, batch actions. Categories: assign to one " +
+                          "or many parameters, with saved category groups. Shared Editor: load, edit, duplicate, delete, new GUID, groups " +
+                          "and rename, saved through Save As. Nothing is written to the model until Apply. Opens modeless.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("ParaManager", 32),
+                Image = Icon("ParaManager", 16),
+            };
+
             // BIM Tools (first on the panel): Filter Manager, Model Cleanup, Workset Management, View Manager, View Template
-            // Manager, Level Manager, Space Creator, Family Management Placer and Style Manager.
+            // Manager, Level Manager, Space Creator, Family Management Placer, Style Manager and ParaManager.
             var bimTools = new PulldownButtonData("RevoBIM_BIMTools", "BIM\nTools")
             {
                 ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, View Template Manager, " +
-                          "Level Manager, Space Creator, Family Management Placer and Style Manager.",
+                          "Level Manager, Space Creator, Family Management Placer, Style Manager and ParaManager.",
                 LargeImage = Icon("BIMToolsFolder", 32),
                 Image = Icon("BIMToolsFolder", 16),
             };
@@ -704,6 +717,7 @@ namespace RevoBIM
             bimToolsButton?.AddPushButton(spaceCreator);
             bimToolsButton?.AddPushButton(familyManagementPlacer);
             bimToolsButton?.AddPushButton(styleManager);
+            bimToolsButton?.AddPushButton(paraManager);
             management.AddItem(excelForRevit);
             management.AddItem(legendCreator);
             var familyFindReplace = new PushButtonData(

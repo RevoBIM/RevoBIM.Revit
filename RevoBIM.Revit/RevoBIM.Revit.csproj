@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.40.1</Version>
+    <Version>0.41.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -315,6 +315,13 @@
     <Page Remove="UI\Wires\Layouts\**" />
     <None Remove="UI\Wires\Layouts\**" />
     <EmbeddedResource Include="UI\Wires\Layouts\*.xaml" LogicalName="RevoBIM.UI.Wires.Layouts.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <!-- ParaManager layouts: the pyRevit XAML verbatim (it names no handlers; the header is injected at @@HEADER@@), loaded at runtime by
+       UI\ParaManager\PmUi.cs. Embedded as RevoBIM.UI.ParaManager.Layouts.<file>. -->
+  <ItemGroup>
+    <Page Remove="UI\ParaManager\Layouts\**" />
+    <None Remove="UI\ParaManager\Layouts\**" />
+    <EmbeddedResource Include="UI\ParaManager\Layouts\*.xaml" LogicalName="RevoBIM.UI.ParaManager.Layouts.%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- Per-user deploy for the version being built: no admin rights needed. Copies the DLL and writes the .addin manifest. -->
   <Target Name="DeployAddin" AfterTargets="Build">
