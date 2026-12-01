@@ -18,6 +18,8 @@ namespace RevoBIM
 
             // Addin Manager's dockable pane: Revit only accepts a registration while it is starting up.
             UI.AddinManager.AmDock.Register(app);
+            // Family Viewer's dockable pane, for the same reason: an empty host the ribbon button fills.
+            UI.FamilyViewer.FvDock.Register(app);
 
             string dll = Assembly.GetExecutingAssembly().Location;
 
@@ -719,12 +721,31 @@ namespace RevoBIM
                 Image = Icon("MepSystemManager", 16),
             };
 
+            var familyViewer = new PushButtonData(
+                "RevoBIM_FamilyViewer", "Family Viewer", dll, typeof(Commands.FamilyViewerCommand).FullName)
+            {
+                ToolTip = "RevoBIM Family Viewer. Every family and type in the project in one list, grouped by family then type, with the " +
+                          "family image, a live element count, and any project parameter you like as a column.\n\n" +
+                          "Filter by category, by the active view and by phase. Pick families or types and select every instance of them " +
+                          "across the project or in the active view.\n\n" +
+                          "Double click a cell to edit it in place, or right click a set of rows for batch rename with find and replace, a " +
+                          "prefix and a suffix. Changes are staged and nothing is written until Apply. The place button on each row hands " +
+                          "you Revit's own placement command.\n\n" +
+                          "Export the list to Excel, edit the orange cells, and import it back.\n\n" +
+                          "The window docks into Revit's own pane beside Project Browser, stretches by its own edges, goes full screen with " +
+                          "F11, and shrinks to the taskbar with Ctrl+Shift+H. Dark and light follow Revit's own canvas.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("FamilyViewer", 32),
+                Image = Icon("FamilyViewer", 16),
+            };
+
             // BIM Tools (first on the panel): Filter Manager, Model Cleanup, Workset Management, View Manager, View Template
-            // Manager, Level Manager, Space Creator, Family Management Placer, Style Manager, ParaManager and MEP System Manager.
+            // Manager, Level Manager, Space Creator, Family Management Placer, Style Manager, ParaManager, MEP System Manager and
+            // Family Viewer.
             var bimTools = new PulldownButtonData("RevoBIM_BIMTools", "BIM\nTools")
             {
                 ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, View Template Manager, " +
-                          "Level Manager, Space Creator, Family Management Placer, Style Manager, ParaManager and MEP System Manager.",
+                          "Level Manager, Space Creator, Family Management Placer, Style Manager, ParaManager, MEP System Manager and Family Viewer.",
                 LargeImage = Icon("BIMToolsFolder", 32),
                 Image = Icon("BIMToolsFolder", 16),
             };
@@ -740,6 +761,7 @@ namespace RevoBIM
             bimToolsButton?.AddPushButton(styleManager);
             bimToolsButton?.AddPushButton(paraManager);
             bimToolsButton?.AddPushButton(mepSystemManager);
+            bimToolsButton?.AddPushButton(familyViewer);
             management.AddItem(excelForRevit);
             management.AddItem(legendCreator);
             var familyFindReplace = new PushButtonData(

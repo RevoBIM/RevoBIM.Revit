@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.42.0</Version>
+    <Version>0.43.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -336,6 +336,13 @@
     <Page Remove="UI\MepSystemManager\Layouts\**" />
     <None Remove="UI\MepSystemManager\Layouts\**" />
     <EmbeddedResource Include="UI\MepSystemManager\Layouts\*.xaml" LogicalName="RevoBIM.UI.MepSystemManager.Layouts.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <!-- Family Viewer layouts: the pyRevit XAML verbatim (it names no handlers), loaded at runtime by UI\FamilyViewer\FvUi.cs.
+       Embedded as RevoBIM.UI.FamilyViewer.Layouts.<file>. -->
+  <ItemGroup>
+    <Page Remove="UI\FamilyViewer\Layouts\**" />
+    <None Remove="UI\FamilyViewer\Layouts\**" />
+    <EmbeddedResource Include="UI\FamilyViewer\Layouts\*.xaml" LogicalName="RevoBIM.UI.FamilyViewer.Layouts.%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- Per-user deploy for the version being built: no admin rights needed. Copies the DLL and writes the .addin manifest. -->
   <Target Name="DeployAddin" AfterTargets="Build">
