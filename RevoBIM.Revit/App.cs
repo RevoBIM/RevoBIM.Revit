@@ -708,12 +708,23 @@ namespace RevoBIM
                 Image = Icon("ParaManager", 16),
             };
 
+            var mepSystemManager = new PushButtonData(
+                "RevoBIM_MepSystemManager", "MEP System Manager", dll, typeof(Commands.MepSystemManagerCommand).FullName)
+            {
+                ToolTip = "RevoBIM MEP System Manager. A tab each for pipes, ducts and containment: every system grouped by service type, " +
+                          "sorted and filtered by system or run, type, size and count; checks and type standards; isolate the selection in " +
+                          "a 3D view; change the type of the selection while keeping the parameter data chosen in Settings; export to Excel.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("MepSystemManager", 32),
+                Image = Icon("MepSystemManager", 16),
+            };
+
             // BIM Tools (first on the panel): Filter Manager, Model Cleanup, Workset Management, View Manager, View Template
-            // Manager, Level Manager, Space Creator, Family Management Placer, Style Manager and ParaManager.
+            // Manager, Level Manager, Space Creator, Family Management Placer, Style Manager, ParaManager and MEP System Manager.
             var bimTools = new PulldownButtonData("RevoBIM_BIMTools", "BIM\nTools")
             {
                 ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, View Template Manager, " +
-                          "Level Manager, Space Creator, Family Management Placer, Style Manager and ParaManager.",
+                          "Level Manager, Space Creator, Family Management Placer, Style Manager, ParaManager and MEP System Manager.",
                 LargeImage = Icon("BIMToolsFolder", 32),
                 Image = Icon("BIMToolsFolder", 16),
             };
@@ -728,6 +739,7 @@ namespace RevoBIM
             bimToolsButton?.AddPushButton(familyManagementPlacer);
             bimToolsButton?.AddPushButton(styleManager);
             bimToolsButton?.AddPushButton(paraManager);
+            bimToolsButton?.AddPushButton(mepSystemManager);
             management.AddItem(excelForRevit);
             management.AddItem(legendCreator);
             var familyFindReplace = new PushButtonData(
