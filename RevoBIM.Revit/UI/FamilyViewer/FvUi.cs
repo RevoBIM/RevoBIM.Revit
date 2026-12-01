@@ -866,9 +866,11 @@ namespace RevoBIM.UI.FamilyViewer
         {
             try
             {
+                // somebody else already holds this id: its host is not ours to fill, so the tool opens as a floating window instead
                 if (DockablePane.PaneIsRegistered(PaneId()))
                 {
-                    Registered = true;
+                    Registered = false;
+                    FvCore.Log("dockable pane: id already registered by something else, the tool will open floating");
                     return;
                 }
             }
@@ -880,6 +882,7 @@ namespace RevoBIM.UI.FamilyViewer
                 provider = new FvProvider();
                 app.RegisterDockablePane(PaneId(), "RevoBIM Family Viewer", provider);
                 Registered = true;
+                FvCore.Log("dockable pane registered by the add-in (" + FvCore.DockGuid + ")");
             }
             catch (Exception error)
             {

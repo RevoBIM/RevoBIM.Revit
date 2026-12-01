@@ -14,10 +14,14 @@ namespace RevoBIM.Tools.FamilyViewer
     public static class FvCore
     {
         /// <summary>The tool's own version: the pyRevit 2.0.2 port.</summary>
-        public const string Version = "2.0.3";
+        public const string Version = "2.0.4";
         public const string ToolName = "Family Viewer";
         /// <summary>The dockable pane's id - fixed, Revit remembers the pane's position against it (the pyRevit pane used the same).</summary>
-        public const string DockGuid = "7C4B1E62-0F3A-4D18-9E77-51A0C2D4B913";
+        /// <summary>
+        /// The C# add-in's own pane id. Not the pyRevit tool's (7C4B1E62-...): while that extension is still loaded its startup.py registers
+        /// that id first with its own empty host, and the pane showed black.
+        /// </summary>
+        public const string DockGuid = "3E9A5D27-6B41-4C8F-A2D0-8F17C5B6E204";
         public const string SettingsFile = "family_viewer.txt";
         public const string LogFile = "family_viewer.log";
         public const string ErrorFile = "family_viewer_last_error.txt";
