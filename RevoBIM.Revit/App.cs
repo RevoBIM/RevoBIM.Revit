@@ -27,7 +27,7 @@ namespace RevoBIM
             RibbonPanel annotation = app.CreateRibbonPanel(TabName, "Annotation");
             var annotationTools = new PulldownButtonData("RevoBIM_AnnotationTools", "Annotation\nTools")
             {
-                ToolTip = "Annotation tools: Number Sequencer, Bulk Rename and Sheet Name Push.",
+                ToolTip = "Annotation tools: Number Sequencer, Tag All, Bulk Rename and Sheet Name Push.",
                 LargeImage = Icon("AnnotationToolsFolder", 32),
                 Image = Icon("AnnotationToolsFolder", 16),
             };
@@ -40,6 +40,16 @@ namespace RevoBIM
                           "table (drag to re-order), isolated with their tags and coloured to match the list, then Run. Revit stays usable while it is open.",
                 LargeImage = Icon("NumberSequencer", 32),
                 Image = Icon("NumberSequencer", 16),
+            });
+            // Tag All (pyRevit: Tag All.pushbutton): tag every family or room across one view or many.
+            annotationToolsButton?.AddPushButton(new PushButtonData(
+                "RevoBIM_TagAll", "Tag All", dll, typeof(Commands.TagAllCommand).FullName)
+            {
+                ToolTip = "Tag every family or room across one view or many. Pick categories, families and types, choose the tag for each, " +
+                          "set the offset, leader and elbow, and place them in one run. Works on linked models as well as this one.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("TagAll", 32),
+                Image = Icon("TagAll", 16),
             });
 
             RibbonPanel coordination = app.CreateRibbonPanel(TabName, "Coordination");

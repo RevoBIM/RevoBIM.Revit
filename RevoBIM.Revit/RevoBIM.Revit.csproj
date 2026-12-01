@@ -192,6 +192,13 @@
     <None Remove="UI\NumberSequencer\Layouts\**" />
     <EmbeddedResource Include="UI\NumberSequencer\Layouts\*.xaml" LogicalName="RevoBIM.UI.NumberSequencer.Layouts.%(Filename)%(Extension)" />
   </ItemGroup>
+  <!-- Tag All layouts: the pyRevit XAML verbatim (it names no handlers; Theme.xaml is merged in after each parses), loaded at runtime by
+       UI\TagAll\TaUi.cs. Embedded as RevoBIM.UI.TagAll.Layouts.<file>. -->
+  <ItemGroup>
+    <Page Remove="UI\TagAll\Layouts\**" />
+    <None Remove="UI\TagAll\Layouts\**" />
+    <EmbeddedResource Include="UI\TagAll\Layouts\*.xaml" LogicalName="RevoBIM.UI.TagAll.Layouts.%(Filename)%(Extension)" />
+  </ItemGroup>
   <!-- Unhide in View layouts: the pyRevit XAML verbatim, loaded at runtime by UI\UnhideInView\UivUi.cs.
        Embedded as RevoBIM.UI.UnhideInView.Layouts.<file>. -->
   <ItemGroup>

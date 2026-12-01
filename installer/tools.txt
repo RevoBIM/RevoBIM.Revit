@@ -8,6 +8,7 @@
 # adding a tool is one line here (plus its button in App.cs). Lines starting with # are ignored.
 
 Annotation|NumberSequencer|Number Sequencer|Number duct and pipe systems into a parameter you choose, branches first then on up the main, and tag them; or order every system in the view in a table and run it.
+Annotation|TagAll|Tag All|Tag every family or room across one view or many: pick the families, the tag for each, the offset, leader and elbow, and place them in one run, in this model or linked ones.
 Coordination|FindInView|Find in View|Select elements, then pick the view to see them in: it opens and zooms to the selection.
 Coordination|MatchOffset|Match Offset|Take the top, middle or bottom offset off one element and put the elements you click next on the same offset; Slope matches a falling pipe run.
 Coordination|NudgeUp|Nudge Up|Raise selected elements by the Nudge increment (default 50mm).
