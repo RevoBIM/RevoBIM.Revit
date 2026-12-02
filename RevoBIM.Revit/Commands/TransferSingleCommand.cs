@@ -36,6 +36,7 @@ namespace RevoBIM.Commands
                 TsWindow live = TsWindow.Current;
                 if (live != null && !live.Closed)
                 {
+                    live.Relist(uiapp);
                     live.BringBack();
                     return Result.Succeeded;
                 }

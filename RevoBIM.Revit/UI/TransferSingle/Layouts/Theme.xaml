@@ -24,6 +24,7 @@
   <SolidColorBrush x:Key="Green" Color="#3FA75A"/>
   <SolidColorBrush x:Key="GreenHover" Color="#4EC06D"/>
   <SolidColorBrush x:Key="Red" Color="#D9534F"/>
+  <SolidColorBrush x:Key="Purple" Color="#B48EF0"/>
   <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="ButtonBg" Color="#46505F"/>
   <SolidColorBrush x:Key="ButtonHover" Color="#55606F"/>
@@ -204,6 +205,7 @@
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="Fill" Value="{DynamicResource Muted}"/>
     <Style.Triggers>
+      <DataTrigger Binding="{Binding State}" Value="active"><Setter Property="Fill" Value="{DynamicResource Purple}"/></DataTrigger>
       <DataTrigger Binding="{Binding State}" Value="hostlink"><Setter Property="Fill" Value="{DynamicResource Blue}"/></DataTrigger>
       <DataTrigger Binding="{Binding State}" Value="open"><Setter Property="Fill" Value="{DynamicResource Green}"/></DataTrigger>
       <DataTrigger Binding="{Binding State}" Value="otherlink"><Setter Property="Fill" Value="{DynamicResource Orange}"/></DataTrigger>
@@ -215,6 +217,7 @@
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
     <Style.Triggers>
+      <DataTrigger Binding="{Binding State}" Value="active"><Setter Property="Foreground" Value="{DynamicResource Purple}"/></DataTrigger>
       <DataTrigger Binding="{Binding State}" Value="hostlink"><Setter Property="Foreground" Value="{DynamicResource Blue}"/></DataTrigger>
       <DataTrigger Binding="{Binding State}" Value="open"><Setter Property="Foreground" Value="{DynamicResource Green}"/></DataTrigger>
       <DataTrigger Binding="{Binding State}" Value="otherlink"><Setter Property="Foreground" Value="{DynamicResource Orange}"/></DataTrigger>
@@ -477,6 +480,10 @@
             </Trigger>
             <Trigger SourceName="bd" Property="IsMouseOver" Value="True">
               <Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBg}"/>
+            </Trigger>
+            <!-- the row a typed letter jumped to -->
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="bd" Property="Background" Value="{DynamicResource SelBg}"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>

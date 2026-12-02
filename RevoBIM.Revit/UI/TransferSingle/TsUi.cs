@@ -22,7 +22,7 @@ namespace RevoBIM.UI.TransferSingle
             { "Edge", "#515C6B" }, { "FrameEdge", "#5A6372" },
             { "Text", "#EEF0F4" }, { "Muted", "#A4AAB1" }, { "Hint", "#7B8290" },
             { "Blue", "#5AAEEB" }, { "Orange", "#E8912D" }, { "Green", "#3FA75A" },
-            { "GreenHover", "#4EC06D" }, { "Red", "#D9534F" }, { "OnAccent", "#FFFFFF" },
+            { "GreenHover", "#4EC06D" }, { "Red", "#D9534F" }, { "OnAccent", "#FFFFFF" }, { "Purple", "#B48EF0" },
             { "ButtonBg", "#46505F" }, { "ButtonHover", "#55606F" },
         };
 
@@ -34,7 +34,7 @@ namespace RevoBIM.UI.TransferSingle
             { "Edge", "#C5CAD1" }, { "FrameEdge", "#AEB4BC" },
             { "Text", "#1E2329" }, { "Muted", "#5F6670" }, { "Hint", "#8A9099" },
             { "Blue", "#1B72BE" }, { "Orange", "#B96A12" }, { "Green", "#2E8546" },
-            { "GreenHover", "#379A52" }, { "Red", "#C0392B" }, { "OnAccent", "#FFFFFF" },
+            { "GreenHover", "#379A52" }, { "Red", "#C0392B" }, { "OnAccent", "#FFFFFF" }, { "Purple", "#7A4FC4" },
             { "ButtonBg", "#E1E5EA" }, { "ButtonHover", "#D2D9E1" },
         };
 

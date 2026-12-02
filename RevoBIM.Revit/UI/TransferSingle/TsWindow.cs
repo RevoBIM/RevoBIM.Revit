@@ -67,7 +67,7 @@ namespace RevoBIM.UI.TransferSingle
         private readonly ProgressBar progBar;
 
         private List<TsDoc> docs = new List<TsDoc>();
-        /// <summary>What the From lists offer: every model in the session except the active one.</summary>
+        /// <summary>What the From lists offer: every model in the session, the active one first (to copy it into other open models).</summary>
         private List<TsDoc> sources = new List<TsDoc>();
         private readonly HashSet<string> tickedTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool targetsSeeded;
@@ -174,6 +174,28 @@ namespace RevoBIM.UI.TransferSingle
             Win.Show();
         }
 
+        /// <summary>
+        /// The ribbon button pressed again (API context): the open models are listed again, so switching the active host
+        /// and pressing the button brings the window back with "This model" and the targets up to date.
+        /// </summary>
+        public void Relist(UIApplication app)
+        {
+            if (busy) return;
+            uiapp = app;
+            try
+            {
+                ListDocuments();
+                foreach (Tab tab in new[] { settingsTab, familiesTab })
+                    if (tab.Doc == null) Prompt(tab);
+                FillTargets();
+                SelectionChanged();
+            }
+            catch (Exception err)
+            {
+                TsLog.Write("relist: failed: " + err.Message);
+            }
+        }
+
         public void BringBack()
         {
             try
@@ -208,7 +230,7 @@ namespace RevoBIM.UI.TransferSingle
         private void ListDocuments()
         {
             docs = TsCore.OpenDocuments(uiapp);
-            sources = docs.Where(d => !d.Active).ToList();
+            sources = docs.ToList();
             if (!targetsSeeded)
             {
                 targetsSeeded = true;
@@ -243,7 +265,7 @@ namespace RevoBIM.UI.TransferSingle
         /// <summary>The tree of a tab with no source: green "choose one", or red when there is nothing to choose.</summary>
         private void Prompt(Tab tab)
         {
-            if (sources.Count == 0)
+            if (!sources.Any(d => !d.Active))
                 tab.Tree.Prompt("No linked models are open.\n\nLoad a link into this model, or open another model in this Revit session, then press Refresh.", "Red");
             else
                 tab.Tree.Prompt("Choose a linked or open model in From above to list its " + (tab == settingsTab ? "settings" : "families") + ".", "Green");
@@ -338,7 +360,7 @@ namespace RevoBIM.UI.TransferSingle
                 var check = new CheckBox
                 {
                     Content = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis },
-                    IsChecked = tickedTargets.Contains(d.Title),
+                    IsChecked = tickedTargets.Contains(d.Title) && !isSource,
                     Margin = new Thickness(0, 3, 0, 3),
                     Tag = d.Title,
                     IsEnabled = !isSource,
@@ -361,9 +383,14 @@ namespace RevoBIM.UI.TransferSingle
             targetsHint.Text = editable.Count + " open for editing" + (links > 0 ? ", " + links + " linked (read only)" : "");
         }
 
+        /// <summary>
+        /// The ticked models open for editing, active or not: Revit writes to a model in the background without it being
+        /// the active view. The shown tab's source is never its own target.
+        /// </summary>
         private List<TsDoc> Targets()
         {
-            return docs.Where(d => d.Editable && tickedTargets.Contains(d.Title) && d.Doc.IsValidObject).ToList();
+            return docs.Where(d => d.Editable && tickedTargets.Contains(d.Title) && d.Doc.IsValidObject &&
+                                   !(current != null && current.Doc != null && current.Doc.Doc.Equals(d.Doc))).ToList();
         }
 
         private void Raise(string what, Action<UIApplication> job)
@@ -568,11 +595,15 @@ namespace RevoBIM.UI.TransferSingle
                     return;
                 }
                 SetBusy(false);
-                // not from inside the event: a modal dialog there leaves the window deaf to clicks afterwards
+                // not from inside the event: a modal dialog there leaves the window deaf to clicks afterwards.
+                // After OK the tool stays open with every tick cleared, ready for the next transfer.
                 RevoChrome.Later(Win, () =>
                 {
                     ShowResult(result);
-                    Win.Close();
+                    settingsTab.Tree.ClearAll();
+                    familiesTab.Tree.ClearAll();
+                    SelectionChanged();
+                    TsLog.Write("run: result shown, ticks cleared");
                 });
             });
         }
@@ -610,7 +641,7 @@ namespace RevoBIM.UI.TransferSingle
                 lines.Add("");
             }
             lines.Add("Took " + r.Seconds.ToString("0.0") + " s. Undo \"RevoBIM Transfer Single\" in a model takes its transfer back " +
-                      "(a family reloaded over an existing one is its own undo step). Press OK to close the tool.");
+                      "(a family reloaded over an existing one is its own undo step). Press OK to go back to the tool; the ticks are cleared.");
             TsDialogs.Alert(this, title, string.Join("\n", lines), brush);
         }
 

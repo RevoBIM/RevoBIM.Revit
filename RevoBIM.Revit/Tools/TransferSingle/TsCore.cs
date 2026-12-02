@@ -47,7 +47,7 @@ namespace RevoBIM.Tools.TransferSingle
         /// <summary>Every word typed must be in the category (group), the name or the note: "duct standard" finds Ducts Types / Standard.</summary>
         public bool Match(string term)
         {
-            return RevoChrome.MatchesText((Group == null ? "" : Group.Name) + " " + Name + " " + Extra, term);
+            return RevoChrome.MatchesText((Group == null ? "" : (Group.Discipline ?? "") + " " + Group.Name) + " " + Name + " " + Extra, term);
         }
     }
 
@@ -55,6 +55,8 @@ namespace RevoBIM.Tools.TransferSingle
     public sealed class TsGroup
     {
         public string Name;
+        /// <summary>Families tab: the discipline heading the category sits under (null on the settings tab).</summary>
+        public string Discipline;
         public readonly List<TsItem> Items = new List<TsItem>();
 
         public TsGroup(string name)
@@ -84,9 +86,10 @@ namespace RevoBIM.Tools.TransferSingle
             foreach (TsItem i in Items) i.Checked = value;
         }
 
+        /// <summary>The category name, with its discipline: "electrical" shows every electrical category whole.</summary>
         public bool OwnMatch(string term)
         {
-            return RevoChrome.MatchesText(Name, term);
+            return RevoChrome.MatchesText((Discipline ?? "") + " " + Name, term);
         }
 
         public bool Match(string term)
@@ -128,7 +131,7 @@ namespace RevoBIM.Tools.TransferSingle
     /// <summary>Reading the open models: the documents, the settings tree and the families tree.</summary>
     public static class TsCore
     {
-        public const string Version = "1.1.0";
+        public const string Version = "1.2.0";
 
         public const string PublishGroup = "Publish Settings";
 
@@ -258,7 +261,7 @@ namespace RevoBIM.Tools.TransferSingle
                     if (isActive)
                     {
                         t.State = TsDoc.StateActive;
-                        t.Note = "This model";
+                        t.Note = "This model (active) - copy into other open models";
                     }
                     else if (!linked)
                     {
@@ -515,7 +518,7 @@ namespace RevoBIM.Tools.TransferSingle
                     TsGroup g;
                     if (!groups.TryGetValue(cat, out g))
                     {
-                        g = new TsGroup(cat);
+                        g = new TsGroup(cat) { Discipline = DisciplineOf(f.FamilyCategory) };
                         groups[cat] = g;
                     }
                     g.Add(new TsItem { Name = f.Name, Kind = TsKind.Family, SourceId = f.Id, Key = FamilyKey(f), Extra = types + " " + Plural(types, "type", "types") });
@@ -525,6 +528,87 @@ namespace RevoBIM.Tools.TransferSingle
                 }
             }
             return Sorted(groups.Values);
+        }
+
+        // ------------------------------------------------------------------
+        //  Disciplines (families tab)
+        // ------------------------------------------------------------------
+
+        public const string DiscTags = "Tags";
+        public const string DiscMechanical = "Mechanical & Plumbing";
+        public const string DiscElectrical = "Electrical";
+        public const string DiscArchitecture = "Architecture";
+        public const string DiscStructure = "Structure";
+        public const string DiscCivil = "Civil";
+        public const string DiscMisc = "Misc";
+
+        /// <summary>The headings in the order shown.</summary>
+        public static readonly string[] Disciplines = { DiscTags, DiscMechanical, DiscElectrical, DiscArchitecture, DiscStructure, DiscCivil, DiscMisc };
+
+        // By BuiltInCategory name, so a category one Revit version lacks costs nothing.
+        private static readonly HashSet<string> Mechanical = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "OST_DuctAccessory", "OST_DuctFitting", "OST_DuctTerminal", "OST_MechanicalEquipment", "OST_MechanicalEquipmentSet",
+            "OST_MechanicalControlDevices", "OST_PipeAccessory", "OST_PipeFitting", "OST_PlumbingFixtures", "OST_PlumbingEquipment",
+            "OST_Sprinklers", "OST_FlexDuctCurves", "OST_FlexPipeCurves", "OST_DuctCurves", "OST_PipeCurves", "OST_FabricationHangers",
+            "OST_FabricationDuctwork", "OST_FabricationPipework", "OST_FabricationContainment",
+        };
+
+        private static readonly HashSet<string> Electrical = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "OST_CableTrayFitting", "OST_ConduitFitting", "OST_CableTray", "OST_Conduit", "OST_CommunicationDevices", "OST_DataDevices",
+            "OST_ElectricalEquipment", "OST_ElectricalFixtures", "OST_FireAlarmDevices", "OST_LightingDevices", "OST_LightingFixtures",
+            "OST_NurseCallDevices", "OST_SecurityDevices", "OST_TelephoneDevices", "OST_AudioVisualDevices", "OST_FireProtection",
+            "OST_ElectricalLoadClassifications",
+        };
+
+        private static readonly HashSet<string> Architecture = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "OST_Doors", "OST_Windows", "OST_Furniture", "OST_FurnitureSystems", "OST_Casework", "OST_Entourage", "OST_SpecialityEquipment",
+            "OST_Columns", "OST_CurtainWallPanels", "OST_CurtainWallMullions", "OST_RailingSupport", "OST_RailingTermination",
+            "OST_StairsRailingBaluster", "OST_Railings", "OST_Signage", "OST_FoodServiceEquipment", "OST_MedicalEquipment",
+            "OST_Roofs", "OST_Ceilings", "OST_Floors", "OST_Walls", "OST_Stairs", "OST_Ramps", "OST_TemporaryStructure", "OST_VerticalCirculation",
+        };
+
+        private static readonly HashSet<string> Structure = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "OST_StructuralColumns", "OST_StructuralFraming", "OST_StructuralFoundation", "OST_StructuralStiffener", "OST_StructuralTruss",
+            "OST_Rebar", "OST_FabricReinforcement", "OST_Coupler", "OST_StructuralFramingSystem", "OST_StructuralTendons",
+        };
+
+        private static readonly HashSet<string> Civil = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "OST_Site", "OST_Roads", "OST_Parking", "OST_Planting", "OST_Hardscape", "OST_Topography", "OST_Toposolid", "OST_ExpansionJoints",
+            "OST_VibrationManagement", "OST_VibrationDampers", "OST_VibrationIsolators", "OST_Abutments", "OST_Piers", "OST_BridgeBearings",
+            "OST_BridgeDecks", "OST_BridgeGirders", "OST_BridgeFraming", "OST_BridgeCables", "OST_BridgeArches", "OST_BridgeTowers",
+            "OST_BridgeFoundations", "OST_ZoneEquipment",
+        };
+
+        /// <summary>
+        /// The discipline heading of a family category: every tag goes under Tags whatever its discipline, then mechanical
+        /// and plumbing, electrical, architecture, structure and civil by category; everything else (generic models, detail
+        /// items, title blocks, profiles, annotations...) is Misc.
+        /// </summary>
+        public static string DisciplineOf(Category cat)
+        {
+            if (cat == null) return DiscMisc;
+            string bic = "";
+            try
+            {
+                long v = cat.Id.Value;
+                if (v < 0 && Enum.IsDefined(typeof(BuiltInCategory), (int)v)) bic = ((BuiltInCategory)(int)v).ToString();
+            }
+            catch (Exception)
+            {
+            }
+            string name = cat.Name ?? "";
+            if (bic.EndsWith("Tags", StringComparison.Ordinal) || name.EndsWith(" Tags", StringComparison.OrdinalIgnoreCase)) return DiscTags;
+            if (Mechanical.Contains(bic)) return DiscMechanical;
+            if (Electrical.Contains(bic)) return DiscElectrical;
+            if (Architecture.Contains(bic)) return DiscArchitecture;
+            if (Structure.Contains(bic) || bic.StartsWith("OST_StructConnection", StringComparison.Ordinal)) return DiscStructure;
+            if (Civil.Contains(bic) || bic.StartsWith("OST_Bridge", StringComparison.Ordinal)) return DiscCivil;
+            return DiscMisc;
         }
 
         private static List<TsGroup> Sorted(IEnumerable<TsGroup> groups)

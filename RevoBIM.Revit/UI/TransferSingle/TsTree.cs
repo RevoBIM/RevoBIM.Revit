@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
 using RevoBIM.Tools.TransferSingle;
 
 using CheckBox = System.Windows.Controls.CheckBox;
@@ -11,16 +15,44 @@ using TreeView = System.Windows.Controls.TreeView;
 namespace RevoBIM.UI.TransferSingle
 {
     /// <summary>
-    /// The two-level tick tree of a tab: groups (kinds of setting, or family categories) holding items. Items are realised
-    /// when a group is first opened, which keeps a model with thousands of styles quick. Colours are resource references,
-    /// so a theme swap reaches them.
+    /// The tick tree of a tab: groups (kinds of setting, or family categories) holding items, and on the families tab a
+    /// discipline level above the categories. Items are realised when a group is first opened, which keeps a model with
+    /// thousands of styles quick. Typing a letter in the tree jumps to the next row starting with it. Colours are
+    /// resource references, so a theme swap reaches them.
     /// </summary>
     internal sealed class TsTree
     {
         private const string Dummy = "__dummy__";
 
+        /// <summary>Discipline headings: icon geometry (filled, 16 x 16) and the palette brush it is drawn in.</summary>
+        private static readonly Dictionary<string, KeyValuePair<string, string>> DisciplineIcons = new Dictionary<string, KeyValuePair<string, string>>
+        {
+            // a luggage tag with its hole
+            { TsCore.DiscTags, Pair("M 1,4 L 10,4 L 15,8 L 10,12 L 1,12 Z M 10.5,7 A 1,1 0 1 0 10.5,9 A 1,1 0 1 0 10.5,7 Z", "Text") },
+            // a drop
+            { TsCore.DiscMechanical, Pair("M 8,0.5 C 8,0.5 2.5,7 2.5,10.2 A 5.5,5.5 0 0 0 13.5,10.2 C 13.5,7 8,0.5 8,0.5 Z", "Blue") },
+            // a lightning bolt
+            { TsCore.DiscElectrical, Pair("M 9.5,0.5 L 2.5,9 L 7,9 L 5.5,15.5 L 13.5,6.5 L 9,6.5 Z", "Orange") },
+            // a house
+            { TsCore.DiscArchitecture, Pair("M 8,0.5 L 15.5,7 L 13,7 L 13,15 L 9.5,15 L 9.5,10.5 L 6.5,10.5 L 6.5,15 L 3,15 L 3,7 L 0.5,7 Z", "Purple") },
+            // an I-beam
+            { TsCore.DiscStructure, Pair("M 1.5,1.5 L 14.5,1.5 L 14.5,4.5 L 9.5,4.5 L 9.5,11.5 L 14.5,11.5 L 14.5,14.5 L 1.5,14.5 L 1.5,11.5 L 6.5,11.5 L 6.5,4.5 L 1.5,4.5 Z", "Red") },
+            // hills
+            { TsCore.DiscCivil, Pair("M 0.5,14 L 5,6 L 8,10.5 L 11,4 L 15.5,14 Z", "Green") },
+            // four squares
+            { TsCore.DiscMisc, Pair("M 1.5,1.5 L 7,1.5 L 7,7 L 1.5,7 Z M 9,1.5 L 14.5,1.5 L 14.5,7 L 9,7 Z M 1.5,9 L 7,9 L 7,14.5 L 1.5,14.5 Z M 9,9 L 14.5,9 L 14.5,14.5 L 9,14.5 Z", "Muted") },
+        };
+
+        private static KeyValuePair<string, string> Pair(string a, string b)
+        {
+            return new KeyValuePair<string, string>(a, b);
+        }
+
         private sealed class Row
         {
+            public string Name;
+            public string Discipline;
+            public List<TsGroup> DisciplineGroups;
             public TsGroup Group;
             public TsItem Item;
             public CheckBox Check;
@@ -39,9 +71,15 @@ namespace RevoBIM.UI.TransferSingle
             this.tree = tree;
             this.emptyLabel = emptyLabel;
             this.onChange = onChange;
+            tree.PreviewTextInput += OnTextInput;
         }
 
         public List<TsGroup> Groups { get { return groups; } }
+
+        private bool HasDisciplines
+        {
+            get { return groups.Any(g => !string.IsNullOrEmpty(g.Discipline)); }
+        }
 
         public void SetGroups(List<TsGroup> value, string search)
         {
@@ -49,7 +87,10 @@ namespace RevoBIM.UI.TransferSingle
             Rebuild(search);
         }
 
-        /// <summary>A group whose own name matches shows all its items (closed); otherwise it opens on just the items that match.</summary>
+        /// <summary>
+        /// A group whose own name matches shows all its items (closed); otherwise it opens on just the items that match.
+        /// Disciplines stay open, so the categories under them are in view.
+        /// </summary>
         public void Rebuild(string search)
         {
             term = (search ?? "").Trim();
@@ -59,19 +100,28 @@ namespace RevoBIM.UI.TransferSingle
             {
                 tree.Items.Clear();
                 rows.Clear();
-                foreach (TsGroup g in groups)
+                if (HasDisciplines)
                 {
-                    if (term.Length > 0 && !g.Match(term)) continue;
-                    bool own = term.Length == 0 || g.OwnMatch(term);
-                    TreeViewItem item = MakeGroup(g, own);
-                    if (!own)
+                    foreach (string disc in TsCore.Disciplines)
                     {
-                        foreach (TsItem i in g.Items)
-                            if (i.Match(term)) item.Items.Add(MakeItem(i));
-                        item.IsExpanded = true;
+                        List<TsGroup> mine = groups.Where(g => g.Discipline == disc).ToList();
+                        List<TsGroup> visible = mine.Where(g => term.Length == 0 || g.Match(term)).ToList();
+                        if (visible.Count == 0) continue;
+                        TreeViewItem d = MakeDiscipline(disc, mine);
+                        foreach (TsGroup g in visible) d.Items.Add(MakeGroupWithItems(g));
+                        d.IsExpanded = true;
+                        tree.Items.Add(d);
+                        shown++;
                     }
-                    tree.Items.Add(item);
-                    shown++;
+                }
+                else
+                {
+                    foreach (TsGroup g in groups)
+                    {
+                        if (term.Length > 0 && !g.Match(term)) continue;
+                        tree.Items.Add(MakeGroupWithItems(g));
+                        shown++;
+                    }
                 }
             }
             finally
@@ -90,10 +140,51 @@ namespace RevoBIM.UI.TransferSingle
             }
         }
 
+        private TreeViewItem MakeGroupWithItems(TsGroup g)
+        {
+            bool own = term.Length == 0 || g.OwnMatch(term);
+            TreeViewItem item = MakeGroup(g, own);
+            if (!own)
+            {
+                foreach (TsItem i in g.Items)
+                    if (i.Match(term)) item.Items.Add(MakeItem(i));
+                item.IsExpanded = true;
+            }
+            return item;
+        }
+
+        private TreeViewItem MakeDiscipline(string disc, List<TsGroup> mine)
+        {
+            var item = new TreeViewItem { IsExpanded = true };
+            var row = new Row { Name = disc, Discipline = disc, DisciplineGroups = mine };
+            int families = mine.Sum(g => g.Items.Count);
+
+            var panel = new StackPanel { Orientation = Orientation.Horizontal };
+            KeyValuePair<string, string> icon;
+            if (DisciplineIcons.TryGetValue(disc, out icon))
+            {
+                var path = new Path
+                {
+                    Data = Geometry.Parse(icon.Key),
+                    Width = 16,
+                    Height = 16,
+                    Stretch = Stretch.Uniform,
+                    Margin = new Thickness(0, 0, 8, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                path.SetResourceReference(Shape.FillProperty, icon.Value);
+                panel.Children.Add(path);
+            }
+            panel.Children.Add(new TextBlock { Text = disc, FontSize = 14.5, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
+            item.Header = MakeHeader(item, row, panel, families + " " + TsCore.Plural(families, "family", "families"), DisciplineState(row), true);
+            item.Margin = new Thickness(0, 4, 0, 2);
+            return item;
+        }
+
         private TreeViewItem MakeGroup(TsGroup g, bool lazy)
         {
             var item = new TreeViewItem { IsExpanded = false };
-            item.Header = MakeHeader(item, new Row { Group = g }, g.Name, g.Items.Count.ToString(), g.State(), true);
+            item.Header = MakeHeader(item, new Row { Name = g.Name, Group = g }, Label(g.Name), g.Items.Count.ToString(), g.State(), true);
             if (lazy)
             {
                 item.Items.Add(Dummy);
@@ -105,28 +196,32 @@ namespace RevoBIM.UI.TransferSingle
         private TreeViewItem MakeItem(TsItem i)
         {
             var item = new TreeViewItem { IsExpanded = false };
-            item.Header = MakeHeader(item, new Row { Item = i }, i.Name, i.Extra, i.Checked, false);
+            item.Header = MakeHeader(item, new Row { Name = i.Name, Item = i }, Label(i.Name), i.Extra, i.Checked, false);
             return item;
         }
 
-        private FrameworkElement MakeHeader(TreeViewItem item, Row row, string name, string extra, bool? state, bool isGroup)
+        private static TextBlock Label(string text)
+        {
+            return new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis };
+        }
+
+        private FrameworkElement MakeHeader(TreeViewItem item, Row row, FrameworkElement content, string extra, bool? state, bool bold)
         {
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            var label = new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis };
             var check = new CheckBox
             {
-                Content = label,
+                Content = content,
                 IsThreeState = false, // mixed is only ever set from code
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 8, 0),
                 IsChecked = state,
                 Tag = item,
-                ToolTip = name,
+                ToolTip = row.Name,
             };
-            if (isGroup) check.FontWeight = FontWeights.SemiBold;
+            if (bold) check.FontWeight = FontWeights.SemiBold;
             check.Checked += OnToggled;
             check.Unchecked += OnToggled;
             check.Indeterminate += OnToggled;
@@ -184,17 +279,17 @@ namespace RevoBIM.UI.TransferSingle
             if (item == null || !rows.TryGetValue(item, out row)) return;
 
             // The new state comes from the model, not from the checkbox: a three-state box cycles ticked -> mixed, and
-            // turning that mixed back into "ticked" made a ticked group impossible to untick.
-            if (row.Group != null)
+            // turning that mixed back into "ticked" made a ticked group impossible to untick. All ticked -> none, else all.
+            if (row.Item != null)
             {
-                // a group ticks what it is showing: everything, or under a search only the items that matched
-                List<TsItem> shown = Shown(row.Group);
-                bool value = !(shown.Count > 0 && shown.TrueForAll(i => i.Checked));
-                foreach (TsItem i in shown) i.Checked = value;
+                row.Item.Checked = !row.Item.Checked;
             }
             else
             {
-                row.Item.Checked = !row.Item.Checked;
+                // a group or discipline ticks what it is showing: everything, or under a search only what matched
+                List<TsItem> shown = row.Group != null ? Shown(row.Group) : row.DisciplineGroups.SelectMany(Shown).ToList();
+                bool value = !(shown.Count > 0 && shown.TrueForAll(i => i.Checked));
+                foreach (TsItem i in shown) i.Checked = value;
             }
             RefreshStates();
             if (onChange != null) onChange();
@@ -203,7 +298,22 @@ namespace RevoBIM.UI.TransferSingle
         private List<TsItem> Shown(TsGroup g)
         {
             if (term.Length == 0 || g.OwnMatch(term)) return g.Items;
+            if (!g.Match(term)) return new List<TsItem>();
             return g.Items.FindAll(i => i.Match(term));
+        }
+
+        private static bool? DisciplineState(Row row)
+        {
+            int all = 0, ticked = 0;
+            foreach (TsGroup g in row.DisciplineGroups)
+                foreach (TsItem i in g.Items)
+                {
+                    all++;
+                    if (i.Checked) ticked++;
+                }
+            if (ticked == 0) return false;
+            if (ticked == all) return true;
+            return null;
         }
 
         /// <summary>No source chosen yet (green) or none to choose (red): an empty tree with a message in it.</summary>
@@ -231,7 +341,9 @@ namespace RevoBIM.UI.TransferSingle
                 {
                     try
                     {
-                        r.Check.IsChecked = r.Group != null ? r.Group.State() : r.Item.Checked;
+                        if (r.Item != null) r.Check.IsChecked = r.Item.Checked;
+                        else if (r.Group != null) r.Check.IsChecked = r.Group.State();
+                        else r.Check.IsChecked = DisciplineState(r);
                     }
                     catch (Exception)
                     {
@@ -248,29 +360,75 @@ namespace RevoBIM.UI.TransferSingle
         public void SetVisible(bool value)
         {
             foreach (TsGroup g in groups)
-            {
-                if (term.Length == 0 || g.OwnMatch(term))
-                {
-                    g.SetState(value);
-                    continue;
-                }
-                foreach (TsItem i in g.Items)
-                    if (i.Match(term)) i.Checked = value;
-            }
+                foreach (TsItem i in Shown(g)) i.Checked = value;
             RefreshStates();
             if (onChange != null) onChange();
         }
 
+        /// <summary>Everything unticked, after a transfer.</summary>
+        public void ClearAll()
+        {
+            foreach (TsGroup g in groups) g.SetState(false);
+            RefreshStates();
+        }
+
+        /// <summary>Expand opens every discipline and category; collapse closes the categories (disciplines stay open).</summary>
         public void ExpandAll(bool expand)
         {
-            foreach (object o in tree.Items)
+            foreach (TreeViewItem item in Walk(tree.Items, false))
             {
-                var item = o as TreeViewItem;
-                if (item == null) continue;
+                Row row;
+                if (!rows.TryGetValue(item, out row) || row.Item != null) continue;
+                if (row.Discipline != null)
+                {
+                    item.IsExpanded = true;
+                    continue;
+                }
                 if (expand) Realise(item);
                 item.IsExpanded = expand;
             }
             RefreshStates();
+        }
+
+        /// <summary>The tree's rows in display order; with onlyVisible, the children of closed rows are left out.</summary>
+        private static IEnumerable<TreeViewItem> Walk(ItemCollection items, bool onlyVisible)
+        {
+            foreach (object o in items)
+            {
+                var item = o as TreeViewItem;
+                if (item == null) continue;
+                yield return item;
+                if (onlyVisible && !item.IsExpanded) continue;
+                foreach (TreeViewItem child in Walk(item.Items, onlyVisible)) yield return child;
+            }
+        }
+
+        /// <summary>A letter typed in the tree goes to the next row on screen starting with it (round to the top again).</summary>
+        private void OnTextInput(object sender, TextCompositionEventArgs args)
+        {
+            string text = args.Text;
+            if (string.IsNullOrEmpty(text) || !char.IsLetterOrDigit(text[0])) return;
+            char wanted = char.ToLowerInvariant(text[0]);
+            List<TreeViewItem> visible = Walk(tree.Items, true).ToList();
+            if (visible.Count == 0) return;
+
+            // from the selected row; else from the deepest row holding the focus (a ticked checkbox); else from the top
+            int start = visible.FindIndex(i => i.IsSelected);
+            if (start < 0) start = visible.FindLastIndex(i => i.IsKeyboardFocusWithin);
+            for (int step = 1; step <= visible.Count; step++)
+            {
+                TreeViewItem candidate = visible[(start + step + visible.Count) % visible.Count];
+                Row row;
+                if (!rows.TryGetValue(candidate, out row)) continue;
+                string name = (row.Name ?? "").TrimStart('<', '(', '[', '"', '\'', ' ', '_');
+                if (name.Length == 0 || char.ToLowerInvariant(name[0]) != wanted) continue;
+                candidate.IsSelected = true;
+                candidate.BringIntoView();
+                candidate.Focus();
+                args.Handled = true;
+                return;
+            }
+            args.Handled = true;
         }
 
         /// <summary>Tick again, by group and name, what was ticked before the source was read again.</summary>
