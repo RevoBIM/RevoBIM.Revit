@@ -1,0 +1,656 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
+using RevoBIM.Helpers;
+
+namespace RevoBIM.Tools.TransferSingle
+{
+    /// <summary>What an item in either tree is, which decides how it is matched in a target and how it is transferred.</summary>
+    public enum TsKind
+    {
+        Units,
+        ObjectStyle,
+        LineStyle,
+        LinePattern,
+        FillPattern,
+        Material,
+        ViewTemplate,
+        Filter,
+        Schedule,
+        DraftingView,
+        ColorScheme,
+        SystemType,
+        ViewSheetSet,
+        DwgSetup,
+        PrintSetting,
+        Family,
+    }
+
+    /// <summary>One tickable row: a setting, a type, an export setup or a family in the source model.</summary>
+    public sealed class TsItem
+    {
+        public string Name;
+        public string Extra = "";
+        public TsKind Kind;
+        public ElementId SourceId = ElementId.InvalidElementId;
+        /// <summary>Object and line styles: the built-in parent category, InvalidElementId for a top-level category.</summary>
+        public ElementId ParentId = ElementId.InvalidElementId;
+        /// <summary>How the same thing is found in a target (see <see cref="TsCore.Enumerate"/>).</summary>
+        public string Key;
+        public bool Checked;
+        public TsGroup Group;
+
+        public bool Match(string term)
+        {
+            return RevoChrome.MatchesText(Name, term);
+        }
+    }
+
+    /// <summary>A heading in the tree: a kind of setting, a "&lt;Category&gt; Types" group or a family category.</summary>
+    public sealed class TsGroup
+    {
+        public string Name;
+        public readonly List<TsItem> Items = new List<TsItem>();
+
+        public TsGroup(string name)
+        {
+            Name = name;
+        }
+
+        public void Add(TsItem item)
+        {
+            item.Group = this;
+            Items.Add(item);
+        }
+
+        /// <summary>true all ticked, false none, null some.</summary>
+        public bool? State()
+        {
+            int n = 0;
+            foreach (TsItem i in Items)
+                if (i.Checked) n++;
+            if (n == 0) return false;
+            if (n == Items.Count) return true;
+            return null;
+        }
+
+        public void SetState(bool value)
+        {
+            foreach (TsItem i in Items) i.Checked = value;
+        }
+
+        public bool OwnMatch(string term)
+        {
+            return RevoChrome.MatchesText(Name, term);
+        }
+
+        public bool Match(string term)
+        {
+            return OwnMatch(term) || Items.Any(i => i.Match(term));
+        }
+    }
+
+    /// <summary>A project open in this Revit session.</summary>
+    public sealed class TsDoc
+    {
+        public Document Doc;
+        public string Title;
+        public string Label;
+        public bool Active;
+        public bool Linked;
+        /// <summary>Can be written to: open in its own right (not a link), not read-only, not a family.</summary>
+        public bool Editable;
+    }
+
+    /// <summary>An element of a source or target model under its match key.</summary>
+    public sealed class TsEntry
+    {
+        public string Key;
+        public string Name;
+        public string Extra = "";
+        public string Group;
+        public Element El;
+    }
+
+    /// <summary>Reading the open models: the documents, the settings tree and the families tree.</summary>
+    public static class TsCore
+    {
+        public const string Version = "1.0.0";
+
+        public const string PublishGroup = "Publish Settings";
+
+        /// <summary>The kinds that are named elements, read with <see cref="Enumerate"/>.</summary>
+        public static readonly TsKind[] ElementKinds =
+        {
+            TsKind.LinePattern, TsKind.FillPattern, TsKind.Material, TsKind.ViewTemplate, TsKind.Filter, TsKind.Schedule,
+            TsKind.DraftingView, TsKind.ColorScheme, TsKind.SystemType, TsKind.ViewSheetSet, TsKind.DwgSetup, TsKind.PrintSetting,
+        };
+
+        /// <summary>Order of a run: what other things point at goes in first (patterns before styles, filters before templates, views before sets).</summary>
+        public static int RunOrder(TsKind kind)
+        {
+            switch (kind)
+            {
+                case TsKind.LinePattern: return 0;
+                case TsKind.FillPattern: return 1;
+                case TsKind.Material: return 2;
+                case TsKind.LineStyle: return 3;
+                case TsKind.ObjectStyle: return 4;
+                case TsKind.Units: return 5;
+                case TsKind.SystemType: return 6;
+                case TsKind.Filter: return 7;
+                case TsKind.ViewTemplate: return 8;
+                case TsKind.ColorScheme: return 9;
+                case TsKind.Schedule: return 10;
+                case TsKind.DraftingView: return 11;
+                case TsKind.Family: return 12;
+                case TsKind.DwgSetup: return 13;
+                case TsKind.PrintSetting: return 14;
+                default: return 15; // view/sheet sets last, so views copied in this run are there to be found
+            }
+        }
+
+        public static string KindLabel(TsKind kind)
+        {
+            switch (kind)
+            {
+                case TsKind.Units: return "Project Units";
+                case TsKind.ObjectStyle: return "Object Styles";
+                case TsKind.LineStyle: return "Line Styles";
+                case TsKind.LinePattern: return "Line Patterns";
+                case TsKind.FillPattern: return "Fill Patterns";
+                case TsKind.Material: return "Materials";
+                case TsKind.ViewTemplate: return "View Templates";
+                case TsKind.Filter: return "View Filters";
+                case TsKind.Schedule: return "Schedules";
+                case TsKind.DraftingView: return "Drafting Views";
+                case TsKind.ColorScheme: return "Color Fill Schemes";
+                case TsKind.SystemType: return "System Types";
+                case TsKind.ViewSheetSet: return "View/Sheet Sets";
+                case TsKind.DwgSetup: return "DWG/DXF Export Setups";
+                case TsKind.PrintSetting: return "Print Settings";
+                case TsKind.Family: return "Families";
+                default: return kind.ToString();
+            }
+        }
+
+        public static string Plural(int n, string one, string many)
+        {
+            return n == 1 ? one : many;
+        }
+
+        // ------------------------------------------------------------------
+        //  Documents
+        // ------------------------------------------------------------------
+
+        /// <summary>Every project open in the session, links included: the active one first, then open models, then links.</summary>
+        public static List<TsDoc> OpenDocuments(UIApplication uiapp)
+        {
+            Document active = null;
+            try
+            {
+                active = uiapp.ActiveUIDocument == null ? null : uiapp.ActiveUIDocument.Document;
+            }
+            catch (Exception)
+            {
+            }
+            var list = new List<TsDoc>();
+            foreach (Document d in uiapp.Application.Documents)
+            {
+                try
+                {
+                    if (d == null || !d.IsValidObject || d.IsFamilyDocument) continue;
+                    bool isActive = active != null && d.Equals(active);
+                    bool linked = d.IsLinked;
+                    list.Add(new TsDoc
+                    {
+                        Doc = d,
+                        Title = d.Title,
+                        Active = isActive,
+                        Linked = linked,
+                        Editable = !linked && !d.IsReadOnly,
+                        Label = d.Title + (isActive ? "   (Active)" : linked ? "   (Linked)" : "   (Open)"),
+                    });
+                }
+                catch (Exception)
+                {
+                }
+            }
+            return list.OrderBy(t => t.Active ? 0 : t.Linked ? 2 : 1).ThenBy(t => t.Title, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>The source a tab starts on: the one remembered, else the first link, else the first other model, else the active one.</summary>
+        public static TsDoc DefaultSource(List<TsDoc> docs, string remembered)
+        {
+            TsDoc pick = docs.FirstOrDefault(d => !string.IsNullOrEmpty(remembered) && string.Equals(d.Title, remembered, StringComparison.OrdinalIgnoreCase));
+            if (pick != null) return pick;
+            return docs.FirstOrDefault(d => d.Linked) ?? docs.FirstOrDefault(d => !d.Active) ?? docs.FirstOrDefault();
+        }
+
+        // ------------------------------------------------------------------
+        //  Named elements, the same reading for the source tree and for matching in a target
+        // ------------------------------------------------------------------
+
+        public static IEnumerable<TsEntry> Enumerate(Document doc, TsKind kind)
+        {
+            var list = new List<TsEntry>();
+            switch (kind)
+            {
+                case TsKind.LinePattern:
+                    foreach (LinePatternElement e in Of<LinePatternElement>(doc))
+                        list.Add(new TsEntry { Key = e.Name, Name = e.Name, El = e, Group = "Line Patterns" });
+                    break;
+                case TsKind.FillPattern:
+                    foreach (FillPatternElement e in Of<FillPatternElement>(doc))
+                    {
+                        string target = "Drafting";
+                        try
+                        {
+                            target = e.GetFillPattern().Target == FillPatternTarget.Model ? "Model" : "Drafting";
+                        }
+                        catch (Exception)
+                        {
+                        }
+                        list.Add(new TsEntry { Key = target + "|" + e.Name, Name = e.Name, Extra = target, El = e, Group = "Fill Patterns" });
+                    }
+                    break;
+                case TsKind.Material:
+                    foreach (Material e in Of<Material>(doc))
+                        list.Add(new TsEntry { Key = e.Name, Name = e.Name, Extra = Safe(() => e.MaterialClass), El = e, Group = "Materials" });
+                    break;
+                case TsKind.ViewTemplate:
+                    foreach (View v in Of<View>(doc))
+                        if (v.IsTemplate)
+                            list.Add(new TsEntry { Key = v.Name, Name = v.Name, Extra = Pretty(v.ViewType.ToString()), El = v, Group = "View Templates" });
+                    break;
+                case TsKind.Filter:
+                    foreach (ParameterFilterElement e in Of<ParameterFilterElement>(doc))
+                        list.Add(new TsEntry { Key = e.Name, Name = e.Name, Extra = e.GetCategories().Count + " categories", El = e, Group = "View Filters" });
+                    break;
+                case TsKind.Schedule:
+                    foreach (ViewSchedule v in Of<ViewSchedule>(doc))
+                    {
+                        if (v.IsTemplate || v.IsTitleblockRevisionSchedule) continue;
+                        bool keynote = false;
+                        try
+                        {
+                            keynote = v.IsInternalKeynoteSchedule;
+                        }
+                        catch (Exception)
+                        {
+                        }
+                        if (keynote) continue;
+                        list.Add(new TsEntry { Key = v.Name, Name = v.Name, Extra = CategoryName(doc, v.Definition == null ? null : v.Definition.CategoryId), El = v, Group = "Schedules" });
+                    }
+                    break;
+                case TsKind.DraftingView:
+                    foreach (ViewDrafting v in Of<ViewDrafting>(doc))
+                        if (!v.IsTemplate)
+                            list.Add(new TsEntry { Key = v.Name, Name = v.Name, El = v, Group = "Drafting Views" });
+                    break;
+                case TsKind.ColorScheme:
+                    foreach (ColorFillScheme e in Of<ColorFillScheme>(doc))
+                    {
+                        string cat = CategoryName(doc, e.CategoryId);
+                        list.Add(new TsEntry { Key = cat + "|" + e.Name, Name = e.Name, Extra = cat, El = e, Group = "Color Fill Schemes" });
+                    }
+                    break;
+                case TsKind.SystemType:
+                    foreach (Element el in new FilteredElementCollector(doc).WhereElementIsElementType())
+                    {
+                        var t = el as ElementType;
+                        if (t == null || t is FamilySymbol) continue;
+                        Category cat = t.Category;
+                        string name = t.Name;
+                        if (cat == null || string.IsNullOrEmpty(name)) continue;
+                        string family = Safe(() => t.FamilyName);
+                        list.Add(new TsEntry
+                        {
+                            Key = t.GetType().Name + "|" + cat.Name + "|" + family + "|" + name,
+                            Name = string.IsNullOrEmpty(family) ? name : family + " : " + name,
+                            El = t,
+                            Group = cat.Name + " Types",
+                        });
+                    }
+                    break;
+                case TsKind.ViewSheetSet:
+                    foreach (ViewSheetSet e in Of<ViewSheetSet>(doc))
+                    {
+                        int n = 0;
+                        try
+                        {
+                            n = e.Views.Size;
+                        }
+                        catch (Exception)
+                        {
+                        }
+                        list.Add(new TsEntry { Key = e.Name, Name = "View/Sheet Set: " + e.Name, Extra = n + " views", El = e, Group = PublishGroup });
+                    }
+                    break;
+                case TsKind.DwgSetup:
+                    foreach (ExportDWGSettings e in Of<ExportDWGSettings>(doc))
+                        list.Add(new TsEntry { Key = e.Name, Name = "DWG/DXF Export Setup: " + e.Name, El = e, Group = PublishGroup });
+                    break;
+                case TsKind.PrintSetting:
+                    foreach (PrintSetting e in Of<PrintSetting>(doc))
+                        list.Add(new TsEntry { Key = e.Name, Name = "Print Setting: " + e.Name, El = e, Group = PublishGroup });
+                    break;
+            }
+            return list;
+        }
+
+        /// <summary>Key to element for a kind in a target. The first of two with one key wins.</summary>
+        public static Dictionary<string, Element> Index(Document doc, TsKind kind)
+        {
+            var map = new Dictionary<string, Element>(StringComparer.OrdinalIgnoreCase);
+            if (kind == TsKind.Family)
+            {
+                foreach (Family f in Of<Family>(doc))
+                {
+                    string key = FamilyKey(f);
+                    if (!map.ContainsKey(key)) map[key] = f;
+                }
+                return map;
+            }
+            foreach (TsEntry e in Enumerate(doc, kind))
+                if (!map.ContainsKey(e.Key)) map[e.Key] = e.El;
+            return map;
+        }
+
+        public static string FamilyKey(Family f)
+        {
+            return (f.FamilyCategory == null ? "Other" : f.FamilyCategory.Name) + "|" + f.Name;
+        }
+
+        // ------------------------------------------------------------------
+        //  The two trees
+        // ------------------------------------------------------------------
+
+        /// <summary>The Transfer Settings tree of a source model: units, object and line styles, and every named element kind.</summary>
+        public static List<TsGroup> ReadSettings(Document src)
+        {
+            var groups = new Dictionary<string, TsGroup>(StringComparer.OrdinalIgnoreCase);
+            Func<string, TsGroup> group = name =>
+            {
+                TsGroup g;
+                if (!groups.TryGetValue(name, out g))
+                {
+                    g = new TsGroup(name);
+                    groups[name] = g;
+                }
+                return g;
+            };
+
+            group("Project Units").Add(new TsItem { Name = "Project Units", Kind = TsKind.Units, Key = "units", Extra = "every unit format" });
+
+            Category lines = null;
+            try
+            {
+                lines = Category.GetCategory(src, BuiltInCategory.OST_Lines);
+            }
+            catch (Exception)
+            {
+            }
+            foreach (Category c in src.Settings.Categories)
+            {
+                if (c == null) continue;
+                if (lines != null && c.Id.Equals(lines.Id)) continue;
+                string groupName;
+                switch (c.CategoryType)
+                {
+                    case CategoryType.Model: groupName = "Object Styles - Model"; break;
+                    case CategoryType.Annotation: groupName = "Object Styles - Annotation"; break;
+                    case CategoryType.AnalyticalModel: groupName = "Object Styles - Analytical"; break;
+                    default: continue;
+                }
+                TsGroup g = group(groupName);
+                g.Add(new TsItem { Name = c.Name, Kind = TsKind.ObjectStyle, SourceId = c.Id, Key = "cat|" + c.Name });
+                foreach (Category s in c.SubCategories)
+                    g.Add(new TsItem { Name = c.Name + " : " + s.Name, Kind = TsKind.ObjectStyle, SourceId = s.Id, ParentId = c.Id, Key = "sub|" + c.Name + "|" + s.Name });
+            }
+            if (lines != null)
+                foreach (Category s in lines.SubCategories)
+                    group("Line Styles").Add(new TsItem { Name = s.Name, Kind = TsKind.LineStyle, SourceId = s.Id, ParentId = lines.Id, Key = s.Name });
+
+            foreach (TsKind kind in ElementKinds)
+            {
+                IEnumerable<TsEntry> entries;
+                try
+                {
+                    entries = Enumerate(src, kind);
+                }
+                catch (Exception err)
+                {
+                    TsLog.Write("read: " + kind + " failed: " + err.Message);
+                    continue;
+                }
+                foreach (TsEntry e in entries)
+                    group(e.Group).Add(new TsItem { Name = e.Name, Extra = e.Extra ?? "", Kind = kind, SourceId = e.El.Id, Key = e.Key });
+            }
+
+            return Sorted(groups.Values);
+        }
+
+        /// <summary>The Transfer Families tree: every loadable family (in-place ones left out) under its category.</summary>
+        public static List<TsGroup> ReadFamilies(Document src)
+        {
+            var groups = new Dictionary<string, TsGroup>(StringComparer.OrdinalIgnoreCase);
+            foreach (Family f in Of<Family>(src))
+            {
+                try
+                {
+                    if (f.IsInPlace) continue;
+                    int types = f.GetFamilySymbolIds().Count;
+                    if (types == 0) continue;
+                    string cat = f.FamilyCategory == null ? "Other" : f.FamilyCategory.Name;
+                    TsGroup g;
+                    if (!groups.TryGetValue(cat, out g))
+                    {
+                        g = new TsGroup(cat);
+                        groups[cat] = g;
+                    }
+                    g.Add(new TsItem { Name = f.Name, Kind = TsKind.Family, SourceId = f.Id, Key = FamilyKey(f), Extra = types + " " + Plural(types, "type", "types") });
+                }
+                catch (Exception)
+                {
+                }
+            }
+            return Sorted(groups.Values);
+        }
+
+        private static List<TsGroup> Sorted(IEnumerable<TsGroup> groups)
+        {
+            var list = groups.Where(g => g.Items.Count > 0).OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            foreach (TsGroup g in list) g.Items.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+            return list;
+        }
+
+        // ------------------------------------------------------------------
+        //  Small helpers
+        // ------------------------------------------------------------------
+
+        public static IEnumerable<T> Of<T>(Document doc) where T : Element
+        {
+            return new FilteredElementCollector(doc).OfClass(typeof(T)).Cast<T>();
+        }
+
+        public static string CategoryName(Document doc, ElementId id)
+        {
+            try
+            {
+                if (id == null || id.Equals(ElementId.InvalidElementId)) return "";
+                Category c = Category.GetCategory(doc, id);
+                return c == null ? "" : c.Name;
+            }
+            catch (Exception)
+            {
+                return "";
+            }
+        }
+
+        private static string Safe(Func<string> fn)
+        {
+            try
+            {
+                return fn() ?? "";
+            }
+            catch (Exception)
+            {
+                return "";
+            }
+        }
+
+        /// <summary>FloorPlan -> Floor Plan.</summary>
+        public static string Pretty(string camel)
+        {
+            var sb = new StringBuilder();
+            for (int i = 0; i < camel.Length; i++)
+            {
+                if (i > 0 && char.IsUpper(camel[i]) && !char.IsUpper(camel[i - 1])) sb.Append(' ');
+                sb.Append(camel[i]);
+            }
+            return sb.ToString();
+        }
+
+        public static int CheckedCount(IEnumerable<TsGroup> groups)
+        {
+            int n = 0;
+            if (groups == null) return 0;
+            foreach (TsGroup g in groups)
+                foreach (TsItem i in g.Items)
+                    if (i.Checked) n++;
+            return n;
+        }
+
+        public static List<TsItem> CheckedItems(IEnumerable<TsGroup> groups)
+        {
+            var list = new List<TsItem>();
+            if (groups == null) return list;
+            foreach (TsGroup g in groups)
+                foreach (TsItem i in g.Items)
+                    if (i.Checked) list.Add(i);
+            return list;
+        }
+    }
+
+    /// <summary>Plain key=value settings in %APPDATA%\RevoBIM\transfer_single.txt.</summary>
+    public static class TsSettings
+    {
+        private static readonly Dictionary<string, string> Defaults = new Dictionary<string, string>
+        {
+            { "settings_version", "1" },
+            { "theme", "follow" },
+            { "replace", "0" },
+            { "tab", "settings" },
+            { "settings_source", "" },
+            { "families_source", "" },
+        };
+
+        private static Dictionary<string, string> data;
+
+        public static string Dir() { return RevoBuild.DataDir(); }
+        public static string FilePath() { return Path.Combine(Dir(), "transfer_single.txt"); }
+        public static string ErrorPath() { return Path.Combine(Dir(), "transfer_single_last_error.txt"); }
+        public static string LogPath() { return Path.Combine(Dir(), "transfer_single.log"); }
+
+        public static void Load()
+        {
+            data = new Dictionary<string, string>(Defaults);
+            try
+            {
+                if (!File.Exists(FilePath())) return;
+                foreach (string raw in File.ReadAllLines(FilePath()))
+                {
+                    string line = raw.Trim();
+                    if (line.Length == 0 || line.StartsWith("#")) continue;
+                    int eq = line.IndexOf('=');
+                    if (eq < 0) continue;
+                    string key = line.Substring(0, eq).Trim();
+                    if (Defaults.ContainsKey(key)) data[key] = line.Substring(eq + 1).Trim();
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        public static string Get(string key)
+        {
+            if (data == null) Load();
+            string value;
+            return data.TryGetValue(key, out value) ? value : "";
+        }
+
+        public static bool GetBool(string key)
+        {
+            string v = Get(key).Trim().ToLowerInvariant();
+            return v == "1" || v == "true" || v == "yes" || v == "on";
+        }
+
+        public static void Set(string key, string value)
+        {
+            if (data == null) Load();
+            value = value ?? "";
+            if (data.ContainsKey(key) && data[key] == value) return;
+            data[key] = value;
+            Save();
+        }
+
+        public static void SetBool(string key, bool value)
+        {
+            Set(key, value ? "1" : "0");
+        }
+
+        public static void Save()
+        {
+            try
+            {
+                Directory.CreateDirectory(Dir());
+                var sb = new StringBuilder("# RevoBIM - Transfer Single\n");
+                foreach (string key in Defaults.Keys.OrderBy(k => k, StringComparer.Ordinal))
+                    sb.Append(key).Append('=').Append(data.ContainsKey(key) ? data[key] : Defaults[key]).Append('\n');
+                File.WriteAllText(FilePath(), sb.ToString(), new UTF8Encoding(false));
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        public static string BuildInfo()
+        {
+            return "Transfer Single " + TsCore.Version + " | " + RevoBuild.Info();
+        }
+    }
+
+    /// <summary>The debug log: each session opens with the build line, then compact prefix: lines.</summary>
+    public static class TsLog
+    {
+        private static bool started;
+
+        public static void Write(string message)
+        {
+            try
+            {
+                Directory.CreateDirectory(TsSettings.Dir());
+                var sb = new StringBuilder();
+                if (!started)
+                {
+                    started = true;
+                    File.WriteAllText(TsSettings.LogPath(), "", new UTF8Encoding(false));
+                    sb.Append("==== ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")).Append(" ====\n")
+                      .Append(TsSettings.BuildInfo()).Append('\n')
+                      .Append("runtime: ").Append(System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription).Append('\n');
+                }
+                sb.Append(DateTime.Now.ToString("HH:mm:ss.fff")).Append("  ").Append(message).Append('\n');
+                File.AppendAllText(TsSettings.LogPath(), sb.ToString(), new UTF8Encoding(false));
+            }
+            catch (Exception)
+            {
+            }
+        }
+    }
+}

@@ -764,14 +764,28 @@ namespace RevoBIM
                 Image = Icon("SpaceNameToElement", 16),
             };
 
+            var transferSingle = new PushButtonData(
+                "RevoBIM_TransferSingle", "Transfer Single", dll, typeof(Commands.TransferSingleCommand).FullName)
+            {
+                ToolTip = "Copy settings, standards and families from any model open in this Revit session, links included, into this " +
+                          "model and any other model open for editing.\n\n" +
+                          "Transfer Settings: object and line styles, line and fill patterns, materials, view templates, view filters, " +
+                          "schedules, drafting views, colour schemes, every system type, project units, and the publish settings " +
+                          "(view/sheet sets, DWG export setups, print settings). Transfer Families: every loadable family, by category.\n\n" +
+                          "Tick what you want, tick the models to write to, and Transfer. Search either list by keyword.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("TransferSingle", 32),
+                Image = Icon("TransferSingle", 16),
+            };
+
             // BIM Tools (first on the panel): Filter Manager, Model Cleanup, Workset Management, View Manager, View Template
             // Manager, Level Manager, Space Creator, Space Name To Element, Family Management Placer, Style Manager, ParaManager,
-            // MEP System Manager, Family Viewer and Sheet Manager.
+            // MEP System Manager, Family Viewer, Sheet Manager and Transfer Single.
             var bimTools = new PulldownButtonData("RevoBIM_BIMTools", "BIM\nTools")
             {
                 ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, View Template Manager, " +
                           "Level Manager, Space Creator, Space Name To Element, Family Management Placer, Style Manager, ParaManager, " +
-                          "MEP System Manager, Family Viewer and Sheet Manager.",
+                          "MEP System Manager, Family Viewer, Sheet Manager and Transfer Single.",
                 LargeImage = Icon("BIMToolsFolder", 32),
                 Image = Icon("BIMToolsFolder", 16),
             };
@@ -790,6 +804,7 @@ namespace RevoBIM
             bimToolsButton?.AddPushButton(mepSystemManager);
             bimToolsButton?.AddPushButton(familyViewer);
             bimToolsButton?.AddPushButton(sheetManager);
+            bimToolsButton?.AddPushButton(transferSingle);
             management.AddItem(excelForRevit);
             management.AddItem(legendCreator);
             var familyFindReplace = new PushButtonData(
