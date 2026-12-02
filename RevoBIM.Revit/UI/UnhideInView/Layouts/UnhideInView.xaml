@@ -91,9 +91,9 @@
         <!-- ==================== body ==================== -->
         <Grid x:Name="BodyGrid" Margin="10,10,10,8">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="LeftCol" Width="56*" MinWidth="440"/>
-            <ColumnDefinition Width="8"/>
-            <ColumnDefinition x:Name="RightCol" Width="44*" MinWidth="340"/>
+            <ColumnDefinition x:Name="LeftCol" Width="*" MinWidth="440"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
 
           <!-- ==================== left: hidden elements + categories ==================== -->
@@ -160,12 +160,37 @@
             </DockPanel>
           </Grid>
 
-          <GridSplitter Grid.Column="1" Style="{DynamicResource RbSplitter}"
-                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                        ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"/>
+          <!-- ==================== views tab: opens and closes the drawer ==================== -->
+          <Button x:Name="ViewsTabBtn" Grid.Column="1" Style="{DynamicResource RbDrawerTab}"
+                  Margin="8,0,0,0"
+                  ToolTip="Views - open to tick more views to scan for hidden elements (Ctrl+Shift+V)">
+            <StackPanel>
+              <Path x:Name="ViewsChevron" Data="M6,0 L0,6 L6,12" StrokeThickness="1.8"
+                    StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                    Stroke="{DynamicResource Blue}" HorizontalAlignment="Center"
+                    Margin="0,2,0,12" RenderTransformOrigin="0.5,0.5"/>
+              <TextBlock Text="VIEWS" FontWeight="SemiBold" Foreground="{DynamicResource Text}"
+                         HorizontalAlignment="Center">
+                <TextBlock.LayoutTransform>
+                  <RotateTransform Angle="90"/>
+                </TextBlock.LayoutTransform>
+              </TextBlock>
+              <TextBlock x:Name="ViewsTabCount" Foreground="{DynamicResource Orange}" FontSize="11"
+                         HorizontalAlignment="Center" Margin="0,10,0,0">
+                <TextBlock.LayoutTransform>
+                  <RotateTransform Angle="90"/>
+                </TextBlock.LayoutTransform>
+              </TextBlock>
+            </StackPanel>
+          </Button>
 
-          <!-- ==================== right: views ==================== -->
-          <Grid Grid.Column="2">
+          <!-- ==================== views drawer: Width eased 0 <-> open, contents fixed width and clipped ==================== -->
+          <Border x:Name="ViewsDrawer" Grid.Column="2" Width="0" ClipToBounds="True"
+                  HorizontalAlignment="Left">
+          <Grid x:Name="ViewsPanel" HorizontalAlignment="Left" Width="478">
+          <Thumb x:Name="ViewsResize" HorizontalAlignment="Left" Width="8" Cursor="SizeWE"
+                 Style="{DynamicResource RbGrip}" ToolTip="Drag to make the views list wider or narrower"/>
+          <Grid x:Name="ViewsInner" Margin="8,0,0,0">
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto"/>
               <RowDefinition Height="Auto"/>
@@ -195,7 +220,7 @@
                        Tag="Search views - name or type (Ctrl+F)"/>
               <ToggleButton x:Name="OnlyHiddenToggle" Grid.Column="1" Margin="8,0,0,0"
                             Style="{DynamicResource RbToggle}"
-                            ToolTip="List only the views that have elements hidden in them">
+                            ToolTip="List only the scanned views that have elements hidden in them">
                 <TextBlock x:Name="OnlyHiddenText" Text="Show views with hidden elements"/>
               </ToggleButton>
             </Grid>
@@ -224,6 +249,8 @@
                          Margin="0,0,10,0"/>
             </DockPanel>
           </Grid>
+          </Grid>
+          </Border>
         </Grid>
       </DockPanel>
     </Border>

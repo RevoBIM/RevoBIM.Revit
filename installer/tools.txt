@@ -21,7 +21,7 @@ Annotation|SheetNamePush|Sheet Name Push|Browse and edit sheet numbers and names
 Coordination|ServiceSpacing|Service Spacing|Space the selected services centre to centre on the clear-gap rule; cable trays edge to edge, trunking on its own gap.
 Coordination|SystemOffset|System Offset|Offset, break or click-route pipes, ducts, cable tray and conduit with bends, or jog them clear of a clash.
 Coordination|ClashAnalysis|Clash Analysis|Clash tests between categories and families in the host and linked models, clash families placed and grouped per floor, then reviewed.
-Coordination|UnhideInView|Unhide in View|List the elements and categories hidden in each view and unhide what you tick.
+Coordination|UnhideInView|Unhide in View|List the elements and categories hidden in the open view (and any views you tick) and unhide what you tick.
 Coordination|BulkRename|Bulk Rename|Find and replace, prefix or suffix across the views, sheets and families selected in the Project Browser.
 Coordination|Arcade|RevoBIM Arcade|Pacman, Tetris and Snake, in its own window.
 FAB Automation|HangerAutomation|Hanger Automation|Fabrication and family hangers: place, size, re-align and extend hangers on duct runs.

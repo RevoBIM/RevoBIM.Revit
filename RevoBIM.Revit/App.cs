@@ -128,7 +128,8 @@ namespace RevoBIM
             var modelTools = new PulldownButtonData("RevoBIM_ModelTools", "Model\nTools")
             {
                 ToolTip = "Tools that change and check the geometry of the model: 3D Align, 3D Extend, MEP Link (Riser Link, Corner Link, " +
-                          "Centreline Snap), Service Spacing, System Offset (Offset Break, Click System, Clash Offset) and Clash Analysis.",
+                          "Centreline Snap), Service Spacing, System Offset (Offset Break, Click System, Clash Offset), Clash Analysis " +
+                          "and Unhide in View.",
                 LargeImage = Icon("ModelToolsFolder", 32),
                 Image = Icon("ModelToolsFolder", 16),
             };
@@ -316,6 +317,19 @@ namespace RevoBIM
                     LargeImage = Icon("ClashAnalysis", 32),
                     Image = Icon("ClashAnalysis", 16),
                 });
+
+                // Unhide in View (pyRevit: Unhide in View.pushbutton), moved here from Routines in 1.2.0.
+                modelToolsButton.AddSeparator();
+                modelToolsButton.AddPushButton(new PushButtonData(
+                    "RevoBIM_UnhideInView", "Unhide in View", dll, typeof(Commands.UnhideInViewCommand).FullName)
+                {
+                    ToolTip = "Lists every element hidden in the open view (Hide in View > Elements) and every category hidden in it. " +
+                              "Open the Views drawer and tick more views to scan them too. Tick elements, categories or whole views " +
+                              "and Unhide. Follows the view open in Revit. Modeless - Revit stays usable while it is open.",
+                    AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                    LargeImage = Icon("UnhideInView", 32),
+                    Image = Icon("UnhideInView", 16),
+                });
             }
 
             if (routinesButton != null)
@@ -345,16 +359,6 @@ namespace RevoBIM
                     AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
                     LargeImage = Icon("SheetNamePush", 32),
                     Image = Icon("SheetNamePush", 16),
-                });
-                routinesButton.AddPushButton(new PushButtonData(
-                    "RevoBIM_UnhideInView", "Unhide in\nView", dll, typeof(Commands.UnhideInViewCommand).FullName)
-                {
-                    ToolTip = "Lists every element hidden in a view (Hide in View > Elements) and every category hidden in it, " +
-                              "with a count of hidden elements for every view in the project. Tick elements, categories or whole " +
-                              "views and Unhide. Modeless - Revit stays usable while it is open.",
-                    AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
-                    Image = Icon("UnhideInView", 16),
-                    LargeImage = Icon("UnhideInView", 24),
                 });
                 routinesButton.AddPushButton(new PushButtonData(
                     "RevoBIM_Arcade", "RevoBIM\nArcade", dll, typeof(Commands.ArcadeCommand).FullName)

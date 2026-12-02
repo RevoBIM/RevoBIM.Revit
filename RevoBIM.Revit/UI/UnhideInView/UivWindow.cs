@@ -9,6 +9,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
@@ -161,7 +162,13 @@ namespace RevoBIM.UI.UnhideInView
         private readonly UivFullScreen fullscreen;
         private readonly UivDrawer drawer;
 
-        private bool closed, closeOk, started, loading, suspend, scanInFlight, catJobPending;
+        private bool closed, closeOk, started, loading, suspend, scanInFlight, catJobPending, writing, viewsOpen, hooked;
+        private double viewsWidth = 470;
+        private readonly Dictionary<string, object> named = new Dictionary<string, object>();
+        private UivRevit.Candidates candidates;
+        private HashSet<long> templateKeys = new HashSet<long>();
+        private EventHandler<Autodesk.Revit.UI.Events.ViewActivatedEventArgs> onViewActivated;
+        private EventHandler<Autodesk.Revit.DB.Events.DocumentChangedEventArgs> onDocChanged;
         private Document doc;
         private List<UivView> views = new List<UivView>();
         private Dictionary<long, UivView> viewByKey = new Dictionary<long, UivView>();
@@ -217,7 +224,111 @@ namespace RevoBIM.UI.UnhideInView
             var window = new UivWindow(uiapp, runner, settings, log);
             current = window;
             UivUi.OwnToRevit(window.win, uiapp);
+            window.Hook();          // here, inside the command: Revit only takes event handlers in an API context
             window.win.Show();
+        }
+
+        // ---------------------------------------------------------------- following Revit --
+
+        /// <summary>Follows the view open in Revit, and rescans a view when it is changed there (an element hidden by hand).</summary>
+        private void Hook()
+        {
+            onViewActivated = (s, e) =>
+            {
+                try
+                {
+                    if (closed || doc == null || e.CurrentActiveView == null || !UivRevit.SameDoc(e.Document, doc)) return;
+                    long vk = UivRevit.Key(e.CurrentActiveView.Id);
+                    win.Dispatcher.BeginInvoke(new Action(() => Safe(() => OnRevitViewOpened(vk))));
+                }
+                catch (Exception)
+                {
+                }
+            };
+            onDocChanged = (s, e) =>
+            {
+                try
+                {
+                    if (closed || doc == null || !UivRevit.SameDoc(e.GetDocument(), doc)) return;
+                    if (candidates != null && (e.GetAddedElementIds().Count > 0 || e.GetDeletedElementIds().Count > 0)) candidates.Dirty = true;
+                    if (writing) return;     // this window's own Unhide: AfterUnhide already knows
+                    var touched = new List<long>();
+                    foreach (ElementId id in e.GetModifiedElementIds())
+                    {
+                        long k = UivRevit.Key(id);
+                        if (viewByKey.ContainsKey(k) || templateKeys.Contains(k)) touched.Add(k);
+                    }
+                    if (touched.Count > 0) win.Dispatcher.BeginInvoke(new Action(() => Safe(() => OnViewsChanged(touched))));
+                }
+                catch (Exception)
+                {
+                }
+            };
+            try
+            {
+                uiapp.ViewActivated += onViewActivated;
+                uiapp.Application.DocumentChanged += onDocChanged;
+                hooked = true;
+            }
+            catch (Exception err)
+            {
+                log.Add("hooks: Revit events could not be hooked - " + err.Message);
+            }
+        }
+
+        /// <summary>Taken off through the ExternalEvent: removing a handler outside an API context can be refused.</summary>
+        private void Unhook()
+        {
+            if (!hooked) return;
+            hooked = false;
+            var app = uiapp;
+            var va = onViewActivated;
+            var dc = onDocChanged;
+            Func<UIApplication, object> off = u =>
+            {
+                try { app.ViewActivated -= va; } catch (Exception) { }
+                try { app.Application.DocumentChanged -= dc; } catch (Exception) { }
+                return null;
+            };
+            try { runner.Submit(new UivJob { Name = "Unhook", Work = off }); } catch (Exception) { }
+        }
+
+        private void OnRevitViewOpened(long vk)
+        {
+            if (closed || !viewByKey.ContainsKey(vk)) return;
+            log.Add("follow: Revit opened view " + vk);
+            // the view may have changed since its last scan: look again
+            if (scanner != null && hidden.ContainsKey(vk)) scanner.Forget(vk);
+            SetFocus(vk, true);
+        }
+
+        private void OnViewsChanged(List<long> touched)
+        {
+            if (closed || scanner == null) return;
+            var ticked = new HashSet<long>(TickedViews());
+            bool targetsHit = false;
+            List<long> targets = Targets();
+            foreach (long k in touched.Distinct())
+            {
+                if (viewByKey.ContainsKey(k))
+                {
+                    if (catState.Remove(k) && targets.Contains(k)) targetsHit = true;
+                    if (hidden.ContainsKey(k) || scanner.Queued(k) || k == focusKey || ticked.Contains(k))
+                    {
+                        log.Add("changed: view " + k + " was edited in Revit - rescanning");
+                        scanner.Forget(k);
+                        scanner.Enqueue(new[] { k }, true);
+                        UpdateViewCount(k);
+                    }
+                }
+                if (templateKeys.Contains(k))
+                {
+                    foreach (UivView v in views)
+                        if (v.TemplateKey == k && catState.Remove(v.Key) && targets.Contains(v.Key)) targetsHit = true;
+                }
+            }
+            if (targetsHit) RefreshCategories();
+            PumpScan();
         }
 
         private UivWindow(UIApplication uiapp, UivRunner runner, Dictionary<string, string> settings, UivCore.DebugLog log)
@@ -249,9 +360,16 @@ namespace RevoBIM.UI.UnhideInView
             RefreshButtons();
         }
 
+        /// <summary>A named part of the layout, looked up once (FindName walks the name scope every call - it was run per row).</summary>
         private T C<T>(string name) where T : class
         {
-            var element = win.FindName(name) as T;
+            object found;
+            if (!named.TryGetValue(name, out found))
+            {
+                found = win.FindName(name);
+                if (found != null) named[name] = found;
+            }
+            var element = found as T;
             if (element == null) throw new InvalidOperationException("Layout is missing: " + name);
             return element;
         }
@@ -417,9 +535,9 @@ namespace RevoBIM.UI.UnhideInView
             Dictionary<string, string> s = settings;
             win.Width = UivCore.AsDouble(UivCore.Get(s, "width"), 1320, win.MinWidth, 4000);
             win.Height = UivCore.AsDouble(UivCore.Get(s, "height"), 800, win.MinHeight, 3000);
-            double split = UivCore.AsDouble(UivCore.Get(s, "split"), 0.56, 0.2, 0.8);
-            C<ColumnDefinition>("LeftCol").Width = new GridLength(split, GridUnitType.Star);
-            C<ColumnDefinition>("RightCol").Width = new GridLength(1.0 - split, GridUnitType.Star);
+            viewsWidth = UivCore.AsDouble(UivCore.Get(s, "views_width"), 470, UivCore.ViewsMinWidth, 1400);
+            C<FrameworkElement>("ViewsPanel").Width = viewsWidth + UivCore.ViewsGap;
+            SetViewsOpen(false, false);
             double cs = UivCore.AsDouble(UivCore.Get(s, "cat_split"), 0.34, 0.12, 0.8);
             C<RowDefinition>("ElemRow").Height = new GridLength(1.0 - cs, GridUnitType.Star);
             C<RowDefinition>("CatRow").Height = new GridLength(cs, GridUnitType.Star);
@@ -441,6 +559,8 @@ namespace RevoBIM.UI.UnhideInView
             C<Button>("UnhideViewsBtn").Click += H(OnUnhideViews);
             C<Button>("CurrentViewBtn").Click += H(OnCurrentView);
             C<Button>("RefreshBtn").Click += H(Load);
+            C<Button>("ViewsTabBtn").Click += H(() => SetViewsOpen(!viewsOpen, true));
+            C<Thumb>("ViewsResize").DragDelta += (s, e) => Safe(() => OnViewsResize(e.HorizontalChange));
             C<TextBox>("ViewSearch").TextChanged += (s, e) => Restart(viewTimer);
             C<TextBox>("CatSearch").TextChanged += (s, e) => Restart(catTimer);
             C<ToggleButton>("OnlyHiddenToggle").Click += H(OnOnlyHidden);
@@ -474,6 +594,79 @@ namespace RevoBIM.UI.UnhideInView
             try { UivUi.LoadLogo(C<Image>("Logo")); } catch (Exception) { }
             try { UivUi.AddResizeGrips(win, C<Panel>("GripLayer"), fullscreen.Forget); } catch (Exception) { }
             try { EggHook.Attach(win, () => currentTheme, C<Image>("Logo")); } catch (Exception) { }
+        }
+
+        // ---------------------------------------------------------------- views drawer --
+
+        /// <summary>The widest the views list may be while the left side keeps its minimum width.</summary>
+        private double ViewsRoom()
+        {
+            double body = C<FrameworkElement>("BodyGrid").ActualWidth;
+            double tab = C<FrameworkElement>("ViewsTabBtn").ActualWidth + 8.0;
+            if (body <= 0) return viewsWidth;
+            return Math.Max(UivCore.ViewsMinWidth, body - C<ColumnDefinition>("LeftCol").MinWidth - tab - UivCore.ViewsGap);
+        }
+
+        /// <summary>
+        /// Opens or closes the views drawer. Its Width eases between 0 and open while the contents keep their full width and
+        /// are clipped, so the list slides in rather than squashing. The base value is set first and the animation stops on
+        /// landing (FillBehavior.Stop), so nothing holds the width afterwards and the resize grip still works.
+        /// </summary>
+        private void SetViewsOpen(bool open, bool animate)
+        {
+            viewsOpen = open;
+            var drawerBorder = C<FrameworkElement>("ViewsDrawer");
+            var panel = C<FrameworkElement>("ViewsPanel");
+            if (open)
+            {
+                double room = ViewsRoom();
+                if (viewsWidth > room) viewsWidth = room;
+                panel.Width = viewsWidth + UivCore.ViewsGap;
+            }
+            double target = open ? viewsWidth + UivCore.ViewsGap : 0.0;
+            double from = drawerBorder.Width;
+            if (double.IsNaN(from)) from = drawerBorder.ActualWidth;
+            drawerBorder.Width = target;
+            var chevron = C<System.Windows.Shapes.Path>("ViewsChevron");
+            var turn = chevron.RenderTransform as RotateTransform;
+            if (turn == null || turn.IsFrozen)
+            {
+                turn = new RotateTransform(open ? 0 : 180);
+                chevron.RenderTransform = turn;
+            }
+            double angle = open ? 180 : 0;
+            if (animate)
+            {
+                var duration = TimeSpan.FromSeconds(UivCore.ViewsDrawerSeconds);
+                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+                drawerBorder.BeginAnimation(FrameworkElement.WidthProperty,
+                    new DoubleAnimation(from, target, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+                turn.Angle = angle;
+                turn.BeginAnimation(RotateTransform.AngleProperty,
+                    new DoubleAnimation(open ? 0 : 180, angle, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+            }
+            else
+            {
+                drawerBorder.BeginAnimation(FrameworkElement.WidthProperty, null);
+                turn.BeginAnimation(RotateTransform.AngleProperty, null);
+                turn.Angle = angle;
+            }
+            Button tabBtn = C<Button>("ViewsTabBtn");
+            tabBtn.Tag = open ? "open" : "";
+            tabBtn.ToolTip = open ? "Close the views list (Ctrl+Shift+V)"
+                                  : "Views - open to tick more views to scan for hidden elements (Ctrl+Shift+V)";
+            C<UIElement>("ViewsResize").IsHitTestVisible = open;
+            if (started) log.Add("views drawer: " + (open ? "open, " + viewsWidth.ToString("0") + " wide" : "closed"));
+        }
+
+        private void OnViewsResize(double dx)
+        {
+            if (!viewsOpen) return;
+            viewsWidth = UivCore.Clamp(viewsWidth - dx, UivCore.ViewsMinWidth, ViewsRoom());
+            var drawerBorder = C<FrameworkElement>("ViewsDrawer");
+            drawerBorder.BeginAnimation(FrameworkElement.WidthProperty, null);
+            C<FrameworkElement>("ViewsPanel").Width = viewsWidth + UivCore.ViewsGap;
+            drawerBorder.Width = viewsWidth + UivCore.ViewsGap;
         }
 
         // ---------------------------------------------------------------- status, theme, chrome --
@@ -579,7 +772,11 @@ namespace RevoBIM.UI.UnhideInView
             try { lines.Add("Revit " + uiapp.Application.VersionNumber + " " + uiapp.Application.VersionBuild); } catch (Exception) { }
             lines.Add("Theme: " + UivCore.Get(settings, "theme") + " -> " + currentTheme);
             if (scanner != null)
-                lines.Add("Scan: " + scanner.Done() + "/" + scanner.Total + " views, " + scanner.Checked + " checks, " + scanner.Errors + " errors");
+                lines.Add("Scan: " + scanner.Done() + "/" + scanner.Total + " views (open + ticked), " + scanner.Checked + " checks, " + scanner.Errors +
+                          " errors, " + scanner.Seconds.ToString("0.00") + "s in Revit, queue [" + string.Join(",", scanner.Order) + "]");
+            if (candidates != null) lines.Add("Candidates: " + candidates.Count + " model element ids" + (candidates.Dirty ? " (dirty - re-read on next scan)" : ""));
+            lines.Add("Focus view: " + (focusKey == null ? "none" : focusKey.Value.ToString()) + " | views drawer " + (viewsOpen ? "open" : "closed") +
+                      ", " + viewsWidth.ToString("0") + " wide | Revit events " + (hooked ? "hooked" : "not hooked"));
             lines.Add("Staged: " + staging.ElementTotal() + " elements in " + staging.ElementViews() + " views, " + staging.Categories.Count + " categories");
             lines.Add("Settings: " + string.Join("; ", settings.OrderBy(k => k.Key).Select(k => k.Key + "=" + k.Value)));
             lines.Add(new string('=', 60));
@@ -652,6 +849,7 @@ namespace RevoBIM.UI.UnhideInView
             public List<UivView> Views;
             public List<UivCategory> Cats;
             public UivScanner Scanner;
+            public UivRevit.Candidates Candidates;
             public long? Active;
             public string Title;
         }
@@ -661,7 +859,7 @@ namespace RevoBIM.UI.UnhideInView
             if (loading) return;
             loading = true;
             SetStatus("Reading the model...");
-            C<TextBlock>("ScanText").Text = "Reading views and elements...";
+            C<TextBlock>("ScanText").Text = "Reading views...";
             Submit("Read the model", uiapp2 =>
             {
                 UIDocument uidoc = uiapp2.ActiveUIDocument;
@@ -671,9 +869,10 @@ namespace RevoBIM.UI.UnhideInView
                 List<UivView> v = UivRevit.ReadViews(d, log);
                 List<UivCategory> c = UivRevit.AllCategories(d);
                 List<ElementId> ids = UivRevit.CandidateCategoryIds(d);
-                UivScanner s = UivRevit.MakeScanner(d, v, ids, log);
-                log.Add("Model read in " + timer.Elapsed.TotalSeconds.ToString("0.00") + "s: " + d.Title);
-                return new Loaded { Doc = d, Views = v, Cats = c, Scanner = s, Active = UivRevit.ActiveViewKey(uidoc), Title = d.Title };
+                var cand = new UivRevit.Candidates(d, ids, log);
+                UivScanner s = UivRevit.MakeScanner(d, v, cand, log);
+                log.Add("load: " + v.Count + " views, " + c.Count + " categories read in " + timer.Elapsed.TotalSeconds.ToString("0.000") + "s: " + d.Title);
+                return new Loaded { Doc = d, Views = v, Cats = c, Scanner = s, Candidates = cand, Active = UivRevit.ActiveViewKey(uidoc), Title = d.Title };
             }, payload => OnLoaded((Loaded)payload));
         }
 
@@ -689,6 +888,8 @@ namespace RevoBIM.UI.UnhideInView
             catNames = cats.ToDictionary(c => c.Key, c => c.Name, null);
             catIds = cats.ToDictionary(c => c.Key, c => c.Category.Id);
             scanner = data.Scanner;
+            candidates = data.Candidates;
+            templateKeys = new HashSet<long>(views.Where(v => v.TemplateKey != null).Select(v => v.TemplateKey.Value));
             hidden.Clear();
             catState.Clear();
             elemNotes.Clear();
@@ -700,13 +901,14 @@ namespace RevoBIM.UI.UnhideInView
                 focus = oldFocus != null && viewByKey.ContainsKey(oldFocus.Value) ? oldFocus : null;
             if (focus == null && views.Count > 0) focus = views[0].Key;
 
-            FillViews(ticked);
-            SetStatus(data.Title + " - " + views.Count + " views. Scanning for hidden elements...");
-            SetFocus(focus, true);
+            // only the open view and the views still ticked from before a Refresh are scanned
             var first = new List<long>();
             if (focus != null) first.Add(focus.Value);
             first.AddRange(ticked.Where(viewByKey.ContainsKey));
-            scanner.Bump(first);
+            scanner.Enqueue(first, true);
+            FillViews(ticked);
+            SetStatus(data.Title + " - scanning the open view" + (ticked.Count > 0 ? " and " + UivCore.Plural(ticked.Count, "ticked view") : "") + "...");
+            SetFocus(focus, true);
             PumpScan();
         }
 
@@ -758,13 +960,14 @@ namespace RevoBIM.UI.UnhideInView
             if (scanner.Finished())
             {
                 bar.SetResourceReference(Control.ForegroundProperty, "Green");
-                C<TextBlock>("ScanText").Text = "Scanned " + UivCore.Plural(total, "view") + " - " + withHidden + " with hidden elements (" +
-                                                (DateTime.UtcNow - scanStarted).TotalSeconds.ToString("0.0") + "s)";
+                C<TextBlock>("ScanText").Text = total == 0 ? "Tick views to scan them for hidden elements."
+                    : "Scanned " + UivCore.Plural(total, "view") + " (the open view and ticked views) - " + withHidden +
+                      " with hidden elements (" + scanner.Seconds.ToString("0.0") + "s in Revit)";
             }
             else
             {
                 bar.SetResourceReference(Control.ForegroundProperty, "Blue");
-                C<TextBlock>("ScanText").Text = "Scanning views for hidden elements: " + done + " / " + total + " - " + withHidden + " found so far";
+                C<TextBlock>("ScanText").Text = "Scanning: " + done + " / " + total + " views - " + withHidden + " with hidden elements so far";
             }
         }
 
@@ -773,6 +976,7 @@ namespace RevoBIM.UI.UnhideInView
         private void FillViews(HashSet<long> ticked)
         {
             suspend = true;
+            viewTable.BeginLoadData();      // one reset for the grid, not one per row
             try
             {
                 viewTable.Rows.Clear();
@@ -789,23 +993,28 @@ namespace RevoBIM.UI.UnhideInView
                     r["warn"] = "0";
                     r["bad"] = "0";
                     r["vis"] = "1";
-                    SetCountCells(r, null);
+                    SetCountCells(r, CountFor(v.Key), scanner != null && scanner.Queued(v.Key));
                     viewTable.Rows.Add(r);
                     viewRows[v.Key] = r;
                 }
             }
             finally
             {
+                viewTable.EndLoadData();
                 suspend = false;
             }
             RefilterViews();
         }
 
-        private static void SetCountCells(DataRow row, int? n)
+        private static void SetCountCells(DataRow row, int? n, bool queued)
         {
-            row["cnt"] = n ?? -1;
-            row["cnt_txt"] = UivCore.CountText(n);
-            row["hot"] = n.HasValue && n.Value > 0 ? "1" : "0";
+            int cnt = n ?? (queued ? -1 : -2);
+            string txt = UivCore.CountText(n, queued);
+            string hot = n.HasValue && n.Value > 0 ? "1" : "0";
+            // writing an unchanged value still raises a change on the row - skip it
+            if (!(row["cnt"] is int) || (int)row["cnt"] != cnt) row["cnt"] = cnt;
+            if (!(row["cnt_txt"] is string) || (string)row["cnt_txt"] != txt) row["cnt_txt"] = txt;
+            if (!(row["hot"] is string) || (string)row["hot"] != hot) row["hot"] = hot;
         }
 
         private int? CountFor(long vk)
@@ -818,33 +1027,43 @@ namespace RevoBIM.UI.UnhideInView
         {
             DataRow r;
             if (!viewRows.TryGetValue(vk, out r)) return;
-            SetCountCells(r, CountFor(vk));
-            ViewVis(vk, r);
+            SetCountCells(r, CountFor(vk), scanner != null && scanner.Queued(vk));
+            ViewVis(vk, r, C<TextBox>("ViewSearch").Text, C<ToggleButton>("OnlyHiddenToggle").IsChecked == true);
         }
 
-        private void ViewVis(long vk, DataRow r)
+        private void ViewVis(long vk, DataRow r, string query, bool onlyHidden)
         {
             UivView v;
             if (!viewByKey.TryGetValue(vk, out v)) return;
-            bool ok = UivCore.ViewRowVisible(v.Name, v.Type, CountFor(vk), C<TextBox>("ViewSearch").Text, C<ToggleButton>("OnlyHiddenToggle").IsChecked == true);
+            bool ok = UivCore.ViewRowVisible(v.Name, v.Type, CountFor(vk), query, onlyHidden);
             string want = ok ? "1" : "0";
             if ((string)r["vis"] != want) r["vis"] = want;
         }
 
         private void RefilterViews()
         {
-            foreach (KeyValuePair<long, DataRow> pair in viewRows) ViewVis(pair.Key, pair.Value);
+            string query = C<TextBox>("ViewSearch").Text;
+            bool only = C<ToggleButton>("OnlyHiddenToggle").IsChecked == true;
+            viewTable.BeginLoadData();
+            try
+            {
+                foreach (KeyValuePair<long, DataRow> pair in viewRows) ViewVis(pair.Key, pair.Value, query, only);
+            }
+            finally
+            {
+                viewTable.EndLoadData();
+            }
             int shown = viewTable.DefaultView.Count, total = viewRows.Count;
             C<TextBlock>("ViewCountText").Text = shown == total ? UivCore.Plural(total, "view") : shown + " of " + total + " views";
             string empty = "";
-            bool only = C<ToggleButton>("OnlyHiddenToggle").IsChecked == true;
             if (total > 0 && shown == 0)
             {
-                if (only && scanner != null && !scanner.Finished()) empty = "No views with hidden elements found yet - still scanning.";
-                else if (only) empty = "No view has elements hidden in it.";
+                if (only && scanner != null && !scanner.Finished()) empty = "No scanned view has hidden elements yet - still scanning.";
+                else if (only) empty = "No scanned view has elements hidden in it. Only the open view and ticked views are scanned - turn this off and tick views to scan them.";
                 else empty = "No views match the search.";
             }
             C<TextBlock>("ViewEmptyText").Text = empty;
+            if (focusKey != null && !suspend) SelectViewRow(focusKey.Value);
         }
 
         private void OnOnlyHidden()
@@ -902,14 +1121,15 @@ namespace RevoBIM.UI.UnhideInView
             elemAll.IsChecked = false;
             if (selectRow && vk != null) SelectViewRow(vk.Value);
             if (v == null) C<TextBlock>("ElemEmptyText").Text = "No view to show.";
-            else if (hidden.ContainsKey(vk.Value)) RequestElemRows(vk.Value);
+            else if (hidden.ContainsKey(vk.Value) && scanner != null && scanner.Results.ContainsKey(vk.Value)) RequestElemRows(vk.Value);
             else
             {
                 C<TextBlock>("ElemEmptyText").Text = "Scanning this view...";
                 C<TextBlock>("ElemCountText").Text = "";
                 if (scanner != null)
                 {
-                    scanner.Bump(new[] { vk.Value });
+                    scanner.Enqueue(new[] { vk.Value }, true);
+                    UpdateViewCount(vk.Value);
                     PumpScan();
                 }
             }
@@ -983,7 +1203,8 @@ namespace RevoBIM.UI.UnhideInView
             Submit("Read hidden elements", uiapp2 =>
             {
                 var cache = new Dictionary<long, bool>();
-                return new KeyValuePair<long, List<UivElementRow>>(vk, items.Select(id => UivRevit.ElementRow(d, id, v.View, cache)).ToList());
+                var types = new Dictionary<long, string[]>();
+                return new KeyValuePair<long, List<UivElementRow>>(vk, items.Select(id => UivRevit.ElementRow(d, id, v.View, cache, types)).ToList());
             }, payload =>
             {
                 var p = (KeyValuePair<long, List<UivElementRow>>)payload;
@@ -994,6 +1215,9 @@ namespace RevoBIM.UI.UnhideInView
         private void FillElems(long vk, List<UivElementRow> rows)
         {
             if (vk != focusKey) return;
+            elemTable.BeginLoadData();
+            try
+            {
             elemTable.Rows.Clear();
             elemRows = new Dictionary<long, DataRow>();
             foreach (UivElementRow d in rows)
@@ -1024,17 +1248,38 @@ namespace RevoBIM.UI.UnhideInView
                 elemTable.Rows.Add(r);
                 elemRows[d.Key] = r;
             }
+            }
+            finally
+            {
+                elemTable.EndLoadData();
+            }
             RefilterElems();
         }
 
         private void RefilterElems()
         {
             var filters = elemFilters.Where(p => p.Value.Length > 0).ToDictionary(p => p.Key, p => p.Value);
-            foreach (DataRow r in elemRows.Values)
+            if (filters.Count > 0)
             {
-                var values = ElemFilterCols.ToDictionary(c => c, c => (string)r[c]);
-                string want = UivCore.RowMatchesColumns(values, filters) ? "1" : "0";
-                if ((string)r["vis"] != want) r["vis"] = want;
+                elemTable.BeginLoadData();
+                try
+                {
+                    foreach (DataRow r in elemRows.Values)
+                    {
+                        var values = ElemFilterCols.ToDictionary(c => c, c => (string)r[c]);
+                        string want = UivCore.RowMatchesColumns(values, filters) ? "1" : "0";
+                        if ((string)r["vis"] != want) r["vis"] = want;
+                    }
+                }
+                finally
+                {
+                    elemTable.EndLoadData();
+                }
+            }
+            else
+            {
+                // no filter: only rows hidden by an earlier filter need writing back
+                foreach (DataRow r in elemRows.Values) if ((string)r["vis"] != "1") r["vis"] = "1";
             }
             int total = elemRows.Count, shown = elemTable.DefaultView.Count;
             bool known = focusKey != null && hidden.ContainsKey(focusKey.Value);
@@ -1144,6 +1389,9 @@ namespace RevoBIM.UI.UnhideInView
             List<UivCategoryRow> rows = UivCore.SummariseCategories(Targets(), catState, catNames);
             staging.PruneCategories(new HashSet<long>(rows.Select(r => r.Key)));
             bool changeT = C<CheckBox>("ChangeTemplatesChk").IsChecked == true;
+            catTable.BeginLoadData();
+            try
+            {
             catTable.Rows.Clear();
             catRows = new Dictionary<long, DataRow>();
             foreach (UivCategoryRow d in rows)
@@ -1174,6 +1422,11 @@ namespace RevoBIM.UI.UnhideInView
                 r["vis"] = "1";
                 catTable.Rows.Add(r);
                 catRows[d.Key] = r;
+            }
+            }
+            finally
+            {
+                catTable.EndLoadData();
             }
             RefilterCats();
         }
@@ -1222,14 +1475,16 @@ namespace RevoBIM.UI.UnhideInView
                 if (which == "elem" && focusKey != null) staging.SetElement(focusKey.Value, k, on);
                 else if (which == "cat") staging.SetCategory(k, on);
             }
-            if (which == "view")
+            if (which == "view" && scanner != null)
             {
-                foreach (DataRow r in rows)
-                {
-                    long vk = long.Parse((string)r["key"]);
-                    if (on && scanner != null && !hidden.ContainsKey(vk)) scanner.Bump(new[] { vk });
-                }
+                // ticking a view asks for its scan; unticking one still waiting takes it off the queue
+                var keys = rows.Select(r => long.Parse((string)r["key"])).ToList();
+                if (on) scanner.Enqueue(keys, false);
+                else foreach (long vk in keys) if (vk != focusKey && !scanner.Results.ContainsKey(vk)) scanner.Drop(vk);
+                foreach (long vk in keys) UpdateViewCount(vk);
+                log.Add("ticks: " + (on ? "+" : "-") + keys.Count + " views, queue " + scanner.Order.Count);
                 PumpScan();
+                ShowScanProgress();
                 TargetsChanged();
             }
             RefreshButtons();
@@ -1306,7 +1561,8 @@ namespace RevoBIM.UI.UnhideInView
             else if (staging.ElementTotal() > 0)
                 tickedText.Text = staging.ElementTotal() + " elements ticked in " + UivCore.Plural(staging.ElementViews(), "view");
             else
-                tickedText.Text = "Tick views to unhide everything in them";
+                tickedText.Text = "Tick views to scan them, and to unhide everything in them";
+            C<TextBlock>("ViewsTabCount").Text = ticked.Count > 0 ? ticked.Count + " ticked" : "";
         }
 
         // ---------------------------------------------------------------- unhide --
@@ -1417,8 +1673,12 @@ namespace RevoBIM.UI.UnhideInView
             Func<long, ElementId> catIdOf = ck => { ElementId id; return ids.TryGetValue(ck, out id) ? id : null; };
 
             SetStatus("Unhiding...");
-            Submit("Unhide", uiapp2 => UivRevit.RunUnhide(d, plan, viewOf, ownerOf, eidOf, catIdOf, uiapp2, log),
-                payload => AfterUnhide(plan, (UivResult)payload));
+            Submit("Unhide", uiapp2 =>
+            {
+                writing = true;     // DocumentChanged ignores this window's own writes
+                try { return UivRevit.RunUnhide(d, plan, viewOf, ownerOf, eidOf, catIdOf, uiapp2, log); }
+                finally { writing = false; }
+            }, payload => AfterUnhide(plan, (UivResult)payload));
         }
 
         private void AfterUnhide(UivPlan plan, UivResult result)
@@ -1521,6 +1781,12 @@ namespace RevoBIM.UI.UnhideInView
                 e.Handled = true;
                 return;
             }
+            if (ctrl && shift && e.Key == Key.V && drawer.IsOpen)
+            {
+                SetViewsOpen(!viewsOpen, true);
+                e.Handled = true;
+                return;
+            }
             if (!drawer.IsOpen)
             {
                 // shrunk: Escape, Enter and F11 bring the window back rather than reaching the close prompt
@@ -1550,6 +1816,7 @@ namespace RevoBIM.UI.UnhideInView
             }
             else if (ctrl && e.Key == Key.F)
             {
+                if (!viewsOpen) SetViewsOpen(true, true);
                 C<TextBox>("ViewSearch").Focus();
                 C<TextBox>("ViewSearch").SelectAll();
                 e.Handled = true;
@@ -1623,6 +1890,7 @@ namespace RevoBIM.UI.UnhideInView
                 try { t.Stop(); } catch (Exception) { }
             }
             drawer.Stop();
+            Unhook();
             try
             {
                 // the real size - not the parked bar, not the full-screen bounds
@@ -1630,8 +1898,7 @@ namespace RevoBIM.UI.UnhideInView
                 if (fullscreen.Saved != null) bounds = fullscreen.Saved;
                 settings["width"] = bounds[2].ToString("0");
                 settings["height"] = bounds[3].ToString("0");
-                double lw = C<ColumnDefinition>("LeftCol").ActualWidth, rw = C<ColumnDefinition>("RightCol").ActualWidth;
-                if (lw + rw > 0) settings["split"] = (lw / (lw + rw)).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+                settings["views_width"] = viewsWidth.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
                 double eh = C<RowDefinition>("ElemRow").ActualHeight, ch = C<RowDefinition>("CatRow").ActualHeight;
                 if (eh + ch > 0) settings["cat_split"] = (ch / (eh + ch)).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
                 UivCore.SaveSettings(settings);

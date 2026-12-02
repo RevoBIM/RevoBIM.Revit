@@ -128,47 +128,88 @@ namespace RevoBIM.Tools.UnhideInView
             return ids;
         }
 
-        /// <summary>Every element that is not view-specific, not a type and not a view.</summary>
-        private static IList<Element> ModelCandidates(Document doc, List<ElementId> catIds)
+        /// <summary>Every element that is not view-specific, not a type and not a view - ids only, quick filters only.</summary>
+        private static List<ElementId> ModelCandidates(Document doc, List<ElementId> catIds)
         {
             return new FilteredElementCollector(doc)
                 .WhereElementIsNotElementType()
                 .WherePasses(new ElementMulticategoryFilter(catIds))
                 .WherePasses(new ElementOwnerViewFilter(ElementId.InvalidElementId))
                 .WherePasses(new ElementClassFilter(typeof(View), true))
-                .ToElements();
+                .ToElementIds()
+                .ToList();
         }
 
         /// <summary>View-specific elements can only be hidden in the view that owns them.</summary>
-        private static IList<Element> OwnedCandidates(Document doc, ElementId viewId, List<ElementId> catIds)
+        private static List<ElementId> OwnedCandidates(Document doc, ElementId viewId, List<ElementId> catIds)
         {
             return new FilteredElementCollector(doc)
                 .WherePasses(new ElementOwnerViewFilter(viewId))
                 .WhereElementIsNotElementType()
                 .WherePasses(new ElementMulticategoryFilter(catIds))
-                .ToElements();
+                .ToElementIds()
+                .ToList();
         }
 
-        public static UivScanner MakeScanner(Document doc, List<UivView> views, List<ElementId> catIds, UivCore.DebugLog log)
+        /// <summary>
+        /// The model elements a view scan walks, read on the first scan and kept. Dirty is set when elements are added to or
+        /// deleted from the model, and the next scan reads them again; a view scan in between reuses the list.
+        /// </summary>
+        public sealed class Candidates
         {
-            var timer = Stopwatch.StartNew();
-            IList<Element> model = ModelCandidates(doc, catIds);
-            log.Add("Scan candidates: " + model.Count + " model elements read in " + timer.Elapsed.TotalSeconds.ToString("0.00") + "s");
-            var byKey = views.ToDictionary(v => v.Key, v => v.View);
+            private readonly Document doc;
+            private readonly List<ElementId> catIds;
+            private readonly UivCore.DebugLog log;
+            private List<ElementId> model;
+            public bool Dirty = true;
 
-            Func<long, List<IList<Element>>> segments = vk =>
+            public Candidates(Document doc, List<ElementId> catIds, UivCore.DebugLog log)
+            {
+                this.doc = doc;
+                this.catIds = catIds;
+                this.log = log;
+            }
+
+            public int Count { get { return model == null ? 0 : model.Count; } }
+
+            public List<ElementId> Model()
+            {
+                if (model != null && !Dirty) return model;
+                var timer = Stopwatch.StartNew();
+                model = ModelCandidates(doc, catIds);
+                Dirty = false;
+                log.Add("candidates: " + model.Count + " model element ids read in " + timer.Elapsed.TotalSeconds.ToString("0.000") + "s");
+                return model;
+            }
+
+            public List<ElementId> Owned(ElementId viewId) { return OwnedCandidates(doc, viewId, catIds); }
+        }
+
+        public static UivScanner MakeScanner(Document doc, List<UivView> views, Candidates candidates, UivCore.DebugLog log)
+        {
+            var byKey = views.ToDictionary(v => v.Key, v => v.View);
+            Func<long, List<IList<ElementId>>> segments = vk =>
             {
                 View view;
-                if (!byKey.TryGetValue(vk, out view)) return new List<IList<Element>>();
-                return new List<IList<Element>> { model, OwnedCandidates(doc, view.Id, catIds) };
+                if (!byKey.TryGetValue(vk, out view)) return new List<IList<ElementId>>();
+                var timer = Stopwatch.StartNew();
+                List<ElementId> model = candidates.Model();
+                List<ElementId> owned = candidates.Owned(view.Id);
+                log.Add("scan: view " + vk + " - " + model.Count + " model + " + owned.Count + " view-specific to check (" +
+                        timer.Elapsed.TotalSeconds.ToString("0.000") + "s to collect)");
+                return new List<IList<ElementId>> { model, owned };
             };
-            Func<Element, long, bool> hidden = (item, vk) => item.IsHidden(byKey[vk]);
-            return new UivScanner(views.Select(v => v.Key), segments, hidden);
+            Func<ElementId, long, bool> hidden = (id, vk) =>
+            {
+                Element item = doc.GetElement(id);
+                return item != null && item.IsHidden(byKey[vk]);
+            };
+            return new UivScanner(segments, hidden);
         }
 
         // ---------------------------------------------------------------- rows for the hidden elements table --
 
-        private static string FamilyTypeText(Document doc, Element elem)
+        private static string FamilyTypeText(Document doc, Element elem, Dictionary<long, string[]> typeCache)
         {
             string fam = "", typ = "";
             try
@@ -176,15 +217,25 @@ namespace RevoBIM.Tools.UnhideInView
                 ElementId tid = elem.GetTypeId();
                 if (Valid(tid))
                 {
-                    Element t = doc.GetElement(tid);
-                    if (t != null)
+                    string[] known;
+                    if (typeCache != null && typeCache.TryGetValue(Key(tid), out known))
                     {
-                        typ = SafeName(t);
-                        var symbol = t as ElementType;
-                        if (symbol != null)
+                        fam = known[0];
+                        typ = known[1];
+                    }
+                    else
+                    {
+                        Element t = doc.GetElement(tid);
+                        if (t != null)
                         {
-                            try { fam = symbol.FamilyName ?? ""; } catch (Exception) { fam = ""; }
+                            typ = SafeName(t);
+                            var symbol = t as ElementType;
+                            if (symbol != null)
+                            {
+                                try { fam = symbol.FamilyName ?? ""; } catch (Exception) { fam = ""; }
+                            }
                         }
+                        if (typeCache != null) typeCache[Key(tid)] = new[] { fam, typ };
                     }
                 }
             }
@@ -225,7 +276,8 @@ namespace RevoBIM.Tools.UnhideInView
         }
 
         /// <summary>One row of the left table. The note says when the element's category is hidden in the view too.</summary>
-        public static UivElementRow ElementRow(Document doc, ElementId eid, View view, Dictionary<long, bool> catHiddenCache)
+        public static UivElementRow ElementRow(Document doc, ElementId eid, View view, Dictionary<long, bool> catHiddenCache,
+            Dictionary<long, string[]> typeCache = null)
         {
             long key = Key(eid);
             var row = new UivElementRow { Key = key, IdText = key.ToString() };
@@ -240,7 +292,7 @@ namespace RevoBIM.Tools.UnhideInView
             Category cat = null;
             try { cat = elem.Category; } catch (Exception) { }
             if (cat != null) row.Category = cat.Name ?? "";
-            row.FamilyType = FamilyTypeText(doc, elem);
+            row.FamilyType = FamilyTypeText(doc, elem, typeCache);
             row.Level = LevelText(doc, elem);
             if (cat != null)
             {

@@ -108,7 +108,9 @@ namespace RevoBIM.Tools.UnhideInView
     /// </summary>
     public static class UivCore
     {
-        public const string Version = "1.1.0";
+        // 1.2.0: scans only the open view and the ticked views (not every view in the project); the views list is a
+        // drawer, closed on opening; follows the view open in Revit and rescans a view when it changes there.
+        public const string Version = "1.2.0";
         public const string ToolName = "Unhide in View";
 
         // ---------------------------------------------------------------- build / files --
@@ -207,9 +209,11 @@ namespace RevoBIM.Tools.UnhideInView
             return string.IsNullOrEmpty(sheetNumber) ? name : sheetNumber + " - " + name;
         }
 
-        public static string CountText(int? count)
+        /// <summary>The Hidden cell: the count once scanned, '…' while waiting its turn, blank when nobody asked for it.</summary>
+        public static string CountText(int? count, bool queued)
         {
-            return count == null ? "…" : count.Value.ToString();
+            if (count != null) return count.Value.ToString();
+            return queued ? "…" : "";
         }
 
         /// <summary>The views list filter. Unscanned views are left out while the toggle is on.</summary>
@@ -481,6 +485,9 @@ namespace RevoBIM.Tools.UnhideInView
         // ---------------------------------------------------------------- shrink to taskbar (WPF units) --
 
         public const double DrawerSeconds = 0.28;
+        public const double ViewsDrawerSeconds = 0.30;
+        public const double ViewsMinWidth = 320.0;
+        public const double ViewsGap = 8.0;
         public const int DrawerTickMs = 15;
         public const double DrawerMargin = 8.0;
         public const double DrawerMoved = 2.0;
@@ -546,7 +553,8 @@ namespace RevoBIM.Tools.UnhideInView
             { "change_templates", "0" },
             { "width", "1320" },
             { "height", "800" },
-            { "split", "0.56" },
+            { "split", "0.56" },            // unused since 1.2.0, kept so the shared file still carries the pyRevit tool's value
+            { "views_width", "470" },
             { "cat_split", "0.34" },
             { "scan_budget_ms", "120" },
         };
@@ -660,8 +668,10 @@ namespace RevoBIM.Tools.UnhideInView
     }
 
     /// <summary>
-    /// Finds the elements hidden in each view, a slice at a time. Progress inside a view is kept, so a slice can stop half
-    /// way through a big model and the next slice carries on from the same element.
+    /// Finds the elements hidden in the views asked for, a slice at a time. Since 1.2.0 nothing is queued up front: the open
+    /// view and the ticked views are added as they are wanted. Progress inside a view is kept, so a slice can stop half way
+    /// through a big model and the next slice carries on from the same element. Works on ElementIds, not Elements: reading
+    /// every element of the model as an object was most of the old start-up time.
     /// </summary>
     public sealed class UivScanner
     {
@@ -669,42 +679,57 @@ namespace RevoBIM.Tools.UnhideInView
 
         private sealed class Partial
         {
-            public List<IList<Element>> Segments;
+            public List<IList<ElementId>> Segments;
             public int Segment;
             public int Index;
             public List<ElementId> Found = new List<ElementId>();
         }
 
-        private readonly Func<long, List<IList<Element>>> segmentsFor;
-        private readonly Func<Element, long, bool> isHidden;
+        private readonly Func<long, List<IList<ElementId>>> segmentsFor;
+        private readonly Func<ElementId, long, bool> isHidden;
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private readonly Dictionary<long, Partial> partial = new Dictionary<long, Partial>();
 
-        public List<long> Order;
-        public readonly int Total;
+        public List<long> Order = new List<long>();
         public readonly Dictionary<long, List<ElementId>> Results = new Dictionary<long, List<ElementId>>();
         public int Errors;
         public long Checked;
+        public double Seconds;
 
-        public UivScanner(IEnumerable<long> viewKeys, Func<long, List<IList<Element>>> segmentsFor, Func<Element, long, bool> isHidden)
+        public UivScanner(Func<long, List<IList<ElementId>>> segmentsFor, Func<ElementId, long, bool> isHidden)
         {
-            Order = viewKeys.ToList();
-            Total = Order.Count;
             this.segmentsFor = segmentsFor;
             this.isHidden = isHidden;
         }
 
         public bool Finished() { return Order.Count == 0; }
         public int Done() { return Results.Count; }
+        public int Total { get { return Results.Count + Order.Count(k => !Results.ContainsKey(k)); } }
+        public bool Queued(long viewKey) { return Order.Contains(viewKey); }
 
-        /// <summary>Scan these next, in the order given, ahead of everything else.</summary>
-        public void Bump(IEnumerable<long> viewKeys)
+        /// <summary>Adds views to scan. front: ahead of everything else, in the order given. A view already scanned is left alone.</summary>
+        public void Enqueue(IEnumerable<long> viewKeys, bool front)
         {
             var wanted = new List<long>();
-            foreach (long k in viewKeys) if (Order.Contains(k) && !wanted.Contains(k)) wanted.Add(k);
+            foreach (long k in viewKeys)
+                if (!wanted.Contains(k) && !Results.ContainsKey(k)) wanted.Add(k);
             if (wanted.Count == 0) return;
-            var rest = Order.Where(k => !wanted.Contains(k));
-            Order = wanted.Concat(rest).ToList();
+            if (front) Order = wanted.Concat(Order.Where(k => !wanted.Contains(k))).ToList();
+            else foreach (long k in wanted) if (!Order.Contains(k)) Order.Add(k);
+        }
+
+        /// <summary>Takes a view off the queue (unticked before its turn came).</summary>
+        public void Drop(long viewKey)
+        {
+            Order.Remove(viewKey);
+            partial.Remove(viewKey);
+        }
+
+        /// <summary>Forgets a view's result so it is scanned again from the start (it changed in Revit).</summary>
+        public void Forget(long viewKey)
+        {
+            Results.Remove(viewKey);
+            partial.Remove(viewKey);
         }
 
         /// <summary>Scans until the budget is spent; returns the views finished in this slice.</summary>
@@ -718,7 +743,7 @@ namespace RevoBIM.Tools.UnhideInView
                 Partial st;
                 if (!partial.TryGetValue(vk, out st))
                 {
-                    var segs = new List<IList<Element>>();
+                    var segs = new List<IList<ElementId>>();
                     try
                     {
                         segs = segmentsFor(vk) ?? segs;
@@ -732,21 +757,25 @@ namespace RevoBIM.Tools.UnhideInView
                 }
                 while (st.Segment < st.Segments.Count)
                 {
-                    IList<Element> seg = st.Segments[st.Segment];
+                    IList<ElementId> seg = st.Segments[st.Segment];
                     while (st.Index < seg.Count)
                     {
-                        Element item = seg[st.Index];
+                        ElementId item = seg[st.Index];
                         st.Index++;
                         Checked++;
                         try
                         {
-                            if (isHidden(item, vk)) st.Found.Add(item.Id);
+                            if (isHidden(item, vk)) st.Found.Add(item);
                         }
                         catch (Exception)
                         {
                             Errors++;
                         }
-                        if (st.Index % CheckEvery == 0 && clock.Elapsed.TotalSeconds - start >= budgetSeconds) return finished;
+                        if (st.Index % CheckEvery == 0 && clock.Elapsed.TotalSeconds - start >= budgetSeconds)
+                        {
+                            Seconds += clock.Elapsed.TotalSeconds - start;
+                            return finished;
+                        }
                     }
                     st.Segment++;
                     st.Index = 0;
@@ -755,8 +784,9 @@ namespace RevoBIM.Tools.UnhideInView
                 partial.Remove(vk);
                 Order.RemoveAt(0);
                 finished.Add(vk);
-                if (clock.Elapsed.TotalSeconds - start >= budgetSeconds) return finished;
+                if (clock.Elapsed.TotalSeconds - start >= budgetSeconds) break;
             }
+            Seconds += clock.Elapsed.TotalSeconds - start;
             return finished;
         }
     }
