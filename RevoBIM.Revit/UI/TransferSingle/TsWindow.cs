@@ -55,14 +55,14 @@ namespace RevoBIM.UI.TransferSingle
 
         private UIApplication uiapp;
         private readonly TsEventHandler handler;
-        private readonly Tab settingsTab, familiesTab;
+        private readonly Tab settingsTab, familiesTab, publishTab;
         private Tab current;
 
         private readonly TextBlock statusTxt, progLabel, progPct, targetsHint;
         private readonly StackPanel targetsPanel;
         private readonly CheckBox optReplace;
         private readonly Button runBtn, cancelBtn;
-        private readonly RadioButton tabSettingsBtn, tabFamiliesBtn;
+        private readonly RadioButton tabSettingsBtn, tabFamiliesBtn, tabPublishBtn;
         private readonly FrameworkElement progPanel, body, tabBar;
         private readonly ProgressBar progBar;
 
@@ -93,6 +93,7 @@ namespace RevoBIM.UI.TransferSingle
             cancelBtn = Find<Button>("cancel_btn");
             tabSettingsBtn = Find<RadioButton>("tab_settings");
             tabFamiliesBtn = Find<RadioButton>("tab_families");
+            tabPublishBtn = Find<RadioButton>("tab_publish");
             progPanel = Find("prog_panel");
             progBar = Find<ProgressBar>("prog_bar");
             body = Find("body");
@@ -107,9 +108,11 @@ namespace RevoBIM.UI.TransferSingle
 
             settingsTab = MakeTab("settings", "setting", "settings");
             familiesTab = MakeTab("families", "family", "families");
+            publishTab = MakeTab("publish", "publish setting", "publish settings");
 
             tabSettingsBtn.Checked += (s, a) => ShowTab(settingsTab);
             tabFamiliesBtn.Checked += (s, a) => ShowTab(familiesTab);
+            tabPublishBtn.Checked += (s, a) => ShowTab(publishTab);
             optReplace.IsChecked = TsSettings.GetBool("replace");
             optReplace.Checked += (s, a) => TsSettings.SetBool("replace", true);
             optReplace.Unchecked += (s, a) => TsSettings.SetBool("replace", false);
@@ -136,7 +139,10 @@ namespace RevoBIM.UI.TransferSingle
             ListDocuments();
             Prompt(settingsTab);
             Prompt(familiesTab);
-            if (TsSettings.Get("tab") == "families") tabFamiliesBtn.IsChecked = true;
+            Prompt(publishTab);
+            string startTab = TsSettings.Get("tab");
+            if (startTab == "families") tabFamiliesBtn.IsChecked = true;
+            else if (startTab == "publish") tabPublishBtn.IsChecked = true;
             else ShowTab(settingsTab);
         }
 
@@ -185,7 +191,7 @@ namespace RevoBIM.UI.TransferSingle
             try
             {
                 ListDocuments();
-                foreach (Tab tab in new[] { settingsTab, familiesTab })
+                foreach (Tab tab in AllTabs())
                     if (tab.Doc == null) Prompt(tab);
                 FillTargets();
                 SelectionChanged();
@@ -218,6 +224,7 @@ namespace RevoBIM.UI.TransferSingle
             current = tab;
             settingsTab.Panel.Visibility = tab == settingsTab ? Visibility.Visible : Visibility.Collapsed;
             familiesTab.Panel.Visibility = tab == familiesTab ? Visibility.Visible : Visibility.Collapsed;
+            publishTab.Panel.Visibility = tab == publishTab ? Visibility.Visible : Visibility.Collapsed;
             TsSettings.Set("tab", tab.Key);
             FillTargets();
             SelectionChanged();
@@ -239,7 +246,7 @@ namespace RevoBIM.UI.TransferSingle
             }
             TsLog.Write("docs: " + string.Join(", ", docs.Select(d => d.Title + " [" + d.State + (d.Editable ? "" : ", read only") + "]")));
             var rows = sources.Select(d => new TsSourceRow { Title = d.Title, Note = d.Note, State = d.State }).ToList();
-            foreach (Tab tab in new[] { settingsTab, familiesTab })
+            foreach (Tab tab in AllTabs())
             {
                 TsDoc keep = tab.Doc == null ? null : sources.FirstOrDefault(d => string.Equals(d.Title, tab.Doc.Title, StringComparison.OrdinalIgnoreCase));
                 suppress = true;
@@ -256,6 +263,11 @@ namespace RevoBIM.UI.TransferSingle
             }
         }
 
+        private Tab[] AllTabs()
+        {
+            return new[] { settingsTab, familiesTab, publishTab };
+        }
+
         private TsDoc Selected(Tab tab)
         {
             int i = tab.Source.SelectedIndex;
@@ -268,7 +280,8 @@ namespace RevoBIM.UI.TransferSingle
             if (!sources.Any(d => !d.Active))
                 tab.Tree.Prompt("No linked models are open.\n\nLoad a link into this model, or open another model in this Revit session, then press Refresh.", "Red");
             else
-                tab.Tree.Prompt("Choose a linked or open model in From above to list its " + (tab == settingsTab ? "settings" : "families") + ".", "Green");
+                tab.Tree.Prompt("Choose a linked or open model in From above to list its " +
+                                (tab == settingsTab ? "settings" : tab == familiesTab ? "families" : "publish settings") + ".", "Green");
         }
 
         /// <summary>Reads a tab's source model into its tree. API context only (the command or the event).</summary>
@@ -286,7 +299,9 @@ namespace RevoBIM.UI.TransferSingle
             List<TsGroup> groups;
             try
             {
-                groups = tab == settingsTab ? TsCore.ReadSettings(tab.Doc.Doc) : TsCore.ReadFamilies(tab.Doc.Doc);
+                groups = tab == settingsTab ? TsCore.ReadSettings(tab.Doc.Doc)
+                       : tab == familiesTab ? TsCore.ReadFamilies(tab.Doc.Doc)
+                       : TsCore.ReadPublish(tab.Doc.Doc);
             }
             catch (Exception err)
             {
@@ -333,6 +348,7 @@ namespace RevoBIM.UI.TransferSingle
                     ListDocuments();
                     ReadTab(settingsTab, true);
                     ReadTab(familiesTab, true);
+                    ReadTab(publishTab, true);
                 }
                 finally
                 {
@@ -505,14 +521,23 @@ namespace RevoBIM.UI.TransferSingle
             if (statusTxt == null) return;
             int s = TsCore.CheckedCount(settingsTab == null ? null : settingsTab.Tree.Groups);
             int f = TsCore.CheckedCount(familiesTab == null ? null : familiesTab.Tree.Groups);
+            int p = PublishCount();
             int t = Targets().Count;
             var parts = new List<string>();
             if (s > 0) parts.Add(s + " " + TsCore.Plural(s, "setting", "settings"));
             if (f > 0) parts.Add(f + " " + TsCore.Plural(f, "family", "families"));
+            if (p > 0) parts.Add(p + " " + TsCore.Plural(p, "publish setting", "publish settings"));
             statusTxt.Text = parts.Count == 0
                 ? "Nothing ticked"
-                : string.Join(" and ", parts) + " ticked, into " + t + " " + TsCore.Plural(t, "model", "models");
+                : string.Join(", ", parts) + " ticked, into " + t + " " + TsCore.Plural(t, "model", "models");
             runBtn.IsEnabled = !busy && parts.Count > 0 && t > 0;
+        }
+
+        /// <summary>Sets with anything ticked in them, plus ticked export setups and print settings.</summary>
+        private int PublishCount()
+        {
+            if (publishTab == null) return 0;
+            return TsOps.PublishItems(TsCore.CheckedItems(publishTab.Tree.Groups)).Count(i => i.Kind != TsKind.PublishView);
         }
 
         private void OnClosing(object sender, CancelEventArgs args)
@@ -533,6 +558,7 @@ namespace RevoBIM.UI.TransferSingle
         private TsBatch Batch(Tab tab)
         {
             List<TsItem> items = TsCore.CheckedItems(tab.Tree.Groups);
+            if (tab == publishTab) items = TsOps.PublishItems(items);
             if (items.Count == 0 || tab.Doc == null) return null;
             return new TsBatch { Source = tab.Doc.Doc, SourceTitle = tab.Doc.Title, Items = items };
         }
@@ -541,9 +567,10 @@ namespace RevoBIM.UI.TransferSingle
         {
             if (busy) return;
             var batches = new List<TsBatch>();
-            TsBatch sb = Batch(settingsTab), fb = Batch(familiesTab);
+            TsBatch sb = Batch(settingsTab), fb = Batch(familiesTab), pb = Batch(publishTab);
             if (sb != null) batches.Add(sb);
             if (fb != null) batches.Add(fb);
+            if (pb != null) batches.Add(pb);
             List<TsDoc> targets = Targets();
             if (batches.Count == 0 || targets.Count == 0) return;
             bool replace = optReplace.IsChecked == true;
@@ -551,11 +578,21 @@ namespace RevoBIM.UI.TransferSingle
             var text = new StringBuilder();
             if (sb != null) text.Append(sb.Items.Count).Append(' ').Append(TsCore.Plural(sb.Items.Count, "setting", "settings")).Append(" from ").Append(sb.SourceTitle).Append('\n');
             if (fb != null) text.Append(fb.Items.Count).Append(' ').Append(TsCore.Plural(fb.Items.Count, "family", "families")).Append(" from ").Append(fb.SourceTitle).Append('\n');
+            if (pb != null)
+            {
+                int sets = pb.Items.Count(i => i.Kind == TsKind.ViewSheetSet), views = pb.Items.Count(i => i.Kind == TsKind.PublishView);
+                int other = pb.Items.Count - sets - views;
+                text.Append(sets).Append(' ').Append(TsCore.Plural(sets, "view/sheet set", "view/sheet sets")).Append(" (").Append(views).Append(' ')
+                    .Append(TsCore.Plural(views, "view or sheet", "views and sheets")).Append(")")
+                    .Append(other > 0 ? " and " + other + " export/print " + TsCore.Plural(other, "setting", "settings") : "")
+                    .Append(" from ").Append(pb.SourceTitle).Append('\n');
+            }
             text.Append("\ninto:\n");
             foreach (TsDoc d in targets) text.Append("   ").Append(d.Title).Append('\n');
             text.Append('\n').Append(replace
                 ? "Items the target already has will be REPLACED by the source's."
                 : "Items the target already has are left alone (tick \"Replace\" to overwrite them).");
+            if (pb != null) text.Append("\n\nPublish settings: you are asked about any name the target already has.");
             if (targets.Any(d => d.Doc.IsWorkshared)) text.Append("\n\nWorkshared targets: anything owned by somebody else cannot be changed and is listed as failed.");
 
             bool go;
@@ -575,6 +612,107 @@ namespace RevoBIM.UI.TransferSingle
             var options = new TsOptions { Replace = replace };
             List<Document> targetDocs = targets.Select(d => d.Doc).ToList();
 
+            if (pb == null)
+            {
+                StartRun(batches, targetDocs, options);
+                return;
+            }
+            // publish settings: look in the targets first (API context), then ask about each clash here, then run
+            SetBusy(true, "Checking the targets");
+            Raise("scan", app =>
+            {
+                TsPublishScan scan;
+                try
+                {
+                    if (!pb.Source.IsValidObject) throw new InvalidOperationException("'" + pb.SourceTitle + "' has been closed.");
+                    scan = TsOps.ScanPublish(pb, targetDocs);
+                }
+                catch (Exception err)
+                {
+                    TsLog.Write("error: scan: " + err);
+                    SetBusy(false);
+                    string detail = err.Message;
+                    RevoChrome.Later(Win, () => TsDialogs.Alert(this, "Transfer Single", "Could not check the targets:\n\n" + detail, "Red"));
+                    return;
+                }
+                SetBusy(false);
+                RevoChrome.Later(Win, () =>
+                {
+                    if (!AskPublish(scan, options))
+                    {
+                        TsLog.Write("run: cancelled at a publish question");
+                        return;
+                    }
+                    StartRun(batches, targetDocs, options);
+                });
+            });
+        }
+
+        /// <summary>
+        /// One question per clash: a set / setup / print setting name the target has (overwrite, add "Name (1)", skip),
+        /// then a sheet or view it has (use the target's own, or overwrite with the source's). A tick box answers the rest
+        /// of the same kind of clash the same way. Closing a question cancels the transfer.
+        /// </summary>
+        private bool AskPublish(TsPublishScan scan, TsOptions options)
+        {
+            for (int i = 0; i < scan.Names.Count; i++)
+            {
+                TsNameClash c = scan.Names[i];
+                int rest = scan.Names.Count - i - 1;
+                string what = c.Kind == TsKind.ViewSheetSet ? "view/sheet set" : c.Kind == TsKind.DwgSetup ? "DWG/DXF export setup" : "print setting";
+                var box = new TsMessageWindow(this, "Publish setting already exists",
+                    "'" + c.Name + "' (" + what + ") is already in " + c.Target + ".\n\n" +
+                    "Overwrite: the target's one becomes the source's.\n" +
+                    "Add: the source's is added as '" + c.Suggested + "' and the target's is kept.\n" +
+                    "Skip: the target's one is left as it is.\n\nClose this box to cancel the transfer.",
+                    new[] { "Skip", "Add as '" + c.Suggested + "'", "Overwrite" },
+                    rest > 0 ? "Do the same for the other " + rest + " " + TsCore.Plural(rest, "name", "names") + " already there" : null, "Orange");
+                int answer = box.Ask();
+                if (answer < 0) return false;
+                TsNameChoice choice = answer == 2 ? TsNameChoice.Overwrite : answer == 1 ? TsNameChoice.AddCopy : TsNameChoice.Skip;
+                options.Names[TsOptions.NameKey(c.Target, c.Kind, c.Name)] = choice;
+                TsLog.Write("ask: '" + c.Name + "' (" + c.Kind + ") in '" + c.Target + "' -> " + choice + (box.ForAll ? " (and the rest)" : ""));
+                if (box.ForAll)
+                {
+                    for (int j = i + 1; j < scan.Names.Count; j++)
+                        options.Names[TsOptions.NameKey(scan.Names[j].Target, scan.Names[j].Kind, scan.Names[j].Name)] = choice;
+                    break;
+                }
+            }
+
+            for (int i = 0; i < scan.Views.Count; i++)
+            {
+                TsViewClash c = scan.Views[i];
+                int rest = scan.Views.Count - i - 1;
+                var box = new TsMessageWindow(this, "View or sheet already exists",
+                    c.Label + (c.Set.Length > 0 ? "\n(in the set '" + c.Set + "')" : "") + "\n\nis already in " + c.Target + ".\n\n" +
+                    "Use existing: the target's own goes into the set, unchanged.\n" +
+                    "Overwrite: the target's one is deleted and the source's copied in its place (a sheet brings its title block and " +
+                    "its drafting views and schedules; anything else that pointed at the old one loses it).\n\nClose this box to cancel the transfer.",
+                    new[] { "Overwrite with this one", "Use existing" },
+                    rest > 0 ? "Do the same for the other " + rest + " " + TsCore.Plural(rest, "view or sheet", "views and sheets") + " already there" : null, "Orange");
+                int answer = box.Ask();
+                if (answer < 0) return false;
+                bool overwrite = answer == 0;
+                TsLog.Write("ask: " + c.Label + " in '" + c.Target + "' -> " + (overwrite ? "overwrite" : "use existing") + (box.ForAll ? " (and the rest)" : ""));
+                for (int j = i; j < (box.ForAll ? scan.Views.Count : i + 1); j++)
+                    if (overwrite) options.OverwriteViews.Add(scan.Views[j].Target + "|" + scan.Views[j].Key);
+                if (box.ForAll) break;
+            }
+
+            if (scan.Missing.Count > 0)
+            {
+                var text = new StringBuilder("These ticked views are not in the target, and Revit cannot copy plans, sections, elevations or 3D " +
+                                             "views from one model to another. They are left out of their sets:\n\n");
+                foreach (string m in scan.Missing.Take(25)) text.Append("   ").Append(m).Append('\n');
+                if (scan.Missing.Count > 25) text.Append("   ... and ").Append(scan.Missing.Count - 25).Append(" more\n");
+                if (!TsDialogs.Confirm(this, "Some views cannot be copied", text.ToString(), "Carry on", "Cancel")) return false;
+            }
+            return true;
+        }
+
+        private void StartRun(List<TsBatch> batches, List<Document> targetDocs, TsOptions options)
+        {
             SetBusy(true, "Starting");
             Raise("run", app =>
             {
@@ -602,6 +740,7 @@ namespace RevoBIM.UI.TransferSingle
                     ShowResult(result);
                     settingsTab.Tree.ClearAll();
                     familiesTab.Tree.ClearAll();
+                    publishTab.Tree.ClearAll();
                     SelectionChanged();
                     TsLog.Write("run: result shown, ticks cleared");
                 });
@@ -611,6 +750,7 @@ namespace RevoBIM.UI.TransferSingle
         private void ShowResult(TsResult r)
         {
             int added = r.Count(TsStatus.Added), updated = r.Count(TsStatus.Updated), skipped = r.Count(TsStatus.Skipped), failed = r.Count(TsStatus.Failed);
+            int used = r.Count(TsStatus.Used);
             string title;
             string brush;
             if (failed == 0 && !r.Cancelled)
@@ -618,7 +758,7 @@ namespace RevoBIM.UI.TransferSingle
                 title = "Transfer completed";
                 brush = "Green";
             }
-            else if (added + updated == 0)
+            else if (added + updated + used == 0)
             {
                 title = r.Cancelled ? "Transfer cancelled" : "Transfer failed";
                 brush = "Red";
@@ -633,8 +773,9 @@ namespace RevoBIM.UI.TransferSingle
             foreach (TsTargetResult t in r.Targets)
             {
                 lines.Add(t.Title);
-                lines.Add("   Added " + t.Count(TsStatus.Added) + "    Updated " + t.Count(TsStatus.Updated) + "    Skipped " + t.Count(TsStatus.Skipped) +
-                          "    Failed " + t.Count(TsStatus.Failed));
+                lines.Add("   Added " + t.Count(TsStatus.Added) + "    Updated " + t.Count(TsStatus.Updated) +
+                          (t.Count(TsStatus.Used) > 0 ? "    Used existing " + t.Count(TsStatus.Used) : "") +
+                          "    Skipped " + t.Count(TsStatus.Skipped) + "    Failed " + t.Count(TsStatus.Failed));
                 AddSection(lines, "Failed", t.Lines.Where(l => l.Status == TsStatus.Failed).ToList(), 40);
                 AddSection(lines, "Skipped", t.Lines.Where(l => l.Status == TsStatus.Skipped).ToList(), 15);
                 AddSection(lines, "Done, with a note", t.Lines.Where(l => (l.Status == TsStatus.Added || l.Status == TsStatus.Updated) && l.Note.Length > 0).ToList(), 15);

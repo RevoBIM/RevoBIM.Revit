@@ -54,13 +54,62 @@ namespace RevoBIM.Tools.TransferSingle
         public List<TsItem> Items = new List<TsItem>();
     }
 
+    /// <summary>A publish setting whose name the target already has: replace the target's, add the source's as "Name (1)", or leave it.</summary>
+    public enum TsNameChoice { Overwrite, AddCopy, Skip }
+
     public sealed class TsOptions
     {
         /// <summary>Replace what already exists in the target under the same name (otherwise it is left alone).</summary>
         public bool Replace;
+
+        /// <summary>Publish tab: the answer per name clash, under <see cref="NameKey"/>.</summary>
+        public readonly Dictionary<string, TsNameChoice> Names = new Dictionary<string, TsNameChoice>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Publish tab: the views and sheets (target title | view key) to overwrite with the source's; the rest use the target's own.</summary>
+        public readonly HashSet<string> OverwriteViews = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        public static string NameKey(string target, TsKind kind, string name)
+        {
+            return target + "|" + kind + "|" + name;
+        }
+
+        /// <summary>No answer means there was no clash when the run was checked: the target's one is left alone.</summary>
+        public TsNameChoice NameChoice(string target, TsKind kind, string name)
+        {
+            TsNameChoice c;
+            return Names.TryGetValue(NameKey(target, kind, name), out c) ? c : TsNameChoice.Skip;
+        }
     }
 
-    public enum TsStatus { Added, Updated, Skipped, Failed }
+    /// <summary>Used: the target's own view or sheet went into the set (it already had one by that name).</summary>
+    public enum TsStatus { Added, Updated, Used, Skipped, Failed }
+
+    /// <summary>A publish setting the target already has under that name.</summary>
+    public sealed class TsNameClash
+    {
+        public string Target;
+        public TsKind Kind;
+        public string Name;
+        /// <summary>The name an added copy would get, e.g. "Name (1)".</summary>
+        public string Suggested;
+    }
+
+    /// <summary>A view or sheet of a ticked set that the target already has, and that could be overwritten with the source's.</summary>
+    public sealed class TsViewClash
+    {
+        public string Target;
+        public string Key;
+        public string Label;
+        public string Set;
+    }
+
+    public sealed class TsPublishScan
+    {
+        public readonly List<TsNameClash> Names = new List<TsNameClash>();
+        public readonly List<TsViewClash> Views = new List<TsViewClash>();
+        /// <summary>Per target, the ticked model views it does not have: Revit cannot copy those, so they are left out of the set.</summary>
+        public readonly List<string> Missing = new List<string>();
+    }
 
     public sealed class TsLine
     {
@@ -233,6 +282,28 @@ namespace RevoBIM.Tools.TransferSingle
             public void ForgetAll()
             {
                 indexes.Clear();
+                views = null;
+            }
+
+            /// <summary>Publish tab: source view or sheet -> the target's one going into the sets (its own or a copy).</summary>
+            public readonly Dictionary<ElementId, ElementId> ViewMap = new Dictionary<ElementId, ElementId>();
+            private Dictionary<string, View> views;
+
+            public View FindView(string key)
+            {
+                if (views == null) views = TsCore.ViewIndex(Tgt);
+                View v;
+                return views.TryGetValue(key, out v) && v != null && v.IsValidObject ? v : null;
+            }
+
+            public void RememberView(string key, View v)
+            {
+                if (views != null && v != null) views[key] = v;
+            }
+
+            public void ForgetView(string key)
+            {
+                if (views != null) views.Remove(key);
             }
 
             /// <summary>
@@ -392,6 +463,8 @@ namespace RevoBIM.Tools.TransferSingle
                 TsLog.Write("run: " + kind + " did not commit (" + (commitError ?? status.ToString()) + "), retrying item by item");
                 outcomes.Clear();
                 ctx.ForgetAll();
+                // the views copied in that rolled-back transaction are gone; the sets' own retry keeps what the views phase made
+                if (kind == TsKind.PublishView) ctx.ViewMap.Clear();
                 retried = true;
                 foreach (TsItem item in items)
                 {
@@ -477,6 +550,8 @@ namespace RevoBIM.Tools.TransferSingle
                     return ApplyPrintSetting(ctx, item);
                 case TsKind.ViewSheetSet:
                     return ApplySheetSet(ctx, item);
+                case TsKind.PublishView:
+                    return ApplyPublishView(ctx, item);
             }
 
             Element src = ctx.Src.GetElement(item.SourceId);
@@ -897,28 +972,54 @@ namespace RevoBIM.Tools.TransferSingle
         //  Publish settings: export setups, print settings, view/sheet sets
         // ------------------------------------------------------------------
 
+        /// <summary>
+        /// A publish setting the target already has: what the user chose for it. Overwrite keeps the element (updated in
+        /// place); add-copy clears it and hands back the free "Name (n)" to create under; skip says so.
+        /// </summary>
+        private static Outcome NameClash(Ctx ctx, TsKind kind, string key, ref Element existing, ref string name)
+        {
+            if (existing == null) return null;
+            switch (ctx.Opt.NameChoice(ctx.Tgt.Title, kind, key))
+            {
+                case TsNameChoice.Overwrite:
+                    return null;
+                case TsNameChoice.AddCopy:
+                    name = TsCore.FreeName(key, TsCore.NamesOf(ctx.Tgt, kind));
+                    existing = null;
+                    return null;
+                default:
+                    return Outcome.Of(TsStatus.Skipped, "already in the target, left as it is");
+            }
+        }
+
         private static Outcome ApplyDwg(Ctx ctx, TsItem item)
         {
             var src = ctx.Src.GetElement(item.SourceId) as ExportDWGSettings;
             if (src == null) return Outcome.Of(TsStatus.Failed, "no longer in the source model");
             DWGExportOptions options = src.GetDWGExportOptions();
-            var existing = ctx.Find(TsKind.DwgSetup, item.Key) as ExportDWGSettings;
+            Element found = ctx.Find(TsKind.DwgSetup, item.Key);
+            string name = src.Name;
+            Outcome stop = NameClash(ctx, TsKind.DwgSetup, item.Key, ref found, ref name);
+            if (stop != null) return stop;
+            var existing = found as ExportDWGSettings;
             if (existing != null)
             {
-                if (!ctx.Opt.Replace) return Outcome.Of(TsStatus.Skipped, "already in the target");
                 existing.SetDWGExportOptions(options);
-                return Outcome.Of(TsStatus.Updated, "");
+                return Outcome.Of(TsStatus.Updated, "overwritten");
             }
-            ctx.Remember(TsKind.DwgSetup, item.Key, ExportDWGSettings.Create(ctx.Tgt, src.Name, options));
-            return Outcome.Of(TsStatus.Added, "");
+            ctx.Remember(TsKind.DwgSetup, name, ExportDWGSettings.Create(ctx.Tgt, name, options));
+            return Outcome.Of(TsStatus.Added, name == src.Name ? "" : "added as '" + name + "'");
         }
 
         private static Outcome ApplyPrintSetting(Ctx ctx, TsItem item)
         {
             var src = ctx.Src.GetElement(item.SourceId) as PrintSetting;
             if (src == null) return Outcome.Of(TsStatus.Failed, "no longer in the source model");
-            var existing = ctx.Find(TsKind.PrintSetting, item.Key) as PrintSetting;
-            if (existing != null && !ctx.Opt.Replace) return Outcome.Of(TsStatus.Skipped, "already in the target");
+            Element found = ctx.Find(TsKind.PrintSetting, item.Key);
+            string name = src.Name;
+            Outcome stop = NameClash(ctx, TsKind.PrintSetting, item.Key, ref found, ref name);
+            if (stop != null) return stop;
+            var existing = found as PrintSetting;
 
             PrintManager pm = ctx.Tgt.PrintManager;
             PrintSetup setup = pm.PrintSetup;
@@ -927,9 +1028,13 @@ namespace RevoBIM.Tools.TransferSingle
             var missed = new List<string>();
             CopyPrintParameters(src.PrintParameters, setup.CurrentPrintSetting.PrintParameters, pm, missed);
             if (existing != null) setup.Save();
-            else setup.SaveAs(src.Name);
+            else setup.SaveAs(name);
             ctx.Forget(TsKind.PrintSetting);
-            return Outcome.Of(existing != null ? TsStatus.Updated : TsStatus.Added, missed.Count > 0 ? "not set: " + string.Join(", ", missed) : "");
+            var notes = new List<string>();
+            if (existing != null) notes.Add("overwritten");
+            else if (name != src.Name) notes.Add("added as '" + name + "'");
+            if (missed.Count > 0) notes.Add("not set: " + string.Join(", ", missed));
+            return Outcome.Of(existing != null ? TsStatus.Updated : TsStatus.Added, string.Join("; ", notes));
         }
 
         private static void CopyPrintParameters(PrintParameters s, PrintParameters t, PrintManager pm, List<string> missed)
@@ -973,42 +1078,78 @@ namespace RevoBIM.Tools.TransferSingle
             Try(() => t.ReplaceHalftoneWithThinLines = s.ReplaceHalftoneWithThinLines);
         }
 
-        /// <summary>The set is made again from the target's own views: sheets matched by number, other views by type and name.</summary>
+        /// <summary>
+        /// A view or sheet of a ticked set. The target's own (same sheet number, or same view type and name) is used unless
+        /// the user chose to overwrite it; a missing one is copied in where Revit can copy it (sheets, drafting views,
+        /// schedules, legends). What goes into the sets is kept in ctx.ViewMap.
+        /// </summary>
+        private static Outcome ApplyPublishView(Ctx ctx, TsItem item)
+        {
+            var src = ctx.Src.GetElement(item.SourceId) as View;
+            if (src == null) return Outcome.Of(TsStatus.Failed, "no longer in the source model");
+            bool copyable = TsCore.CopyableView(src);
+            View twin = ctx.FindView(item.Key);
+            bool overwrite = false;
+            if (twin != null)
+            {
+                if (!copyable || !ctx.Opt.OverwriteViews.Contains(ctx.Tgt.Title + "|" + item.Key))
+                {
+                    ctx.ViewMap[src.Id] = twin.Id;
+                    return Outcome.Of(TsStatus.Used, copyable ? "the target's own" : "the target's own (Revit cannot copy model views between models)");
+                }
+                // overwrite: the target's one goes, the source's comes in under the same name or number
+                ctx.Tgt.Delete(twin.Id);
+                ctx.ForgetView(item.Key);
+                overwrite = true;
+            }
+            else if (!copyable)
+            {
+                return Outcome.Of(TsStatus.Skipped, "not in the target, and Revit cannot copy a " + TsCore.ViewKindLabel(src).ToLowerInvariant() +
+                                                    " between models - left out of the set");
+            }
+
+            ICollection<ElementId> made = ctx.Copy(new List<ElementId> { src.Id });
+            View fresh = made.Select(id => ctx.Tgt.GetElement(id) as View).FirstOrDefault(v => v != null && v.GetType() == src.GetType())
+                         ?? made.Select(id => ctx.Tgt.GetElement(id) as View).FirstOrDefault(v => v != null);
+            if (fresh == null) return Outcome.Of(TsStatus.Failed, "Revit copied nothing");
+            var srcSheet = src as ViewSheet;
+            var freshSheet = fresh as ViewSheet;
+            try
+            {
+                if (srcSheet != null && freshSheet != null && freshSheet.SheetNumber != srcSheet.SheetNumber) freshSheet.SheetNumber = srcSheet.SheetNumber;
+                if (fresh.Name != src.Name) fresh.Name = src.Name;
+            }
+            catch (Exception)
+            {
+            }
+            ctx.ViewMap[src.Id] = fresh.Id;
+            ctx.RememberView(TsCore.ViewKey(fresh), fresh);
+            return Outcome.Of(overwrite ? TsStatus.Updated : TsStatus.Added, overwrite ? "overwritten with the source's" : "copied in");
+        }
+
+        /// <summary>
+        /// A view/sheet set made in the target from the views ticked in it (ctx.ViewMap holds what each became). Its name
+        /// follows the user's answer when the target already has one: overwrite that set, or add "Name (1)".
+        /// </summary>
         private static Outcome ApplySheetSet(Ctx ctx, TsItem item)
         {
-            var src = ctx.Src.GetElement(item.SourceId) as ViewSheetSet;
-            if (src == null) return Outcome.Of(TsStatus.Failed, "no longer in the source model");
-            var existing = ctx.Find(TsKind.ViewSheetSet, item.Key) as ViewSheetSet;
-            if (existing != null && !ctx.Opt.Replace) return Outcome.Of(TsStatus.Skipped, "already in the target");
+            Element found = ctx.Find(TsKind.ViewSheetSet, item.Key);
+            string name = item.Key;
+            Outcome stop = NameClash(ctx, TsKind.ViewSheetSet, item.Key, ref found, ref name);
+            if (stop != null) return stop;
+            var existing = found as ViewSheetSet;
 
-            var sheets = new Dictionary<string, View>(StringComparer.OrdinalIgnoreCase);
-            var views = new Dictionary<string, View>(StringComparer.OrdinalIgnoreCase);
-            foreach (View v in TsCore.Of<View>(ctx.Tgt))
-            {
-                if (v.IsTemplate) continue;
-                var sheet = v as ViewSheet;
-                if (sheet != null)
-                {
-                    if (!sheets.ContainsKey(sheet.SheetNumber)) sheets[sheet.SheetNumber] = sheet;
-                }
-                else
-                {
-                    string key = v.ViewType + "|" + v.Name;
-                    if (!views.ContainsKey(key)) views[key] = v;
-                }
-            }
             var set = new ViewSet();
             int wanted = 0, missing = 0;
-            foreach (View v in src.Views)
+            foreach (ElementId id in item.Members ?? new List<ElementId>())
             {
                 wanted++;
-                View twin;
-                var sheet = v as ViewSheet;
-                bool found = sheet != null ? sheets.TryGetValue(sheet.SheetNumber, out twin) : views.TryGetValue(v.ViewType + "|" + v.Name, out twin);
-                if (found) set.Insert(twin);
+                ElementId tid;
+                View v = ctx.ViewMap.TryGetValue(id, out tid) ? ctx.Tgt.GetElement(tid) as View : null;
+                if (v != null && v.IsValidObject) set.Insert(v);
                 else missing++;
             }
-            if (set.Size == 0) return Outcome.Of(TsStatus.Failed, "none of its " + wanted + " views or sheets are in the target");
+            if (set.Size == 0) return Outcome.Of(TsStatus.Failed, "none of its " + wanted + " ticked views or sheets could be had in the target");
 
             PrintManager pm = ctx.Tgt.PrintManager;
             pm.PrintRange = PrintRange.Select;
@@ -1017,10 +1158,78 @@ namespace RevoBIM.Tools.TransferSingle
             else vss.CurrentViewSheetSet = vss.InSession;
             vss.CurrentViewSheetSet.Views = set;
             if (existing != null) vss.Save();
-            else vss.SaveAs(src.Name);
+            else vss.SaveAs(name);
             ctx.Forget(TsKind.ViewSheetSet);
-            string note = set.Size + " of " + wanted + " views/sheets" + (missing > 0 ? " (" + missing + " not in the target)" : "");
+            string note = set.Size + " of " + wanted + " views/sheets" + (missing > 0 ? " (" + missing + " left out)" : "") +
+                          (existing != null ? ", overwritten" : name != item.Key ? ", added as '" + name + "'" : "");
             return Outcome.Of(existing != null ? TsStatus.Updated : TsStatus.Added, note);
+        }
+
+        /// <summary>
+        /// What the Publish tab's ticks become in a run: each ticked view or sheet once (it may be in several sets), then
+        /// one item per set holding the views ticked in it, then the ticked export setups and print settings.
+        /// </summary>
+        public static List<TsItem> PublishItems(List<TsItem> ticked)
+        {
+            var list = new List<TsItem>();
+            var seen = new HashSet<ElementId>();
+            foreach (TsItem i in ticked)
+                if (i.Kind == TsKind.PublishView && seen.Add(i.SourceId)) list.Add(i);
+            foreach (IGrouping<TsGroup, TsItem> g in ticked.Where(i => i.Kind == TsKind.PublishView && i.Group != null).GroupBy(i => i.Group))
+            {
+                list.Add(new TsItem
+                {
+                    Name = "View/Sheet Set: " + g.Key.Name,
+                    Kind = TsKind.ViewSheetSet,
+                    SourceId = g.Key.SetId,
+                    Key = g.Key.Name,
+                    Group = g.Key,
+                    Members = g.Select(i => i.SourceId).ToList(),
+                    Extra = g.Count() + " of " + g.Key.Items.Count,
+                });
+            }
+            list.AddRange(ticked.Where(i => i.Kind == TsKind.DwgSetup || i.Kind == TsKind.PrintSetting));
+            return list;
+        }
+
+        /// <summary>
+        /// Before a run with publish settings: per target, which ticked set / setup / print setting names it already has,
+        /// and which ticked views and sheets it already has that could be overwritten. API context.
+        /// </summary>
+        public static TsPublishScan ScanPublish(TsBatch batch, List<Document> targets)
+        {
+            var scan = new TsPublishScan();
+            foreach (Document tgt in targets)
+            {
+                if (tgt.Equals(batch.Source)) continue;
+                var names = new Dictionary<TsKind, List<string>>();
+                foreach (TsItem i in batch.Items)
+                {
+                    if (i.Kind != TsKind.ViewSheetSet && i.Kind != TsKind.DwgSetup && i.Kind != TsKind.PrintSetting) continue;
+                    List<string> taken;
+                    if (!names.TryGetValue(i.Kind, out taken))
+                    {
+                        taken = TsCore.NamesOf(tgt, i.Kind);
+                        names[i.Kind] = taken;
+                    }
+                    if (taken.Contains(i.Key, StringComparer.OrdinalIgnoreCase))
+                        scan.Names.Add(new TsNameClash { Target = tgt.Title, Kind = i.Kind, Name = i.Key, Suggested = TsCore.FreeName(i.Key, taken) });
+                }
+                Dictionary<string, View> views = null;
+                foreach (TsItem i in batch.Items)
+                {
+                    if (i.Kind != TsKind.PublishView) continue;
+                    if (views == null) views = TsCore.ViewIndex(tgt);
+                    var src = batch.Source.GetElement(i.SourceId) as View;
+                    bool has = views.ContainsKey(i.Key);
+                    if (has && TsCore.CopyableView(src))
+                        scan.Views.Add(new TsViewClash { Target = tgt.Title, Key = i.Key, Label = i.Extra + ": " + i.Name, Set = i.Group == null ? "" : i.Group.Name });
+                    else if (!has && !TsCore.CopyableView(src))
+                        scan.Missing.Add(tgt.Title + ": " + i.Extra + " '" + i.Name + "'");
+                }
+            }
+            TsLog.Write("scan: " + scan.Names.Count + " name clashes, " + scan.Views.Count + " views already in a target, " + scan.Missing.Count + " model views missing");
+            return scan;
         }
 
         private static void Try(Action a)

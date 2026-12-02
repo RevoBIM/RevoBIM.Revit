@@ -187,7 +187,7 @@ namespace RevoBIM.UI.TransferSingle
         private TreeViewItem MakeGroup(TsGroup g, bool lazy)
         {
             var item = new TreeViewItem { IsExpanded = false };
-            item.Header = MakeHeader(item, new Row { Name = g.Name, Group = g }, Label(g.Name), g.Items.Count.ToString(), g.State(), true);
+            item.Header = MakeHeader(item, new Row { Name = g.Name, Group = g }, Label(g.Name), string.IsNullOrEmpty(g.Extra) ? g.Items.Count.ToString() : g.Extra, g.State(), true);
             if (lazy)
             {
                 item.Items.Add(Dummy);

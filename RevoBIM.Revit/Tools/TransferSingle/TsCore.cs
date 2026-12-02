@@ -28,6 +28,8 @@ namespace RevoBIM.Tools.TransferSingle
         DwgSetup,
         PrintSetting,
         Family,
+        /// <summary>A view or sheet inside a view/sheet set on the Publish Settings Transfer tab.</summary>
+        PublishView,
     }
 
     /// <summary>One tickable row: a setting, a type, an export setup or a family in the source model.</summary>
@@ -43,6 +45,8 @@ namespace RevoBIM.Tools.TransferSingle
         public string Key;
         public bool Checked;
         public TsGroup Group;
+        /// <summary>A view/sheet set being transferred: the source views ticked in it.</summary>
+        public List<ElementId> Members;
 
         /// <summary>Every word typed must be in the category (group), the name or the note: "duct standard" finds Ducts Types / Standard.</summary>
         public bool Match(string term)
@@ -55,6 +59,10 @@ namespace RevoBIM.Tools.TransferSingle
     public sealed class TsGroup
     {
         public string Name;
+        /// <summary>Shown at the right of the heading instead of the item count, when set.</summary>
+        public string Extra = "";
+        /// <summary>Publish tab: the view/sheet set this group is (InvalidElementId for any other group).</summary>
+        public ElementId SetId = ElementId.InvalidElementId;
         /// <summary>Families tab: the discipline headings the category sits under (empty on the settings tab).</summary>
         public List<string> Disciplines = new List<string>();
 
@@ -137,15 +145,20 @@ namespace RevoBIM.Tools.TransferSingle
     /// <summary>Reading the open models: the documents, the settings tree and the families tree.</summary>
     public static class TsCore
     {
-        public const string Version = "1.3.1";
+        public const string Version = "1.4.0";
 
         public const string PublishGroup = "Publish Settings";
+        public const string DwgGroup = "DWG/DXF Export Setups";
+        public const string PrintGroup = "Print Settings";
 
-        /// <summary>The kinds that are named elements, read with <see cref="Enumerate"/>.</summary>
+        /// <summary>
+        /// The kinds on the Transfer Settings tab, read with <see cref="Enumerate"/>. View/sheet sets, export setups and
+        /// print settings have their own tab (Publish Settings Transfer).
+        /// </summary>
         public static readonly TsKind[] ElementKinds =
         {
             TsKind.LinePattern, TsKind.FillPattern, TsKind.Material, TsKind.ViewTemplate, TsKind.Filter, TsKind.Schedule,
-            TsKind.DraftingView, TsKind.ColorScheme, TsKind.SystemType, TsKind.ViewSheetSet, TsKind.DwgSetup, TsKind.PrintSetting,
+            TsKind.DraftingView, TsKind.ColorScheme, TsKind.SystemType,
         };
 
         /// <summary>Order of a run: what other things point at goes in first (patterns before styles, filters before templates, views before sets).</summary>
@@ -168,7 +181,8 @@ namespace RevoBIM.Tools.TransferSingle
                 case TsKind.Family: return 12;
                 case TsKind.DwgSetup: return 13;
                 case TsKind.PrintSetting: return 14;
-                default: return 15; // view/sheet sets last, so views copied in this run are there to be found
+                case TsKind.PublishView: return 15; // the views and sheets of the sets, before the sets themselves
+                default: return 16; // view/sheet sets last, so views copied in this run are there to be found
             }
         }
 
@@ -192,6 +206,7 @@ namespace RevoBIM.Tools.TransferSingle
                 case TsKind.DwgSetup: return "DWG/DXF Export Setups";
                 case TsKind.PrintSetting: return "Print Settings";
                 case TsKind.Family: return "Families";
+                case TsKind.PublishView: return "Views and Sheets";
                 default: return kind.ToString();
             }
         }
@@ -407,11 +422,11 @@ namespace RevoBIM.Tools.TransferSingle
                     break;
                 case TsKind.DwgSetup:
                     foreach (ExportDWGSettings e in Of<ExportDWGSettings>(doc))
-                        list.Add(new TsEntry { Key = e.Name, Name = "DWG/DXF Export Setup: " + e.Name, El = e, Group = PublishGroup });
+                        list.Add(new TsEntry { Key = e.Name, Name = e.Name, El = e, Group = DwgGroup });
                     break;
                 case TsKind.PrintSetting:
                     foreach (PrintSetting e in Of<PrintSetting>(doc))
-                        list.Add(new TsEntry { Key = e.Name, Name = "Print Setting: " + e.Name, El = e, Group = PublishGroup });
+                        list.Add(new TsEntry { Key = e.Name, Name = e.Name, El = e, Group = PrintGroup });
                     break;
             }
             return list;
@@ -534,6 +549,126 @@ namespace RevoBIM.Tools.TransferSingle
                 }
             }
             return Sorted(groups.Values);
+        }
+
+        /// <summary>
+        /// The Publish Settings Transfer tree: one group per view/sheet set holding its sheets and views (each can be left
+        /// out), then the DWG/DXF export setups and the print settings.
+        /// </summary>
+        public static List<TsGroup> ReadPublish(Document src)
+        {
+            var list = new List<TsGroup>();
+            foreach (ViewSheetSet set in Of<ViewSheetSet>(src).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var g = new TsGroup(set.Name) { SetId = set.Id };
+                    var seen = new HashSet<ElementId>();
+                    foreach (View v in set.Views)
+                    {
+                        if (v == null || !v.IsValidObject || !seen.Add(v.Id)) continue;
+                        g.Add(new TsItem { Name = ViewLabel(v), Extra = ViewKindLabel(v), Kind = TsKind.PublishView, SourceId = v.Id, Key = ViewKey(v) });
+                    }
+                    if (g.Items.Count == 0) continue;
+                    // sheets first, by number; then views by type and name
+                    g.Items.Sort((a, b) =>
+                    {
+                        bool sa = a.Key.StartsWith("sheet|", StringComparison.Ordinal), sb = b.Key.StartsWith("sheet|", StringComparison.Ordinal);
+                        if (sa != sb) return sa ? -1 : 1;
+                        int c = string.Compare(a.Extra, b.Extra, StringComparison.OrdinalIgnoreCase);
+                        return c != 0 ? c : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+                    });
+                    int sheets = g.Items.Count(i => i.Key.StartsWith("sheet|", StringComparison.Ordinal));
+                    int views = g.Items.Count - sheets;
+                    g.Extra = "View/Sheet Set: " + sheets + " " + Plural(sheets, "sheet", "sheets") + ", " + views + " " + Plural(views, "view", "views");
+                    list.Add(g);
+                }
+                catch (Exception err)
+                {
+                    TsLog.Write("read: publish set '" + Safe(() => set.Name) + "' failed: " + err.Message);
+                }
+            }
+
+            var dwg = new TsGroup(DwgGroup);
+            foreach (ExportDWGSettings e in Of<ExportDWGSettings>(src))
+                dwg.Add(new TsItem { Name = e.Name, Kind = TsKind.DwgSetup, SourceId = e.Id, Key = e.Name, Extra = "export setup" });
+            var print = new TsGroup(PrintGroup);
+            foreach (PrintSetting e in Of<PrintSetting>(src))
+                print.Add(new TsItem { Name = e.Name, Kind = TsKind.PrintSetting, SourceId = e.Id, Key = e.Name, Extra = "print setting" });
+            foreach (TsGroup g in new[] { dwg, print })
+            {
+                if (g.Items.Count == 0) continue;
+                g.Items.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+                list.Add(g);
+            }
+            return list;
+        }
+
+        /// <summary>How a view or sheet is matched in another model: a sheet by its number, any other view by its type and name.</summary>
+        public static string ViewKey(View v)
+        {
+            var sheet = v as ViewSheet;
+            if (sheet != null) return "sheet|" + sheet.SheetNumber;
+            return "view|" + v.ViewType + "|" + v.Name;
+        }
+
+        public static string ViewLabel(View v)
+        {
+            var sheet = v as ViewSheet;
+            return sheet != null ? sheet.SheetNumber + " - " + sheet.Name : v.Name;
+        }
+
+        public static string ViewKindLabel(View v)
+        {
+            if (v is ViewSheet) return "Sheet";
+            return Pretty(v.ViewType.ToString());
+        }
+
+        /// <summary>
+        /// The views Revit can copy from one model to another: sheets, drafting views, schedules and legends. Plans,
+        /// sections, elevations and 3D views show the model itself and cannot; the target's own is used.
+        /// </summary>
+        public static bool CopyableView(View v)
+        {
+            if (v == null) return false;
+            return v is ViewSheet || v is ViewDrafting || v is ViewSchedule || v.ViewType == ViewType.Legend;
+        }
+
+        /// <summary>Every view and sheet of a model (templates left out) under <see cref="ViewKey"/>; the first of two wins.</summary>
+        public static Dictionary<string, View> ViewIndex(Document doc)
+        {
+            var map = new Dictionary<string, View>(StringComparer.OrdinalIgnoreCase);
+            foreach (View v in Of<View>(doc))
+            {
+                try
+                {
+                    if (v.IsTemplate) continue;
+                    string key = ViewKey(v);
+                    if (!map.ContainsKey(key)) map[key] = v;
+                }
+                catch (Exception)
+                {
+                }
+            }
+            return map;
+        }
+
+        /// <summary>"Name (1)", "Name (2)" ... : the first that is not taken.</summary>
+        public static string FreeName(string name, ICollection<string> taken)
+        {
+            var set = new HashSet<string>(taken ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
+            for (int n = 1; n < 1000; n++)
+            {
+                string candidate = name + " (" + n + ")";
+                if (!set.Contains(candidate)) return candidate;
+            }
+            return name + " (" + DateTime.Now.ToString("yyMMdd-HHmmss") + ")";
+        }
+
+        /// <summary>The names a kind of publish setting already has in a model.</summary>
+        public static List<string> NamesOf(Document doc, TsKind kind)
+        {
+            return Enumerate(doc, kind).Select(e => e.Key).ToList();
         }
 
         // ------------------------------------------------------------------
@@ -747,6 +882,7 @@ namespace RevoBIM.Tools.TransferSingle
             { "tab", "settings" },
             { "settings_source", "" },
             { "families_source", "" },
+            { "publish_source", "" },
         };
 
         private static Dictionary<string, string> data;

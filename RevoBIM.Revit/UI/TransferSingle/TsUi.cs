@@ -75,6 +75,61 @@ namespace RevoBIM.UI.TransferSingle
             panel.Children.Add(MakeButton(yesText, "GreenBtn", true));
         }
 
+        private int choice = -1;
+        private readonly System.Windows.Controls.CheckBox allBox;
+
+        /// <summary>
+        /// A question with several answers, left to right; the last is the default (green). With allText, a tick box
+        /// under the text ("Do the same for the other 3") whose state is read from <see cref="ForAll"/>.
+        /// </summary>
+        public TsMessageWindow(ThemedWindow owner, string title, string body, string[] answers, string allText, string titleBrush)
+            : base(TsUi.Config, "Message.xaml", owner)
+        {
+            LoadIcon(Find<Image>("msg_icon"), TsUi.IconResource);
+            SetText("title_text", title);
+            var titleBlock = Find<TextBlock>("title_text");
+            if (titleBlock != null && titleBrush != null) titleBlock.SetResourceReference(TextBlock.ForegroundProperty, titleBrush);
+            var bodyBox = Find<TextBox>("body_text");
+            if (bodyBox != null) bodyBox.Text = body;
+            allBox = Find<System.Windows.Controls.CheckBox>("all_cb");
+            if (allBox != null && !string.IsNullOrEmpty(allText))
+            {
+                allBox.Content = allText;
+                allBox.Visibility = Visibility.Visible;
+            }
+            var panel = Find<Panel>("buttons_panel");
+            for (int i = 0; i < answers.Length; i++)
+            {
+                int index = i;
+                bool last = i == answers.Length - 1;
+                var btn = new Button { Content = new TextBlock { Text = answers[i] }, Margin = new Thickness(8, 0, 0, 0), MinWidth = 90, Padding = new Thickness(12, 4, 12, 4) };
+                if (last)
+                {
+                    btn.SetResourceReference(FrameworkElement.StyleProperty, "GreenBtn");
+                    btn.IsDefault = true;
+                }
+                btn.Click += (s, a) =>
+                {
+                    choice = index;
+                    result = true;
+                    Win.Close();
+                };
+                panel.Children.Add(btn);
+            }
+        }
+
+        public bool ForAll
+        {
+            get { return allBox != null && allBox.IsChecked == true; }
+        }
+
+        /// <summary>The answer's index, or -1 when the box was closed (Escape or the X).</summary>
+        public int Ask()
+        {
+            Win.ShowDialog();
+            return choice;
+        }
+
         private Button MakeButton(string label, string style, bool yes)
         {
             var btn = new Button { Content = new TextBlock { Text = label }, Margin = new Thickness(8, 0, 0, 0), MinWidth = 90 };
@@ -92,6 +147,7 @@ namespace RevoBIM.UI.TransferSingle
         {
             if (key != Key.Escape) return;
             result = false;
+            choice = -1;
             Win.Close();
             args.Handled = true;
         }

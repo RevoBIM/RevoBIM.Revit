@@ -61,7 +61,7 @@
             BorderBrush="{DynamicResource Edge}" BorderThickness="0,0,0,1">
       <StackPanel Orientation="Horizontal">
         <RadioButton x:Name="tab_settings" GroupName="ts_tabs" Style="{DynamicResource TabBtn}" IsChecked="True"
-                     ToolTip="Copy settings and standards from another open model: object and line styles, patterns, materials, view templates, filters, system types, units and the publish settings">
+                     ToolTip="Copy settings and standards from another open model: object and line styles, patterns, materials, view templates, filters, system types and units (publish settings have their own tab)">
           <StackPanel Orientation="Horizontal">
             <Grid Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
               <Path Data="M 1,3 L 15,3 M 1,8 L 15,8 M 1,13 L 15,13" Stroke="{DynamicResource Muted}" StrokeThickness="1.4"
@@ -81,6 +81,17 @@
                     Stroke="{DynamicResource Orange}" StrokeThickness="1.3" StrokeLineJoin="Round"/>
             </Grid>
             <TextBlock Text="Transfer Families" VerticalAlignment="Center"/>
+          </StackPanel>
+        </RadioButton>
+        <RadioButton x:Name="tab_publish" GroupName="ts_tabs" Style="{DynamicResource TabBtn}"
+                     ToolTip="Copy view/sheet sets (with the views and sheets you pick in each), DWG/DXF export setups and print settings">
+          <StackPanel Orientation="Horizontal">
+            <Grid Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
+              <Path Data="M 4,1 L 12,1 L 12,5 L 4,5 Z" Stroke="{DynamicResource Teal}" StrokeThickness="1.3" StrokeLineJoin="Round"/>
+              <Path Data="M 1,5 L 15,5 L 15,12 L 1,12 Z" Fill="{DynamicResource Teal}"/>
+              <Path Data="M 4,9.5 L 12,9.5 L 12,15 L 4,15 Z" Fill="{DynamicResource FieldBg}" Stroke="{DynamicResource Teal}" StrokeThickness="1.3" StrokeLineJoin="Round"/>
+            </Grid>
+            <TextBlock Text="Publish Settings Transfer" VerticalAlignment="Center"/>
           </StackPanel>
         </RadioButton>
       </StackPanel>
@@ -227,6 +238,76 @@
         </Border>
       </Grid>
 
+      <!-- ===== Publish Settings Transfer ===== -->
+      <Grid x:Name="publish_panel" Grid.Row="0" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
+          <Border Style="{DynamicResource TickBlue}"/>
+          <TextBlock Text="From" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Text}" VerticalAlignment="Center"/>
+          <Ellipse Width="8" Height="8" Margin="16,0,5,0" Fill="{DynamicResource Purple}" VerticalAlignment="Center"/>
+          <TextBlock Text="This model" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+          <Ellipse Width="8" Height="8" Margin="12,0,5,0" Fill="{DynamicResource Blue}" VerticalAlignment="Center"/>
+          <TextBlock Text="Linked here" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+          <Ellipse Width="8" Height="8" Margin="12,0,5,0" Fill="{DynamicResource Green}" VerticalAlignment="Center"/>
+          <TextBlock Text="Open" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+          <Ellipse Width="8" Height="8" Margin="12,0,5,0" Fill="{DynamicResource Orange}" VerticalAlignment="Center"/>
+          <TextBlock Text="Linked elsewhere" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+        </StackPanel>
+        <Grid Grid.Row="1" Margin="0,0,0,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <ComboBox x:Name="publish_src_cb" Grid.Column="0" MaxDropDownHeight="320" ItemTemplate="{DynamicResource SourceTemplate}"
+                    ToolTip="The model to copy publish settings from: any project open in this Revit session, links included"/>
+          <Button x:Name="publish_refresh_btn" Grid.Column="1" Margin="6,0,0,0" Padding="10,4" ToolTip="List the open models again and re-read this one (F5)">
+            <TextBlock Text="Refresh"/>
+          </Button>
+        </Grid>
+        <Grid Grid.Row="2" Margin="0,0,0,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBox x:Name="publish_search_tb" Grid.Column="0" Tag="Search set, sheet, view or setup..."/>
+          <Button x:Name="publish_all_btn" Grid.Column="1" Margin="6,0,0,0" Padding="10,4" ToolTip="Tick everything the search is showing">
+            <TextBlock Text="All"/>
+          </Button>
+          <Button x:Name="publish_none_btn" Grid.Column="2" Margin="6,0,0,0" Padding="10,4" ToolTip="Clear everything the search is showing">
+            <TextBlock Text="None"/>
+          </Button>
+          <Button x:Name="publish_expand_btn" Grid.Column="3" Margin="6,0,0,0" Padding="8,4" ToolTip="Expand every set">
+            <Path Data="M 0,0 L 4,4 L 8,0 M 0,5 L 4,9 L 8,5" Stroke="{DynamicResource Text}" StrokeThickness="1.4"/>
+          </Button>
+          <Button x:Name="publish_collapse_btn" Grid.Column="4" Margin="6,0,0,0" Padding="8,4" ToolTip="Collapse every set">
+            <Path Data="M 0,4 L 4,0 L 8,4 M 0,9 L 4,5 L 8,9" Stroke="{DynamicResource Text}" StrokeThickness="1.4"/>
+          </Button>
+        </Grid>
+        <Border Grid.Row="3" Background="{DynamicResource FieldBg}" BorderBrush="{DynamicResource Edge}"
+                BorderThickness="1" CornerRadius="3">
+          <Grid>
+            <TreeView x:Name="publish_tree" Margin="4,4,2,4"
+                      ScrollViewer.VerticalScrollBarVisibility="Auto"
+                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                      ScrollViewer.CanContentScroll="False"/>
+            <TextBlock x:Name="publish_empty" Text="Nothing matches that search." FontSize="12"
+                       Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Visibility="Collapsed"/>
+          </Grid>
+        </Border>
+        <TextBlock Grid.Row="4" Margin="2,6,0,0" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"
+                   Text="Open a set to pick its sheets and views. If a target already has a set, setup or print setting of that name you are asked to overwrite it or add the source's as 'Name (1)'; if it already has a sheet or view you are asked to use its own or overwrite it with the source's."/>
+      </Grid>
+
       <!-- ===== To: the models written to (shared by both tabs) ===== -->
       <StackPanel Grid.Row="1" Margin="0,12,0,12">
         <DockPanel Margin="0,0,0,6">
@@ -244,7 +325,7 @@
         </Border>
         <CheckBox x:Name="opt_replace" Margin="0,9,0,0"
                   Content="Replace what already exists in the target under the same name"
-                  ToolTip="Off: items the target already has are left alone and listed as skipped.&#10;On: types, view templates and filters are swapped for the source's (everything using them follows), patterns, materials, export setups, print settings and view/sheet sets are updated, and families are reloaded over the target's copy.&#10;Object styles and project units are always set to the source's when ticked."/>
+                  ToolTip="Off: items the target already has are left alone and listed as skipped.&#10;On: types, view templates and filters are swapped for the source's (everything using them follows), patterns and materials are updated, and families are reloaded over the target's copy.&#10;Object styles and project units are always set to the source's when ticked.&#10;Publish settings ask about each clash instead."/>
       </StackPanel>
     </Grid>
 
@@ -285,7 +366,7 @@
           <TextBlock Text="Cancel"/>
         </Button>
         <Button x:Name="run_btn" Grid.Row="1" Grid.Column="2" Style="{DynamicResource GreenBtn}" Padding="18,6" MinWidth="150"
-                ToolTip="Copy everything ticked on both tabs into the ticked models">
+                ToolTip="Copy everything ticked on the three tabs into the ticked models">
           <TextBlock Text="Transfer"/>
         </Button>
       </Grid>
