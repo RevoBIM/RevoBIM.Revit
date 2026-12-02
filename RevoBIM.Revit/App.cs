@@ -765,7 +765,7 @@ namespace RevoBIM
             };
 
             var transferSingle = new PushButtonData(
-                "RevoBIM_TransferSingle", "Transfer Single", dll, typeof(Commands.TransferSingleCommand).FullName)
+                "RevoBIM_TransferSingle", "Transfer\nSingle", dll, typeof(Commands.TransferSingleCommand).FullName)
             {
                 ToolTip = "Copy settings, standards and families from any model open in this Revit session, links included, into this " +
                           "model and any other model open for editing.\n\n" +
@@ -780,12 +780,12 @@ namespace RevoBIM
 
             // BIM Tools (first on the panel): Filter Manager, Model Cleanup, Workset Management, View Manager, View Template
             // Manager, Level Manager, Space Creator, Space Name To Element, Family Management Placer, Style Manager, ParaManager,
-            // MEP System Manager, Family Viewer, Sheet Manager and Transfer Single.
+            // MEP System Manager, Family Viewer and Sheet Manager. Transfer Single has its own button after it.
             var bimTools = new PulldownButtonData("RevoBIM_BIMTools", "BIM\nTools")
             {
                 ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, View Template Manager, " +
                           "Level Manager, Space Creator, Space Name To Element, Family Management Placer, Style Manager, ParaManager, " +
-                          "MEP System Manager, Family Viewer, Sheet Manager and Transfer Single.",
+                          "MEP System Manager, Family Viewer and Sheet Manager.",
                 LargeImage = Icon("BIMToolsFolder", 32),
                 Image = Icon("BIMToolsFolder", 16),
             };
@@ -804,7 +804,8 @@ namespace RevoBIM
             bimToolsButton?.AddPushButton(mepSystemManager);
             bimToolsButton?.AddPushButton(familyViewer);
             bimToolsButton?.AddPushButton(sheetManager);
-            bimToolsButton?.AddPushButton(transferSingle);
+            // Transfer Single: its own large button on the Management panel, straight after BIM Tools
+            management.AddItem(transferSingle);
             management.AddItem(excelForRevit);
             management.AddItem(legendCreator);
             var familyFindReplace = new PushButtonData(
