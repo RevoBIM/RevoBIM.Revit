@@ -80,8 +80,12 @@ namespace RevoBIM.UI.TransferSingle
             }
             if (emptyLabel != null)
             {
-                if (emptyLabel is TextBlock)
-                    ((TextBlock)emptyLabel).Text = groups.Count == 0 ? "Nothing to transfer in this model." : "Nothing matches that search.";
+                var label = emptyLabel as TextBlock;
+                if (label != null)
+                {
+                    label.Text = groups.Count == 0 ? "Nothing to transfer in this model." : "Nothing matches that search.";
+                    label.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+                }
                 emptyLabel.Visibility = shown == 0 ? Visibility.Visible : Visibility.Collapsed;
             }
         }
@@ -115,7 +119,7 @@ namespace RevoBIM.UI.TransferSingle
             var check = new CheckBox
             {
                 Content = label,
-                IsThreeState = isGroup,
+                IsThreeState = false, // mixed is only ever set from code
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 8, 0),
                 IsChecked = state,
@@ -179,35 +183,42 @@ namespace RevoBIM.UI.TransferSingle
             Row row;
             if (item == null || !rows.TryGetValue(item, out row)) return;
 
-            bool? value = check.IsChecked;
-            if (value == null)
-            {
-                // a click never lands on mixed: that state is only set from code, so a click through it ticks all
-                value = true;
-                updating = true;
-                try
-                {
-                    check.IsChecked = true;
-                }
-                finally
-                {
-                    updating = false;
-                }
-            }
+            // The new state comes from the model, not from the checkbox: a three-state box cycles ticked -> mixed, and
+            // turning that mixed back into "ticked" made a ticked group impossible to untick.
             if (row.Group != null)
             {
                 // a group ticks what it is showing: everything, or under a search only the items that matched
-                if (term.Length == 0 || row.Group.OwnMatch(term)) row.Group.SetState(value.Value);
-                else
-                    foreach (TsItem i in row.Group.Items)
-                        if (i.Match(term)) i.Checked = value.Value;
+                List<TsItem> shown = Shown(row.Group);
+                bool value = !(shown.Count > 0 && shown.TrueForAll(i => i.Checked));
+                foreach (TsItem i in shown) i.Checked = value;
             }
             else
             {
-                row.Item.Checked = value.Value;
+                row.Item.Checked = !row.Item.Checked;
             }
             RefreshStates();
             if (onChange != null) onChange();
+        }
+
+        private List<TsItem> Shown(TsGroup g)
+        {
+            if (term.Length == 0 || g.OwnMatch(term)) return g.Items;
+            return g.Items.FindAll(i => i.Match(term));
+        }
+
+        /// <summary>No source chosen yet (green) or none to choose (red): an empty tree with a message in it.</summary>
+        public void Prompt(string text, string brushKey)
+        {
+            groups = new List<TsGroup>();
+            tree.Items.Clear();
+            rows.Clear();
+            var label = emptyLabel as TextBlock;
+            if (label != null)
+            {
+                label.Text = text;
+                label.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
+                label.Visibility = Visibility.Visible;
+            }
         }
 
         /// <summary>Push the model's ticks back onto whichever checkboxes exist.</summary>

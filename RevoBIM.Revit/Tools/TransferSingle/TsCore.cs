@@ -44,9 +44,10 @@ namespace RevoBIM.Tools.TransferSingle
         public bool Checked;
         public TsGroup Group;
 
+        /// <summary>Every word typed must be in the category (group), the name or the note: "duct standard" finds Ducts Types / Standard.</summary>
         public bool Match(string term)
         {
-            return RevoChrome.MatchesText(Name, term);
+            return RevoChrome.MatchesText((Group == null ? "" : Group.Name) + " " + Name + " " + Extra, term);
         }
     }
 
@@ -97,13 +98,21 @@ namespace RevoBIM.Tools.TransferSingle
     /// <summary>A project open in this Revit session.</summary>
     public sealed class TsDoc
     {
+        public const string StateActive = "active";
+        public const string StateHostLink = "hostlink";
+        public const string StateOpen = "open";
+        public const string StateOtherLink = "otherlink";
+
         public Document Doc;
         public string Title;
-        public string Label;
         public bool Active;
         public bool Linked;
         /// <summary>Can be written to: open in its own right (not a link), not read-only, not a family.</summary>
         public bool Editable;
+        /// <summary>active, hostlink (linked in the active model), open (open in the session), otherlink (linked in another open model).</summary>
+        public string State;
+        /// <summary>What the source list says about it, e.g. "Linked in this model".</summary>
+        public string Note;
     }
 
     /// <summary>An element of a source or target model under its match key.</summary>
@@ -119,7 +128,7 @@ namespace RevoBIM.Tools.TransferSingle
     /// <summary>Reading the open models: the documents, the settings tree and the families tree.</summary>
     public static class TsCore
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
 
         public const string PublishGroup = "Publish Settings";
 
@@ -187,7 +196,10 @@ namespace RevoBIM.Tools.TransferSingle
         //  Documents
         // ------------------------------------------------------------------
 
-        /// <summary>Every project open in the session, links included: the active one first, then open models, then links.</summary>
+        /// <summary>
+        /// Every project in the session: the active one first, then the links loaded in it, then the other open models,
+        /// then models linked only in another open model. Each says which of those it is.
+        /// </summary>
         public static List<TsDoc> OpenDocuments(UIApplication uiapp)
         {
             Document active = null;
@@ -198,37 +210,90 @@ namespace RevoBIM.Tools.TransferSingle
             catch (Exception)
             {
             }
-            var list = new List<TsDoc>();
+            var all = new List<Document>();
             foreach (Document d in uiapp.Application.Documents)
             {
                 try
                 {
-                    if (d == null || !d.IsValidObject || d.IsFamilyDocument) continue;
-                    bool isActive = active != null && d.Equals(active);
-                    bool linked = d.IsLinked;
-                    list.Add(new TsDoc
-                    {
-                        Doc = d,
-                        Title = d.Title,
-                        Active = isActive,
-                        Linked = linked,
-                        Editable = !linked && !d.IsReadOnly,
-                        Label = d.Title + (isActive ? "   (Active)" : linked ? "   (Linked)" : "   (Open)"),
-                    });
+                    if (d != null && d.IsValidObject && !d.IsFamilyDocument) all.Add(d);
                 }
                 catch (Exception)
                 {
                 }
             }
-            return list.OrderBy(t => t.Active ? 0 : t.Linked ? 2 : 1).ThenBy(t => t.Title, StringComparer.OrdinalIgnoreCase).ToList();
+
+            // which open model each link is loaded in
+            var hostOf = new List<KeyValuePair<Document, Document>>();
+            foreach (Document host in all)
+            {
+                if (host.IsLinked) continue;
+                try
+                {
+                    foreach (RevitLinkInstance inst in Of<RevitLinkInstance>(host))
+                    {
+                        Document ld = null;
+                        try
+                        {
+                            ld = inst.GetLinkDocument();
+                        }
+                        catch (Exception)
+                        {
+                        }
+                        if (ld != null) hostOf.Add(new KeyValuePair<Document, Document>(ld, host));
+                    }
+                }
+                catch (Exception)
+                {
+                }
+            }
+
+            var list = new List<TsDoc>();
+            foreach (Document d in all)
+            {
+                try
+                {
+                    bool isActive = active != null && d.Equals(active);
+                    bool linked = d.IsLinked;
+                    var t = new TsDoc { Doc = d, Title = d.Title, Active = isActive, Linked = linked, Editable = !linked && !d.IsReadOnly };
+                    if (isActive)
+                    {
+                        t.State = TsDoc.StateActive;
+                        t.Note = "This model";
+                    }
+                    else if (!linked)
+                    {
+                        t.State = TsDoc.StateOpen;
+                        t.Note = "Open in this session" + (d.IsReadOnly ? " (read only)" : "");
+                    }
+                    else if (active != null && hostOf.Any(kv => kv.Key.Equals(d) && kv.Value.Equals(active)))
+                    {
+                        t.State = TsDoc.StateHostLink;
+                        t.Note = "Linked in this model";
+                    }
+                    else
+                    {
+                        t.State = TsDoc.StateOtherLink;
+                        Document host = hostOf.Where(kv => kv.Key.Equals(d)).Select(kv => kv.Value).FirstOrDefault();
+                        t.Note = host == null ? "Linked in another open model" : "Linked in " + host.Title;
+                    }
+                    list.Add(t);
+                }
+                catch (Exception)
+                {
+                }
+            }
+            return list.OrderBy(t => StateOrder(t.State)).ThenBy(t => t.Title, StringComparer.OrdinalIgnoreCase).ToList();
         }
 
-        /// <summary>The source a tab starts on: the one remembered, else the first link, else the first other model, else the active one.</summary>
-        public static TsDoc DefaultSource(List<TsDoc> docs, string remembered)
+        private static int StateOrder(string state)
         {
-            TsDoc pick = docs.FirstOrDefault(d => !string.IsNullOrEmpty(remembered) && string.Equals(d.Title, remembered, StringComparison.OrdinalIgnoreCase));
-            if (pick != null) return pick;
-            return docs.FirstOrDefault(d => d.Linked) ?? docs.FirstOrDefault(d => !d.Active) ?? docs.FirstOrDefault();
+            switch (state)
+            {
+                case TsDoc.StateActive: return 0;
+                case TsDoc.StateHostLink: return 1;
+                case TsDoc.StateOpen: return 2;
+                default: return 3;
+            }
         }
 
         // ------------------------------------------------------------------

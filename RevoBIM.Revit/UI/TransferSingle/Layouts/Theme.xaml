@@ -196,6 +196,38 @@
     </Setter>
   </Style>
 
+  <!-- the From list: a dot and a note coloured by where the model is (linked here, open, linked elsewhere) -->
+  <Style x:Key="SourceDot" TargetType="Ellipse">
+    <Setter Property="Width" Value="9"/>
+    <Setter Property="Height" Value="9"/>
+    <Setter Property="Margin" Value="0,0,8,0"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="Fill" Value="{DynamicResource Muted}"/>
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding State}" Value="hostlink"><Setter Property="Fill" Value="{DynamicResource Blue}"/></DataTrigger>
+      <DataTrigger Binding="{Binding State}" Value="open"><Setter Property="Fill" Value="{DynamicResource Green}"/></DataTrigger>
+      <DataTrigger Binding="{Binding State}" Value="otherlink"><Setter Property="Fill" Value="{DynamicResource Orange}"/></DataTrigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="SourceNote" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="11"/>
+    <Setter Property="Margin" Value="10,0,0,0"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding State}" Value="hostlink"><Setter Property="Foreground" Value="{DynamicResource Blue}"/></DataTrigger>
+      <DataTrigger Binding="{Binding State}" Value="open"><Setter Property="Foreground" Value="{DynamicResource Green}"/></DataTrigger>
+      <DataTrigger Binding="{Binding State}" Value="otherlink"><Setter Property="Foreground" Value="{DynamicResource Orange}"/></DataTrigger>
+    </Style.Triggers>
+  </Style>
+  <DataTemplate x:Key="SourceTemplate">
+    <StackPanel Orientation="Horizontal">
+      <Ellipse Style="{DynamicResource SourceDot}"/>
+      <TextBlock Text="{Binding Title}" VerticalAlignment="Center" Foreground="{DynamicResource Text}"/>
+      <TextBlock Text="{Binding Note}" Style="{DynamicResource SourceNote}"/>
+    </StackPanel>
+  </DataTemplate>
+
   <!-- the small coloured bar in front of a section heading -->
   <Style x:Key="TickBlue" TargetType="Border">
     <Setter Property="Width" Value="3"/>

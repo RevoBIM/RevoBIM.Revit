@@ -104,13 +104,19 @@
         <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
           <Border Style="{DynamicResource TickBlue}"/>
           <TextBlock Text="From" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Text}" VerticalAlignment="Center"/>
+          <Ellipse Width="8" Height="8" Margin="16,0,5,0" Fill="{DynamicResource Blue}" VerticalAlignment="Center"/>
+          <TextBlock Text="Linked in this model" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+          <Ellipse Width="8" Height="8" Margin="12,0,5,0" Fill="{DynamicResource Green}" VerticalAlignment="Center"/>
+          <TextBlock Text="Open in this session" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+          <Ellipse Width="8" Height="8" Margin="12,0,5,0" Fill="{DynamicResource Orange}" VerticalAlignment="Center"/>
+          <TextBlock Text="Linked in another open model" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
         </StackPanel>
         <Grid Grid.Row="1" Margin="0,0,0,8">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
-          <ComboBox x:Name="settings_src_cb" Grid.Column="0" MaxDropDownHeight="320"
+          <ComboBox x:Name="settings_src_cb" Grid.Column="0" MaxDropDownHeight="320" ItemTemplate="{DynamicResource SourceTemplate}"
                     ToolTip="The model to copy from: any project open in this Revit session, links included"/>
           <Button x:Name="settings_refresh_btn" Grid.Column="1" Margin="6,0,0,0" Padding="10,4" ToolTip="List the open models again and re-read this one (F5)">
             <TextBlock Text="Refresh"/>
@@ -163,13 +169,19 @@
         <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
           <Border Style="{DynamicResource TickBlue}"/>
           <TextBlock Text="From" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Text}" VerticalAlignment="Center"/>
+          <Ellipse Width="8" Height="8" Margin="16,0,5,0" Fill="{DynamicResource Blue}" VerticalAlignment="Center"/>
+          <TextBlock Text="Linked in this model" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+          <Ellipse Width="8" Height="8" Margin="12,0,5,0" Fill="{DynamicResource Green}" VerticalAlignment="Center"/>
+          <TextBlock Text="Open in this session" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+          <Ellipse Width="8" Height="8" Margin="12,0,5,0" Fill="{DynamicResource Orange}" VerticalAlignment="Center"/>
+          <TextBlock Text="Linked in another open model" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
         </StackPanel>
         <Grid Grid.Row="1" Margin="0,0,0,8">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
-          <ComboBox x:Name="families_src_cb" Grid.Column="0" MaxDropDownHeight="320"
+          <ComboBox x:Name="families_src_cb" Grid.Column="0" MaxDropDownHeight="320" ItemTemplate="{DynamicResource SourceTemplate}"
                     ToolTip="The model to copy families from: any project open in this Revit session, links included"/>
           <Button x:Name="families_refresh_btn" Grid.Column="1" Margin="6,0,0,0" Padding="10,4" ToolTip="List the open models again and re-read this one (F5)">
             <TextBlock Text="Refresh"/>

@@ -24,6 +24,14 @@ using Visibility = System.Windows.Visibility;
 
 namespace RevoBIM.UI.TransferSingle
 {
+    /// <summary>One row of a From list, bound by SourceTemplate in Theme.xaml (public, with properties, for WPF binding).</summary>
+    public sealed class TsSourceRow
+    {
+        public string Title { get; set; }
+        public string Note { get; set; }
+        public string State { get; set; }
+    }
+
     /// <summary>
     /// The modeless Transfer Single window on the house chrome. Two tabs, Transfer Settings and Transfer Families, each with
     /// its own source model, search and tick tree; one shared list of models to write to. The first read runs in the
@@ -59,6 +67,8 @@ namespace RevoBIM.UI.TransferSingle
         private readonly ProgressBar progBar;
 
         private List<TsDoc> docs = new List<TsDoc>();
+        /// <summary>What the From lists offer: every model in the session except the active one.</summary>
+        private List<TsDoc> sources = new List<TsDoc>();
         private readonly HashSet<string> tickedTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool targetsSeeded;
         private bool busy, cancelAsked, suppress;
@@ -122,10 +132,10 @@ namespace RevoBIM.UI.TransferSingle
             Document active = uiapp.ActiveUIDocument == null ? null : uiapp.ActiveUIDocument.Document;
             TsLog.Write("open: active '" + (active == null ? "-" : active.Title) + "', theme " + Config.ThemeSetting() + " -> " + Resolved);
 
-            // first read, in the command's API context
+            // the From boxes start empty: nothing is read until a model is chosen
             ListDocuments();
-            ReadTab(settingsTab, false);
-            ReadTab(familiesTab, false);
+            Prompt(settingsTab);
+            Prompt(familiesTab);
             if (TsSettings.Get("tab") == "families") tabFamiliesBtn.IsChecked = true;
             else ShowTab(settingsTab);
         }
@@ -191,39 +201,52 @@ namespace RevoBIM.UI.TransferSingle
             SelectionChanged();
         }
 
-        /// <summary>Lists the open models into both source boxes, keeping each tab's choice where that model is still open.</summary>
+        /// <summary>
+        /// Lists the models into both From boxes (everything in the session but the active model), keeping a tab's choice
+        /// while that model is still there. Nothing is chosen for a tab that had no choice.
+        /// </summary>
         private void ListDocuments()
         {
             docs = TsCore.OpenDocuments(uiapp);
+            sources = docs.Where(d => !d.Active).ToList();
             if (!targetsSeeded)
             {
                 targetsSeeded = true;
                 foreach (TsDoc d in docs)
                     if (d.Active && d.Editable) tickedTargets.Add(d.Title);
             }
-            TsLog.Write("docs: " + string.Join(", ", docs.Select(d => d.Title + (d.Active ? "*" : "") + (d.Linked ? "[link]" : "") + (d.Editable ? "" : "[ro]"))));
+            TsLog.Write("docs: " + string.Join(", ", docs.Select(d => d.Title + " [" + d.State + (d.Editable ? "" : ", read only") + "]")));
+            var rows = sources.Select(d => new TsSourceRow { Title = d.Title, Note = d.Note, State = d.State }).ToList();
             foreach (Tab tab in new[] { settingsTab, familiesTab })
             {
-                string want = tab.Doc != null ? tab.Doc.Title : TsSettings.Get(tab.Key + "_source");
-                TsDoc pick = TsCore.DefaultSource(docs, want);
+                TsDoc keep = tab.Doc == null ? null : sources.FirstOrDefault(d => string.Equals(d.Title, tab.Doc.Title, StringComparison.OrdinalIgnoreCase));
                 suppress = true;
                 try
                 {
-                    tab.Source.ItemsSource = docs.Select(d => d.Label).ToList();
-                    tab.Source.SelectedIndex = pick == null ? -1 : docs.IndexOf(pick);
+                    tab.Source.ItemsSource = rows;
+                    tab.Source.SelectedIndex = keep == null ? -1 : sources.IndexOf(keep);
                 }
                 finally
                 {
                     suppress = false;
                 }
-                tab.Doc = pick;
+                tab.Doc = keep;
             }
         }
 
         private TsDoc Selected(Tab tab)
         {
             int i = tab.Source.SelectedIndex;
-            return i >= 0 && i < docs.Count ? docs[i] : null;
+            return i >= 0 && i < sources.Count ? sources[i] : null;
+        }
+
+        /// <summary>The tree of a tab with no source: green "choose one", or red when there is nothing to choose.</summary>
+        private void Prompt(Tab tab)
+        {
+            if (sources.Count == 0)
+                tab.Tree.Prompt("No linked models are open.\n\nLoad a link into this model, or open another model in this Revit session, then press Refresh.", "Red");
+            else
+                tab.Tree.Prompt("Choose a linked or open model in From above to list its " + (tab == settingsTab ? "settings" : "families") + ".", "Green");
         }
 
         /// <summary>Reads a tab's source model into its tree. API context only (the command or the event).</summary>
@@ -233,7 +256,8 @@ namespace RevoBIM.UI.TransferSingle
             tab.Doc = Selected(tab);
             if (tab.Doc == null || !tab.Doc.Doc.IsValidObject)
             {
-                tab.Tree.SetGroups(new List<TsGroup>(), tab.Search.Text);
+                tab.Doc = null;
+                Prompt(tab);
                 return;
             }
             var clock = Stopwatch.StartNew();
@@ -259,7 +283,6 @@ namespace RevoBIM.UI.TransferSingle
         {
             TsDoc pick = Selected(tab);
             if (pick == null) return;
-            TsSettings.Set(tab.Key + "_source", pick.Title);
             SetBusy(true, "Reading " + pick.Title);
             Raise("read " + tab.Key, app =>
             {
@@ -334,6 +357,7 @@ namespace RevoBIM.UI.TransferSingle
                 targetsPanel.Children.Add(check);
             }
             int links = docs.Count(d => d.Linked);
+            if (current != null && current.Doc != null) TsLog.Write("targets: " + editable.Count + " editable, source '" + current.Doc.Title + "' (" + current.Doc.State + ")");
             targetsHint.Text = editable.Count + " open for editing" + (links > 0 ? ", " + links + " linked (read only)" : "");
         }
 

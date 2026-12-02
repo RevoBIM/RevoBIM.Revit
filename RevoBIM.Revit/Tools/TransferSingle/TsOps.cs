@@ -209,7 +209,7 @@ namespace RevoBIM.Tools.TransferSingle
             public Document Src, Tgt;
             public TsOptions Opt;
             private readonly Dictionary<TsKind, Dictionary<string, Element>> indexes = new Dictionary<TsKind, Dictionary<string, Element>>();
-            private readonly Dictionary<TsKind, Dictionary<string, Element>> srcIndexes = new Dictionary<TsKind, Dictionary<string, Element>>();
+            private readonly Dictionary<TsKind, Dictionary<ElementId, string>> srcKeys = new Dictionary<TsKind, Dictionary<ElementId, string>>();
 
             public Element Find(TsKind kind, string key)
             {
@@ -229,18 +229,35 @@ namespace RevoBIM.Tools.TransferSingle
                 indexes.Remove(kind);
             }
 
-            /// <summary>The key a source element has (to find its twin in the target).</summary>
-            public string SourceKey(TsKind kind, ElementId id)
+            /// <summary>After a rolled-back transaction the indexes may point at elements that are gone, or have lost a rename.</summary>
+            public void ForgetAll()
+            {
+                indexes.Clear();
+            }
+
+            /// <summary>
+            /// Puts a new element into an index already built, instead of throwing the index away: copying 500 types used to
+            /// read every type in the target 500 times. An index not built yet is read fresh when first needed.
+            /// </summary>
+            public void Remember(TsKind kind, string key, Element el)
             {
                 Dictionary<string, Element> map;
-                if (!srcIndexes.TryGetValue(kind, out map))
+                if (key != null && el != null && indexes.TryGetValue(kind, out map)) map[key] = el;
+            }
+
+            /// <summary>The key a source element has (to find its twin in the target). One reverse map per kind.</summary>
+            public string SourceKey(TsKind kind, ElementId id)
+            {
+                Dictionary<ElementId, string> map;
+                if (!srcKeys.TryGetValue(kind, out map))
                 {
-                    map = TsCore.Index(Src, kind);
-                    srcIndexes[kind] = map;
+                    map = new Dictionary<ElementId, string>();
+                    foreach (KeyValuePair<string, Element> kv in TsCore.Index(Src, kind))
+                        if (!map.ContainsKey(kv.Value.Id)) map[kv.Value.Id] = kv.Key;
+                    srcKeys[kind] = map;
                 }
-                foreach (KeyValuePair<string, Element> kv in map)
-                    if (kv.Value.Id.Equals(id)) return kv.Key;
-                return null;
+                string key;
+                return map.TryGetValue(id, out key) ? key : null;
             }
 
             public CopyPasteOptions CopyOptions()
@@ -266,8 +283,9 @@ namespace RevoBIM.Tools.TransferSingle
                 try
                 {
                     ICollection<ElementId> made = Copy(new List<ElementId> { sourceId });
-                    Forget(kind);
-                    return made.Count > 0 ? made.First() : ElementId.InvalidElementId;
+                    if (made.Count == 0) return ElementId.InvalidElementId;
+                    Remember(kind, key, Tgt.GetElement(made.First()));
+                    return made.First();
                 }
                 catch (Exception)
                 {
@@ -348,6 +366,8 @@ namespace RevoBIM.Tools.TransferSingle
 
         private static void RunKind(Ctx ctx, TsKind kind, List<TsItem> items, TsTargetResult tr, List<Reload> reloads, Document source)
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            bool retried = false;
             var outcomes = new List<KeyValuePair<TsItem, Outcome>>();
             TransactionStatus status = TransactionStatus.Uninitialized;
             string commitError = null;
@@ -371,6 +391,8 @@ namespace RevoBIM.Tools.TransferSingle
                 // one bad item spoiled the lot: again, one item per transaction
                 TsLog.Write("run: " + kind + " did not commit (" + (commitError ?? status.ToString()) + "), retrying item by item");
                 outcomes.Clear();
+                ctx.ForgetAll();
+                retried = true;
                 foreach (TsItem item in items)
                 {
                     Outcome o;
@@ -399,6 +421,15 @@ namespace RevoBIM.Tools.TransferSingle
                 if (kv.Value.Reload) reloads.Add(new Reload { Source = source, Item = kv.Key, Target = ctx.Tgt, Result = tr });
                 else tr.Add(kv.Key, kv.Value.Status, kv.Value.Note);
             }
+            TsLog.Write("kind: " + kind + ", " + items.Count + " " + TsCore.Plural(items.Count, "item", "items") + " in " +
+                        clock.Elapsed.TotalSeconds.ToString("0.00") + " s" + (retried ? " (retried one by one)" : "") + " -> " +
+                        string.Join(", ", outcomes.GroupBy(o => o.Value.Reload ? "reload" : o.Value.Status.ToString().ToLowerInvariant())
+                                                  .Select(g => g.Key + " " + g.Count())));
+            // one line per item, so a pasted log says exactly what happened to each (failures are repeated at the end)
+            foreach (KeyValuePair<TsItem, Outcome> kv in outcomes.Take(400))
+                TsLog.Write("  " + (kv.Value.Reload ? "reload" : kv.Value.Status.ToString().ToLowerInvariant()) + ": " + kv.Key.Name +
+                            (string.IsNullOrEmpty(kv.Value.Note) ? "" : " - " + kv.Value.Note));
+            if (outcomes.Count > 400) TsLog.Write("  ... " + (outcomes.Count - 400) + " more");
         }
 
         /// <summary>One item in a SubTransaction: what it changed is undone when it throws.</summary>
@@ -454,8 +485,8 @@ namespace RevoBIM.Tools.TransferSingle
             if (existing == null)
             {
                 ICollection<ElementId> made = ctx.Copy(new List<ElementId> { item.SourceId });
-                ctx.Forget(item.Kind);
                 if (made.Count == 0) return Outcome.Of(TsStatus.Failed, "Revit copied nothing");
+                ctx.Remember(item.Kind, item.Key, ctx.Tgt.GetElement(made.First()));
                 return Outcome.Of(TsStatus.Added, "");
             }
             if (!ctx.Opt.Replace) return Outcome.Of(TsStatus.Skipped, "already in the target");
@@ -620,7 +651,6 @@ namespace RevoBIM.Tools.TransferSingle
             existing.Name = parked;
 
             ICollection<ElementId> made = ctx.Copy(new List<ElementId> { src.Id });
-            ctx.Forget(item.Kind);
             Element fresh = null;
             foreach (ElementId id in made)
             {
@@ -632,6 +662,7 @@ namespace RevoBIM.Tools.TransferSingle
                 }
             }
             if (fresh == null) return Outcome.Of(TsStatus.Failed, "Revit copied nothing");
+            ctx.Remember(item.Kind, item.Key, fresh);
             if (fresh.Name != name)
             {
                 try
@@ -798,9 +829,10 @@ namespace RevoBIM.Tools.TransferSingle
                 return new Outcome { Status = TsStatus.Updated, Reload = true };
             }
             ICollection<ElementId> symbols = fam.GetFamilySymbolIds();
-            ctx.Copy(symbols);
-            ctx.Forget(TsKind.Family);
-            if (ctx.Find(TsKind.Family, item.Key) == null) return Outcome.Of(TsStatus.Failed, "Revit copied nothing");
+            ICollection<ElementId> made = ctx.Copy(symbols);
+            Family copied = made.Select(id => ctx.Tgt.GetElement(id) as FamilySymbol).Where(s => s != null).Select(s => s.Family).FirstOrDefault();
+            if (copied == null) return Outcome.Of(TsStatus.Failed, "Revit copied nothing");
+            ctx.Remember(TsKind.Family, item.Key, copied);
             return Outcome.Of(TsStatus.Added, symbols.Count + " " + TsCore.Plural(symbols.Count, "type", "types"));
         }
 
@@ -877,8 +909,7 @@ namespace RevoBIM.Tools.TransferSingle
                 existing.SetDWGExportOptions(options);
                 return Outcome.Of(TsStatus.Updated, "");
             }
-            ExportDWGSettings.Create(ctx.Tgt, src.Name, options);
-            ctx.Forget(TsKind.DwgSetup);
+            ctx.Remember(TsKind.DwgSetup, item.Key, ExportDWGSettings.Create(ctx.Tgt, src.Name, options));
             return Outcome.Of(TsStatus.Added, "");
         }
 
