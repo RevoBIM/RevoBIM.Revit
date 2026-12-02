@@ -130,7 +130,7 @@ namespace RevoBIM.UI.SpaceNameToElement
             var check = new CheckBox
             {
                 Content = node.Name,
-                IsThreeState = kind != Kind.Type,
+                IsThreeState = false, // mixed is only ever set from code
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 8, 0),
                 IsChecked = node.State(),
@@ -189,22 +189,10 @@ namespace RevoBIM.UI.SpaceNameToElement
             Info info;
             if (item == null || !map.TryGetValue(item, out info)) return;
 
-            bool? value = check.IsChecked;
-            if (value == null)
-            {
-                // a click never lands on mixed: that state is only set from code, so a click through it ticks all
-                value = true;
-                updating = true;
-                try
-                {
-                    check.IsChecked = true;
-                }
-                finally
-                {
-                    updating = false;
-                }
-            }
-            info.Node.SetState(value.Value);
+            // The new state comes from the node, not the checkbox: a three-state box cycles ticked -> mixed, and turning
+            // that mixed back into "ticked" made a ticked category or family impossible to untick. All ticked -> none,
+            // anything else (none or mixed) -> all.
+            info.Node.SetState(info.Node.State() != true);
             RefreshStates();
             if (onChange != null) onChange();
         }
