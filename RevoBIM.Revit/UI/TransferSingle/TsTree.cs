@@ -39,6 +39,8 @@ namespace RevoBIM.UI.TransferSingle
             { TsCore.DiscStructure, Pair("M 1.5,1.5 L 14.5,1.5 L 14.5,4.5 L 9.5,4.5 L 9.5,11.5 L 14.5,11.5 L 14.5,14.5 L 1.5,14.5 L 1.5,11.5 L 6.5,11.5 L 6.5,4.5 L 1.5,4.5 Z", "Red") },
             // hills
             { TsCore.DiscCivil, Pair("M 0.5,14 L 5,6 L 8,10.5 L 11,4 L 15.5,14 Z", "Green") },
+            // a section head: circle with a pointer
+            { TsCore.DiscDetail, Pair("M 7,2 A 6,6 0 1 0 7,14 A 6,6 0 1 0 7,2 Z M 7,4.5 A 3.5,3.5 0 1 1 7,11.5 A 3.5,3.5 0 1 1 7,4.5 Z M 12,4 L 16,8 L 12,12 Z", "Teal") },
             // four squares
             { TsCore.DiscMisc, Pair("M 1.5,1.5 L 7,1.5 L 7,7 L 1.5,7 Z M 9,1.5 L 14.5,1.5 L 14.5,7 L 9,7 Z M 1.5,9 L 7,9 L 7,14.5 L 1.5,14.5 Z M 9,9 L 14.5,9 L 14.5,14.5 L 9,14.5 Z", "Muted") },
         };
@@ -78,7 +80,7 @@ namespace RevoBIM.UI.TransferSingle
 
         private bool HasDisciplines
         {
-            get { return groups.Any(g => !string.IsNullOrEmpty(g.Discipline)); }
+            get { return groups.Any(g => g.Disciplines != null && g.Disciplines.Count > 0); }
         }
 
         public void SetGroups(List<TsGroup> value, string search)
@@ -104,12 +106,13 @@ namespace RevoBIM.UI.TransferSingle
                 {
                     foreach (string disc in TsCore.Disciplines)
                     {
-                        List<TsGroup> mine = groups.Where(g => g.Discipline == disc).ToList();
+                        List<TsGroup> mine = groups.Where(g => g.Disciplines.Contains(disc)).ToList();
                         List<TsGroup> visible = mine.Where(g => term.Length == 0 || g.Match(term)).ToList();
                         if (visible.Count == 0) continue;
                         TreeViewItem d = MakeDiscipline(disc, mine);
                         foreach (TsGroup g in visible) d.Items.Add(MakeGroupWithItems(g));
-                        d.IsExpanded = true;
+                        // closed to start with; a search opens them so the matches are in view
+                        d.IsExpanded = term.Length > 0;
                         tree.Items.Add(d);
                         shown++;
                     }
@@ -155,7 +158,7 @@ namespace RevoBIM.UI.TransferSingle
 
         private TreeViewItem MakeDiscipline(string disc, List<TsGroup> mine)
         {
-            var item = new TreeViewItem { IsExpanded = true };
+            var item = new TreeViewItem { IsExpanded = false };
             var row = new Row { Name = disc, Discipline = disc, DisciplineGroups = mine };
             int families = mine.Sum(g => g.Items.Count);
 
@@ -372,18 +375,13 @@ namespace RevoBIM.UI.TransferSingle
             RefreshStates();
         }
 
-        /// <summary>Expand opens every discipline and category; collapse closes the categories (disciplines stay open).</summary>
+        /// <summary>Expand opens every discipline and category; collapse closes them all.</summary>
         public void ExpandAll(bool expand)
         {
-            foreach (TreeViewItem item in Walk(tree.Items, false))
+            foreach (TreeViewItem item in Walk(tree.Items, false).ToList())
             {
                 Row row;
                 if (!rows.TryGetValue(item, out row) || row.Item != null) continue;
-                if (row.Discipline != null)
-                {
-                    item.IsExpanded = true;
-                    continue;
-                }
                 if (expand) Realise(item);
                 item.IsExpanded = expand;
             }

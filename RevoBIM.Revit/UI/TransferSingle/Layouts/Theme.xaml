@@ -25,6 +25,7 @@
   <SolidColorBrush x:Key="GreenHover" Color="#4EC06D"/>
   <SolidColorBrush x:Key="Red" Color="#D9534F"/>
   <SolidColorBrush x:Key="Purple" Color="#B48EF0"/>
+  <SolidColorBrush x:Key="Teal" Color="#3FC1C9"/>
   <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="ButtonBg" Color="#46505F"/>
   <SolidColorBrush x:Key="ButtonHover" Color="#55606F"/>

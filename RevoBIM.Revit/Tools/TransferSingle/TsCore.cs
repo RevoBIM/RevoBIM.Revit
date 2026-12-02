@@ -55,8 +55,14 @@ namespace RevoBIM.Tools.TransferSingle
     public sealed class TsGroup
     {
         public string Name;
-        /// <summary>Families tab: the discipline heading the category sits under (null on the settings tab).</summary>
-        public string Discipline;
+        /// <summary>Families tab: the discipline headings the category sits under (empty on the settings tab).</summary>
+        public List<string> Disciplines = new List<string>();
+
+        /// <summary>The headings as one string, for search.</summary>
+        public string Discipline
+        {
+            get { return Disciplines == null ? "" : string.Join(" ", Disciplines); }
+        }
         public readonly List<TsItem> Items = new List<TsItem>();
 
         public TsGroup(string name)
@@ -131,7 +137,7 @@ namespace RevoBIM.Tools.TransferSingle
     /// <summary>Reading the open models: the documents, the settings tree and the families tree.</summary>
     public static class TsCore
     {
-        public const string Version = "1.2.0";
+        public const string Version = "1.3.0";
 
         public const string PublishGroup = "Publish Settings";
 
@@ -518,7 +524,7 @@ namespace RevoBIM.Tools.TransferSingle
                     TsGroup g;
                     if (!groups.TryGetValue(cat, out g))
                     {
-                        g = new TsGroup(cat) { Discipline = DisciplineOf(f.FamilyCategory) };
+                        g = new TsGroup(cat) { Disciplines = DisciplinesOf(f.FamilyCategory) };
                         groups[cat] = g;
                     }
                     g.Add(new TsItem { Name = f.Name, Kind = TsKind.Family, SourceId = f.Id, Key = FamilyKey(f), Extra = types + " " + Plural(types, "type", "types") });
@@ -540,58 +546,89 @@ namespace RevoBIM.Tools.TransferSingle
         public const string DiscArchitecture = "Architecture";
         public const string DiscStructure = "Structure";
         public const string DiscCivil = "Civil";
+        public const string DiscDetail = "Detail Symbols";
         public const string DiscMisc = "Misc";
 
         /// <summary>The headings in the order shown.</summary>
-        public static readonly string[] Disciplines = { DiscTags, DiscMechanical, DiscElectrical, DiscArchitecture, DiscStructure, DiscCivil, DiscMisc };
-
-        // By BuiltInCategory name, so a category one Revit version lacks costs nothing.
-        private static readonly HashSet<string> Mechanical = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "OST_DuctAccessory", "OST_DuctFitting", "OST_DuctTerminal", "OST_MechanicalEquipment", "OST_MechanicalEquipmentSet",
-            "OST_MechanicalControlDevices", "OST_PipeAccessory", "OST_PipeFitting", "OST_PlumbingFixtures", "OST_PlumbingEquipment",
-            "OST_Sprinklers", "OST_FlexDuctCurves", "OST_FlexPipeCurves", "OST_DuctCurves", "OST_PipeCurves", "OST_FabricationHangers",
-            "OST_FabricationDuctwork", "OST_FabricationPipework", "OST_FabricationContainment",
-        };
-
-        private static readonly HashSet<string> Electrical = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "OST_CableTrayFitting", "OST_ConduitFitting", "OST_CableTray", "OST_Conduit", "OST_CommunicationDevices", "OST_DataDevices",
-            "OST_ElectricalEquipment", "OST_ElectricalFixtures", "OST_FireAlarmDevices", "OST_LightingDevices", "OST_LightingFixtures",
-            "OST_NurseCallDevices", "OST_SecurityDevices", "OST_TelephoneDevices", "OST_AudioVisualDevices", "OST_FireProtection",
-            "OST_ElectricalLoadClassifications",
-        };
-
-        private static readonly HashSet<string> Architecture = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "OST_Doors", "OST_Windows", "OST_Furniture", "OST_FurnitureSystems", "OST_Casework", "OST_Entourage", "OST_SpecialityEquipment",
-            "OST_Columns", "OST_CurtainWallPanels", "OST_CurtainWallMullions", "OST_RailingSupport", "OST_RailingTermination",
-            "OST_StairsRailingBaluster", "OST_Railings", "OST_Signage", "OST_FoodServiceEquipment", "OST_MedicalEquipment",
-            "OST_Roofs", "OST_Ceilings", "OST_Floors", "OST_Walls", "OST_Stairs", "OST_Ramps", "OST_TemporaryStructure", "OST_VerticalCirculation",
-        };
-
-        private static readonly HashSet<string> Structure = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "OST_StructuralColumns", "OST_StructuralFraming", "OST_StructuralFoundation", "OST_StructuralStiffener", "OST_StructuralTruss",
-            "OST_Rebar", "OST_FabricReinforcement", "OST_Coupler", "OST_StructuralFramingSystem", "OST_StructuralTendons",
-        };
-
-        private static readonly HashSet<string> Civil = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "OST_Site", "OST_Roads", "OST_Parking", "OST_Planting", "OST_Hardscape", "OST_Topography", "OST_Toposolid", "OST_ExpansionJoints",
-            "OST_VibrationManagement", "OST_VibrationDampers", "OST_VibrationIsolators", "OST_Abutments", "OST_Piers", "OST_BridgeBearings",
-            "OST_BridgeDecks", "OST_BridgeGirders", "OST_BridgeFraming", "OST_BridgeCables", "OST_BridgeArches", "OST_BridgeTowers",
-            "OST_BridgeFoundations", "OST_ZoneEquipment",
-        };
+        public static readonly string[] Disciplines = { DiscTags, DiscMechanical, DiscElectrical, DiscArchitecture, DiscStructure, DiscCivil, DiscDetail, DiscMisc };
 
         /// <summary>
-        /// The discipline heading of a family category: every tag goes under Tags whatever its discipline, then mechanical
-        /// and plumbing, electrical, architecture, structure and civil by category; everything else (generic models, detail
-        /// items, title blocks, profiles, annotations...) is Misc.
+        /// Each list holds a category both by its BuiltInCategory name and by the English name Revit shows, so a category
+        /// one Revit version lacks, or names differently, still lands. Mechanical &amp; Plumbing, Electrical and Detail
+        /// Symbols are the owner's lists; Architecture, Structure and Civil are Revit's own discipline categories less
+        /// anything already in those three.
         /// </summary>
-        public static string DisciplineOf(Category cat)
+        private static HashSet<string> Names(params string[] names)
         {
-            if (cat == null) return DiscMisc;
+            return new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static readonly HashSet<string> DetailSymbols = Names(
+            "OST_GenericAnnotation", "OST_GenericModel", "OST_DetailComponents",
+            "Generic Annotations", "Generic Models", "Detail Items");
+
+        private static readonly HashSet<string> Mechanical = Names(
+            "OST_DuctTerminal", "OST_DuctAccessory", "OST_DuctFitting", "OST_DuctInsulations", "OST_DuctLinings", "OST_PlaceHolderDucts",
+            "OST_DuctCurves", "OST_FireProtection", "OST_FlexDuctCurves", "OST_MechanicalControlDevices", "OST_MechanicalEquipment",
+            "OST_MedicalEquipment", "OST_MEPAncillaryFraming", "OST_FabricationDuctwork", "OST_FabricationDuctworkStiffeners",
+            "OST_FabricationHangers", "OST_NurseCallDevices", "OST_PlumbingEquipment", "OST_PlumbingFixtures", "OST_FlexPipeCurves",
+            "OST_FabricationPipework", "OST_PipeAccessory", "OST_PipeFitting", "OST_PipeInsulations", "OST_PlaceHolderPipes",
+            "OST_PipeCurves", "OST_Sprinklers",
+            "Air Terminals", "Duct Accessories", "Duct Fittings", "Duct Insulations", "Duct Linings", "Duct Placeholders", "Ducts",
+            "Fire Protection", "Flex Ducts", "Mechanical Control Devices", "Mechanical Equipment", "Medical Equipment",
+            "MEP Ancillary Framing", "MEP Fabrication Ductwork", "MEP Fabrication Ductwork Stiffeners", "MEP Fabrication Hangers",
+            "Nurse Call Devices", "Plumbing Equipment", "Plumbing Fixtures", "Flex Pipes", "MEP Fabrication Pipework",
+            "Pipe Accessories", "Pipe Fittings", "Pipe Insulations", "Pipe Placeholders", "Pipes", "Sprinklers");
+
+        private static readonly HashSet<string> Electrical = Names(
+            "OST_AudioVisualDevices", "OST_CableTrayFitting", "OST_CableTray", "OST_CommunicationDevices", "OST_ConduitFitting",
+            "OST_Conduit", "OST_DataDevices", "OST_ElectricalEquipment", "OST_ElectricalFixtures", "OST_FireAlarmDevices",
+            "OST_FireProtection", "OST_LightingDevices", "OST_LightingFixtures", "OST_FabricationContainment", "OST_SecurityDevices",
+            "OST_TelephoneDevices", "OST_Wire",
+            "Audio Visual Devices", "Cable Tray Fittings", "Cable Trays", "Communication Devices", "Conduit Fittings", "Conduits",
+            "Data Devices", "Electrical Equipment", "Electrical Fixtures", "Fire Alarm Devices", "Fire Protection", "Lighting Devices",
+            "Lighting Fixtures", "MEP Fabrication Containment", "Security Devices", "Telephone Devices", "Wires");
+
+        private static readonly HashSet<string> Architecture = Names(
+            "OST_Areas", "OST_Casework", "OST_Ceilings", "OST_Columns", "OST_CurtainWallPanels", "OST_CurtaSystem", "OST_CurtainWallMullions",
+            "OST_Doors", "OST_Entourage", "OST_Floors", "OST_FoodServiceEquipment", "OST_Furniture", "OST_FurnitureSystems", "OST_Mass",
+            "OST_Railings", "OST_StairsRailing", "OST_RailingSupport", "OST_RailingTermination", "OST_RailingHandRail", "OST_RailingTopRail",
+            "OST_StairsRailingBaluster", "OST_Ramps", "OST_Roofs", "OST_Rooms", "OST_ShaftOpening", "OST_Signage", "OST_SpecialityEquipment",
+            "OST_Stairs", "OST_StairsRuns", "OST_StairsLandings", "OST_StairsSupports", "OST_TemporaryStructure", "OST_VerticalCirculation",
+            "OST_Walls", "OST_Windows", "OST_IOSModelGroups", "OST_Parts",
+            "Areas", "Casework", "Ceilings", "Columns", "Curtain Panels", "Curtain Systems", "Curtain Wall Mullions", "Doors", "Entourage",
+            "Floors", "Food Service Equipment", "Furniture", "Furniture Systems", "Mass", "Railings", "Ramps", "Roofs", "Rooms",
+            "Shaft Openings", "Signage", "Specialty Equipment", "Stairs", "Temporary Structures", "Vertical Circulation", "Walls", "Windows");
+
+        private static readonly HashSet<string> Structure = Names(
+            "OST_StructuralColumns", "OST_StructuralFraming", "OST_StructuralFramingSystem", "OST_StructuralFoundation",
+            "OST_StructuralStiffener", "OST_StructuralTruss", "OST_StructuralTendons", "OST_Rebar", "OST_Coupler", "OST_FabricReinforcement",
+            "OST_FabricAreas", "OST_AreaRein", "OST_PathRein", "OST_StructConnections",
+            "Structural Columns", "Structural Framing", "Structural Beam Systems", "Structural Foundations", "Structural Stiffeners",
+            "Structural Trusses", "Structural Tendons", "Structural Rebar", "Structural Rebar Couplers", "Structural Fabric Reinforcement",
+            "Structural Fabric Areas", "Structural Area Reinforcement", "Structural Path Reinforcement", "Structural Connections");
+
+        private static readonly HashSet<string> Civil = Names(
+            "OST_Site", "OST_Roads", "OST_Parking", "OST_Planting", "OST_Hardscape", "OST_Topography", "OST_Toposolid",
+            "OST_ExpansionJoints", "OST_VibrationManagement", "OST_VibrationDampers", "OST_VibrationIsolators", "OST_Abutments",
+            "OST_Piers", "OST_BridgeBearings", "OST_BridgeDecks", "OST_BridgeGirders", "OST_BridgeFraming", "OST_BridgeCables",
+            "OST_BridgeArches", "OST_BridgeTowers", "OST_BridgeFoundations", "OST_BuildingPad",
+            "Site", "Roads", "Parking", "Planting", "Hardscape", "Topography", "Toposolid", "Expansion Joints", "Vibration Management",
+            "Abutments", "Piers", "Bearings", "Bridge Decks", "Bridge Framing", "Bridge Cables", "Bridge Arches", "Building Pads");
+
+        /// <summary>
+        /// The discipline headings a family category goes under. Every tag goes under Tags whatever its discipline; Detail
+        /// Symbols, Mechanical &amp; Plumbing and Electrical come next (Fire Protection is in both of the last two, so it
+        /// shows under both, ticked as one); then Architecture, Structure and Civil for what is left; everything else is Misc.
+        /// </summary>
+        public static List<string> DisciplinesOf(Category cat)
+        {
+            var list = new List<string>();
+            if (cat == null)
+            {
+                list.Add(DiscMisc);
+                return list;
+            }
             string bic = "";
             try
             {
@@ -602,13 +639,26 @@ namespace RevoBIM.Tools.TransferSingle
             {
             }
             string name = cat.Name ?? "";
-            if (bic.EndsWith("Tags", StringComparison.Ordinal) || name.EndsWith(" Tags", StringComparison.OrdinalIgnoreCase)) return DiscTags;
-            if (Mechanical.Contains(bic)) return DiscMechanical;
-            if (Electrical.Contains(bic)) return DiscElectrical;
-            if (Architecture.Contains(bic)) return DiscArchitecture;
-            if (Structure.Contains(bic) || bic.StartsWith("OST_StructConnection", StringComparison.Ordinal)) return DiscStructure;
-            if (Civil.Contains(bic) || bic.StartsWith("OST_Bridge", StringComparison.Ordinal)) return DiscCivil;
-            return DiscMisc;
+            Func<HashSet<string>, bool> isIn = set => (bic.Length > 0 && set.Contains(bic)) || set.Contains(name);
+
+            if (bic.EndsWith("Tags", StringComparison.Ordinal) || name.EndsWith(" Tags", StringComparison.OrdinalIgnoreCase))
+            {
+                list.Add(DiscTags);
+                return list;
+            }
+            if (isIn(DetailSymbols))
+            {
+                list.Add(DiscDetail);
+                return list;
+            }
+            if (isIn(Mechanical)) list.Add(DiscMechanical);
+            if (isIn(Electrical)) list.Add(DiscElectrical);
+            if (list.Count > 0) return list;
+            if (isIn(Architecture)) list.Add(DiscArchitecture);
+            else if (isIn(Structure) || bic.StartsWith("OST_StructConnection", StringComparison.Ordinal)) list.Add(DiscStructure);
+            else if (isIn(Civil) || bic.StartsWith("OST_Bridge", StringComparison.Ordinal)) list.Add(DiscCivil);
+            else list.Add(DiscMisc);
+            return list;
         }
 
         private static List<TsGroup> Sorted(IEnumerable<TsGroup> groups)
