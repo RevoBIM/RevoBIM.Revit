@@ -23,6 +23,8 @@ namespace RevoBIM.Helpers
         public static bool Attach(Window window, Func<string> theme, params UIElement[] logos)
         {
             if (window == null || logos == null) return false;
+            // every tool's main window comes through here, so this is also where it is kept on a screen it fits
+            ScreenFit.Track(window);
             var counter = new SlowClickCounter();
             bool armed = false;
             foreach (UIElement logo in logos)

@@ -971,6 +971,16 @@ namespace RevoBIM
                 LargeImage = Icon("About", 32),
                 Image = Icon("About", 16),
             });
+            about.AddItem(new PushButtonData(
+                "RevoBIM_BringWindowsIn", "Bring\nWindows In", dll, typeof(Commands.BringWindowsInCommand).FullName)
+            {
+                ToolTip = "Brings every open RevoBIM tool window onto the monitor Revit is on: un-minimised, " +
+                          "shrunk to fit and centred. Use it when a window is off-screen after a monitor was " +
+                          "unplugged, or its title bar cannot be reached.",
+                AvailabilityClassName = typeof(Commands.AlwaysAvailable).FullName,
+                LargeImage = Icon("BringWindowsIn", 32),
+                Image = Icon("BringWindowsIn", 16),
+            });
 
 #if !REVIT2023 && !REVIT2024
             // Right-click menu (Revit 2025+): one creator for every RevoBIM entry, so each shows once:

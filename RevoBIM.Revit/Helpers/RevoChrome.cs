@@ -163,6 +163,7 @@ namespace RevoBIM.Helpers
         /// <summary>Own a modeless window to Revit or it slips behind Revit.</summary>
         public static void OwnToRevit(Window window, UIApplication uiapp)
         {
+            ScreenFit.Track(window);   // fits the monitor it opens on, and comes back if that monitor goes
             try
             {
                 new WindowInteropHelper(window).Owner = uiapp.MainWindowHandle;
@@ -550,6 +551,8 @@ namespace RevoBIM.Helpers
             catch (Exception)
             {
             }
+            // opened again from the bar: the size it had may no longer fit the monitor it is on now
+            ScreenFit.Refit(window);
         }
 
         /// <summary>Window closing: free the slot, bring a parked owner back.</summary>
