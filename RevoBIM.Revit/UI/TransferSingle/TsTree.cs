@@ -119,11 +119,37 @@ namespace RevoBIM.UI.TransferSingle
                 }
                 else
                 {
+                    // groups with a Path sit under nested headings (Views / Floor Plan / <view type>), built as first met
+                    var headings = new Dictionary<string, TreeViewItem>(StringComparer.OrdinalIgnoreCase);
                     foreach (TsGroup g in groups)
                     {
                         if (term.Length > 0 && !g.Match(term)) continue;
-                        tree.Items.Add(MakeGroupWithItems(g));
-                        shown++;
+                        if (g.Path == null || g.Path.Count == 0)
+                        {
+                            tree.Items.Add(MakeGroupWithItems(g));
+                            shown++;
+                            continue;
+                        }
+                        ItemCollection parent = tree.Items;
+                        string key = "";
+                        for (int depth = 0; depth < g.Path.Count; depth++)
+                        {
+                            key += "\u0001" + g.Path[depth];
+                            TreeViewItem h;
+                            if (!headings.TryGetValue(key, out h))
+                            {
+                                int d = depth;
+                                List<TsGroup> under = groups.Where(x => x.Path != null && x.Path.Count > d &&
+                                                                        x.Path.Take(d + 1).SequenceEqual(g.Path.Take(d + 1), StringComparer.OrdinalIgnoreCase)).ToList();
+                                h = MakeHeading(g.Path[depth], under, depth == 0);
+                                h.IsExpanded = term.Length > 0;
+                                headings[key] = h;
+                                parent.Add(h);
+                                if (depth == 0) shown++;
+                            }
+                            parent = h.Items;
+                        }
+                        parent.Add(MakeGroupWithItems(g));
                     }
                 }
             }
@@ -181,6 +207,18 @@ namespace RevoBIM.UI.TransferSingle
             panel.Children.Add(new TextBlock { Text = disc, FontSize = 14.5, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
             item.Header = MakeHeader(item, row, panel, families + " " + TsCore.Plural(families, "family", "families"), DisciplineState(row), true);
             item.Margin = new Thickness(0, 4, 0, 2);
+            return item;
+        }
+
+        /// <summary>A heading over groups on the settings tab (Views, a view type): ticks everything under it, shows the item count.</summary>
+        private TreeViewItem MakeHeading(string name, List<TsGroup> under, bool top)
+        {
+            var item = new TreeViewItem { IsExpanded = false };
+            var row = new Row { Name = name, Discipline = name, DisciplineGroups = under };
+            int count = under.Sum(g => g.Items.Count);
+            var text = new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center };
+            if (top) text.FontWeight = FontWeights.Bold;
+            item.Header = MakeHeader(item, row, text, count.ToString(), DisciplineState(row), true);
             return item;
         }
 

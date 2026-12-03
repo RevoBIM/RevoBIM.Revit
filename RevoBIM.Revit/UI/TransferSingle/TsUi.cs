@@ -7,6 +7,7 @@ using RevoBIM.Helpers;
 using RevoBIM.Tools.TransferSingle;
 
 using Button = System.Windows.Controls.Button;
+using ProgressBar = System.Windows.Controls.ProgressBar;
 using TextBox = System.Windows.Controls.TextBox;
 
 namespace RevoBIM.UI.TransferSingle
@@ -156,6 +157,114 @@ namespace RevoBIM.UI.TransferSingle
         {
             Win.ShowDialog();
             return result;
+        }
+    }
+
+    /// <summary>
+    /// The Collecting window shown while a source model is read: which kind of setting (n of m), how far through its
+    /// elements, and a log of what each kind found. Shown modeless over the tool inside the Revit API call; it repaints
+    /// by pumping the dispatcher between elements, which also lets its Cancel button be pressed. Secondary: no egg.
+    /// </summary>
+    internal sealed class TsProgressWindow : ThemedWindow
+    {
+        private readonly ProgressBar stepBar, elemBar;
+        private readonly TextBlock stepText, elemText, timeText;
+        private readonly TextBox logBox;
+        private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+        private long lastPump = -1000;
+        private bool cancelled;
+
+        public TsProgressWindow(ThemedWindow owner, string title)
+            : base(TsUi.Config, "Progress.xaml", owner)
+        {
+            LoadIcon(Find<Image>("msg_icon"), TsUi.IconResource);
+            SetText("title_text", title);
+            stepBar = Find<ProgressBar>("step_bar");
+            elemBar = Find<ProgressBar>("elem_bar");
+            stepText = Find<TextBlock>("step_text");
+            elemText = Find<TextBlock>("elem_text");
+            timeText = Find<TextBlock>("time_text");
+            logBox = Find<TextBox>("log_box");
+            var cancel = Find<Button>("cancel_btn");
+            if (cancel != null)
+                cancel.Click += (s, a) =>
+                {
+                    cancelled = true;
+                    stepText.Text = "Stopping...";
+                    TsLog.Write("read: cancel asked");
+                };
+        }
+
+        public bool Cancelled
+        {
+            get { return cancelled; }
+        }
+
+        /// <summary>A read progress wired to this window.</summary>
+        public TsReadProgress Progress()
+        {
+            return new TsReadProgress
+            {
+                OnStep = Step,
+                OnElements = Elements,
+                OnLog = Log,
+                IsCancelled = () => cancelled,
+            };
+        }
+
+        public void Open()
+        {
+            Win.Show();
+            Pump(true);
+        }
+
+        private void Step(int index, int count, string name)
+        {
+            stepBar.Value = count <= 0 ? 0 : (index - 1) * 100.0 / count;
+            if (!cancelled) stepText.Text = "Processing Standard: " + name + " (" + index + "/" + count + ")";
+            Pump(true);
+        }
+
+        private void Elements(int done, int total, int valid)
+        {
+            elemBar.Value = total <= 0 ? 0 : done * 100.0 / total;
+            elemText.Text = total <= 0 ? " " : "Processing Elements: " + done + " of " + total + " (" + valid + " valid)";
+            Pump(false);
+        }
+
+        public void Log(string line)
+        {
+            logBox.AppendText((logBox.Text.Length > 0 ? "\n" : "") + clock.Elapsed.TotalSeconds.ToString("0.0").PadLeft(5) + " s  " + line);
+            logBox.ScrollToEnd();
+            Pump(true);
+        }
+
+        /// <summary>Repaints (and takes clicks) at most every 80 ms unless forced.</summary>
+        private void Pump(bool force)
+        {
+            long now = clock.ElapsedMilliseconds;
+            if (!force && now - lastPump < 80) return;
+            lastPump = now;
+            try
+            {
+                timeText.Text = clock.Elapsed.TotalSeconds.ToString("0.0") + " s";
+                Win.Dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.Background);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        public void Finish()
+        {
+            stepBar.Value = 100;
+            try
+            {
+                Win.Close();
+            }
+            catch (Exception)
+            {
+            }
         }
     }
 

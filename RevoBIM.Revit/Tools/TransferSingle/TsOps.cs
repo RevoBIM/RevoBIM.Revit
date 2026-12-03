@@ -552,6 +552,8 @@ namespace RevoBIM.Tools.TransferSingle
                     return ApplySheetSet(ctx, item);
                 case TsKind.PublishView:
                     return ApplyPublishView(ctx, item);
+                case TsKind.View:
+                    return ApplyView(ctx, item);
             }
 
             Element src = ctx.Src.GetElement(item.SourceId);
@@ -1033,6 +1035,20 @@ namespace RevoBIM.Tools.TransferSingle
             var notes = new List<string>();
             if (existing != null) notes.Add("overwritten");
             else if (name != src.Name) notes.Add("added as '" + name + "'");
+            // the transferred print setting becomes the target's current one
+            try
+            {
+                var saved = ctx.Find(TsKind.PrintSetting, name) as PrintSetting;
+                if (saved != null)
+                {
+                    pm.PrintSetup.CurrentPrintSetting = saved;
+                    notes.Add("now the current print setting");
+                }
+            }
+            catch (Exception err)
+            {
+                TsLog.Write("run: could not make print setting '" + name + "' current: " + err.Message);
+            }
             if (missed.Count > 0) notes.Add("not set: " + string.Join(", ", missed));
             return Outcome.Of(existing != null ? TsStatus.Updated : TsStatus.Added, string.Join("; ", notes));
         }
@@ -1104,8 +1120,16 @@ namespace RevoBIM.Tools.TransferSingle
             }
             else if (!copyable)
             {
-                return Outcome.Of(TsStatus.Skipped, "not in the target, and Revit cannot copy a " + TsCore.ViewKindLabel(src).ToLowerInvariant() +
-                                                    " between models - left out of the set");
+                if (!TsViews.CanRecreate(src))
+                    return Outcome.Of(TsStatus.Skipped, "not in the target, and Revit cannot copy or make again a " +
+                                                        TsCore.ViewKindLabel(src).ToLowerInvariant() + " between models - left out of the set");
+                // Revit will not copy a model view: it is made again in the target from the source view's settings
+                var notes = new List<string>();
+                View remade = TsViews.Recreate(ctx.Src, ctx.Tgt, src, ctx.MapOrCopy, notes);
+                ctx.ViewMap[src.Id] = remade.Id;
+                ctx.RememberView(TsCore.ViewKey(remade), remade);
+                notes.Insert(0, "made again in the target from the source's settings");
+                return Outcome.Of(TsStatus.Added, string.Join("; ", notes));
             }
 
             ICollection<ElementId> made = ctx.Copy(new List<ElementId> { src.Id });
@@ -1125,6 +1149,44 @@ namespace RevoBIM.Tools.TransferSingle
             ctx.ViewMap[src.Id] = fresh.Id;
             ctx.RememberView(TsCore.ViewKey(fresh), fresh);
             return Outcome.Of(overwrite ? TsStatus.Updated : TsStatus.Added, overwrite ? "overwritten with the source's" : "copied in");
+        }
+
+        /// <summary>
+        /// A view under Views on the Transfer Settings tab. Missing in the target: drafting views and legends are copied,
+        /// model views (3D, plans, sections) made again from the source's settings; elevations and callouts cannot be.
+        /// Already there: left alone, or with Replace its settings (template, visibility, filters, crop...) become the
+        /// source's; the view itself stays, so its place on sheets is kept.
+        /// </summary>
+        private static Outcome ApplyView(Ctx ctx, TsItem item)
+        {
+            var src = ctx.Src.GetElement(item.SourceId) as View;
+            if (src == null) return Outcome.Of(TsStatus.Failed, "no longer in the source model");
+            View twin = ctx.FindView(item.Key);
+            var notes = new List<string>();
+            if (twin != null)
+            {
+                if (!ctx.Opt.Replace) return Outcome.Of(TsStatus.Skipped, "already in the target");
+                if (src.ViewType == ViewType.DraftingView || src.ViewType == ViewType.Legend)
+                    return Outcome.Of(TsStatus.Skipped, "already in the target (its contents are not replaced; delete it there to copy it again)");
+                TsViews.CopySettings(ctx.Src, ctx.Tgt, src, twin, ctx.MapOrCopy, notes, false);
+                notes.Insert(0, "settings taken from the source");
+                return Outcome.Of(TsStatus.Updated, string.Join("; ", notes));
+            }
+            if (TsCore.CopyableView(src))
+            {
+                ICollection<ElementId> made = ctx.Copy(new List<ElementId> { src.Id });
+                View fresh = made.Select(id => ctx.Tgt.GetElement(id) as View).FirstOrDefault(v => v != null);
+                if (fresh == null) return Outcome.Of(TsStatus.Failed, "Revit copied nothing");
+                ctx.RememberView(TsCore.ViewKey(fresh), fresh);
+                return Outcome.Of(TsStatus.Added, "");
+            }
+            if (!TsViews.CanRecreate(src))
+                return Outcome.Of(TsStatus.Skipped, "not in the target, and Revit cannot copy or make again a " + TsCore.ViewKindLabel(src).ToLowerInvariant() +
+                                                    " between models (it hangs off a marker or a parent view)");
+            View recreated = TsViews.Recreate(ctx.Src, ctx.Tgt, src, ctx.MapOrCopy, notes);
+            ctx.RememberView(TsCore.ViewKey(recreated), recreated);
+            notes.Insert(0, "made again from the source's settings");
+            return Outcome.Of(TsStatus.Added, string.Join("; ", notes));
         }
 
         /// <summary>
@@ -1160,8 +1222,25 @@ namespace RevoBIM.Tools.TransferSingle
             if (existing != null) vss.Save();
             else vss.SaveAs(name);
             ctx.Forget(TsKind.ViewSheetSet);
+            // the transferred set becomes the target's current one (Print and Export pick it up)
+            bool current = false;
+            try
+            {
+                var saved = ctx.Find(TsKind.ViewSheetSet, name) as ViewSheetSet;
+                if (saved != null)
+                {
+                    pm.PrintRange = PrintRange.Select;
+                    pm.ViewSheetSetting.CurrentViewSheetSet = saved;
+                    current = true;
+                }
+            }
+            catch (Exception err)
+            {
+                TsLog.Write("run: could not make set '" + name + "' current: " + err.Message);
+            }
             string note = set.Size + " of " + wanted + " views/sheets" + (missing > 0 ? " (" + missing + " left out)" : "") +
-                          (existing != null ? ", overwritten" : name != item.Key ? ", added as '" + name + "'" : "");
+                          (existing != null ? ", overwritten" : name != item.Key ? ", added as '" + name + "'" : "") +
+                          (current ? ", now the current set" : "");
             return Outcome.Of(existing != null ? TsStatus.Updated : TsStatus.Added, note);
         }
 
@@ -1199,6 +1278,7 @@ namespace RevoBIM.Tools.TransferSingle
         public static TsPublishScan ScanPublish(TsBatch batch, List<Document> targets)
         {
             var scan = new TsPublishScan();
+            int remade = 0;
             foreach (Document tgt in targets)
             {
                 if (tgt.Equals(batch.Source)) continue;
@@ -1225,10 +1305,14 @@ namespace RevoBIM.Tools.TransferSingle
                     if (has && TsCore.CopyableView(src))
                         scan.Views.Add(new TsViewClash { Target = tgt.Title, Key = i.Key, Label = i.Extra + ": " + i.Name, Set = i.Group == null ? "" : i.Group.Name });
                     else if (!has && !TsCore.CopyableView(src))
-                        scan.Missing.Add(tgt.Title + ": " + i.Extra + " '" + i.Name + "'");
+                    {
+                        if (TsViews.CanRecreate(src)) remade++;
+                        else scan.Missing.Add(tgt.Title + ": " + i.Extra + " '" + i.Name + "'");
+                    }
                 }
             }
-            TsLog.Write("scan: " + scan.Names.Count + " name clashes, " + scan.Views.Count + " views already in a target, " + scan.Missing.Count + " model views missing");
+            TsLog.Write("scan: " + scan.Names.Count + " name clashes, " + scan.Views.Count + " views already in a target, " + remade +
+                        " model views to make again, " + scan.Missing.Count + " that cannot be");
             return scan;
         }
 

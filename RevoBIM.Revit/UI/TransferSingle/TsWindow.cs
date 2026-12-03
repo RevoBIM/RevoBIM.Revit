@@ -297,11 +297,41 @@ namespace RevoBIM.UI.TransferSingle
             }
             var clock = Stopwatch.StartNew();
             List<TsGroup> groups;
+            TsProgressWindow progress = null;
             try
             {
-                groups = tab == settingsTab ? TsCore.ReadSettings(tab.Doc.Doc)
-                       : tab == familiesTab ? TsCore.ReadFamilies(tab.Doc.Doc)
-                       : TsCore.ReadPublish(tab.Doc.Doc);
+                progress = new TsProgressWindow(this, "Collecting " + (tab == settingsTab ? "Standards" : tab == familiesTab ? "Families" : "Publish Settings") +
+                                                      " from " + tab.Doc.Title);
+                progress.Open();
+            }
+            catch (Exception err)
+            {
+                TsLog.Write("read: progress window failed: " + err.Message);
+                progress = null;
+            }
+            try
+            {
+                TsReadProgress p = progress == null ? null : progress.Progress();
+                groups = tab == settingsTab ? TsCore.ReadSettings(tab.Doc.Doc, p)
+                       : tab == familiesTab ? TsCore.ReadFamilies(tab.Doc.Doc, p)
+                       : TsCore.ReadPublish(tab.Doc.Doc, p);
+            }
+            catch (OperationCanceledException)
+            {
+                TsLog.Write("read: " + tab.Key + " from '" + tab.Doc.Title + "' cancelled after " + clock.Elapsed.TotalSeconds.ToString("0.00") + " s");
+                if (progress != null) progress.Finish();
+                tab.Doc = null;
+                suppress = true;
+                try
+                {
+                    tab.Source.SelectedIndex = -1;
+                }
+                finally
+                {
+                    suppress = false;
+                }
+                Prompt(tab);
+                return;
             }
             catch (Exception err)
             {
@@ -310,6 +340,7 @@ namespace RevoBIM.UI.TransferSingle
                 string msg = err.Message;
                 RevoChrome.Later(Win, () => TsDialogs.Alert(this, "Transfer Single", "Could not read '" + tab.Doc.Title + "':\n\n" + msg, "Red"));
             }
+            if (progress != null) progress.Finish();
             tab.Tree.SetGroups(groups, tab.Search.Text);
             if (keep != null) tab.Tree.Restore(keep);
             TsLog.Write("read: " + tab.Key + " from '" + tab.Doc.Title + "': " + groups.Count + " groups, " + groups.Sum(g => g.Items.Count) + " items, " +
@@ -702,8 +733,9 @@ namespace RevoBIM.UI.TransferSingle
 
             if (scan.Missing.Count > 0)
             {
-                var text = new StringBuilder("These ticked views are not in the target, and Revit cannot copy plans, sections, elevations or 3D " +
-                                             "views from one model to another. They are left out of their sets:\n\n");
+                var text = new StringBuilder("These ticked views are not in the target. Missing 3D views, plans and sections are made again " +
+                                             "there from the source's settings, but elevations and callouts hang off a marker or a parent " +
+                                             "view and cannot be. They are left out of their sets:\n\n");
                 foreach (string m in scan.Missing.Take(25)) text.Append("   ").Append(m).Append('\n');
                 if (scan.Missing.Count > 25) text.Append("   ... and ").Append(scan.Missing.Count - 25).Append(" more\n");
                 if (!TsDialogs.Confirm(this, "Some views cannot be copied", text.ToString(), "Carry on", "Cancel")) return false;

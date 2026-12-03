@@ -30,6 +30,48 @@ namespace RevoBIM.Tools.TransferSingle
         Family,
         /// <summary>A view or sheet inside a view/sheet set on the Publish Settings Transfer tab.</summary>
         PublishView,
+        /// <summary>A view under Views on the Transfer Settings tab: copied (drafting views, legends) or made again (model views).</summary>
+        View,
+    }
+
+    /// <summary>
+    /// Progress of a read, for the Collecting window: steps (one per kind of setting) and the elements of the step being
+    /// read. Throws OperationCanceledException at the next tick once Cancel is pressed.
+    /// </summary>
+    public sealed class TsReadProgress
+    {
+        public Action<int, int, string> OnStep;
+        public Action<int, int, int> OnElements;
+        public Action<string> OnLog;
+        public Func<bool> IsCancelled;
+        public int StepCount;
+        private int step;
+
+        public void Step(string name)
+        {
+            step++;
+            if (OnStep != null) OnStep(Math.Min(step, Math.Max(StepCount, step)), Math.Max(StepCount, step), name);
+            if (OnElements != null) OnElements(0, 0, 0);
+            Check();
+        }
+
+        /// <summary>Every 50th element, and the last.</summary>
+        public void Elements(int done, int total, int valid)
+        {
+            if (done % 50 != 0 && done != total) return;
+            if (OnElements != null) OnElements(done, total, valid);
+            Check();
+        }
+
+        public void Log(string text)
+        {
+            if (OnLog != null) OnLog(text);
+        }
+
+        public void Check()
+        {
+            if (IsCancelled != null && IsCancelled()) throw new OperationCanceledException("cancelled");
+        }
     }
 
     /// <summary>One tickable row: a setting, a type, an export setup or a family in the source model.</summary>
@@ -66,10 +108,16 @@ namespace RevoBIM.Tools.TransferSingle
         /// <summary>Families tab: the discipline headings the category sits under (empty on the settings tab).</summary>
         public List<string> Disciplines = new List<string>();
 
+        /// <summary>Settings tab: nested headings above the group, outermost first (Views / Floor Plan); empty for a top-level group.</summary>
+        public List<string> Path = new List<string>();
+
         /// <summary>The headings as one string, for search.</summary>
         public string Discipline
         {
-            get { return Disciplines == null ? "" : string.Join(" ", Disciplines); }
+            get
+            {
+                return (Disciplines == null ? "" : string.Join(" ", Disciplines)) + " " + (Path == null ? "" : string.Join(" ", Path));
+            }
         }
         public readonly List<TsItem> Items = new List<TsItem>();
 
@@ -139,13 +187,16 @@ namespace RevoBIM.Tools.TransferSingle
         public string Name;
         public string Extra = "";
         public string Group;
+        /// <summary>Views: the view type heading the group sits under (Floor Plan), the group being the view family type.</summary>
+        public string Sub;
         public Element El;
     }
 
     /// <summary>Reading the open models: the documents, the settings tree and the families tree.</summary>
     public static class TsCore
     {
-        public const string Version = "1.4.0";
+        public const string Version = "1.5.0";
+        public const string ViewsHeading = "Views";
 
         public const string PublishGroup = "Publish Settings";
         public const string DwgGroup = "DWG/DXF Export Setups";
@@ -158,7 +209,7 @@ namespace RevoBIM.Tools.TransferSingle
         public static readonly TsKind[] ElementKinds =
         {
             TsKind.LinePattern, TsKind.FillPattern, TsKind.Material, TsKind.ViewTemplate, TsKind.Filter, TsKind.Schedule,
-            TsKind.DraftingView, TsKind.ColorScheme, TsKind.SystemType,
+            TsKind.ColorScheme, TsKind.SystemType, TsKind.View,
         };
 
         /// <summary>Order of a run: what other things point at goes in first (patterns before styles, filters before templates, views before sets).</summary>
@@ -178,6 +229,7 @@ namespace RevoBIM.Tools.TransferSingle
                 case TsKind.ColorScheme: return 9;
                 case TsKind.Schedule: return 10;
                 case TsKind.DraftingView: return 11;
+                case TsKind.View: return 11; // after templates and filters, which the views point at
                 case TsKind.Family: return 12;
                 case TsKind.DwgSetup: return 13;
                 case TsKind.PrintSetting: return 14;
@@ -207,6 +259,7 @@ namespace RevoBIM.Tools.TransferSingle
                 case TsKind.PrintSetting: return "Print Settings";
                 case TsKind.Family: return "Families";
                 case TsKind.PublishView: return "Views and Sheets";
+                case TsKind.View: return "Views";
                 default: return kind.ToString();
             }
         }
@@ -324,7 +377,7 @@ namespace RevoBIM.Tools.TransferSingle
         //  Named elements, the same reading for the source tree and for matching in a target
         // ------------------------------------------------------------------
 
-        public static IEnumerable<TsEntry> Enumerate(Document doc, TsKind kind)
+        public static IEnumerable<TsEntry> Enumerate(Document doc, TsKind kind, TsReadProgress progress = null)
         {
             var list = new List<TsEntry>();
             switch (kind)
@@ -388,9 +441,43 @@ namespace RevoBIM.Tools.TransferSingle
                         list.Add(new TsEntry { Key = cat + "|" + e.Name, Name = e.Name, Extra = cat, El = e, Group = "Color Fill Schemes" });
                     }
                     break;
-                case TsKind.SystemType:
-                    foreach (Element el in new FilteredElementCollector(doc).WhereElementIsElementType())
+                case TsKind.View:
+                {
+                    List<View> views = Of<View>(doc).ToList();
+                    int done = 0;
+                    foreach (View v in views)
                     {
+                        done++;
+                        if (progress != null) progress.Elements(done, views.Count, list.Count);
+                        try
+                        {
+                            if (v.IsTemplate || !ListedView(v.ViewType)) continue;
+                            string type = Safe(() => doc.GetElement(v.GetTypeId()) == null ? "" : doc.GetElement(v.GetTypeId()).Name);
+                            bool limited = v.ViewType == ViewType.Elevation || v.ViewType == ViewType.Detail;
+                            list.Add(new TsEntry
+                            {
+                                Key = ViewKey(v),
+                                Name = v.Name,
+                                Extra = limited ? "settings only, if in the target" : "",
+                                Group = string.IsNullOrEmpty(type) ? ViewTypeLabel(v.ViewType) : type,
+                                Sub = ViewTypeLabel(v.ViewType),
+                                El = v,
+                            });
+                        }
+                        catch (Exception)
+                        {
+                        }
+                    }
+                    break;
+                }
+                case TsKind.SystemType:
+                {
+                    IList<Element> types = new FilteredElementCollector(doc).WhereElementIsElementType().ToElements();
+                    int done = 0;
+                    foreach (Element el in types)
+                    {
+                        done++;
+                        if (progress != null) progress.Elements(done, types.Count, list.Count);
                         var t = el as ElementType;
                         if (t == null || t is FamilySymbol) continue;
                         Category cat = t.Category;
@@ -406,6 +493,7 @@ namespace RevoBIM.Tools.TransferSingle
                         });
                     }
                     break;
+                }
                 case TsKind.ViewSheetSet:
                     foreach (ViewSheetSet e in Of<ViewSheetSet>(doc))
                     {
@@ -460,7 +548,7 @@ namespace RevoBIM.Tools.TransferSingle
         // ------------------------------------------------------------------
 
         /// <summary>The Transfer Settings tree of a source model: units, object and line styles, and every named element kind.</summary>
-        public static List<TsGroup> ReadSettings(Document src)
+        public static List<TsGroup> ReadSettings(Document src, TsReadProgress progress = null)
         {
             var groups = new Dictionary<string, TsGroup>(StringComparer.OrdinalIgnoreCase);
             Func<string, TsGroup> group = name =>
@@ -473,9 +561,12 @@ namespace RevoBIM.Tools.TransferSingle
                 }
                 return g;
             };
+            if (progress != null) progress.StepCount = 2 + ElementKinds.Length;
 
+            if (progress != null) progress.Step("Project Units");
             group("Project Units").Add(new TsItem { Name = "Project Units", Kind = TsKind.Units, Key = "units", Extra = "every unit format" });
 
+            if (progress != null) progress.Step("Object Styles and Line Styles");
             Category lines = null;
             try
             {
@@ -484,9 +575,14 @@ namespace RevoBIM.Tools.TransferSingle
             catch (Exception)
             {
             }
-            foreach (Category c in src.Settings.Categories)
+            List<Category> cats = src.Settings.Categories.Cast<Category>().ToList();
+            int catDone = 0, styles = 0;
+            foreach (Category c in cats)
             {
+                catDone++;
+                if (progress != null) progress.Elements(catDone, cats.Count, styles);
                 if (c == null) continue;
+                styles++;
                 if (lines != null && c.Id.Equals(lines.Id)) continue;
                 string groupName;
                 switch (c.CategoryType)
@@ -504,32 +600,66 @@ namespace RevoBIM.Tools.TransferSingle
             if (lines != null)
                 foreach (Category s in lines.SubCategories)
                     group("Line Styles").Add(new TsItem { Name = s.Name, Kind = TsKind.LineStyle, SourceId = s.Id, ParentId = lines.Id, Key = s.Name });
+            if (progress != null)
+                progress.Log("Object Styles: " + groups.Values.Where(g => g.Name.StartsWith("Object Styles", StringComparison.Ordinal)).Sum(g => g.Items.Count) +
+                             ", Line Styles: " + (groups.ContainsKey("Line Styles") ? groups["Line Styles"].Items.Count : 0));
 
             foreach (TsKind kind in ElementKinds)
             {
-                IEnumerable<TsEntry> entries;
+                if (progress != null) progress.Step(KindLabel(kind));
+                List<TsEntry> entries;
                 try
                 {
-                    entries = Enumerate(src, kind);
+                    entries = Enumerate(src, kind, progress).ToList();
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
                 }
                 catch (Exception err)
                 {
                     TsLog.Write("read: " + kind + " failed: " + err.Message);
+                    if (progress != null) progress.Log(KindLabel(kind) + ": could not be read (" + err.Message + ")");
                     continue;
                 }
+                if (progress != null)
+                {
+                    progress.Elements(entries.Count, entries.Count, entries.Count);
+                    progress.Log(KindLabel(kind) + ": " + entries.Count);
+                }
                 foreach (TsEntry e in entries)
+                {
+                    if (kind == TsKind.View)
+                    {
+                        // Views / <view type> / <view family type>
+                        TsGroup g = group("view|" + e.Sub + "|" + e.Group);
+                        g.Name = e.Group;
+                        g.Path = new List<string> { ViewsHeading, e.Sub };
+                        g.Add(new TsItem { Name = e.Name, Extra = e.Extra ?? "", Kind = kind, SourceId = e.El.Id, Key = e.Key });
+                        continue;
+                    }
                     group(e.Group).Add(new TsItem { Name = e.Name, Extra = e.Extra ?? "", Kind = kind, SourceId = e.El.Id, Key = e.Key });
+                }
             }
 
             return Sorted(groups.Values);
         }
 
         /// <summary>The Transfer Families tree: every loadable family (in-place ones left out) under its category.</summary>
-        public static List<TsGroup> ReadFamilies(Document src)
+        public static List<TsGroup> ReadFamilies(Document src, TsReadProgress progress = null)
         {
             var groups = new Dictionary<string, TsGroup>(StringComparer.OrdinalIgnoreCase);
-            foreach (Family f in Of<Family>(src))
+            if (progress != null)
             {
+                progress.StepCount = 1;
+                progress.Step("Families");
+            }
+            List<Family> families = Of<Family>(src).ToList();
+            int done = 0, valid = 0;
+            foreach (Family f in families)
+            {
+                done++;
+                if (progress != null) progress.Elements(done, families.Count, valid);
                 try
                 {
                     if (f.IsInPlace) continue;
@@ -543,11 +673,13 @@ namespace RevoBIM.Tools.TransferSingle
                         groups[cat] = g;
                     }
                     g.Add(new TsItem { Name = f.Name, Kind = TsKind.Family, SourceId = f.Id, Key = FamilyKey(f), Extra = types + " " + Plural(types, "type", "types") });
+                    valid++;
                 }
                 catch (Exception)
                 {
                 }
             }
+            if (progress != null) progress.Log("Families: " + valid + " loadable in " + groups.Count + " " + Plural(groups.Count, "category", "categories"));
             return Sorted(groups.Values);
         }
 
@@ -555,11 +687,20 @@ namespace RevoBIM.Tools.TransferSingle
         /// The Publish Settings Transfer tree: one group per view/sheet set holding its sheets and views (each can be left
         /// out), then the DWG/DXF export setups and the print settings.
         /// </summary>
-        public static List<TsGroup> ReadPublish(Document src)
+        public static List<TsGroup> ReadPublish(Document src, TsReadProgress progress = null)
         {
             var list = new List<TsGroup>();
-            foreach (ViewSheetSet set in Of<ViewSheetSet>(src).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
+            if (progress != null)
             {
+                progress.StepCount = 3;
+                progress.Step("View/Sheet Sets");
+            }
+            List<ViewSheetSet> sets = Of<ViewSheetSet>(src).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            int setDone = 0;
+            foreach (ViewSheetSet set in sets)
+            {
+                setDone++;
+                if (progress != null) progress.Elements(setDone, sets.Count, list.Count);
                 try
                 {
                     var g = new TsGroup(set.Name) { SetId = set.Id };
@@ -589,12 +730,23 @@ namespace RevoBIM.Tools.TransferSingle
                 }
             }
 
+            if (progress != null)
+            {
+                progress.Log("View/Sheet Sets: " + list.Count);
+                progress.Step("DWG/DXF Export Setups");
+            }
             var dwg = new TsGroup(DwgGroup);
             foreach (ExportDWGSettings e in Of<ExportDWGSettings>(src))
                 dwg.Add(new TsItem { Name = e.Name, Kind = TsKind.DwgSetup, SourceId = e.Id, Key = e.Name, Extra = "export setup" });
+            if (progress != null)
+            {
+                progress.Log("DWG/DXF Export Setups: " + dwg.Items.Count);
+                progress.Step("Print Settings");
+            }
             var print = new TsGroup(PrintGroup);
             foreach (PrintSetting e in Of<PrintSetting>(src))
                 print.Add(new TsItem { Name = e.Name, Kind = TsKind.PrintSetting, SourceId = e.Id, Key = e.Name, Extra = "print setting" });
+            if (progress != null) progress.Log("Print Settings: " + print.Items.Count);
             foreach (TsGroup g in new[] { dwg, print })
             {
                 if (g.Items.Count == 0) continue;
@@ -621,7 +773,49 @@ namespace RevoBIM.Tools.TransferSingle
         public static string ViewKindLabel(View v)
         {
             if (v is ViewSheet) return "Sheet";
-            return Pretty(v.ViewType.ToString());
+            return ViewTypeLabel(v.ViewType);
+        }
+
+        /// <summary>The view type as Revit's project browser says it: ThreeD -> 3D View, EngineeringPlan -> Structural Plan.</summary>
+        public static string ViewTypeLabel(ViewType t)
+        {
+            switch (t)
+            {
+                case ViewType.ThreeD: return "3D View";
+                case ViewType.FloorPlan: return "Floor Plan";
+                case ViewType.CeilingPlan: return "Ceiling Plan";
+                case ViewType.EngineeringPlan: return "Structural Plan";
+                case ViewType.AreaPlan: return "Area Plan";
+                case ViewType.Section: return "Section";
+                case ViewType.Elevation: return "Elevation";
+                case ViewType.Detail: return "Detail View";
+                case ViewType.DraftingView: return "Drafting View";
+                case ViewType.Legend: return "Legend";
+                case ViewType.Schedule: return "Schedule";
+                case ViewType.DrawingSheet: return "Sheet";
+                default: return Pretty(t.ToString());
+            }
+        }
+
+        /// <summary>The view types listed under Views on the Transfer Settings tab (schedules have their own group).</summary>
+        public static bool ListedView(ViewType t)
+        {
+            switch (t)
+            {
+                case ViewType.ThreeD:
+                case ViewType.FloorPlan:
+                case ViewType.CeilingPlan:
+                case ViewType.EngineeringPlan:
+                case ViewType.AreaPlan:
+                case ViewType.Section:
+                case ViewType.Elevation:
+                case ViewType.Detail:
+                case ViewType.DraftingView:
+                case ViewType.Legend:
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         /// <summary>
@@ -796,9 +990,12 @@ namespace RevoBIM.Tools.TransferSingle
             return list;
         }
 
+        /// <summary>Groups by name; a group under headings sorts by its headings first, so a heading sits where its name falls.</summary>
         private static List<TsGroup> Sorted(IEnumerable<TsGroup> groups)
         {
-            var list = groups.Where(g => g.Items.Count > 0).OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            var list = groups.Where(g => g.Items.Count > 0)
+                             .OrderBy(g => g.Path != null && g.Path.Count > 0 ? string.Join("\u0001", g.Path) + "\u0001" + g.Name : g.Name, StringComparer.OrdinalIgnoreCase)
+                             .ToList();
             foreach (TsGroup g in list) g.Items.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
             return list;
         }
