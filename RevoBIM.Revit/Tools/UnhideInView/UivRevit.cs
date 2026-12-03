@@ -128,76 +128,118 @@ namespace RevoBIM.Tools.UnhideInView
             return ids;
         }
 
-        /// <summary>Every element that is not view-specific, not a type and not a view - ids only, quick filters only.</summary>
-        private static List<ElementId> ModelCandidates(Document doc, List<ElementId> catIds)
+        /// <summary>
+        /// Categories the view's template hides. Their elements stay hidden whatever the element override says, and the
+        /// tool cannot change a template, so they are not scanned.
+        /// </summary>
+        private static HashSet<long> TemplateHiddenCategories(Document doc, View view, List<ElementId> catIds)
         {
-            return new FilteredElementCollector(doc)
-                .WhereElementIsNotElementType()
-                .WherePasses(new ElementMulticategoryFilter(catIds))
-                .WherePasses(new ElementOwnerViewFilter(ElementId.InvalidElementId))
-                .WherePasses(new ElementClassFilter(typeof(View), true))
-                .ToElementIds()
-                .ToList();
-        }
-
-        /// <summary>View-specific elements can only be hidden in the view that owns them.</summary>
-        private static List<ElementId> OwnedCandidates(Document doc, ElementId viewId, List<ElementId> catIds)
-        {
-            return new FilteredElementCollector(doc)
-                .WherePasses(new ElementOwnerViewFilter(viewId))
-                .WhereElementIsNotElementType()
-                .WherePasses(new ElementMulticategoryFilter(catIds))
-                .ToElementIds()
-                .ToList();
+            var output = new HashSet<long>();
+            string tname;
+            bool cm, ca;
+            View t = TemplateControl(doc, view, out tname, out cm, out ca);
+            if (t == null || (!cm && !ca)) return output;
+            foreach (ElementId cid in catIds)
+            {
+                try
+                {
+                    Category cat = Category.GetCategory(doc, cid);
+                    if (cat == null) continue;
+                    bool controlled = cat.CategoryType == CategoryType.Model ? cm : ca;
+                    if (controlled && view.CanCategoryBeHidden(cid) && t.GetCategoryHidden(cid)) output.Add(Key(cid));
+                }
+                catch (Exception)
+                {
+                }
+            }
+            return output;
         }
 
         /// <summary>
-        /// The model elements a view scan walks, read on the first scan and kept. Dirty is set when elements are added to or
-        /// deleted from the model, and the next scan reads them again; a view scan in between reuses the list.
+        /// Elements a view filter hides in the view (filter enabled, Visible off) - on the template when it controls the
+        /// filters. Unhiding the element would not show them, so they are not scanned.
         /// </summary>
-        public sealed class Candidates
+        private static List<ElementId> FilterHiddenElements(Document doc, View view, UivCore.DebugLog log)
         {
-            private readonly Document doc;
-            private readonly List<ElementId> catIds;
-            private readonly UivCore.DebugLog log;
-            private List<ElementId> model;
-            public bool Dirty = true;
-
-            public Candidates(Document doc, List<ElementId> catIds, UivCore.DebugLog log)
+            var output = new HashSet<ElementId>();
+            View src = view;
+            try
             {
-                this.doc = doc;
-                this.catIds = catIds;
-                this.log = log;
+                ElementId tid = view.ViewTemplateId;
+                var t = Valid(tid) ? doc.GetElement(tid) as View : null;
+                if (t != null)
+                {
+                    var free = new HashSet<long>();
+                    foreach (ElementId id in t.GetNonControlledTemplateParameterIds()) free.Add(Key(id));
+                    if (ControlsParameter(free, "VIS_GRAPHICS_FILTERS")) src = t;
+                }
             }
-
-            public int Count { get { return model == null ? 0 : model.Count; } }
-
-            public List<ElementId> Model()
+            catch (Exception)
             {
-                if (model != null && !Dirty) return model;
-                var timer = Stopwatch.StartNew();
-                model = ModelCandidates(doc, catIds);
-                Dirty = false;
-                log.Add("candidates: " + model.Count + " model element ids read in " + timer.Elapsed.TotalSeconds.ToString("0.000") + "s");
-                return model;
             }
-
-            public List<ElementId> Owned(ElementId viewId) { return OwnedCandidates(doc, viewId, catIds); }
+            ICollection<ElementId> filters;
+            try { filters = src.GetFilters(); } catch (Exception) { return new List<ElementId>(); }
+            foreach (ElementId fid in filters)
+            {
+                try
+                {
+                    if (!src.GetIsFilterEnabled(fid) || src.GetFilterVisibility(fid)) continue;
+                    Element f = doc.GetElement(fid);
+                    var sel = f as SelectionFilterElement;
+                    if (sel != null)
+                    {
+                        foreach (ElementId id in sel.GetElementIds()) output.Add(id);
+                        continue;
+                    }
+                    var pfe = f as ParameterFilterElement;
+                    if (pfe == null) continue;
+                    ICollection<ElementId> cats = pfe.GetCategories();
+                    if (cats == null || cats.Count == 0) continue;
+                    var col = new FilteredElementCollector(doc).WhereElementIsNotElementType().WherePasses(new ElementMulticategoryFilter(cats));
+                    ElementFilter rules = pfe.GetElementFilter();
+                    if (rules != null) col = col.WherePasses(rules);
+                    foreach (ElementId id in col.ToElementIds()) output.Add(id);
+                }
+                catch (Exception err)
+                {
+                    log.Add("scan: filter " + Key(fid) + " skipped - " + err.Message);
+                }
+            }
+            return output.ToList();
         }
 
-        public static UivScanner MakeScanner(Document doc, List<UivView> views, Candidates candidates, UivCore.DebugLog log)
+        /// <summary>
+        /// What one view scan walks, from one collector: elements of the categories the template leaves visible, model
+        /// elements plus the view's own view-specific ones, minus anything a view filter hides. Only element overrides
+        /// ("Hide in View > Elements") are then looked for, so every row found can be turned back on here.
+        /// </summary>
+        public static List<ElementId> ViewCandidates(Document doc, View view, List<ElementId> catIds, UivCore.DebugLog log)
+        {
+            var timer = Stopwatch.StartNew();
+            HashSet<long> blocked = TemplateHiddenCategories(doc, view, catIds);
+            List<ElementId> allowed = blocked.Count == 0 ? catIds : catIds.Where(c => !blocked.Contains(Key(c))).ToList();
+            if (allowed.Count == 0) return new List<ElementId>();
+            List<ElementId> filtered = FilterHiddenElements(doc, view, log);
+            FilteredElementCollector col = new FilteredElementCollector(doc)
+                .WhereElementIsNotElementType()
+                .WherePasses(new ElementMulticategoryFilter(allowed))
+                .WherePasses(new LogicalOrFilter(new ElementOwnerViewFilter(ElementId.InvalidElementId), new ElementOwnerViewFilter(view.Id)))
+                .WherePasses(new ElementClassFilter(typeof(View), true));
+            if (filtered.Count > 0) col = col.Excluding(filtered);
+            List<ElementId> ids = col.ToElementIds().ToList();
+            log.Add("scan: view " + Key(view.Id) + " - " + ids.Count + " to check (" + blocked.Count + " template-hidden categories and " +
+                    filtered.Count + " filter-hidden elements left out, " + timer.Elapsed.TotalSeconds.ToString("0.000") + "s to collect)");
+            return ids;
+        }
+
+        public static UivScanner MakeScanner(Document doc, List<UivView> views, List<ElementId> catIds, UivCore.DebugLog log)
         {
             var byKey = views.ToDictionary(v => v.Key, v => v.View);
             Func<long, List<IList<ElementId>>> segments = vk =>
             {
                 View view;
                 if (!byKey.TryGetValue(vk, out view)) return new List<IList<ElementId>>();
-                var timer = Stopwatch.StartNew();
-                List<ElementId> model = candidates.Model();
-                List<ElementId> owned = candidates.Owned(view.Id);
-                log.Add("scan: view " + vk + " - " + model.Count + " model + " + owned.Count + " view-specific to check (" +
-                        timer.Elapsed.TotalSeconds.ToString("0.000") + "s to collect)");
-                return new List<IList<ElementId>> { model, owned };
+                return new List<IList<ElementId>> { ViewCandidates(doc, view, catIds, log) };
             };
             Func<ElementId, long, bool> hidden = (id, vk) =>
             {
@@ -275,7 +317,8 @@ namespace RevoBIM.Tools.UnhideInView
             return "";
         }
 
-        /// <summary>One row of the left table. The note says when the element's category is hidden in the view too.</summary>
+        /// <summary>One row of the left table. The note says when the element's category is hidden in the view too (by the
+        /// view's own override - template-hidden categories are never scanned).</summary>
         public static UivElementRow ElementRow(Document doc, ElementId eid, View view, Dictionary<long, bool> catHiddenCache,
             Dictionary<long, string[]> typeCache = null)
         {
@@ -381,8 +424,9 @@ namespace RevoBIM.Tools.UnhideInView
         }
 
         /// <summary>
-        /// The categories hidden in the view (with the template name when a template decides it). A subcategory is
-        /// left out when its parent is hidden - unhiding the parent is the action that matters.
+        /// The categories hidden by the view's own override. Where the view template controls the category it is left
+        /// out (since 1.3.0): the tool only offers what it can turn back on in the view itself. A subcategory is left out
+        /// when its parent is hidden - unhiding the parent is the action that matters.
         /// </summary>
         public static Dictionary<long, UivCatState> ReadCategoryState(Document doc, View view, List<UivCategory> cats)
         {
@@ -393,13 +437,12 @@ namespace RevoBIM.Tools.UnhideInView
             var hiddenParents = new HashSet<long>();
             foreach (UivCategory c in cats)
             {
-                bool controlled = c.IsModel ? cm : ca;
-                View src = controlled && t != null ? t : view;
+                if (t != null && (c.IsModel ? cm : ca)) continue;
                 bool hidden;
                 try
                 {
                     if (!view.CanCategoryBeHidden(c.Category.Id)) continue;
-                    hidden = src.GetCategoryHidden(c.Category.Id);
+                    hidden = view.GetCategoryHidden(c.Category.Id);
                 }
                 catch (Exception)
                 {
@@ -408,7 +451,7 @@ namespace RevoBIM.Tools.UnhideInView
                 if (!hidden) continue;
                 if (c.Parent == null) hiddenParents.Add(c.Key);
                 else if (hiddenParents.Contains(c.Parent.Value)) continue;
-                state[c.Key] = new UivCatState { ControlledBy = controlled && t != null ? tname : null };
+                state[c.Key] = new UivCatState { ControlledBy = null };
             }
             return state;
         }

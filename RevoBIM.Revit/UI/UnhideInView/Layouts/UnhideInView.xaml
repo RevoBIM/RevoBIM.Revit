@@ -140,10 +140,6 @@
                 <TextBlock DockPanel.Dock="Left" Text="Hidden categories" FontWeight="SemiBold"
                            Foreground="{DynamicResource Text}" VerticalAlignment="Center"/>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                  <CheckBox x:Name="ChangeTemplatesChk" Style="{DynamicResource RbCheck}"
-                            Content="Also change view templates" Margin="0,0,10,0"
-                            VerticalAlignment="Center"
-                            ToolTip="Where a view template controls visibility, unhide the category on the template - every view using it changes"/>
                   <TextBox x:Name="CatSearch" Style="{DynamicResource RbSearch}" Width="170"
                            Tag="Search categories"/>
                 </StackPanel>

@@ -2,30 +2,30 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
   <!-- ==================== RevoBIM PY house theme - Unhide in View ==================== -->
-  <!-- Palette defaults (dark). The live palette is written onto Window.Resources,  -->
+  <!-- Palette defaults (dark = Revit's dark theme, the slate the other RevoBIM tools use). The live palette is written onto Window.Resources,  -->
   <!-- which sits in front of this merged dictionary, so it swaps with no reload.   -->
 
-  <SolidColorBrush x:Key="Bg" Color="#232326"/>
-  <SolidColorBrush x:Key="Card" Color="#2B2B2E"/>
-  <SolidColorBrush x:Key="Field" Color="#1C1C1F"/>
-  <SolidColorBrush x:Key="Bar" Color="#1C1C1F"/>
-  <SolidColorBrush x:Key="Edge" Color="#3E3E42"/>
-  <SolidColorBrush x:Key="WinEdge" Color="#4A4A50"/>
-  <SolidColorBrush x:Key="Text" Color="#E4E4E4"/>
-  <SolidColorBrush x:Key="Muted" Color="#9A9A9E"/>
-  <SolidColorBrush x:Key="Blue" Color="#4FA3E3"/>
+  <SolidColorBrush x:Key="Bg" Color="#3C4454"/>
+  <SolidColorBrush x:Key="Card" Color="#323C48"/>
+  <SolidColorBrush x:Key="Field" Color="#2D3441"/>
+  <SolidColorBrush x:Key="Bar" Color="#222933"/>
+  <SolidColorBrush x:Key="Edge" Color="#48525F"/>
+  <SolidColorBrush x:Key="WinEdge" Color="#515C6B"/>
+  <SolidColorBrush x:Key="Text" Color="#EEF0F4"/>
+  <SolidColorBrush x:Key="Muted" Color="#A4AAB1"/>
+  <SolidColorBrush x:Key="Blue" Color="#5AAEEB"/>
   <SolidColorBrush x:Key="Orange" Color="#E8912D"/>
   <SolidColorBrush x:Key="Green" Color="#3FA75A"/>
   <SolidColorBrush x:Key="GreenHover" Color="#4EC06D"/>
   <SolidColorBrush x:Key="Red" Color="#D9534F"/>
-  <SolidColorBrush x:Key="Sel" Color="#2B5473"/>
-  <SolidColorBrush x:Key="RowAlt" Color="#202023"/>
-  <SolidColorBrush x:Key="Hover" Color="#33363B"/>
-  <SolidColorBrush x:Key="Staged" Color="#4A3519"/>
-  <SolidColorBrush x:Key="BadWash" Color="#4A2523"/>
+  <SolidColorBrush x:Key="Sel" Color="#3A7392"/>
+  <SolidColorBrush x:Key="RowAlt" Color="#333B49"/>
+  <SolidColorBrush x:Key="Hover" Color="#444E5E"/>
+  <SolidColorBrush x:Key="Staged" Color="#5C4B30"/>
+  <SolidColorBrush x:Key="BadWash" Color="#4A2B30"/>
   <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF"/>
-  <SolidColorBrush x:Key="Tick" Color="#10243A"/>
-  <SolidColorBrush x:Key="Disabled" Color="#5A5A60"/>
+  <SolidColorBrush x:Key="Tick" Color="#0E2233"/>
+  <SolidColorBrush x:Key="Disabled" Color="#6A7382"/>
 
   <!-- ==================== buttons ==================== -->
 

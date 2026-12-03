@@ -165,7 +165,6 @@ namespace RevoBIM.UI.UnhideInView
         private bool closed, closeOk, started, loading, suspend, scanInFlight, catJobPending, writing, viewsOpen, hooked;
         private double viewsWidth = 470;
         private readonly Dictionary<string, object> named = new Dictionary<string, object>();
-        private UivRevit.Candidates candidates;
         private HashSet<long> templateKeys = new HashSet<long>();
         private EventHandler<Autodesk.Revit.UI.Events.ViewActivatedEventArgs> onViewActivated;
         private EventHandler<Autodesk.Revit.DB.Events.DocumentChangedEventArgs> onDocChanged;
@@ -250,7 +249,6 @@ namespace RevoBIM.UI.UnhideInView
                 try
                 {
                     if (closed || doc == null || !UivRevit.SameDoc(e.GetDocument(), doc)) return;
-                    if (candidates != null && (e.GetAddedElementIds().Count > 0 || e.GetDeletedElementIds().Count > 0)) candidates.Dirty = true;
                     if (writing) return;     // this window's own Unhide: AfterUnhide already knows
                     var touched = new List<long>();
                     foreach (ElementId id in e.GetModifiedElementIds())
@@ -543,7 +541,6 @@ namespace RevoBIM.UI.UnhideInView
             C<RowDefinition>("CatRow").Height = new GridLength(cs, GridUnitType.Star);
             C<CheckBox>("DebugChk").IsChecked = UivCore.AsBool(UivCore.Get(s, "debug"));
             C<ToggleButton>("OnlyHiddenToggle").IsChecked = UivCore.AsBool(UivCore.Get(s, "only_hidden"));
-            C<CheckBox>("ChangeTemplatesChk").IsChecked = UivCore.AsBool(UivCore.Get(s, "change_templates"));
             C<TextBlock>("VersionText").Text = "v" + UivCore.Version;
         }
 
@@ -564,7 +561,6 @@ namespace RevoBIM.UI.UnhideInView
             C<TextBox>("ViewSearch").TextChanged += (s, e) => Restart(viewTimer);
             C<TextBox>("CatSearch").TextChanged += (s, e) => Restart(catTimer);
             C<ToggleButton>("OnlyHiddenToggle").Click += H(OnOnlyHidden);
-            C<CheckBox>("ChangeTemplatesChk").Click += H(OnChangeTemplates);
             C<Button>("ConfirmNoBtn").Click += H(HideConfirm);
             C<Button>("ConfirmYesBtn").Click += H(OnConfirmYes);
 
@@ -774,7 +770,6 @@ namespace RevoBIM.UI.UnhideInView
             if (scanner != null)
                 lines.Add("Scan: " + scanner.Done() + "/" + scanner.Total + " views (open + ticked), " + scanner.Checked + " checks, " + scanner.Errors +
                           " errors, " + scanner.Seconds.ToString("0.00") + "s in Revit, queue [" + string.Join(",", scanner.Order) + "]");
-            if (candidates != null) lines.Add("Candidates: " + candidates.Count + " model element ids" + (candidates.Dirty ? " (dirty - re-read on next scan)" : ""));
             lines.Add("Focus view: " + (focusKey == null ? "none" : focusKey.Value.ToString()) + " | views drawer " + (viewsOpen ? "open" : "closed") +
                       ", " + viewsWidth.ToString("0") + " wide | Revit events " + (hooked ? "hooked" : "not hooked"));
             lines.Add("Staged: " + staging.ElementTotal() + " elements in " + staging.ElementViews() + " views, " + staging.Categories.Count + " categories");
@@ -849,7 +844,6 @@ namespace RevoBIM.UI.UnhideInView
             public List<UivView> Views;
             public List<UivCategory> Cats;
             public UivScanner Scanner;
-            public UivRevit.Candidates Candidates;
             public long? Active;
             public string Title;
         }
@@ -869,10 +863,9 @@ namespace RevoBIM.UI.UnhideInView
                 List<UivView> v = UivRevit.ReadViews(d, log);
                 List<UivCategory> c = UivRevit.AllCategories(d);
                 List<ElementId> ids = UivRevit.CandidateCategoryIds(d);
-                var cand = new UivRevit.Candidates(d, ids, log);
-                UivScanner s = UivRevit.MakeScanner(d, v, cand, log);
+                UivScanner s = UivRevit.MakeScanner(d, v, ids, log);
                 log.Add("load: " + v.Count + " views, " + c.Count + " categories read in " + timer.Elapsed.TotalSeconds.ToString("0.000") + "s: " + d.Title);
-                return new Loaded { Doc = d, Views = v, Cats = c, Scanner = s, Candidates = cand, Active = UivRevit.ActiveViewKey(uidoc), Title = d.Title };
+                return new Loaded { Doc = d, Views = v, Cats = c, Scanner = s, Active = UivRevit.ActiveViewKey(uidoc), Title = d.Title };
             }, payload => OnLoaded((Loaded)payload));
         }
 
@@ -888,7 +881,6 @@ namespace RevoBIM.UI.UnhideInView
             catNames = cats.ToDictionary(c => c.Key, c => c.Name, null);
             catIds = cats.ToDictionary(c => c.Key, c => c.Category.Id);
             scanner = data.Scanner;
-            candidates = data.Candidates;
             templateKeys = new HashSet<long>(views.Where(v => v.TemplateKey != null).Select(v => v.TemplateKey.Value));
             hidden.Clear();
             catState.Clear();
@@ -1388,7 +1380,6 @@ namespace RevoBIM.UI.UnhideInView
         {
             List<UivCategoryRow> rows = UivCore.SummariseCategories(Targets(), catState, catNames);
             staging.PruneCategories(new HashSet<long>(rows.Select(r => r.Key)));
-            bool changeT = C<CheckBox>("ChangeTemplatesChk").IsChecked == true;
             catTable.BeginLoadData();
             try
             {
@@ -1412,9 +1403,7 @@ namespace RevoBIM.UI.UnhideInView
                 }
                 else
                 {
-                    string note = d.Note;
-                    if (note.Length > 0 && !changeT) note += " - tick \"Also change view templates\" to unhide it there";
-                    r["note"] = note;
+                    r["note"] = d.Note;
                     r["bad"] = "0";
                     r["warn"] = d.Templates.Count > 0 ? "1" : "0";
                 }
@@ -1445,13 +1434,6 @@ namespace RevoBIM.UI.UnhideInView
             else if (shown == 0) empty.Text = "No hidden categories match the search.";
             else empty.Text = "";
             RefreshButtons();
-        }
-
-        private void OnChangeTemplates()
-        {
-            settings["change_templates"] = C<CheckBox>("ChangeTemplatesChk").IsChecked == true ? "1" : "0";
-            UivCore.SaveSettings(settings);
-            FillCats();
         }
 
         // ---------------------------------------------------------------- ticks --
@@ -1612,8 +1594,8 @@ namespace RevoBIM.UI.UnhideInView
                 return;
             }
             var hiddenKeys = hidden.ToDictionary(p => p.Key, p => new HashSet<long>(p.Value.Keys));
-            bool changeT = C<CheckBox>("ChangeTemplatesChk").IsChecked == true;
-            UivPlan plan = UivCore.BuildPlan(stage, hiddenKeys, targets, catState, changeT, vk =>
+            // template-controlled categories are never listed (1.3.0), so nothing here writes to a template
+            UivPlan plan = UivCore.BuildPlan(stage, hiddenKeys, targets, catState, false, vk =>
             {
                 UivView v;
                 return viewByKey.TryGetValue(vk, out v) ? v.TemplateKey : null;

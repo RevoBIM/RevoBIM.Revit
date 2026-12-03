@@ -110,7 +110,11 @@ namespace RevoBIM.Tools.UnhideInView
     {
         // 1.2.0: scans only the open view and the ticked views (not every view in the project); the views list is a
         // drawer, closed on opening; follows the view open in Revit and rescans a view when it changes there.
-        public const string Version = "1.2.0";
+        // 1.3.0: scans only element overrides ("Hide in View > Elements") the tool can turn back on - categories the view
+        // template hides and elements a view filter hides are left out, and template-controlled categories are no longer
+        // listed (the "Also change view templates" option is gone); one collector per view instead of a cached model
+        // list plus a view-specific one; dark theme is Revit's dark slate, as the other RevoBIM tools.
+        public const string Version = "1.3.0";
         public const string ToolName = "Unhide in View";
 
         // ---------------------------------------------------------------- build / files --
@@ -466,11 +470,12 @@ namespace RevoBIM.Tools.UnhideInView
         {
             { "dark", new Dictionary<string, string>
                 {
-                    { "Bg", "#232326" }, { "Card", "#2B2B2E" }, { "Field", "#1C1C1F" }, { "Bar", "#1C1C1F" }, { "Edge", "#3E3E42" },
-                    { "WinEdge", "#4A4A50" }, { "Text", "#E4E4E4" }, { "Muted", "#9A9A9E" }, { "Blue", "#4FA3E3" }, { "Orange", "#E8912D" },
-                    { "Green", "#3FA75A" }, { "GreenHover", "#4EC06D" }, { "Red", "#D9534F" }, { "Sel", "#2B5473" }, { "RowAlt", "#202023" },
-                    { "Hover", "#33363B" }, { "Staged", "#4A3519" }, { "BadWash", "#4A2523" }, { "OnAccent", "#FFFFFF" }, { "Tick", "#10243A" },
-                    { "Disabled", "#5A5A60" },
+                    // Revit's own dark theme - the blue-grey slate the other RevoBIM tools use (1.3.0), not the pyRevit charcoal
+                    { "Bg", "#3C4454" }, { "Card", "#323C48" }, { "Field", "#2D3441" }, { "Bar", "#222933" }, { "Edge", "#48525F" },
+                    { "WinEdge", "#515C6B" }, { "Text", "#EEF0F4" }, { "Muted", "#A4AAB1" }, { "Blue", "#5AAEEB" }, { "Orange", "#E8912D" },
+                    { "Green", "#3FA75A" }, { "GreenHover", "#4EC06D" }, { "Red", "#D9534F" }, { "Sel", "#3A7392" }, { "RowAlt", "#333B49" },
+                    { "Hover", "#444E5E" }, { "Staged", "#5C4B30" }, { "BadWash", "#4A2B30" }, { "OnAccent", "#FFFFFF" }, { "Tick", "#0E2233" },
+                    { "Disabled", "#6A7382" },
                 } },
             { "light", new Dictionary<string, string>
                 {
@@ -550,7 +555,7 @@ namespace RevoBIM.Tools.UnhideInView
             { "theme", "follow" },
             { "debug", "1" },
             { "only_hidden", "0" },
-            { "change_templates", "0" },
+            { "change_templates", "0" },      // unused since 1.3.0 (template-controlled categories are not listed)
             { "width", "1320" },
             { "height", "800" },
             { "split", "0.56" },            // unused since 1.2.0, kept so the shared file still carries the pyRevit tool's value
