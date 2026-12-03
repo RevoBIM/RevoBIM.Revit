@@ -18,7 +18,7 @@ namespace RevoBIM.Tools.ViewTemplateManager
     /// </summary>
     public static class VtmCore
     {
-        public const string Version = "1.5.2";
+        public const string Version = "1.6.0";
 
         public const string KindText = "text";
         public const string KindInt = "int";

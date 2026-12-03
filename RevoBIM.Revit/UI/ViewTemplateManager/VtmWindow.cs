@@ -449,6 +449,40 @@ namespace RevoBIM.UI.ViewTemplateManager
             CheckDocument();
         }
 
+        /// <summary>
+        /// Another tool (View Manager) handed over templates: every filter off, those rows selected and scrolled to,
+        /// so the next click acts on them. Runs once the window has laid out.
+        /// </summary>
+        public void FocusTemplates(ICollection<long> ids, string from)
+        {
+            if (ids == null || ids.Count == 0) return;
+            Win.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    if (Model == null) return;
+                    OnResetFilters();
+                    grid.SelectedCells.Clear();
+                    TemplateRow first = null;
+                    int found = 0;
+                    foreach (TemplateRow row in rowsShown)
+                    {
+                        if (!ids.Contains(row.IdValue)) continue;
+                        foreach (DataGridColumn column in grid.Columns) grid.SelectedCells.Add(new DataGridCellInfo(row, column));
+                        if (first == null) first = row;
+                        found++;
+                    }
+                    if (first != null) grid.ScrollIntoView(first);
+                    OnSelectionChanged();
+                    VtmSettings.Log("focus: from " + from + ", " + ids.Count + " template id(s) asked for, " + found + " found");
+                }
+                catch (Exception err)
+                {
+                    VtmSettings.Log("focus: failed: " + err.Message);
+                }
+            }), System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
         public static string DocTitle(Document d)
         {
             try

@@ -340,20 +340,8 @@ namespace RevoBIM.Tools.ViewManager
         /// <summary>Zip the parts. Throws on a locked or unwritable file.</summary>
         public static void WriteFile(string path, IEnumerable<KeyValuePair<string, string>> parts)
         {
-            var utf8 = new UTF8Encoding(false);
-            using (var stream = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
-            using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, false))
-            {
-                foreach (KeyValuePair<string, string> part in parts)
-                {
-                    ZipArchiveEntry entry = archive.CreateEntry(part.Key, CompressionLevel.Optimal);
-                    using (Stream outStream = entry.Open())
-                    {
-                        byte[] bytes = utf8.GetBytes(part.Value);
-                        outStream.Write(bytes, 0, bytes.Length);
-                    }
-                }
-            }
+            // built whole before the file is touched, so a failure never leaves half a workbook (shared helper)
+            Helpers.XlsxZip.Save(path, parts);
         }
 
         /// <summary>{part name: text} for the XML parts of a workbook. Opened shared, so a file still open in Excel can be read.</summary>

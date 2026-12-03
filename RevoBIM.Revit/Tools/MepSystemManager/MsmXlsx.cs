@@ -321,15 +321,8 @@ namespace RevoBIM.Tools.MepSystemManager
         /// <summary>Zip the parts to path, UTF-8 without a BOM. A file open in Excel throws here and the caller says so.</summary>
         public static void Write(string path, IList<KeyValuePair<string, string>> parts)
         {
-            using (var stream = new FileStream(path, FileMode.Create))
-            using (var archive = new ZipArchive(stream, ZipArchiveMode.Create))
-            {
-                foreach (var part in parts)
-                {
-                    ZipArchiveEntry entry = archive.CreateEntry(part.Key, CompressionLevel.Optimal);
-                    using (var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false))) writer.Write(part.Value);
-                }
-            }
+            // built whole before the file is touched, so a failure never leaves half a workbook (shared helper)
+            Helpers.XlsxZip.Save(path, parts);
         }
     }
 }

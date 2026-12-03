@@ -104,6 +104,8 @@
                   <TextBlock x:Name="TplHead" Text="VIEW TEMPLATES" Style="{StaticResource Head}"
                              VerticalAlignment="Center"/>
                   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="BtnTplManage" Content="Manage" Style="{StaticResource Flat}"
+                            ToolTip="Open these templates in View Template Manager: the ticked ones, or the highlighted ones, or every one listed if none. Double-click a template to open just that one."/>
                     <Button x:Name="BtnTplAll"  Content="All"  Style="{StaticResource Flat}"/>
                     <Button x:Name="BtnTplNone" Content="None" Style="{StaticResource Flat}"/>
                   </StackPanel>

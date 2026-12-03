@@ -327,16 +327,8 @@ namespace RevoBIM.Tools.FilterManager
         public static string WriteWorkbook(string path, IList<FmSheet> sheets)
         {
             SortedDictionary<string, string> parts = WorkbookParts(sheets);
-            using (var stream = new FileStream(path, FileMode.Create, FileAccess.Write))
-            using (var archive = new ZipArchive(stream, ZipArchiveMode.Create))
-            {
-                foreach (var part in parts)
-                {
-                    ZipArchiveEntry entry = archive.CreateEntry(part.Key);
-                    using (var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false)))
-                        writer.Write(part.Value);
-                }
-            }
+            // built whole before the file is touched, so a failure never leaves half a workbook (shared helper)
+            Helpers.XlsxZip.Save(path, parts);
             return path;
         }
 

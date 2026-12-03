@@ -179,17 +179,9 @@ namespace RevoBIM.Tools.ParaManager
 
         public static void WriteFile(string path, IList<List<string>> rows)
         {
-            if (File.Exists(path)) File.Delete(path);
-            using (var stream = new FileStream(path, FileMode.Create))
-            using (var archive = new ZipArchive(stream, ZipArchiveMode.Create))
-            {
-                Dictionary<string, string> parts = BuildParts(rows);
-                foreach (string name in parts.Keys.OrderBy(k => k, StringComparer.Ordinal))
-                {
-                    using (var writer = new StreamWriter(archive.CreateEntry(name).Open(), new UTF8Encoding(false)))
-                        writer.Write(parts[name]);
-                }
-            }
+            // built whole before the file is touched, so a failed export never deletes the old one (shared helper)
+            Dictionary<string, string> parts = BuildParts(rows);
+            Helpers.XlsxZip.Save(path, parts.OrderBy(p => p.Key, StringComparer.Ordinal));
         }
 
         public static List<List<string>> ReadFile(string path)

@@ -114,35 +114,21 @@ namespace RevoBIM.Tools.WorksetManagement
             return parts.ToString();
         }
 
-        private static void AddEntry(ZipArchive archive, string name, string text)
-        {
-            ZipArchiveEntry entry = archive.CreateEntry(name, CompressionLevel.Optimal);
-            using (Stream stream = entry.Open())
-            {
-                byte[] data = new UTF8Encoding(false).GetBytes(text);
-                stream.Write(data, 0, data.Length);
-            }
-        }
-
         /// <summary>Write the whole workbook. Returns (ok, message).</summary>
         public static bool WriteWorkbook(string path, List<Cell[]> rows, double[] widths, string sheetName, out string message)
         {
             message = "";
             try
             {
-                using (var stream = new MemoryStream())
+                Helpers.XlsxZip.Save(path, new[]
                 {
-                    using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, true))
-                    {
-                        AddEntry(archive, "[Content_Types].xml", ContentTypes);
-                        AddEntry(archive, "_rels/.rels", RootRels);
-                        AddEntry(archive, "xl/workbook.xml", WorkbookXml(sheetName));
-                        AddEntry(archive, "xl/_rels/workbook.xml.rels", WorkbookRels);
-                        AddEntry(archive, "xl/styles.xml", Styles);
-                        AddEntry(archive, "xl/worksheets/sheet1.xml", SheetXml(rows, widths, 1));
-                    }
-                    File.WriteAllBytes(path, stream.ToArray());
-                }
+                    new KeyValuePair<string, string>("[Content_Types].xml", ContentTypes),
+                    new KeyValuePair<string, string>("_rels/.rels", RootRels),
+                    new KeyValuePair<string, string>("xl/workbook.xml", WorkbookXml(sheetName)),
+                    new KeyValuePair<string, string>("xl/_rels/workbook.xml.rels", WorkbookRels),
+                    new KeyValuePair<string, string>("xl/styles.xml", Styles),
+                    new KeyValuePair<string, string>("xl/worksheets/sheet1.xml", SheetXml(rows, widths, 1)),
+                });
                 return true;
             }
             catch (Exception err)

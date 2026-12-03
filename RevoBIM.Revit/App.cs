@@ -782,9 +782,9 @@ namespace RevoBIM
                 Image = Icon("TransferSingle", 16),
             };
 
-            // BIM Tools (first on the panel): Filter Manager, Model Cleanup, Workset Management, View Manager, View Template
-            // Manager, Level Manager, Space Creator, Space Name To Element, Family Management Placer, Style Manager, ParaManager,
-            // MEP System Manager, Family Viewer and Sheet Manager. Transfer Single has its own button after it.
+            // BIM Tools (first on the panel), in five groups: View Manager, View Template Manager, Sheet Manager | Filter Manager,
+            // Style Manager, ParaManager | Workset Management, Level Manager, Space Creator, Space Name To Element, MEP System
+            // Manager | Family Viewer, Family Management Placer | Model Cleanup. Transfer Single has its own button after it.
             var bimTools = new PulldownButtonData("RevoBIM_BIMTools", "BIM\nTools")
             {
                 ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, View Template Manager, " +
@@ -793,21 +793,29 @@ namespace RevoBIM
                 LargeImage = Icon("BIMToolsFolder", 32),
                 Image = Icon("BIMToolsFolder", 16),
             };
+            // In groups, a separator between each: views and sheets; standards; the model's data; families; issuing.
             var bimToolsButton = management.AddItem(bimTools) as PulldownButton;
-            bimToolsButton?.AddPushButton(filterManager);
-            bimToolsButton?.AddPushButton(modelCleanup);
-            bimToolsButton?.AddPushButton(worksetManagement);
-            bimToolsButton?.AddPushButton(viewManager);
-            bimToolsButton?.AddPushButton(viewTemplateManager);
-            bimToolsButton?.AddPushButton(levelManager);
-            bimToolsButton?.AddPushButton(spaceCreator);
-            bimToolsButton?.AddPushButton(spaceNameToElement);
-            bimToolsButton?.AddPushButton(familyManagementPlacer);
-            bimToolsButton?.AddPushButton(styleManager);
-            bimToolsButton?.AddPushButton(paraManager);
-            bimToolsButton?.AddPushButton(mepSystemManager);
-            bimToolsButton?.AddPushButton(familyViewer);
-            bimToolsButton?.AddPushButton(sheetManager);
+            if (bimToolsButton != null)
+            {
+                bimToolsButton.AddPushButton(viewManager);
+                bimToolsButton.AddPushButton(viewTemplateManager);
+                bimToolsButton.AddPushButton(sheetManager);
+                bimToolsButton.AddSeparator();
+                bimToolsButton.AddPushButton(filterManager);
+                bimToolsButton.AddPushButton(styleManager);
+                bimToolsButton.AddPushButton(paraManager);
+                bimToolsButton.AddSeparator();
+                bimToolsButton.AddPushButton(worksetManagement);
+                bimToolsButton.AddPushButton(levelManager);
+                bimToolsButton.AddPushButton(spaceCreator);
+                bimToolsButton.AddPushButton(spaceNameToElement);
+                bimToolsButton.AddPushButton(mepSystemManager);
+                bimToolsButton.AddSeparator();
+                bimToolsButton.AddPushButton(familyViewer);
+                bimToolsButton.AddPushButton(familyManagementPlacer);
+                bimToolsButton.AddSeparator();
+                bimToolsButton.AddPushButton(modelCleanup);
+            }
             // Transfer Single: its own large button on the Management panel, straight after BIM Tools
             management.AddItem(transferSingle);
             management.AddItem(excelForRevit);

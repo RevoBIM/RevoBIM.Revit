@@ -66,25 +66,7 @@ namespace RevoBIM.Tools.FamilyViewer
                 { "xl/_rels/workbook.xml.rels", WorkbookRels() }, { "xl/styles.xml", Styles() }, { "xl/worksheets/sheet1.xml", SheetXml(headings, rows) },
                 { "xl/worksheets/sheet2.xml", LegendXml(title, headings, notes ?? new List<string>()) },
             };
-            string folder = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(folder) && !Directory.Exists(folder)) Directory.CreateDirectory(folder);
-            var encoding = new UTF8Encoding(false);
-            using (var stream = new MemoryStream())
-            {
-                using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, true))
-                {
-                    foreach (var part in parts)
-                    {
-                        ZipArchiveEntry entry = archive.CreateEntry(part.Key, CompressionLevel.Optimal);
-                        using (Stream handle = entry.Open())
-                        {
-                            byte[] data = encoding.GetBytes(part.Value);
-                            handle.Write(data, 0, data.Length);
-                        }
-                    }
-                }
-                File.WriteAllBytes(path, stream.ToArray());
-            }
+            Helpers.XlsxZip.Save(path, parts);
             return path;
         }
 

@@ -199,6 +199,7 @@ namespace RevoBIM.UI.ViewManager
             C<Button>("BtnViewsNone").Click += (s, e) => Guard("none", () => Bulk("views", viewState, false));
             C<Button>("BtnBoxesAll").Click += (s, e) => Guard("all", () => Bulk("boxes", boxState, true));
             C<Button>("BtnBoxesNone").Click += (s, e) => Guard("none", () => Bulk("boxes", boxState, false));
+            C<Button>("BtnTplManage").Click += (s, e) => Guard("manage templates", () => OpenInTemplateManager(TemplatesToManage(), "View Manager (Manage)"));
             C<Button>("BtnTplAll").Click += (s, e) => Guard("all", () => Bulk("templates", tplState, true));
             C<Button>("BtnTplNone").Click += (s, e) => Guard("none", () => Bulk("templates", tplState, false));
             C<Button>("BtnLvlAll").Click += (s, e) => Guard("all", () => Bulk("levels", lvlState, true));
@@ -383,6 +384,15 @@ namespace RevoBIM.UI.ViewManager
             int index = rowSets[name].Count;
             rowSets[name].Add(new RowRec { Key = key, Border = border, Check = chk });
             border.PreviewMouseLeftButtonDown += (s, e) => OnRowMouseDown(name, index, e);
+            if (name == "templates")
+            {
+                // a double click ticks and unticks again, so the tick is left as it was, and opens View Template Manager on it
+                border.PreviewMouseLeftButtonDown += (s, e) =>
+                {
+                    if (e.ClickCount == 2) Guard("open template", () => OpenInTemplateManager(new List<long> { key }, "View Manager (double click)"));
+                };
+                border.ToolTip = "Double-click to open in View Template Manager";
+            }
             RoutedEventHandler toggled = (s, e) => OnRowToggle(name, index, state);
             chk.Checked += toggled;
             chk.Unchecked += toggled;
@@ -693,6 +703,38 @@ namespace RevoBIM.UI.ViewManager
                 AddRow(tplList, "templates", m.Key, m.Name, tplState, tag, colour);
             }
             if (matches.Count == 0) tplList.Children.Add(EmptyRow("No matching templates."));
+        }
+
+        /// <summary>The ticked templates; else the highlighted rows; else every template the list shows.</summary>
+        private List<long> TemplatesToManage()
+        {
+            var ticked = templates.Select(VmRevit.Key).Where(k => tplState.TryGetValue(k, out bool on) && on).ToList();
+            if (ticked.Count > 0) return ticked;
+            List<RowRec> rows;
+            if (rowSets.TryGetValue("templates", out rows))
+            {
+                var lit = highlights["templates"].Where(i => i < rows.Count).Select(i => rows[i].Key).ToList();
+                if (lit.Count > 0) return lit;
+                return rows.Select(r => r.Key).ToList();
+            }
+            return new List<long>();
+        }
+
+        /// <summary>
+        /// Hands the templates to View Template Manager: opened (or brought back) through this window's external
+        /// event, because it reads the model as it opens, with every filter off and these rows selected.
+        /// </summary>
+        private void OpenInTemplateManager(List<long> keys, string from)
+        {
+            Log.Add("template manager: " + keys.Count + " template(s) from " + from);
+            SetStatus("Opening " + keys.Count + " template(s) in View Template Manager...");
+            Runner.Raise(app =>
+            {
+                Result result = Commands.ViewTemplateManagerCommand.Open(app, keys, from);
+                BackOnUi(() => SetStatus(result == Result.Succeeded
+                    ? "Opened in View Template Manager (" + keys.Count + " template(s) selected)."
+                    : "View Template Manager could not open - see its error report.", result != Result.Succeeded));
+            });
         }
 
         private void BuildLevels(string keyword)

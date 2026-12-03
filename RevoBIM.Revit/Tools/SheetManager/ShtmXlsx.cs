@@ -22,28 +22,17 @@ namespace RevoBIM.Tools.SheetManager
         /// <summary>rows: lists of text, header first.</summary>
         public static string Write(string path, IList<List<string>> rows, string sheetName = "Sheets")
         {
-            if (File.Exists(path)) File.Delete(path);
-            using (FileStream stream = File.Open(path, FileMode.Create))
-            using (var archive = new ZipArchive(stream, ZipArchiveMode.Create))
+            // built whole before the file is touched, so a failed export never deletes the old one (shared helper)
+            Helpers.XlsxZip.Save(path, new[]
             {
-                Put(archive, "[Content_Types].xml", ContentTypes());
-                Put(archive, "_rels/.rels", RootRels());
-                Put(archive, "xl/workbook.xml", Workbook(sheetName));
-                Put(archive, "xl/_rels/workbook.xml.rels", WorkbookRels());
-                Put(archive, "xl/styles.xml", Styles());
-                Put(archive, "xl/worksheets/sheet1.xml", Sheet(rows));
-            }
+                new KeyValuePair<string, string>("[Content_Types].xml", ContentTypes()),
+                new KeyValuePair<string, string>("_rels/.rels", RootRels()),
+                new KeyValuePair<string, string>("xl/workbook.xml", Workbook(sheetName)),
+                new KeyValuePair<string, string>("xl/_rels/workbook.xml.rels", WorkbookRels()),
+                new KeyValuePair<string, string>("xl/styles.xml", Styles()),
+                new KeyValuePair<string, string>("xl/worksheets/sheet1.xml", Sheet(rows)),
+            });
             return path;
-        }
-
-        private static void Put(ZipArchive archive, string name, string text)
-        {
-            ZipArchiveEntry entry = archive.CreateEntry(name);
-            using (Stream output = entry.Open())
-            {
-                byte[] data = new UTF8Encoding(false).GetBytes(text);
-                output.Write(data, 0, data.Length);
-            }
         }
 
         private static string Esc(string text)

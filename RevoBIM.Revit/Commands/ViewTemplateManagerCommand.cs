@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using Autodesk.Revit.Attributes;
@@ -21,10 +22,19 @@ namespace RevoBIM.Commands
     {
         public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
         {
+            return Open(data.Application, null, "ribbon");
+        }
+
+        /// <summary>
+        /// Opens the tool (or brings the open window back) and, given template ids, clears its filters and selects
+        /// those rows. Must run in Revit's API context: the ribbon command, or another tool's ExternalEvent
+        /// (View Manager hands its templates over this way).
+        /// </summary>
+        public static Result Open(UIApplication uiapp, ICollection<long> focus, string from)
+        {
             string stage = "reading the active document";
             try
             {
-                UIApplication uiapp = data.Application;
                 UIDocument uidoc = uiapp.ActiveUIDocument;
                 if (uidoc == null)
                 {
@@ -45,6 +55,7 @@ namespace RevoBIM.Commands
                     if (live.SameDocument(doc) || live.PendingCount() > 0)
                     {
                         live.BringBack();
+                        if (focus != null && live.SameDocument(doc)) live.FocusTemplates(focus, from);
                         return Result.Succeeded;
                     }
                     live.Win.Close();
@@ -52,11 +63,12 @@ namespace RevoBIM.Commands
 
                 stage = "reading the project and opening the window";
                 VtmSettings.Log("open: Revit " + uiapp.Application.VersionName + " " + uiapp.Application.VersionBuild + ", " + VtmWindow.DocTitle(doc) +
-                                (doc.IsWorkshared ? " (workshared)" : ""));
+                                (doc.IsWorkshared ? " (workshared)" : "") + ", from " + from);
                 VtmWindow.HookDocumentChanged(uiapp);
                 var window = new VtmWindow(uiapp, doc);
                 VtmWindow.Current = window;
                 window.Show();
+                if (focus != null) window.FocusTemplates(focus, from);
                 return Result.Succeeded;
             }
             catch (Exception err)
