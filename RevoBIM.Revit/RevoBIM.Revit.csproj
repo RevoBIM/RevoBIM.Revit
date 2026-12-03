@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.54.0</Version>
+    <Version>0.55.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -361,6 +361,11 @@
     <Page Remove="UI\TransferSingle\Layouts\**" />
     <None Remove="UI\TransferSingle\Layouts\**" />
     <EmbeddedResource Include="UI\TransferSingle\Layouts\*.xaml" LogicalName="RevoBIM.UI.TransferSingle.Layouts.%(Filename)%(Extension)" />
+  <!-- Duct Accessory Resize layouts: DuctAccessoryResize.xaml, ParamPicker.xaml and Theme.xaml (the pyRevit palette), loaded
+       at runtime by UI\DuctAccessoryResize\DarWindow.cs. Embedded as RevoBIM.UI.DuctAccessoryResize.Layouts.<file>. -->
+    <Page Remove="UI\DuctAccessoryResize\Layouts\**" />
+    <None Remove="UI\DuctAccessoryResize\Layouts\**" />
+    <EmbeddedResource Include="UI\DuctAccessoryResize\Layouts\*.xaml" LogicalName="RevoBIM.UI.DuctAccessoryResize.Layouts.%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- Per-user deploy for the version being built: no admin rights needed. Copies the DLL and writes the .addin manifest. -->
   <Target Name="DeployAddin" AfterTargets="Build">

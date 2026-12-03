@@ -3,16 +3,17 @@ using System.Collections.Generic;
 using System.Windows.Threading;
 using Autodesk.Revit.UI;
 
-namespace RevoBIM.Tools.LevelManager
+namespace RevoBIM.Helpers
 {
     /// <summary>
-    /// The ExternalEvent runner every Revit read and write from the modeless window goes through (port of lvm_ops.py).
-    /// Never wait on the event from the window that raised it: Revit raises it on the window's own thread. Jobs are queued,
-    /// Raise() is called, and each result comes back through a callback posted onto the window's dispatcher. A Pending
-    /// answer queues behind the earlier request. A 20 s watchdog frees the window but keeps the queue (a Pending request may
-    /// still run); a job queued before the window closed never starts, unless it is housekeeping.
+    /// The ExternalEvent runner a modeless window sends every Revit read and write through. Never wait on the event from
+    /// the window that raised it: Revit raises it on the window's own thread. Jobs are queued, Raise() is called, and each
+    /// result comes back through a callback posted onto the window's dispatcher. A Pending answer queues behind the earlier
+    /// request. A 20 s watchdog frees the window when Revit has not started the request (it is busy in a command or a
+    /// dialog); a job queued before the window closed never starts, unless it is housekeeping.
+    /// Shared by Level Manager (where it began, as lvm_ops.py's runner) and Duct Accessory Resize.
     /// </summary>
-    public sealed class LvmRunner : IExternalEventHandler
+    public sealed class ApiRunner : IExternalEventHandler
     {
         public const int WatchdogSeconds = 20;
 
@@ -24,6 +25,8 @@ namespace RevoBIM.Tools.LevelManager
             public bool Always;
         }
 
+        private readonly string name;
+
         public ExternalEvent Event;
         public Dispatcher Dispatcher;
         public bool Busy;
@@ -34,13 +37,33 @@ namespace RevoBIM.Tools.LevelManager
         public bool Running;
         /// <summary>False once the window has closed.</summary>
         public bool Alive = true;
+        /// <summary>
+        /// What the watchdog does with requests Revit never started. False (Level Manager): keep them queued, a Pending
+        /// request may still run. True (Duct Accessory Resize): take them back off, so a press made later is not doubled.
+        /// </summary>
+        public bool DropOnWatchdog;
+        /// <summary>Called after the watchdog has freed the window, with how many requests it took back off.</summary>
+        public Action<int> OnWatchdog;
 
         private readonly List<Job> jobs = new List<Job>();
         private DispatcherTimer timer;
 
+        /// <param name="name">What Revit calls the event, e.g. "RevoBIM Level Manager".</param>
+        public ApiRunner(string name)
+        {
+            this.name = name;
+        }
+
         public string GetName()
         {
-            return "RevoBIM Level Manager";
+            return name;
+        }
+
+        /// <summary>Creates the ExternalEvent. Call it in a valid API context (the command).</summary>
+        public ApiRunner CreateEvent()
+        {
+            Event = ExternalEvent.Create(this);
+            return this;
         }
 
         public void Execute(UIApplication uiapp)
@@ -115,10 +138,10 @@ namespace RevoBIM.Tools.LevelManager
         }
 
         /// <summary>True when the job will run. always: run even after the window has closed (housekeeping).</summary>
-        public bool Submit(string name, Func<UIApplication, object> work, Action<object, string> done, bool always = false)
+        public bool Submit(string jobName, Func<UIApplication, object> work, Action<object, string> done, bool always = false)
         {
             if (!Alive && !always) return false;
-            var job = new Job { Name = name, Work = work, Done = done, Always = always };
+            var job = new Job { Name = jobName, Work = work, Done = done, Always = always };
             jobs.Add(job);
             ExternalEventRequest status;
             try
@@ -127,16 +150,17 @@ namespace RevoBIM.Tools.LevelManager
             }
             catch (Exception ex)
             {
-                Log("job: Raise() failed for '" + name + "': " + ex.Message);
+                Log("job: Raise() failed for '" + jobName + "': " + ex.Message);
                 status = ExternalEventRequest.Denied;
             }
             if (status == ExternalEventRequest.Accepted || status == ExternalEventRequest.Pending)
             {
+                Log("job: raise '" + jobName + "': " + status);
                 SetBusy(true);
                 return true;
             }
             jobs.Remove(job);
-            Log("job: Raise() refused '" + name + "': " + status);
+            Log("job: Raise() refused '" + jobName + "': " + status);
             return false;
         }
 
@@ -184,10 +208,25 @@ namespace RevoBIM.Tools.LevelManager
             double waited = (DateTime.Now - BusySince.Value).TotalSeconds;
             if (waited > WatchdogSeconds)
             {
-                // free the window; the queue is kept - a Pending request may still run
-                Log("job: watchdog freed the window after " + (int)waited + "s (" + jobs.Count + " queued)");
+                int dropped = 0;
+                if (DropOnWatchdog)
+                {
+                    dropped = jobs.Count;
+                    jobs.Clear();
+                }
+                Log("job: watchdog freed the window after " + (int)waited + "s (" + jobs.Count + " queued, " + dropped + " dropped)");
                 SetBusy(false);
                 timer.Stop();
+                if (OnWatchdog != null)
+                {
+                    try
+                    {
+                        OnWatchdog(dropped);
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
             }
         }
     }

@@ -49,7 +49,7 @@ namespace RevoBIM.UI.LevelManager
         public static LvmSelectionWatch StaleWatch;
 
         private readonly UIApplication uiapp;
-        public readonly LvmRunner Runner;
+        public readonly ApiRunner Runner;
         private readonly Dictionary<string, string> settings;
         private bool debug;
         private List<string> debugLines = new List<string>();
@@ -108,7 +108,7 @@ namespace RevoBIM.UI.LevelManager
             public TextBlock Here;
         }
 
-        public LvmWindow(UIApplication uiapp, LvmRunner runner, LvmProjectData data, Dictionary<string, string> settings, List<long> startIds)
+        public LvmWindow(UIApplication uiapp, ApiRunner runner, LvmProjectData data, Dictionary<string, string> settings, List<long> startIds)
         {
             this.uiapp = uiapp;
             Runner = runner;

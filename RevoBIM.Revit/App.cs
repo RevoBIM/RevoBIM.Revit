@@ -725,6 +725,18 @@ namespace RevoBIM
                 Image = Icon("MepSystemManager", 16),
             };
 
+            // In the pyRevit tab it sat in Coordination > Routines; here it is with the other model-data tools in BIM Tools.
+            var ductAccessoryResize = new PushButtonData(
+                "RevoBIM_DuctAccessoryResize", "Duct Accessory Resize", dll, typeof(Commands.DuctAccessoryResizeCommand).FullName)
+            {
+                ToolTip = "RevoBIM Duct Accessory Resize. Resize ducts, duct accessory families and air terminals to one new size in one " +
+                          "go - rectangular or circular, with each family's own width/height or diameter parameters. Modeless: Revit " +
+                          "stays usable while it is open.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("DuctAccessoryResize", 32),
+                Image = Icon("DuctAccessoryResize", 16),
+            };
+
             var familyViewer = new PushButtonData(
                 "RevoBIM_FamilyViewer", "Family Viewer", dll, typeof(Commands.FamilyViewerCommand).FullName)
             {
@@ -784,12 +796,13 @@ namespace RevoBIM
 
             // BIM Tools (first on the panel), in five groups: View Manager, View Template Manager, Sheet Manager | Filter Manager,
             // Style Manager, ParaManager | Workset Management, Level Manager, Space Creator, Space Name To Element, MEP System
-            // Manager | Family Viewer, Family Management Placer | Model Cleanup. Transfer Single has its own button after it.
+            // Manager, Duct Accessory Resize | Family Viewer, Family Management Placer | Model Cleanup. Transfer Single has its own
+            // button after it.
             var bimTools = new PulldownButtonData("RevoBIM_BIMTools", "BIM\nTools")
             {
                 ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, View Template Manager, " +
                           "Level Manager, Space Creator, Space Name To Element, Family Management Placer, Style Manager, ParaManager, " +
-                          "MEP System Manager, Family Viewer and Sheet Manager.",
+                          "MEP System Manager, Duct Accessory Resize, Family Viewer and Sheet Manager.",
                 LargeImage = Icon("BIMToolsFolder", 32),
                 Image = Icon("BIMToolsFolder", 16),
             };
@@ -810,6 +823,7 @@ namespace RevoBIM
                 bimToolsButton.AddPushButton(spaceCreator);
                 bimToolsButton.AddPushButton(spaceNameToElement);
                 bimToolsButton.AddPushButton(mepSystemManager);
+                bimToolsButton.AddPushButton(ductAccessoryResize);
                 bimToolsButton.AddSeparator();
                 bimToolsButton.AddPushButton(familyViewer);
                 bimToolsButton.AddPushButton(familyManagementPlacer);

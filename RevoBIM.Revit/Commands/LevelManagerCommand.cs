@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using RevoBIM.Helpers;
 using RevoBIM.Tools.LevelManager;
 using RevoBIM.UI.LevelManager;
 
@@ -52,8 +53,7 @@ namespace RevoBIM.Commands
                 LvmProjectData project = LvmRevit.ReadProject(doc, LvmCore.SplitParams(LvmCore.Setting(settings, "params")));
 
                 stage = "opening the window";
-                var runner = new LvmRunner();
-                runner.Event = ExternalEvent.Create(runner);
+                var runner = new ApiRunner("RevoBIM Level Manager").CreateEvent();
                 // a SelectionChanged hook its window could not remove: we are in API context now, so it can go
                 if (LvmWindow.StaleWatch != null)
                 {

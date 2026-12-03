@@ -4,6 +4,7 @@ using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
+using RevoBIM.Helpers;
 
 namespace RevoBIM.Tools.MatchOffset
 {
@@ -629,7 +630,7 @@ namespace RevoBIM.Tools.MatchOffset
 
             MosMain main = null;
             int pairs = 0;
-            using (new MoDialogGuard(uiapp))
+            using (new DialogGuard(uiapp, MoCore.Log))
             {
                 try
                 {

@@ -5,6 +5,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
 using Autodesk.Revit.UI.Selection;
+using RevoBIM.Helpers;
 
 namespace RevoBIM.Tools.MatchOffset
 {
@@ -70,47 +71,6 @@ namespace RevoBIM.Tools.MatchOffset
             {
             }
             return resolved ? FailureProcessingResult.ProceedWithCommit : FailureProcessingResult.Continue;
-        }
-    }
-
-    /// <summary>Answers Revit's own dialogs while a run is in progress, and stops answering when disposed.</summary>
-    public sealed class MoDialogGuard : IDisposable
-    {
-        private readonly UIApplication uiapp;
-        private readonly EventHandler<DialogBoxShowingEventArgs> handler;
-
-        public MoDialogGuard(UIApplication uiapp)
-        {
-            this.uiapp = uiapp;
-            handler = (sender, args) =>
-            {
-                try
-                {
-                    MoCore.Log("Revit dialog suppressed: " + args.DialogId);
-                    args.OverrideResult(1);
-                }
-                catch (Exception)
-                {
-                }
-            };
-            try
-            {
-                uiapp.DialogBoxShowing += handler;
-            }
-            catch (Exception)
-            {
-            }
-        }
-
-        public void Dispose()
-        {
-            try
-            {
-                uiapp.DialogBoxShowing -= handler;
-            }
-            catch (Exception)
-            {
-            }
         }
     }
 
@@ -516,7 +476,7 @@ namespace RevoBIM.Tools.MatchOffset
                 }
             }
 
-            using (new MoDialogGuard(uiapp))
+            using (new DialogGuard(uiapp, MoCore.Log))
             {
                 try
                 {

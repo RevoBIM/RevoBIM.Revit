@@ -1,0 +1,27 @@
+<!-- One parameter dropdown, parsed once for each one the window shows.
+     The search lives inside the dropdown: the closed control only shows the
+     chosen parameter, so typing can never change it by accident. -->
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border x:Name="PickFrame" Style="{DynamicResource PickFrame}">
+        <DockPanel LastChildFill="True">
+            <Path DockPanel.Dock="Right" Data="M 0 0 L 4 4 L 8 0 Z" Margin="0,0,10,0"
+                  VerticalAlignment="Center" Fill="{DynamicResource MutedBrush}"/>
+            <TextBlock x:Name="PickValue" Margin="9,0,6,0" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextBrush}"/>
+        </DockPanel>
+    </Border>
+    <Popup x:Name="PickPopup" Placement="Bottom" StaysOpen="True" AllowsTransparency="True"
+           PlacementTarget="{Binding ElementName=PickFrame}">
+        <Border Background="{DynamicResource FieldBrush}" BorderBrush="{DynamicResource BlueBrush}"
+                BorderThickness="1" CornerRadius="4" Margin="0,2,0,0" Padding="6"
+                MinWidth="{Binding ActualWidth, ElementName=PickFrame}" MaxWidth="460">
+            <DockPanel LastChildFill="True">
+                <TextBox x:Name="PickSearch" DockPanel.Dock="Top" Tag="type to search..."/>
+                <TextBlock x:Name="PickCount" DockPanel.Dock="Bottom" FontSize="11" Margin="4,6,4,0"
+                           TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}"/>
+                <ListBox x:Name="PickList" Style="{DynamicResource PickList}" Margin="0,6,0,0" MaxHeight="290"/>
+            </DockPanel>
+        </Border>
+    </Popup>
+</Grid>
