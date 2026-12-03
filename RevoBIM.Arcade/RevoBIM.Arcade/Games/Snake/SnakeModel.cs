@@ -4,10 +4,24 @@ using System.Linq;
 
 namespace RevoBIM.Arcade.Games.Snake
 {
-    /// <summary>The rules of Snake, no drawing and no timing, so they can be checked without a window.</summary>
+    /// <summary>
+    /// The rules of Snake, no drawing and no timing, so they can be checked without a window. The outer
+    /// ring of cells is a wall, except a gap of <see cref="GapWidth"/> cells in the middle of each side:
+    /// the snake goes out through a gap and comes back in through the gap on the opposite side.
+    /// </summary>
     public sealed class SnakeModel
     {
-        public const int Cols = 19, Rows = 21;
+        public const int Cols = 19, Rows = 21, GapWidth = 3;
+
+        /// <summary>True for a wall cell: the outer ring, less the middle gap on each side.</summary>
+        public static bool IsWall(int x, int y)
+        {
+            bool edgeX = x == 0 || x == Cols - 1, edgeY = y == 0 || y == Rows - 1;
+            if (!edgeX && !edgeY) return false;
+            if (edgeX && edgeY) return true;                                   // corners are always wall
+            if (edgeY) return Math.Abs(x - Cols / 2) > GapWidth / 2;           // top and bottom: gap round the middle column
+            return Math.Abs(y - Rows / 2) > GapWidth / 2;                      // left and right: gap round the middle row
+        }
 
         public static readonly (int X, int Y) Up = (0, -1), Down = (0, 1), Left = (-1, 0), Right = (1, 0);
 
@@ -46,10 +60,11 @@ namespace RevoBIM.Arcade.Games.Snake
             if (Over) return false;
             Direction = Wanted;
             var head = Body[0];
-            var next = (X: head.X + Direction.X, Y: head.Y + Direction.Y);
+            // Off the board is only reachable through a gap; it comes back in on the opposite side.
+            var next = (X: (head.X + Direction.X + Cols) % Cols, Y: (head.Y + Direction.Y + Rows) % Rows);
 
             // The tail is about to move out of the way, so it is not an obstacle.
-            if (next.X < 0 || next.X >= Cols || next.Y < 0 || next.Y >= Rows || Body.Take(Body.Count - 1).Contains(next))
+            if (IsWall(next.X, next.Y) || Body.Take(Body.Count - 1).Contains(next))
             {
                 Over = true;
                 return false;
@@ -72,7 +87,7 @@ namespace RevoBIM.Arcade.Games.Snake
             var free = new List<(int X, int Y)>();
             for (int c = 0; c < Cols; c++)
                 for (int r = 0; r < Rows; r++)
-                    if (!Body.Contains((c, r))) free.Add((c, r));
+                    if (!IsWall(c, r) && !Body.Contains((c, r))) free.Add((c, r));
             if (free.Count == 0) { Over = true; return; }
             Food = free[_random.Next(free.Count)];
         }

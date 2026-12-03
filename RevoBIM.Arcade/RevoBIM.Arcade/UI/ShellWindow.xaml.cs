@@ -27,6 +27,18 @@ namespace RevoBIM.Arcade.UI
                 : "Open this game first whenever the arcade starts.";
         }
 
+        sealed class ScoreRow
+        {
+            public int Rank { get; set; }
+            public string Player { get; set; } = "";
+            public int Score { get; set; }
+            public string When { get; set; } = "";
+            public bool IsNew { get; set; }
+        }
+
+        const int ScoresShown = 10;
+        DateTime? _newest;   // the score just set in this window, shown in orange
+
         readonly LaunchOptions _options;
         readonly DrawerController _drawer;
         readonly SlowClickCounter _egg = new SlowClickCounter();
@@ -93,8 +105,15 @@ namespace RevoBIM.Arcade.UI
                 var host = new GameHost(entry.Key, ThemeService.Current, Board);
                 host.SetBoardSize(640, 400);
                 host.StatusChanged += text => StatusText.Text = text;
+                host.Scores.Recorded += entry => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    _newest = entry.When;
+                    if (_host == host) FillScores(host.Scores, game.DisplayName);
+                }));
 
                 _game = game; _host = host;
+                _newest = null;
+                FillScores(host.Scores, game.DisplayName);
                 StatusText.Text = "";
                 HintText.Text = game.Hints;
                 SetTitle("RevoBIM Arcade  -  " + game.DisplayName);
@@ -114,6 +133,22 @@ namespace RevoBIM.Arcade.UI
                 StopGame();
                 ShowPicker($"{entry.DisplayName} could not start: {ex.Message}");
             }
+        }
+
+        /// <summary>The open game's top scores, in the panel to the right of the board.</summary>
+        void FillScores(ScoreStore store, string gameName)
+        {
+            var ranked = store.Ranked(ScoresShown);
+            ScoresGame.Text = gameName + "  -  top " + ScoresShown;
+            ScoresEmpty.Visibility = ranked.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            ScoresList.ItemsSource = ranked.Select((e, i) => new ScoreRow
+            {
+                Rank = i + 1,
+                Player = string.IsNullOrWhiteSpace(e.Player) ? "-" : e.Player,
+                Score = e.Score,
+                When = e.When.ToString("d MMM yyyy  HH:mm"),
+                IsNew = _newest.HasValue && e.When == _newest.Value,
+            }).ToList();
         }
 
         /// <summary>The header text and the taskbar title move together.</summary>
@@ -156,7 +191,7 @@ namespace RevoBIM.Arcade.UI
 
         // ---- window size: the picker crops to its cards, a game gets the size it last had
 
-        Size _gameSize = new Size(760, 560);
+        Size _gameSize = new Size(980, 580);   // wide enough for the high-score panel beside the board
         bool _fitted;
 
         /// <summary>Sizes the window to the picker's contents, keeping its centre where it was.</summary>

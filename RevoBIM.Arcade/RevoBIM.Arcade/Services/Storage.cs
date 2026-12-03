@@ -97,16 +97,21 @@ namespace RevoBIM.Arcade.Services
 
         public int Best() => Ranked(1).FirstOrDefault()?.Score ?? 0;
 
+        /// <summary>Raised after a score is saved, with the new entry (the shell refreshes its high-score list).</summary>
+        public event Action<ScoreEntry>? Recorded;
+
         public void Record(int score, string? player = null)
         {
+            ScoreEntry entry = new ScoreEntry { When = DateTime.Now, Player = player ?? SettingsStore.Load().PlayerName, Score = score };
             try
             {
                 var all = Ranked(int.MaxValue);
-                all.Add(new ScoreEntry { When = DateTime.Now, Player = player ?? SettingsStore.Load().PlayerName, Score = score });
+                all.Add(entry);
                 var kept = all.OrderByDescending(e => e.Score).ThenBy(e => e.When).Take(Kept).ToList();
                 Atomic.Write(ArcadePaths.ScoresFile(_key), JsonSerializer.Serialize(kept, Json));
             }
-            catch { /* a lost score is not worth a crash */ }
+            catch { /* a lost score is not worth a crash */ return; }
+            try { Recorded?.Invoke(entry); } catch { /* a listener must not lose the score */ }
         }
     }
 }

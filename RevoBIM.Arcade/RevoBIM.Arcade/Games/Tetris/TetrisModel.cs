@@ -60,8 +60,24 @@ namespace RevoBIM.Arcade.Games.Tetris
         public int Next { get; private set; }
         public int Score { get; private set; }
         public int Lines { get; private set; }
-        public int Level => Lines / 10 + 1;
         public bool Over { get; private set; }
+
+        /// <summary>Seconds of play so far; the game adds to it each frame (not while a clear is flashing).</summary>
+        public double Elapsed { get; private set; }
+
+        public const int MaxLevel = 20;
+        /// <summary>Seconds of play that bring a level up on their own, however few lines are cleared.</summary>
+        public const double LevelSeconds = 60;
+
+        /// <summary>Up one every 10 lines or every minute of play, whichever is further on.</summary>
+        public int Level => Math.Min(MaxLevel, Math.Max(Lines / 10, (int)(Elapsed / LevelSeconds)) + 1);
+
+        public void Tick(double seconds) { if (!Over && !Clearing) Elapsed += Math.Max(0, seconds); }
+
+        readonly List<int> _pending = new List<int>();
+        /// <summary>The full rows of a four-row clear, held so the game can flash them before they go.</summary>
+        public IReadOnlyList<int> PendingRows => _pending;
+        public bool Clearing => _pending.Count > 0;
 
         public TetrisModel(int? seed = null)
         {
@@ -109,7 +125,7 @@ namespace RevoBIM.Arcade.Games.Tetris
 
         public bool TryMove(int dx, int dy)
         {
-            if (Over || !Fits(Piece, Rotation, X + dx, Y + dy)) return false;
+            if (Over || Clearing || !Fits(Piece, Rotation, X + dx, Y + dy)) return false;
             X += dx; Y += dy;
             return true;
         }
@@ -119,7 +135,7 @@ namespace RevoBIM.Arcade.Games.Tetris
         /// <summary>Rotates clockwise (direction 1) or back (-1), nudging off a wall or the stack when it can.</summary>
         public bool TryRotate(int direction)
         {
-            if (Over) return false;
+            if (Over || Clearing) return false;
             int rotation = ((Rotation + direction) % 4 + 4) % 4;
             foreach (var (kx, ky) in Kicks)
             {
@@ -141,20 +157,54 @@ namespace RevoBIM.Arcade.Games.Tetris
         }
 
         /// <summary>Drops the piece to the floor, locks it, and returns the lines cleared.</summary>
-        public int HardDrop()
+        public int HardDrop(bool holdFour = false)
         {
-            if (Over) return 0;
+            if (Over || Clearing) return 0;
             int y = LandingY();
             Score += (y - Y) * 2;
             Y = y;
-            return Lock();
+            return Lock(holdFour);
         }
 
-        /// <summary>Writes the piece into the grid, clears full rows, scores, and brings in the next piece.</summary>
-        public int Lock()
+        /// <summary>
+        /// Writes the piece into the grid, clears full rows, scores, and brings in the next piece.
+        /// With holdFour, a four-row clear stops short: the rows stay in <see cref="PendingRows"/>
+        /// until <see cref="FinishClear"/>, so they can flash first.
+        /// </summary>
+        public int Lock(bool holdFour = false)
         {
-            if (Over) return 0;
+            if (Over || Clearing) return 0;
             foreach (var (cx, cy) in CellsOf(Piece, Rotation)) Grid[Y + cy, X + cx] = Piece;
+            if (holdFour)
+            {
+                var full = FullRows();
+                if (full.Count == 4) { _pending.AddRange(full); return 4; }
+            }
+            return Settle();
+        }
+
+        /// <summary>Ends a held four-row clear: the rows go, it scores, the next piece comes in.</summary>
+        public int FinishClear()
+        {
+            if (!Clearing) return 0;
+            _pending.Clear();
+            return Settle();
+        }
+
+        List<int> FullRows()
+        {
+            var rows = new List<int>();
+            for (int row = 0; row < Rows; row++)
+            {
+                bool full = true;
+                for (int c = 0; c < Cols; c++) if (Grid[row, c] == 0) { full = false; break; }
+                if (full) rows.Add(row);
+            }
+            return rows;
+        }
+
+        int Settle()
+        {
             int cleared = ClearRows();
             if (cleared > 0)
             {

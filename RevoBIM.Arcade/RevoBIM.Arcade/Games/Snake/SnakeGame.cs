@@ -10,7 +10,8 @@ namespace RevoBIM.Arcade.Games.Snake
 {
     /// <summary>
     /// Snake, ported from the pyRevit egg: 19 x 21 cells, 110 ms per move, +10 per food, the same ranks and
-    /// sign-offs. Each segment is drawn sliding between the cell it left and the cell it is in.
+    /// sign-offs. Each segment is drawn sliding between the cell it left and the cell it is in. A wall runs
+    /// round the board with a gap in the middle of each side; out through one, in through the opposite one.
     /// </summary>
     public sealed class SnakeGame : IArcadeGame
     {
@@ -73,6 +74,9 @@ namespace RevoBIM.Arcade.Games.Snake
             _bestAtStart = host.Scores.Best();
 
             Kit.Rect(host, 0, 0, host.BoardWidth, host.BoardHeight, BrushKeys.Field, 4);
+            for (int c = 0; c < SnakeModel.Cols; c++)
+                for (int r = 0; r < SnakeModel.Rows; r++)
+                    if (SnakeModel.IsWall(c, r)) Kit.Rect(host, c * Cell + 1, r * Cell + 1, Cell - 2, Cell - 2, BrushKeys.Maze, 3);
             _food = Kit.Circle(host, 0, 0, Cell / 2.0 - 4, BrushKeys.Power);
 
             host.Loop.Tick += OnFrame;
@@ -136,6 +140,9 @@ namespace RevoBIM.Arcade.Games.Snake
             {
                 var (col, row) = body[i];
                 var (pc, pr) = i < was.Count ? was[i] : (col, row);
+                // through a gap: slide in from just outside the board, not back across it
+                if (Math.Abs(col - pc) > 1) pc = col < pc ? col - 1 : col + 1;
+                if (Math.Abs(row - pr) > 1) pr = row < pr ? row - 1 : row + 1;
                 Kit.Place(_segments[i], (pc + (col - pc) * alpha) * Cell + 2, (pr + (row - pr) * alpha) * Cell + 2);
             }
 

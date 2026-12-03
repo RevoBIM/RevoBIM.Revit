@@ -198,6 +198,21 @@ namespace RevoBIM.Arcade
             Check("tetris: a full board ends the game", tm4.Over);
             var tm5 = new TetrisModel(5);
             Check("tetris: rotation and gravity interval are sane", tm5.TryRotate(1) && tm5.FallInterval > 0.04 && tm5.FallInterval <= 0.8);
+            var tm6 = new TetrisModel(6);
+            double slow = tm6.FallInterval;
+            tm6.Tick(TetrisModel.LevelSeconds * 2 + 1);
+            Check("tetris: a minute of play is a level, and the level speeds the fall", tm6.Level == 3 && tm6.FallInterval < slow);
+            tm6.Tick(1e6);
+            Check("tetris: the level stops at the top level", tm6.Level == TetrisModel.MaxLevel);
+            var tm7 = new TetrisModel(8);
+            for (int rr = 16; rr < 20; rr++) for (int cc = 0; cc < 10; cc++) tm7.Grid[rr, cc] = 4;
+            int held = tm7.Lock(holdFour: true);
+            Check("tetris: four full rows are held for the flash", held == 4 && tm7.Clearing && tm7.PendingRows.Count == 4 && tm7.Lines == 0 && !tm7.TryMove(1, 0));
+            int done = tm7.FinishClear();
+            Check("tetris: the held rows then go and score a Tetris", done == 4 && !tm7.Clearing && tm7.Lines == 4 && tm7.Score >= 1200 && tm7.Grid[19, 0] == 0);
+            var tm8 = new TetrisModel(9);
+            for (int cc = 0; cc < 10; cc++) tm8.Grid[19, cc] = 4;
+            Check("tetris: fewer than four rows clear at once, no hold", tm8.Lock(holdFour: true) == 1 && !tm8.Clearing);
 
             // ---- snake rules
             var sn = new SnakeModel(1);
@@ -208,8 +223,19 @@ namespace RevoBIM.Arcade
             bool ate = sn.Step();
             Check("snake: eating grows it by one and scores 10", ate && sn.Body.Count == 4 && sn.Score == 10 && !sn.Body.Contains(sn.Food));
             var wall = new SnakeModel(2);
+            wall.Turn(SnakeModel.Up);
             for (int k = 0; k < 40 && !wall.Over; k++) wall.Step();
-            Check("snake: hitting a wall ends the game", wall.Over);
+            Check("snake: hitting the wall away from a gap ends the game", wall.Over && wall.Body[0].Y == 1);
+            Check("snake: the wall rings the board with a gap mid-way along each side",
+                SnakeModel.IsWall(0, 0) && SnakeModel.IsWall(3, 0) && !SnakeModel.IsWall(SnakeModel.Cols / 2, 0)
+                && !SnakeModel.IsWall(0, SnakeModel.Rows / 2) && !SnakeModel.IsWall(SnakeModel.Cols - 1, SnakeModel.Rows / 2 + 1)
+                && !SnakeModel.IsWall(5, 5));
+            var through = new SnakeModel(4);   // heads right along the middle row, out through the right-hand gap
+            bool wrapped = false;
+            for (int k = 0; k < 20 && !through.Over; k++) { through.Food = (1, 1); through.Step(); wrapped |= through.Body[0].X == 0; }
+            Check("snake: out through a gap, in through the opposite side", wrapped && !through.Over);
+            Check("snake: food is never put on the wall",
+                Enumerable.Range(0, 300).All(seed => { var f = new SnakeModel(seed).Food; return !SnakeModel.IsWall(f.X, f.Y); }));
             var knot = new SnakeModel(3);
             knot.Food = (0, 0);
             for (int k = 0; k < 3; k++) { knot.Food = (knot.Body[0].X + 1, knot.Body[0].Y); knot.Step(); }   // grow to 6

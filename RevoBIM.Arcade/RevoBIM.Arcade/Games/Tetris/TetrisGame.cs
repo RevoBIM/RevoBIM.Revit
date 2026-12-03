@@ -8,8 +8,9 @@ namespace RevoBIM.Arcade.Games.Tetris
 {
     /// <summary>
     /// Tetris. The rules live in <see cref="TetrisModel"/>; this class owns the timing (gravity, soft
-    /// drop, lock delay, key repeat) and the drawing. Left/Right move, Up or X rotate, Z rotates back,
-    /// Down soft-drops, Space hard-drops.
+    /// drop, lock delay, key repeat, the four-row flash) and the drawing. Left/Right move, Space or X
+    /// rotate, Z rotates back, Down soft-drops (slowly enough to slide the piece at the last moment),
+    /// Up twice hard-drops. The level, top right, climbs every 10 lines or every minute of play.
     /// </summary>
     public sealed class TetrisGame : IArcadeGame
     {
@@ -35,7 +36,10 @@ namespace RevoBIM.Arcade.Games.Tetris
         }
 
         const double CellSize = 24, Pad = 12, PanelX = Pad + TetrisModel.Cols * CellSize + 18;
-        const double Das = 0.16, Arr = 0.045, SoftInterval = 0.04, LockDelay = 0.45;
+        // Soft drop is 10 rows a second, not a plunge: there is time to slide the piece over at the last moment,
+        // and the lock delay still runs once it touches down.
+        const double Das = 0.16, Arr = 0.045, SoftInterval = 0.10, LockDelay = 0.45;
+        const double FlashSeconds = 0.75, FlashToggle = 0.09, CalloutSeconds = 1.4;
         const int MaxLockResets = 15;
 
         static readonly string[] PieceBrush =
@@ -48,13 +52,13 @@ namespace RevoBIM.Arcade.Games.Tetris
         Rectangle[,] _cells = new Rectangle[0, 0];
         int[,] _shown = new int[0, 0];
         readonly Rectangle[] _preview = new Rectangle[16];
-        TextBlock? _scoreText, _linesText, _levelText;
-        TextBlock? _again;
+        TextBlock? _scoreText, _linesText, _levelText, _speedText;
+        TextBlock? _again, _callout;
 
         const long DoubleTapMs = 320;
         long _lastUp;
-        double _fall, _lock, _hTimer, _hNext = Das;
-        int _hHeld, _lockResets, _paint, _bestAtStart;
+        double _fall, _lock, _hTimer, _hNext = Das, _flash, _calloutLeft;
+        int _hHeld, _lockResets, _paint, _bestAtStart, _levelShown = 1;
         bool _recorded, _overlay;
 
         public void Start(GameHost host)
@@ -74,15 +78,21 @@ namespace RevoBIM.Arcade.Games.Tetris
                     _shown[r, c] = -1;
                 }
 
-            Kit.Label(host, PanelX, Pad, "NEXT", 12, BrushKeys.Muted, true);
+            // the panel on the right, top down: level, then the scores, then what comes next
+            Kit.Label(host, PanelX, Pad, "LEVEL", 12, BrushKeys.Muted, true);
+            _levelText = Kit.Label(host, PanelX, Pad + 14, "1", 34, BrushKeys.Hero, true);
+            _speedText = Kit.Label(host, PanelX, Pad + 60, "", 10.5, BrushKeys.Muted);
+            Kit.Label(host, PanelX, 104, "SCORE", 12, BrushKeys.Muted, true);
+            _scoreText = Kit.Label(host, PanelX, 122, "0", 22, BrushKeys.Text, true);
+            Kit.Label(host, PanelX, 166, "LINES", 12, BrushKeys.Muted, true);
+            _linesText = Kit.Label(host, PanelX, 184, "0", 22, BrushKeys.Text, true);
+            Kit.Label(host, PanelX, 236, "NEXT", 12, BrushKeys.Muted, true);
             for (int i = 0; i < 16; i++)
-                _preview[i] = Kit.Rect(host, PanelX + (i % 4) * 20, Pad + 28 + (i / 4) * 20, 18, 18, BrushKeys.Card, 3);
-            Kit.Label(host, PanelX, 150, "SCORE", 12, BrushKeys.Muted, true);
-            _scoreText = Kit.Label(host, PanelX, 168, "0", 22, BrushKeys.Text, true);
-            Kit.Label(host, PanelX, 216, "LINES", 12, BrushKeys.Muted, true);
-            _linesText = Kit.Label(host, PanelX, 234, "0", 22, BrushKeys.Text, true);
-            Kit.Label(host, PanelX, 282, "LEVEL", 12, BrushKeys.Muted, true);
-            _levelText = Kit.Label(host, PanelX, 300, "1", 22, BrushKeys.Text, true);
+                _preview[i] = Kit.Rect(host, PanelX + (i % 4) * 20, 262 + (i / 4) * 20, 18, 18, BrushKeys.Card, 3);
+
+            // "TETRIS!" / "LEVEL 3" call-out across the grid, hidden until something happens
+            _callout = AddCentred(host, Pad + TetrisModel.Rows * CellSize / 2.0 - 24, "", 30, BrushKeys.Hero, TetrisModel.Cols * CellSize);
+            _callout.Opacity = 0;
 
             host.Loop.Tick += OnFrame;
             host.Input.Pressed += OnKey;
@@ -109,7 +119,7 @@ namespace RevoBIM.Arcade.Games.Tetris
 
         void OnKey(WKey key)
         {
-            if (_model.Over) return;
+            if (_model.Over || _model.Clearing) return;
             switch (key)
             {
                 case WKey.Space: case WKey.X:
@@ -122,7 +132,7 @@ namespace RevoBIM.Arcade.Games.Tetris
                     // Double tap sends the piece to the bottom. One tap does nothing, so a stray press
                     // never costs a piece.
                     long now = Environment.TickCount64;
-                    if (now - _lastUp <= DoubleTapMs) { _lastUp = 0; Landed(_model.HardDrop()); }
+                    if (now - _lastUp <= DoubleTapMs) { _lastUp = 0; Landed(_model.HardDrop(holdFour: true)); }
                     else _lastUp = now;
                     break;
             }
@@ -137,7 +147,28 @@ namespace RevoBIM.Arcade.Games.Tetris
         void Landed(int cleared)
         {
             _fall = 0; _lock = 0; _lockResets = 0;
-            if (_model.Over) GameOver();
+            if (_model.Clearing)
+            {
+                // four rows at once: they flash, then go (see Update)
+                _flash = 0;
+                ShowCallout("TETRIS!", BrushKeys.Hero);
+                return;
+            }
+            AfterClear();
+        }
+
+        void AfterClear()
+        {
+            if (_model.Over) { GameOver(); return; }
+            if (_model.Level > _levelShown) { _levelShown = _model.Level; ShowCallout("LEVEL " + _model.Level, BrushKeys.Green); }
+        }
+
+        void ShowCallout(string text, string brush)
+        {
+            if (_callout == null || _host == null) return;
+            _callout.Text = text;
+            _host.Text(_callout, brush);
+            _calloutLeft = CalloutSeconds;
         }
 
         void GameOver() => RecordScore();
@@ -154,6 +185,20 @@ namespace RevoBIM.Arcade.Games.Tetris
         void Update(double dt)
         {
             var input = _host!.Input;
+
+            if (_calloutLeft > 0) _calloutLeft = Math.Max(0, _calloutLeft - dt);
+
+            // a four-row clear holds everything while its rows flash
+            if (_model.Clearing)
+            {
+                _flash += dt;
+                if (_flash >= FlashSeconds) { _model.FinishClear(); _flash = 0; AfterClear(); }
+                return;
+            }
+
+            // play time brings the level up too: a minute a level
+            _model.Tick(dt);
+            if (_model.Level > _levelShown) { _levelShown = _model.Level; ShowCallout("LEVEL " + _model.Level, BrushKeys.Green); }
 
             // sideways: one step on the press, then repeat after a short hold
             int dir = (input.Left ? -1 : 0) + (input.Right ? 1 : 0);
@@ -186,7 +231,7 @@ namespace RevoBIM.Arcade.Games.Tetris
             {
                 _fall = 0;   // no stored-up gravity to spend the moment the piece is free again
                 _lock += dt;
-                if (_lock >= LockDelay) Landed(_model.Lock());
+                if (_lock >= LockDelay) Landed(_model.Lock(holdFour: true));
             }
             else _lock = 0;
         }
@@ -203,7 +248,7 @@ namespace RevoBIM.Arcade.Games.Tetris
             for (int r = 0; r < TetrisModel.Rows; r++)
                 for (int c = 0; c < TetrisModel.Cols; c++) show[r, c] = _model.Grid[r, c];
 
-            if (!_model.Over)
+            if (!_model.Over && !_model.Clearing)
             {
                 int landing = _model.LandingY();
                 foreach (var (cx, cy) in TetrisModel.CellsOf(_model.Piece, _model.Rotation))
@@ -230,10 +275,28 @@ namespace RevoBIM.Arcade.Games.Tetris
                     cell.Opacity = v < 0 ? 0.28 : 1.0;
                 }
 
+            // the four rows of a Tetris flash white and gold, fading as they go
+            if (_model.Clearing)
+            {
+                bool lit = ((int)(_flash / FlashToggle)) % 2 == 0;
+                double fade = 1.0 - 0.7 * Math.Min(1, _flash / FlashSeconds);
+                foreach (int r in _model.PendingRows)
+                    for (int c = 0; c < TetrisModel.Cols; c++)
+                    {
+                        Kit.Refill(_cells[r, c], lit ? BrushKeys.Text : BrushKeys.Hero);
+                        _cells[r, c].Opacity = fade;
+                        _shown[r, c] = int.MinValue;   // repaint properly once the rows are gone
+                    }
+            }
+
+            if (_callout != null) _callout.Opacity = Math.Min(1, _calloutLeft / 0.4);
+
             DrawPreview();
             _scoreText!.Text = _model.Score.ToString();
             _linesText!.Text = _model.Lines.ToString();
             _levelText!.Text = _model.Level.ToString();
+            _speedText!.Text = _model.Level >= TetrisModel.MaxLevel ? "top speed"
+                : $"next: {Math.Max(1, _model.Level * 10 - _model.Lines)} lines or {Math.Max(1, (int)Math.Ceiling(_model.Level * TetrisModel.LevelSeconds - _model.Elapsed))} s";
             host.SetStatus($"Score {_model.Score}    Lines {_model.Lines}    Level {_model.Level}    Best {Math.Max(_bestAtStart, _model.Score)}");
 
             if (_model.Over) DrawOver();

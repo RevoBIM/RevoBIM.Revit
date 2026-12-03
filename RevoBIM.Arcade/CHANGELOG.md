@@ -1,5 +1,13 @@
 # RevoBIM Arcade — changelog
 
+## 0.3.0 - 2026-12-03 - High scores beside the game, Tetris levels, walled Snake
+
+- **High scores.** The open game's top 10 sit in a panel to the right of the board, best first; a score you have just set shows in orange. The window opens wider (980 x 580) to make room.
+- **Tetris levels.** The level is at the top of the right-hand panel, above the score, with how far it is to the next. It goes up every 10 lines or every minute of play, whichever comes first (top level 20), and each level falls faster. "LEVEL n" shows across the grid as it goes up.
+- **Tetris four-row clear.** Four rows at once flash white and gold for a moment, with "TETRIS!" across the grid, then disappear.
+- **Tetris soft drop.** Holding Down now drops 10 rows a second (was 25), so there is time to slide the piece over at the last moment; the lock delay still runs once it lands.
+- **Snake walls.** A wall runs round the board with a three-cell gap in the middle of each side. Running into the wall ends the game; going out through a gap brings the snake back in through the gap on the opposite side.
+
 ## 0.2.2 - 2026-11-15 - Cleaner picker
 
 - **Picker.** Colourful, shaded icons (drawn in code, IconKit); no title or help text, just the game cards. The default-game star sits on the right of each card; the pill button and the header star are gone.
