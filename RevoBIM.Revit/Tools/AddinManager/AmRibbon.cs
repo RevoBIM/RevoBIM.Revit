@@ -322,6 +322,34 @@ namespace RevoBIM.Tools.AddinManager
             return AW.ComponentManager.QuickAccessToolBar;
         }
 
+        /// <summary>
+        /// The click handler of a toolbar copy. Revit's own handler, borrowed from the ribbon button, only answers for the
+        /// button it was made for, so a copy carrying it is shown greyed out: this one runs the command as the panel does.
+        /// </summary>
+        private sealed class QatCommand : System.Windows.Input.ICommand
+        {
+            private readonly AmItem item;
+            public QatCommand(AmItem item) { this.item = item; }
+
+            public event EventHandler CanExecuteChanged { add { } remove { } }
+
+            public bool CanExecute(object parameter) { return true; }
+
+            public void Execute(object parameter)
+            {
+                try
+                {
+                    string message;
+                    if (!Launch(item, out message)) AmCore.Log("qat: click on " + item.Title + " - " + message);
+                    else AmCore.Log("qat: clicked " + item.Title);
+                }
+                catch (Exception err)
+                {
+                    AmCore.LogException("qat/click", err);
+                }
+            }
+        }
+
         private static bool QatHolds(string commandId)
         {
             try
@@ -329,7 +357,18 @@ namespace RevoBIM.Tools.AddinManager
                 AW.ToolBars.QuickAccessToolBarSource bar = Qat();
                 if (bar == null || commandId.Length == 0) return false;
                 foreach (AW.RibbonItem entry in bar.Items.ToList())
-                    if (entry.Id == commandId) return true;
+                {
+                    if (entry.Id != commandId) continue;
+                    // a copy from before 1.2.1 carries Revit's handler and is greyed out: take it off so a working one goes on
+                    var command = entry as AW.RibbonCommandItem;
+                    if (command != null && !(command.CommandHandler is QatCommand))
+                    {
+                        bar.Items.Remove(entry);
+                        AmCore.Log("qat: replaced an old greyed-out copy of " + command.Text);
+                        continue;
+                    }
+                    return true;
+                }
             }
             catch (Exception err)
             {
@@ -358,15 +397,22 @@ namespace RevoBIM.Tools.AddinManager
                     return false;
                 }
                 var source = item.Ribbon as AW.RibbonCommandItem;
-                var clone = new AW.RibbonButton { Id = id, Text = item.Title, ShowText = false, ShowImage = true };
+                var clone = new AW.RibbonButton
+                {
+                    Id = id,
+                    Text = item.Title,
+                    ShowText = false,
+                    ShowImage = true,
+                    IsEnabled = true,
+                    CommandHandler = new QatCommand(item),
+                };
                 if (source != null)
                 {
                     clone.Image = source.Image;
                     clone.LargeImage = source.LargeImage;
                     clone.ToolTip = source.ToolTip;
-                    clone.CommandHandler = source.CommandHandler;
-                    clone.CommandParameter = source.CommandParameter;
                 }
+                if (clone.Image == null) clone.Image = item.Icon;
                 bar.Items.Add(clone);
             }
             catch (Exception err)

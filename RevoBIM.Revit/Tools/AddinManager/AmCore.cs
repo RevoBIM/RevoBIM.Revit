@@ -14,7 +14,7 @@ namespace RevoBIM.Tools.AddinManager
     /// </summary>
     internal static class AmCore
     {
-        public const string Version = "1.2.0";
+        public const string Version = "1.2.1";
         public const string ToolName = "Addin Manager";
         public const string SettingsName = "addin_manager.txt";
         public const string DebugName = "addin_manager_debug.txt";
