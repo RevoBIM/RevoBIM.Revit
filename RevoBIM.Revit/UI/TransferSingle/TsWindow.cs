@@ -669,13 +669,83 @@ namespace RevoBIM.UI.TransferSingle
                 SetBusy(false);
                 RevoChrome.Later(Win, () =>
                 {
-                    if (!AskPublish(scan, options))
+                    if (!AskDefaultSet(pb, options) || !AskPublish(scan, options))
                     {
                         TsLog.Write("run: cancelled at a publish question");
                         return;
                     }
                     StartRun(batches, targetDocs, options);
                 });
+            });
+        }
+
+        /// <summary>
+        /// The set that becomes the target's default view/sheet set: the only one transferred, or the one picked here when
+        /// several are. False when the pick is cancelled (the transfer is then cancelled too).
+        /// </summary>
+        private bool AskDefaultSet(TsBatch pb, TsOptions options)
+        {
+            List<string> sets = pb.Items.Where(i => i.Kind == TsKind.ViewSheetSet).Select(i => i.Key).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (sets.Count == 0) return true;
+            if (sets.Count == 1)
+            {
+                options.DefaultSet = sets[0];
+                return true;
+            }
+            string pick = new TsChooseWindow(this, "Choose the default view/sheet set",
+                sets.Count + " view/sheet sets are being transferred. Choose the one that becomes the default set in the target " +
+                "(the current set for Print and Export, and the one to tick in Publish Settings afterwards).\n\nClose this box to cancel the transfer.",
+                sets, "Make default").Ask();
+            TsLog.Write("ask: default set -> " + (pick ?? "(cancelled)"));
+            if (pick == null) return false;
+            options.DefaultSet = pick;
+            return true;
+        }
+
+        /// <summary>
+        /// After a transfer that made a default set: Revit's own Publish Settings dialog opens on the active model, so the
+        /// user ticks that set and unticks the rest (Revit gives add-ins no access to those ticks). A target that is not
+        /// the active model is named instead.
+        /// </summary>
+        private void OpenPublishSettings(TsResult result)
+        {
+            List<TsTargetResult> made = result.Targets.Where(t => !string.IsNullOrEmpty(t.DefaultSet)).ToList();
+            if (made.Count == 0) return;
+            Raise("publish settings", app =>
+            {
+                uiapp = app;
+                Document active = app.ActiveUIDocument == null ? null : app.ActiveUIDocument.Document;
+                TsTargetResult here = active == null ? null : made.FirstOrDefault(t => t.Title == active.Title);
+                List<TsTargetResult> elsewhere = made.Where(t => !ReferenceEquals(t, here)).ToList();
+                bool posted = false;
+                if (here != null)
+                {
+                    try
+                    {
+                        RevitCommandId id = RevitCommandId.LookupPostableCommandId(PostableCommand.PublishSettings);
+                        if (id != null && app.CanPostCommand(id))
+                        {
+                            app.PostCommand(id);
+                            posted = true;
+                        }
+                    }
+                    catch (Exception err)
+                    {
+                        TsLog.Write("publish settings: could not open: " + err.Message);
+                    }
+                }
+                TsLog.Write("publish settings: " + (posted ? "opened on '" + here.Title + "'" : "not opened") +
+                            (elsewhere.Count > 0 ? ", not active: " + string.Join(", ", elsewhere.Select(t => t.Title)) : ""));
+                if (posted && elsewhere.Count == 0) return;
+                var text = new StringBuilder();
+                if (here != null && !posted)
+                    elsewhere.Insert(0, here);
+                foreach (TsTargetResult t in elsewhere)
+                    text.Append("   ").Append(t.Title).Append(": tick '").Append(t.DefaultSet).Append("'\n");
+                string body = (posted ? "Publish Settings is opening for " + here.Title + ". " : "") +
+                              "In these models, open Collaborate > Publish Settings, tick the default set and untick the others " +
+                              "(Revit gives add-ins no access to those ticks):\n\n" + text;
+                RevoChrome.Later(Win, () => TsDialogs.Alert(this, "Publish Settings", body, "Orange"));
             });
         }
 
@@ -775,6 +845,7 @@ namespace RevoBIM.UI.TransferSingle
                     publishTab.Tree.ClearAll();
                     SelectionChanged();
                     TsLog.Write("run: result shown, ticks cleared");
+                    OpenPublishSettings(result);
                 });
             });
         }
@@ -808,13 +879,17 @@ namespace RevoBIM.UI.TransferSingle
                 lines.Add("   Added " + t.Count(TsStatus.Added) + "    Updated " + t.Count(TsStatus.Updated) +
                           (t.Count(TsStatus.Used) > 0 ? "    Used existing " + t.Count(TsStatus.Used) : "") +
                           "    Skipped " + t.Count(TsStatus.Skipped) + "    Failed " + t.Count(TsStatus.Failed));
+                if (!string.IsNullOrEmpty(t.DefaultSet)) lines.Add("   Default view/sheet set: '" + t.DefaultSet + "'");
                 AddSection(lines, "Failed", t.Lines.Where(l => l.Status == TsStatus.Failed).ToList(), 40);
                 AddSection(lines, "Skipped", t.Lines.Where(l => l.Status == TsStatus.Skipped).ToList(), 15);
                 AddSection(lines, "Done, with a note", t.Lines.Where(l => (l.Status == TsStatus.Added || l.Status == TsStatus.Updated) && l.Note.Length > 0).ToList(), 15);
                 lines.Add("");
             }
             lines.Add("Took " + r.Seconds.ToString("0.0") + " s. Undo \"RevoBIM Transfer Single\" in a model takes its transfer back " +
-                      "(a family reloaded over an existing one is its own undo step). Press OK to go back to the tool; the ticks are cleared.");
+                      "(a family reloaded over an existing one is its own undo step). Press OK to go back to the tool; the ticks are cleared." +
+                      (r.Targets.Any(t => !string.IsNullOrEmpty(t.DefaultSet))
+                          ? "\n\nAfter OK, Revit's Publish Settings opens: tick the default set and untick the others there."
+                          : ""));
             TsDialogs.Alert(this, title, string.Join("\n", lines), brush);
         }
 

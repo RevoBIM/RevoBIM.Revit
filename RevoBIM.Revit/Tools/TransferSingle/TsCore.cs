@@ -195,7 +195,7 @@ namespace RevoBIM.Tools.TransferSingle
     /// <summary>Reading the open models: the documents, the settings tree and the families tree.</summary>
     public static class TsCore
     {
-        public const string Version = "1.5.0";
+        public const string Version = "1.6.0";
         public const string ViewsHeading = "Views";
 
         public const string PublishGroup = "Publish Settings";

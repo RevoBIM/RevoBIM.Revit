@@ -268,6 +268,63 @@ namespace RevoBIM.UI.TransferSingle
         }
     }
 
+    /// <summary>Pick one of several names from a list (Message.xaml with a list under the text). Secondary dialog: no egg.</summary>
+    internal sealed class TsChooseWindow : ThemedWindow
+    {
+        private readonly ListBox list;
+        private string picked;
+
+        public TsChooseWindow(ThemedWindow owner, string title, string body, IList<string> names, string okText)
+            : base(TsUi.Config, "Message.xaml", owner)
+        {
+            LoadIcon(Find<Image>("msg_icon"), TsUi.IconResource);
+            SetText("title_text", title);
+            var bodyBox = Find<TextBox>("body_text");
+            if (bodyBox != null) bodyBox.Text = body;
+            list = new ListBox { MaxHeight = 260, Margin = new Thickness(0, 10, 0, 0), BorderThickness = new Thickness(1) };
+            list.SetResourceReference(Control.BackgroundProperty, "FieldBg");
+            list.SetResourceReference(Control.ForegroundProperty, "Text");
+            list.SetResourceReference(Control.BorderBrushProperty, "Edge");
+            foreach (string n in names) list.Items.Add(new ListBoxItem { Content = n, Padding = new Thickness(6, 3, 6, 3) });
+            list.SelectedIndex = 0;
+            var host = bodyBox == null ? null : bodyBox.Parent as Panel;
+            if (host != null) host.Children.Insert(host.Children.IndexOf(bodyBox) + 1, list);
+
+            var panel = Find<Panel>("buttons_panel");
+            var cancel = new Button { Content = new TextBlock { Text = "Cancel" }, Margin = new Thickness(8, 0, 0, 0), MinWidth = 90 };
+            cancel.Click += (s, a) => Win.Close();
+            var ok = new Button { Content = new TextBlock { Text = okText }, Margin = new Thickness(8, 0, 0, 0), MinWidth = 90, IsDefault = true };
+            ok.SetResourceReference(FrameworkElement.StyleProperty, "GreenBtn");
+            ok.Click += (s, a) => Take();
+            list.MouseDoubleClick += (s, a) => Take();
+            panel.Children.Add(cancel);
+            panel.Children.Add(ok);
+        }
+
+        private void Take()
+        {
+            var item = list.SelectedItem as ListBoxItem;
+            if (item == null) return;
+            picked = item.Content as string;
+            Win.Close();
+        }
+
+        protected override void OnKey(KeyEventArgs args, Key key, bool ctrl, bool shift)
+        {
+            if (key != Key.Escape) return;
+            picked = null;
+            Win.Close();
+            args.Handled = true;
+        }
+
+        /// <summary>The chosen name, or null when the box was closed or cancelled.</summary>
+        public string Ask()
+        {
+            Win.ShowDialog();
+            return picked;
+        }
+    }
+
     internal static class TsDialogs
     {
         public static void Alert(ThemedWindow owner, string title, string body, string titleBrush = null)

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
@@ -61,6 +61,9 @@ namespace RevoBIM.Tools.TransferSingle
     {
         /// <summary>Replace what already exists in the target under the same name (otherwise it is left alone).</summary>
         public bool Replace;
+
+        /// <summary>Publish tab: the source set (by name) that becomes the target's default (current) view/sheet set.</summary>
+        public string DefaultSet;
 
         /// <summary>Publish tab: the answer per name clash, under <see cref="NameKey"/>.</summary>
         public readonly Dictionary<string, TsNameChoice> Names = new Dictionary<string, TsNameChoice>(StringComparer.OrdinalIgnoreCase);
@@ -127,6 +130,8 @@ namespace RevoBIM.Tools.TransferSingle
     public sealed class TsTargetResult
     {
         public string Title;
+        /// <summary>The view/sheet set (its name in the target) made the default set there, null when none was.</summary>
+        public string DefaultSet;
         public readonly List<TsLine> Lines = new List<TsLine>();
 
         public int Count(TsStatus s)
@@ -257,6 +262,8 @@ namespace RevoBIM.Tools.TransferSingle
         {
             public Document Src, Tgt;
             public TsOptions Opt;
+            /// <summary>The set made current by the last kind run (its name in the target).</summary>
+            public string MadeCurrent;
             private readonly Dictionary<TsKind, Dictionary<string, Element>> indexes = new Dictionary<TsKind, Dictionary<string, Element>>();
             private readonly Dictionary<TsKind, Dictionary<ElementId, string>> srcKeys = new Dictionary<TsKind, Dictionary<ElementId, string>>();
 
@@ -442,6 +449,7 @@ namespace RevoBIM.Tools.TransferSingle
             var outcomes = new List<KeyValuePair<TsItem, Outcome>>();
             TransactionStatus status = TransactionStatus.Uninitialized;
             string commitError = null;
+            ctx.MadeCurrent = null;
             using (var t = new Transaction(ctx.Tgt, "RevoBIM Transfer Single - " + TsCore.KindLabel(kind)))
             {
                 try
@@ -463,6 +471,7 @@ namespace RevoBIM.Tools.TransferSingle
                 TsLog.Write("run: " + kind + " did not commit (" + (commitError ?? status.ToString()) + "), retrying item by item");
                 outcomes.Clear();
                 ctx.ForgetAll();
+                ctx.MadeCurrent = null;
                 // the views copied in that rolled-back transaction are gone; the sets' own retry keeps what the views phase made
                 if (kind == TsKind.PublishView) ctx.ViewMap.Clear();
                 retried = true;
@@ -474,10 +483,12 @@ namespace RevoBIM.Tools.TransferSingle
                         try
                         {
                             Start(t);
+                            string before = ctx.MadeCurrent;
                             o = ApplyGuarded(ctx, item);
                             TransactionStatus s = t.Commit();
                             if (s != TransactionStatus.Committed && o.Status != TsStatus.Failed && o.Status != TsStatus.Skipped)
                                 o = Outcome.Of(TsStatus.Failed, "Revit refused the change (" + s + ")");
+                            if (s != TransactionStatus.Committed) ctx.MadeCurrent = before;
                         }
                         catch (Exception err)
                         {
@@ -489,6 +500,7 @@ namespace RevoBIM.Tools.TransferSingle
                 }
             }
 
+            if (ctx.MadeCurrent != null) tr.DefaultSet = ctx.MadeCurrent;
             foreach (KeyValuePair<TsItem, Outcome> kv in outcomes)
             {
                 if (kv.Value.Reload) reloads.Add(new Reload { Source = source, Item = kv.Key, Target = ctx.Tgt, Result = tr });
@@ -1222,25 +1234,30 @@ namespace RevoBIM.Tools.TransferSingle
             if (existing != null) vss.Save();
             else vss.SaveAs(name);
             ctx.Forget(TsKind.ViewSheetSet);
-            // the transferred set becomes the target's current one (Print and Export pick it up)
+            // the set chosen as default (the only one, or the one picked before the run) becomes the target's current set
             bool current = false;
-            try
+            bool isDefault = string.IsNullOrEmpty(ctx.Opt.DefaultSet) || string.Equals(ctx.Opt.DefaultSet, item.Key, StringComparison.OrdinalIgnoreCase);
+            if (isDefault)
             {
-                var saved = ctx.Find(TsKind.ViewSheetSet, name) as ViewSheetSet;
-                if (saved != null)
+                try
                 {
-                    pm.PrintRange = PrintRange.Select;
-                    pm.ViewSheetSetting.CurrentViewSheetSet = saved;
-                    current = true;
+                    var saved = ctx.Find(TsKind.ViewSheetSet, name) as ViewSheetSet;
+                    if (saved != null)
+                    {
+                        pm.PrintRange = PrintRange.Select;
+                        pm.ViewSheetSetting.CurrentViewSheetSet = saved;
+                        ctx.MadeCurrent = name;
+                        current = true;
+                    }
                 }
-            }
-            catch (Exception err)
-            {
-                TsLog.Write("run: could not make set '" + name + "' current: " + err.Message);
+                catch (Exception err)
+                {
+                    TsLog.Write("run: could not make set '" + name + "' current: " + err.Message);
+                }
             }
             string note = set.Size + " of " + wanted + " views/sheets" + (missing > 0 ? " (" + missing + " left out)" : "") +
                           (existing != null ? ", overwritten" : name != item.Key ? ", added as '" + name + "'" : "") +
-                          (current ? ", now the current set" : "");
+                          (current ? ", now the default set" : "");
             return Outcome.Of(existing != null ? TsStatus.Updated : TsStatus.Added, note);
         }
 
