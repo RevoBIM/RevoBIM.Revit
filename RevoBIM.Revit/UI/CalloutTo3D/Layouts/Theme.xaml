@@ -2,28 +2,28 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
   <!-- ===================== brushes: overwritten at run time ===================== -->
-  <SolidColorBrush x:Key="WindowBrush" Color="#232326"/>
-  <SolidColorBrush x:Key="CardBrush" Color="#2B2B2E"/>
-  <SolidColorBrush x:Key="FieldBrush" Color="#1C1C1F"/>
-  <SolidColorBrush x:Key="BarBrush" Color="#1C1C1F"/>
-  <SolidColorBrush x:Key="EdgeBrush" Color="#3E3E42"/>
-  <SolidColorBrush x:Key="FrameBrush" Color="#4A4A50"/>
-  <SolidColorBrush x:Key="TextBrush" Color="#E4E4E4"/>
-  <SolidColorBrush x:Key="MutedBrush" Color="#9A9A9E"/>
-  <SolidColorBrush x:Key="BlueBrush" Color="#4FA3E3"/>
+  <SolidColorBrush x:Key="WindowBrush" Color="#3C4454"/>
+  <SolidColorBrush x:Key="CardBrush" Color="#353D4B"/>
+  <SolidColorBrush x:Key="FieldBrush" Color="#2D3441"/>
+  <SolidColorBrush x:Key="BarBrush" Color="#222933"/>
+  <SolidColorBrush x:Key="EdgeBrush" Color="#4A5464"/>
+  <SolidColorBrush x:Key="FrameBrush" Color="#515C6B"/>
+  <SolidColorBrush x:Key="TextBrush" Color="#EEF0F4"/>
+  <SolidColorBrush x:Key="MutedBrush" Color="#ACB2B9"/>
+  <SolidColorBrush x:Key="BlueBrush" Color="#5AAEEB"/>
   <SolidColorBrush x:Key="OrangeBrush" Color="#E8912D"/>
   <SolidColorBrush x:Key="GreenBrush" Color="#3FA75A"/>
   <SolidColorBrush x:Key="GreenHoverBrush" Color="#4EC06D"/>
   <SolidColorBrush x:Key="RedBrush" Color="#D9534F"/>
-  <SolidColorBrush x:Key="SelectionBrush" Color="#2B5473"/>
-  <SolidColorBrush x:Key="HoverBrush" Color="#33333A"/>
-  <SolidColorBrush x:Key="RowBrush" Color="#2B2B2E"/>
-  <SolidColorBrush x:Key="RowAltBrush" Color="#27272A"/>
-  <SolidColorBrush x:Key="GridLineBrush" Color="#38383D"/>
+  <SolidColorBrush x:Key="SelectionBrush" Color="#3A7392"/>
+  <SolidColorBrush x:Key="HoverBrush" Color="#444E5E"/>
+  <SolidColorBrush x:Key="RowBrush" Color="#353D4B"/>
+  <SolidColorBrush x:Key="RowAltBrush" Color="#39414F"/>
+  <SolidColorBrush x:Key="GridLineBrush" Color="#4A5464"/>
   <!-- all but invisible, and the point is that it is still hit testable -->
   <SolidColorBrush x:Key="TransparentHitBrush" Color="#01000000"/>
-  <SolidColorBrush x:Key="PreviewInkBrush" Color="#9A9A9E"/>
-  <SolidColorBrush x:Key="PreviewFillBrush" Color="#1C1C1F"/>
+  <SolidColorBrush x:Key="PreviewInkBrush" Color="#ACB2B9"/>
+  <SolidColorBrush x:Key="PreviewFillBrush" Color="#2D3441"/>
 
   <!-- ===================== text ===================== -->
   <Style x:Key="TitleText" TargetType="TextBlock">

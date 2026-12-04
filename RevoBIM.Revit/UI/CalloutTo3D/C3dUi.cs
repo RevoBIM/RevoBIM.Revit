@@ -23,17 +23,21 @@ using Visibility = System.Windows.Visibility;
 
 namespace RevoBIM.UI.CalloutTo3D
 {
-    /// <summary>The two palettes, written onto a window's own resources. Port of theme.py.</summary>
+    /// <summary>
+    /// The two palettes, written onto a window's own resources. Port of theme.py, but the dark palette is the
+    /// RevoBIM house slate (the one Tag All, Workset Management, Auto RevCloud and the rest use), not the
+    /// pyRevit original's neutral grey.
+    /// </summary>
     internal static class C3dTheme
     {
         private static readonly Dictionary<string, string> Dark = new Dictionary<string, string>
         {
-            { "WindowBrush", "#232326" }, { "CardBrush", "#2B2B2E" }, { "FieldBrush", "#1C1C1F" }, { "BarBrush", "#1C1C1F" },
-            { "EdgeBrush", "#3E3E42" }, { "FrameBrush", "#4A4A50" }, { "TextBrush", "#E4E4E4" }, { "MutedBrush", "#9A9A9E" },
-            { "BlueBrush", "#4FA3E3" }, { "OrangeBrush", "#E8912D" }, { "GreenBrush", "#3FA75A" }, { "GreenHoverBrush", "#4EC06D" },
-            { "RedBrush", "#D9534F" }, { "SelectionBrush", "#2B5473" }, { "HoverBrush", "#33333A" }, { "RowBrush", "#2B2B2E" },
-            { "RowAltBrush", "#27272A" }, { "GridLineBrush", "#38383D" }, { "TransparentHitBrush", "#01000000" },
-            { "PreviewInkBrush", "#9A9A9E" }, { "PreviewFillBrush", "#1C1C1F" },
+            { "WindowBrush", "#3C4454" }, { "CardBrush", "#353D4B" }, { "FieldBrush", "#2D3441" }, { "BarBrush", "#222933" },
+            { "EdgeBrush", "#4A5464" }, { "FrameBrush", "#515C6B" }, { "TextBrush", "#EEF0F4" }, { "MutedBrush", "#ACB2B9" },
+            { "BlueBrush", "#5AAEEB" }, { "OrangeBrush", "#E8912D" }, { "GreenBrush", "#3FA75A" }, { "GreenHoverBrush", "#4EC06D" },
+            { "RedBrush", "#D9534F" }, { "SelectionBrush", "#3A7392" }, { "HoverBrush", "#444E5E" }, { "RowBrush", "#353D4B" },
+            { "RowAltBrush", "#39414F" }, { "GridLineBrush", "#4A5464" }, { "TransparentHitBrush", "#01000000" },
+            { "PreviewInkBrush", "#ACB2B9" }, { "PreviewFillBrush", "#2D3441" },
         };
 
         private static readonly Dictionary<string, string> Light = new Dictionary<string, string>

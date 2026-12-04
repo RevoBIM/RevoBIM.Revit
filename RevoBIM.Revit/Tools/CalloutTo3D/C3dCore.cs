@@ -15,7 +15,7 @@ namespace RevoBIM.Tools.CalloutTo3D
     /// </summary>
     public static class C3dCore
     {
-        public const string Version = "2.7.1";
+        public const string Version = "2.7.2";
         public const string ToolName = "Callout to 3D";
         public const int SettingsVersion = 5;
         public const double MmPerFt = 304.8;

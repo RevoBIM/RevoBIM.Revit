@@ -15,7 +15,7 @@ namespace RevoBIM.UI.CalloutTo3D
     {
         public const double Pad = 26.0;
 
-        public static Brush BrushOf(FrameworkElement canvas, string key, string fallback = "#9A9A9E")
+        public static Brush BrushOf(FrameworkElement canvas, string key, string fallback = "#ACB2B9")
         {
             try
             {
@@ -91,10 +91,10 @@ namespace RevoBIM.UI.CalloutTo3D
             double width = canvas.ActualWidth, height = canvas.ActualHeight;
             if (width < 40 || height < 40) return;
 
-            Brush ink = BrushOf(canvas, "PreviewInkBrush", "#9A9A9E");
-            Brush blue = BrushOf(canvas, "BlueBrush", "#4FA3E3");
+            Brush ink = BrushOf(canvas, "PreviewInkBrush", "#ACB2B9");
+            Brush blue = BrushOf(canvas, "BlueBrush", "#5AAEEB");
             Brush orange = BrushOf(canvas, "OrangeBrush", "#E8912D");
-            Brush muted = BrushOf(canvas, "MutedBrush", "#9A9A9E");
+            Brush muted = BrushOf(canvas, "MutedBrush", "#ACB2B9");
 
             if (extents == null)
             {
