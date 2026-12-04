@@ -807,7 +807,12 @@ namespace RevoBIM.UI.ProSheets
                     box.ToolTip = "Include or leave out every drawing showing on this tab";
                     box.Click += HeaderTickCore;
                     HeaderTick = box;
-                    tickColumn.Header = UnderBlock(box, colId);
+                    // The fold arrow over the tick (1.57.0).
+                    box.HorizontalAlignment = HorizontalAlignment.Center;
+                    var stack = new StackPanel { Orientation = Orientation.Vertical };
+                    stack.Children.Add(DetailsToggle());
+                    stack.Children.Add(box);
+                    tickColumn.Header = UnderBlock(stack, colId);
                     PaintTicks();
                     return tickColumn;
                 }

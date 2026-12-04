@@ -483,6 +483,109 @@ namespace RevoBIM.UI.ProSheets
             }
         }
 
+        // The table's own size steps (1.57.0): wider than the window's, since
+        // only the data scales.
+        public static readonly double[] GridZoomSteps = { 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.25, 1.4, 1.6, 1.8, 2.0 };
+
+        public static double GridZoomStep(double value, int direction)
+        {
+            if (direction == 0) return 1.0;
+            if (direction > 0)
+            {
+                var bigger = GridZoomSteps.Where(one => one > value + 0.001).ToList();
+                return bigger.Count > 0 ? bigger[0] : GridZoomSteps[GridZoomSteps.Length - 1];
+            }
+            var smaller = GridZoomSteps.Where(one => one < value - 0.001).ToList();
+            return smaller.Count > 0 ? smaller[smaller.Count - 1] : GridZoomSteps[0];
+        }
+
+        /// <summary>
+        /// - and + over one tab's table (1.57.0): the data section bigger or
+        /// smaller, the toolbars left as they are. A LayoutTransform on host
+        /// (the grid, or the grid with its overlays), so the table lays out at
+        /// the new size and its scroll bars stay right. Ctrl + mouse wheel over
+        /// the table does the same. Kept in settings under key.
+        /// </summary>
+        public class GridZoom
+        {
+            public FrameworkElement Host;
+            public PsConfig.Settings Settings;
+            public string Key;
+            public double Scale = 1.0;
+            public ContentControl Label;
+
+            public GridZoom(FrameworkElement host, PsConfig.Settings settings, string key,
+                            System.Windows.Controls.Primitives.ButtonBase outButton, ContentControl label,
+                            System.Windows.Controls.Primitives.ButtonBase inButton)
+            {
+                Host = host;
+                Settings = settings;
+                Key = key;
+                Label = label;
+                try
+                {
+                    string saved = settings != null ? settings.Text(key, "1") : "1";
+                    if (TryPyFloat(string.IsNullOrEmpty(saved) ? "1" : saved, out double number))
+                        Scale = Math.Max(GridZoomSteps[0], Math.Min(GridZoomSteps[GridZoomSteps.Length - 1], number));
+                }
+                catch (Exception)
+                {
+                    Scale = 1.0;
+                }
+                try
+                {
+                    if (outButton != null) outButton.Click += (sender, args) => Step(-1);
+                    if (inButton != null) inButton.Click += (sender, args) => Step(1);
+                    if (label is System.Windows.Controls.Primitives.ButtonBase reset) reset.Click += (sender, args) => Step(0);
+                    if (host != null) host.PreviewMouseWheel += Wheel;
+                }
+                catch (Exception)
+                {
+                }
+                Apply();
+            }
+
+            internal void Wheel(object sender, MouseWheelEventArgs args)
+            {
+                if (!CtrlDown() || args.Delta == 0) return;
+                Step(args.Delta > 0 ? 1 : -1);
+                args.Handled = true;
+            }
+
+            public void Step(int direction)
+            {
+                double next = GridZoomStep(Scale, direction);
+                if (Math.Abs(next - Scale) < 0.001)
+                    return;
+                Scale = next;
+                Apply();
+                if (Settings == null) return;
+                try
+                {
+                    Settings.Set(Key, Scale.ToString("F2", CultureInfo.InvariantCulture));
+                    Settings.Save();
+                }
+                catch (Exception)
+                {
+                }
+            }
+
+            public void Apply()
+            {
+                try
+                {
+                    if (Host != null)
+                        Host.LayoutTransform = Math.Abs(Scale - 1.0) < 0.001
+                            ? Transform.Identity
+                            : new ScaleTransform(Scale, Scale);
+                }
+                catch (Exception)
+                {
+                }
+                SetContent(Label, ZoomLabel(Scale));
+            }
+        }
+
         // ==================================================================
         // working areas and placing windows
         // ==================================================================

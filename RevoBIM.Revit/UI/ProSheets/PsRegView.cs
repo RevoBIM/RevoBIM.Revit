@@ -440,6 +440,11 @@ namespace RevoBIM.UI.ProSheets
             // drawings that scroll with them (1.53.0). Frozen every time the
             // tool opens (1.54.0): scrolling is for the session it was asked in.
             public bool IssueFrozen = true;
+            // The heading's details folded away (1.57.0): no name and logos,
+            // no frozen issue block - the sequence numbers and dates stay.
+            // The arrow at the top of the tick column; remembered.
+            public bool DetailsCollapsed;
+            internal Button DetailsButton;
 
             internal bool Suspend;
             internal bool SuspendCombo;
@@ -501,6 +506,7 @@ namespace RevoBIM.UI.ProSheets
                 CellToolsText = PsUi.Find<TextBlock>(Window, "RegisterCellToolsText");
 
                 HideUnused = host.Settings.Flag("reg_hide_unused", true);
+                DetailsCollapsed = host.Settings.Flag("reg_details_collapsed", false);
                 ShowMode = host.Settings.Text("reg_show", "all");
                 if (string.IsNullOrEmpty(ShowMode))
                     ShowMode = "all";

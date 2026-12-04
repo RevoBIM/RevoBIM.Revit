@@ -169,6 +169,31 @@
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
               </Grid.RowDefinitions>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+
+              <!-- Top right: the table's own size (1.57.0). Only the table
+                   scales; Ctrl + mouse wheel over it does the same. -->
+              <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal"
+                          VerticalAlignment="Top" Margin="14,0,0,8">
+                <Button x:Name="SelectionZoomOutButton" Style="{DynamicResource IconButton}"
+                        Width="24" ToolTip="Make the table smaller, to see more of it (Ctrl + wheel back)">
+                  <Path Width="11" Height="11" Stretch="Uniform"
+                        Fill="{DynamicResource TextBrush}"
+                        Data="M 0,5 L 11,5 L 11,7 L 0,7 Z"/>
+                </Button>
+                <Button x:Name="SelectionZoomResetButton" Style="{DynamicResource ChipButton}"
+                        Content="100%" MinWidth="50" Margin="2,0,2,0"
+                        ToolTip="The table's size. Click to go back to 100%"/>
+                <Button x:Name="SelectionZoomInButton" Style="{DynamicResource IconButton}"
+                        Width="24" ToolTip="Make the table bigger (Ctrl + wheel forward)">
+                  <Path Width="11" Height="11" Stretch="Uniform"
+                        Fill="{DynamicResource TextBrush}"
+                        Data="M 4.5,0 L 6.5,0 L 6.5,4.5 L 11,4.5 L 11,6.5 L 6.5,6.5 L 6.5,11 L 4.5,11 L 4.5,6.5 L 0,6.5 L 0,4.5 L 4.5,4.5 Z"/>
+                </Button>
+              </StackPanel>
 
               <!-- Both toolbar rows are WrapPanels, not StackPanels in
                    fixed columns. A horizontal StackPanel in an Auto column
@@ -253,14 +278,14 @@
                    in code from one ordered list, so that a parameter
                    column can be inserted beside the heading it was added
                    from and the order can be remembered in a template. -->
-              <DataGrid x:Name="SheetGrid" Grid.Row="2"
+              <DataGrid x:Name="SheetGrid" Grid.Row="2" Grid.ColumnSpan="2"
                         IsReadOnly="False"
                         SelectionMode="Extended"
                         CanUserSortColumns="True"
                         HorizontalScrollBarVisibility="Auto"
                         VerticalScrollBarVisibility="Auto"/>
 
-              <TextBlock x:Name="SelectionHint" Grid.Row="3" Margin="2,8,0,0"
+              <TextBlock x:Name="SelectionHint" Grid.Row="3" Grid.ColumnSpan="2" Margin="2,8,0,0"
                          Style="{DynamicResource MutedText}"
                          Text="Click the Custom File Name heading to change how the files are named. Right click any heading to add a parameter column."/>
             </Grid>
@@ -321,6 +346,26 @@
                           ToolTip="The discipline and series parameters, the logo and the rest of the register's form, in Set up"/>
                   <TextBlock x:Name="RegisterSource" Style="{DynamicResource MutedText}"
                              Visibility="Collapsed" Text=""/>
+                  <!-- The table's own size (1.57.0). Only the table scales;
+                       Ctrl + mouse wheel over it does the same. -->
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                              Margin="0,4,0,0">
+                    <Button x:Name="RegisterZoomOutButton" Style="{DynamicResource IconButton}"
+                            Width="24" ToolTip="Make the table smaller, to see more of it (Ctrl + wheel back)">
+                      <Path Width="11" Height="11" Stretch="Uniform"
+                            Fill="{DynamicResource TextBrush}"
+                            Data="M 0,5 L 11,5 L 11,7 L 0,7 Z"/>
+                    </Button>
+                    <Button x:Name="RegisterZoomResetButton" Style="{DynamicResource ChipButton}"
+                            Content="100%" MinWidth="50" Margin="2,0,2,0"
+                            ToolTip="The table's size. Click to go back to 100%"/>
+                    <Button x:Name="RegisterZoomInButton" Style="{DynamicResource IconButton}"
+                            Width="24" ToolTip="Make the table bigger (Ctrl + wheel forward)">
+                      <Path Width="11" Height="11" Stretch="Uniform"
+                            Fill="{DynamicResource TextBrush}"
+                            Data="M 4.5,0 L 6.5,0 L 6.5,4.5 L 11,4.5 L 11,6.5 L 6.5,6.5 L 6.5,11 L 4.5,11 L 4.5,6.5 L 0,6.5 L 0,4.5 L 4.5,4.5 Z"/>
+                    </Button>
+                  </StackPanel>
                 </StackPanel>
                 <Button x:Name="RevisionManagerButton"
                         Style="{DynamicResource BigActionButton}"
@@ -648,7 +693,11 @@
                            TextWrapping="Wrap" Visibility="Collapsed" Text=""/>
               </WrapPanel>
 
-              <DataGrid x:Name="RegisterGrid" Grid.Row="2" Grid.ColumnSpan="2"
+              <!-- The table and the overlays on its heading, scaled together by
+                   the zoom box top right (1.57.0): the overlays are placed in this
+                   host's own coordinates, so they stay on their headings. -->
+              <Grid x:Name="RegisterZoomHost" Grid.Row="2" Grid.ColumnSpan="2">
+              <DataGrid x:Name="RegisterGrid"
                         IsReadOnly="False"
                         SelectionMode="Extended"
                         CanUserSortColumns="True"
@@ -665,8 +714,9 @@
                    column heading could hold. Placed in code (RegisterView.
                    _place_issue_labels); no Background, so clicks anywhere
                    else go straight through to the grid. -->
-              <Canvas x:Name="RegisterIssueLabels" Grid.Row="2" Grid.ColumnSpan="2"
+              <Canvas x:Name="RegisterIssueLabels"
                       ClipToBounds="True"/>
+              </Grid>
 
               <Grid Grid.Row="3" Grid.ColumnSpan="2">
                 <Grid.ColumnDefinitions>

@@ -355,11 +355,60 @@ namespace RevoBIM.UI.ProSheets
                                   .ToList();
             }
 
-            /// <summary>The block sits in the heading: there is issue data, and it is
-            /// frozen. Unfrozen it is rows of the table instead.</summary>
+            /// <summary>The block sits in the heading: there is issue data, it is
+            /// frozen, and the details are not folded away. Unfrozen it is rows
+            /// of the table instead.</summary>
             public bool BlockShown()
             {
-                return IssueFields.Count > 0 && IssueFrozen;
+                return IssueFields.Count > 0 && IssueFrozen && !DetailsCollapsed;
+            }
+
+            /// <summary>The arrow at the top of the tick column: fold the heading's
+            /// details (name, logos, frozen issue block) away for more room, or
+            /// bring them back. Remembered.</summary>
+            public void ToggleDetails()
+            {
+                DetailsCollapsed = !DetailsCollapsed;
+                Setting("reg_details_collapsed", DetailsCollapsed);
+                if (Loaded)
+                    SelectTab(TabIndex);
+                Host.Say(DetailsCollapsed
+                    ? "Heading details folded away - the arrow brings back the name, logos and issue rows."
+                    : "Heading details back: the name, logos and issue rows.");
+            }
+
+            /// <summary>The fold arrow: an upward triangle while the details show
+            /// (press to fold), downward once folded (press to open).</summary>
+            internal Button DetailsToggle()
+            {
+                bool folded = DetailsCollapsed;
+                var arrow = new System.Windows.Shapes.Path
+                {
+                    Width = 14,
+                    Height = 11,
+                    Stretch = Stretch.Uniform,
+                    StrokeThickness = 1.8,
+                    StrokeLineJoin = PenLineJoin.Round,
+                    Data = Geometry.Parse(folded ? "M 1,1 L 15,1 L 8,12 Z" : "M 8,1 L 15,12 L 1,12 Z"),
+                };
+                arrow.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "BlueBrush");
+                var button = new Button
+                {
+                    Content = arrow,
+                    Width = 24,
+                    Height = 20,
+                    Padding = new Thickness(0),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Margin = new Thickness(0, 0, 0, 6),
+                    Cursor = Cursors.Hand,
+                    ToolTip = folded
+                        ? "Show the heading details again: the register's name, the logos and the issue rows"
+                        : "Fold the heading details away for more room: the name, logos and issue rows go, the revision numbers and dates stay",
+                };
+                Host.Styled(button, "IconButton");
+                button.Click += (sender, args) => ToggleDetails();
+                DetailsButton = button;
+                return button;
             }
 
             /// <summary>The whole block, frame included - every heading's bottom.</summary>
@@ -578,7 +627,7 @@ namespace RevoBIM.UI.ProSheets
                 BrandParts = null;
                 BrandPlace = null;
                 var canvas = LabelCanvas;
-                if (canvas == null || !IssueFrozen)
+                if (canvas == null || !IssueFrozen || DetailsCollapsed)
                     return;
                 var settings = Host.Settings;
                 string title = settings.Text("reg_title", "") ?? "";

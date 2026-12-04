@@ -439,6 +439,8 @@ namespace RevoBIM.UI.ProSheets
             public WpfWindow Window;
             public PsUi.Chrome Chrome;
             public PsUi.Zoom Zoom;
+            public PsUi.GridZoom SelectionZoom;
+            public PsUi.GridZoom RegisterZoom;
             public Dictionary<string, object> Ui = new Dictionary<string, object>(StringComparer.Ordinal);
             public PsRegView.RegisterView Register;
             public (string Date, string Time)? Stamp;
@@ -486,6 +488,18 @@ namespace RevoBIM.UI.ProSheets
                 Chrome.Busy = () => Exporting;
                 // - and + in the header: the whole window smaller or bigger. Kept per machine.
                 Zoom = new PsUi.Zoom(Window, Settings);
+                // - and + over the Selection and Register tables: the data only
+                // (1.57.0). Ctrl + mouse wheel over a table does the same.
+                SelectionZoom = new PsUi.GridZoom(
+                    PsUi.Find<FrameworkElement>(Window, "SheetGrid"), Settings, "sel_grid_scale",
+                    PsUi.Find<System.Windows.Controls.Primitives.ButtonBase>(Window, "SelectionZoomOutButton"),
+                    PsUi.Find<ContentControl>(Window, "SelectionZoomResetButton"),
+                    PsUi.Find<System.Windows.Controls.Primitives.ButtonBase>(Window, "SelectionZoomInButton"));
+                RegisterZoom = new PsUi.GridZoom(
+                    PsUi.Find<FrameworkElement>(Window, "RegisterZoomHost"), Settings, "reg_grid_scale",
+                    PsUi.Find<System.Windows.Controls.Primitives.ButtonBase>(Window, "RegisterZoomOutButton"),
+                    PsUi.Find<ContentControl>(Window, "RegisterZoomResetButton"),
+                    PsUi.Find<System.Windows.Controls.Primitives.ButtonBase>(Window, "RegisterZoomInButton"));
                 // Three slow clicks on the logo open the RevoBIM Arcade, in the palette showing now.
                 PsUi.AttachEgg(Window, () => ThemeName);
                 PsUi.OwnToRevit(Window, uiapp);
