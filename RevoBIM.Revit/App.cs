@@ -895,8 +895,8 @@ namespace RevoBIM
                 Image = Icon("FamilyThumbnailSettings", 16),
             });
 
-            // --- Point Cloud (pyRevit: Point Cloud.panel): Click to RVT Element, then the Cloud View pulldown with its nine tools in
-            // pyRevit's (alphabetical) order
+            // --- Point Cloud (pyRevit: Point Cloud.panel): Click to RVT Element, the Cloud View pulldown with its nine tools in
+            // pyRevit's (alphabetical) order, then Show/Hide Clouds
             RibbonPanel pointCloud = app.CreateRibbonPanel(TabName, "Point Cloud");
             pointCloud.AddItem(new PushButtonData("RevoBIM_ClickToRvt", "Click to\nRVT Element", dll, typeof(Commands.ClickToRvtCommand).FullName)
             {
@@ -946,6 +946,13 @@ namespace RevoBIM
                     Image = Icon(cv[0], 16),
                 });
             }
+            pointCloud.AddItem(new PushButtonData("RevoBIM_ShowHideClouds", "Show/Hide\nClouds", dll, typeof(Commands.ShowHideCloudsCommand).FullName)
+            {
+                ToolTip = "Show or hide all point clouds in the active view. Hides the point cloud elements themselves, so view templates never get in the way.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("ShowHideClouds", 32),
+                Image = Icon("ShowHideClouds", 16),
+            });
 
             // --- Sheet Tools (pyRevit: Sheet Tools.panel)
             RibbonPanel sheetTools = app.CreateRibbonPanel(TabName, "Sheet Tools");

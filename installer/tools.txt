@@ -56,6 +56,7 @@ Point Cloud|CloudColourCycle|Colour Cycle|Step the view's point clouds through R
 Point Cloud|CloudSelect3D|Point Cloud 3D Selection|Click points on the cloud and a 3D view opens boxed round them.
 Point Cloud|CloudReviewView|Review View|Your own review 3D view, boxed to the area you were looking at; click again to go back.
 Point Cloud|CloudScanNavigator|Scan Navigator|List scan positions, go to a scan, isolate or hide scans and colour each scan differently.
+Point Cloud|ShowHideClouds|Show/Hide Clouds|One click hides every point cloud in the active view, the next shows them again; view templates never get in the way.
 Sheet Tools|ProSheetsExporter|Pro Sheets Exporter|Batch export sheets and views to PDF, DWG, NWC and IFC.
 Sheet Tools|RevisionManager|Revision Manager|Add, edit, reorder and merge the project's revisions.
 Schematic|SchematicMarriage|Schematic Marriage|Marry a model element to a target element or schematic detail item, keep the pairs in the model, and push parameter values from each source to its target with Parameter Push Templates.
