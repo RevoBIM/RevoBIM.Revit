@@ -895,8 +895,18 @@ namespace RevoBIM
                 Image = Icon("FamilyThumbnailSettings", 16),
             });
 
-            // --- Point Cloud (pyRevit: Point Cloud.panel): the Cloud View pulldown, its nine tools in pyRevit's (alphabetical) order
+            // --- Point Cloud (pyRevit: Point Cloud.panel): Click to RVT Element, then the Cloud View pulldown with its nine tools in
+            // pyRevit's (alphabetical) order
             RibbonPanel pointCloud = app.CreateRibbonPanel(TabName, "Point Cloud");
+            pointCloud.AddItem(new PushButtonData("RevoBIM_ClickToRvt", "Click to\nRVT Element", dll, typeof(Commands.ClickToRvtCommand).FullName)
+            {
+                ToolTip = "Drag a box round a group of scan points in a linked point cloud, say what they are (pipe, duct, cable tray, conduit, " +
+                          "wall, floor, ceiling, column or beam) or leave it on Auto-detect, and the element is placed along the selection at the " +
+                          "closest type and size the project has.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("ClickToRvt", 32),
+                Image = Icon("ClickToRvt", 16),
+            });
             var cloudView = new PulldownButtonData("RevoBIM_CloudView", "Cloud\nView")
             {
                 ToolTip = "Cloud View - point cloud tools: Clip Cloud, Cloud Cleaner, Cloud Deviation, Cloud Slice, Cloud View Settings, " +

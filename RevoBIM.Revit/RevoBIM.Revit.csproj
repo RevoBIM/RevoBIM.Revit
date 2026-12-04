@@ -366,6 +366,11 @@
     <Page Remove="UI\DuctAccessoryResize\Layouts\**" />
     <None Remove="UI\DuctAccessoryResize\Layouts\**" />
     <EmbeddedResource Include="UI\DuctAccessoryResize\Layouts\*.xaml" LogicalName="RevoBIM.UI.DuctAccessoryResize.Layouts.%(Filename)%(Extension)" />
+    <!-- Click to RVT Element: the pyRevit layouts verbatim (window, settings dialog, theme), loaded at runtime by
+       UI\ClickToRvt\C2rWindow.cs. Embedded as RevoBIM.UI.ClickToRvt.Layouts.<file>. -->
+    <Page Remove="UI\ClickToRvt\Layouts\**" />
+    <None Remove="UI\ClickToRvt\Layouts\**" />
+    <EmbeddedResource Include="UI\ClickToRvt\Layouts\*.xaml" LogicalName="RevoBIM.UI.ClickToRvt.Layouts.%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- Per-user deploy for the version being built: no admin rights needed. Copies the DLL and writes the .addin manifest. -->
   <Target Name="DeployAddin" AfterTargets="Build">

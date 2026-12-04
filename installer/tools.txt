@@ -46,6 +46,7 @@ Management|SheetManager|Sheet Manager|Every sheet in one table with parameter co
 Management|TransferSingle|Transfer Single|Copy settings and standards (styles, patterns, materials, templates, filters, system types, units), families, and publish settings (view/sheet sets with the sheets and views you pick, export setups, print settings) from any open or linked model into the models open for editing.
 Management|AddinManager|Addin Manager|Every button any addin has put on Revit's ribbon in one searchable dockable panel, grouped by the addin's tab; favourites, pins and shortcuts.
 Family Tools|FamilyThumbnail|Family Thumbnail|Thumbnails for families: Update Current makes the image of the family you are editing, Update Batch does it for ticked families of a project and loads them back, with appearance by category, gradient background and BIM family parameters.
+Point Cloud|ClickToRvt|Click to RVT Element|Drag a box round scan points, say what they are or leave it on Auto, and a pipe, duct, tray, conduit, wall, floor, ceiling, column or beam is placed along them at the closest type and size.
 Point Cloud|CloudClip|Clip Cloud|Section box round the selection, a picked room, space or element, or the plan's level range.
 Point Cloud|CloudCleaner|Cloud Cleaner|Temporarily hide parts of the point cloud: cut away clutter or keep a box, undo, reset.
 Point Cloud|CloudDeviation|Cloud Deviation|Measure how far modelled elements sit from the scan, colour them OK / Check / Off and export an as-built CSV.
