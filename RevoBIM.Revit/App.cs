@@ -20,6 +20,13 @@ namespace RevoBIM
             UI.AddinManager.AmDock.Register(app);
             // Family Viewer's dockable pane, for the same reason: an empty host the ribbon button fills.
             UI.FamilyViewer.FvDock.Register(app);
+            // Table Gen's sync on open: tables set to Auto Sync are drawn again when a project opens and their Excel range has changed.
+            try
+            {
+                Tools.TableGen.TgAutoSync.Notify = UI.TableGen.TgToast.Show;
+                Tools.TableGen.TgAutoSync.Register(app);
+            }
+            catch (Exception) { /* the tool still works from its button */ }
 
             string dll = Assembly.GetExecutingAssembly().Location;
 
@@ -794,7 +801,20 @@ namespace RevoBIM
                 Image = Icon("TransferSingle", 16),
             };
 
-            // BIM Tools (first on the panel), in five groups: View Manager, View Template Manager, Sheet Manager | Filter Manager,
+            var tableGen = new PushButtonData(
+                "RevoBIM_TableGen", "Table Gen", dll, typeof(Commands.TableGenCommand).FullName)
+            {
+                ToolTip = "Table Gen. Link a range of an Excel workbook to a drafting view, a legend or a schedule, with its fonts, " +
+                          "colours, borders and merged cells. The links are stored in the project, so anyone with RevoBIM Tools can update them.\n\n" +
+                          "The window shows which tables are out of date with their workbook. Tables set to Auto Sync are drawn again " +
+                          "when the project is opened and their Excel range has changed.\n\n" +
+                          "Hold Ctrl while clicking to update every changed table in this model without opening the window.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("TableGen", 32),
+                Image = Icon("TableGen", 16),
+            };
+
+            // BIM Tools (first on the panel), in five groups: View Manager, View Template Manager, Sheet Manager, Table Gen | Filter Manager,
             // Style Manager, ParaManager | Workset Management, Level Manager, Space Creator, Space Name To Element, MEP System
             // Manager, Duct Accessory Resize | Family Viewer, Family Management Placer | Model Cleanup. Transfer Single has its own
             // button after it.
@@ -802,7 +822,7 @@ namespace RevoBIM
             {
                 ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, View Template Manager, " +
                           "Level Manager, Space Creator, Space Name To Element, Family Management Placer, Style Manager, ParaManager, " +
-                          "MEP System Manager, Duct Accessory Resize, Family Viewer and Sheet Manager.",
+                          "MEP System Manager, Duct Accessory Resize, Family Viewer, Sheet Manager and Table Gen.",
                 LargeImage = Icon("BIMToolsFolder", 32),
                 Image = Icon("BIMToolsFolder", 16),
             };
@@ -813,6 +833,7 @@ namespace RevoBIM
                 bimToolsButton.AddPushButton(viewManager);
                 bimToolsButton.AddPushButton(viewTemplateManager);
                 bimToolsButton.AddPushButton(sheetManager);
+                bimToolsButton.AddPushButton(tableGen);
                 bimToolsButton.AddSeparator();
                 bimToolsButton.AddPushButton(filterManager);
                 bimToolsButton.AddPushButton(styleManager);

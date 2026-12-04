@@ -1,0 +1,168 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="RevoBIM - Table Gen - Add Table" Width="960" Height="720" MinWidth="720" MinHeight="520"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen" ShowInTaskbar="False" FontFamily="Segoe UI" FontSize="12"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+  <Border x:Name="frame" CornerRadius="6" BorderThickness="2" BorderBrush="{DynamicResource FrameEdge}"
+          Background="{DynamicResource BodyBg}">
+  <Grid x:Name="root_grid">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <!-- ==================== header ==================== -->
+    <Border x:Name="header_bar" Grid.Row="0" Background="{DynamicResource TitleBg}" CornerRadius="5,5,0,0"
+            Padding="10,6,6,6">
+      <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock x:Name="version_text" Text="v0.0.0" Foreground="{DynamicResource Muted}" FontSize="11"
+                     VerticalAlignment="Center" Margin="2,0,8,0"/>
+          <Button x:Name="max_btn" Style="{DynamicResource ChromeBtn}" ToolTip="Full screen (F11, or double click the header)">
+            <Path Data="M 1.5,1.5 L 11.5,1.5 L 11.5,11.5 L 1.5,11.5 Z" StrokeThickness="1.4"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+          </Button>
+          <Button x:Name="close_btn" Style="{DynamicResource CloseBtn}" ToolTip="Close">
+            <Path Data="M 1,1 L 11,11 M 11,1 L 1,11" StrokeThickness="1.6"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+          </Button>
+        </StackPanel>
+        <Image x:Name="msg_icon" Width="32" Height="32" Margin="0,0,10,0" VerticalAlignment="Center"/>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="RevoBIM" Foreground="{DynamicResource Blue}" FontSize="19" FontWeight="Bold" Margin="0,-3,0,-2"/>
+          <TextBlock x:Name="tool_text" Text="Table Gen - Add Table" Foreground="{DynamicResource Orange}" FontSize="13" FontWeight="SemiBold"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- ==================== body ==================== -->
+    <Grid x:Name="body" Grid.Row="1" Margin="14,12,14,12">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <!-- 1 the workbook -->
+      <Grid Grid.Row="0">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Row="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,5">
+          <Border Style="{DynamicResource TickBlue}"/>
+          <TextBlock Text="Excel workbook" FontWeight="SemiBold" Foreground="{DynamicResource Text}" VerticalAlignment="Center"/>
+          <TextBlock Text=".xlsx or .xlsm - it can stay open in Excel" FontSize="11" Margin="10,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+        </StackPanel>
+        <TextBox x:Name="file_tb" Grid.Row="1" Grid.Column="0" Tag="Browse for a workbook, or paste its path and press Enter..."/>
+        <Button x:Name="browse_btn" Grid.Row="1" Grid.Column="1" Margin="6,0,0,0" Padding="14,4" ToolTip="Choose the workbook">
+          <TextBlock Text="Browse..."/>
+        </Button>
+      </Grid>
+
+      <!-- 2 worksheet and range -->
+      <Grid Grid.Row="1" Margin="0,12,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="2*"/>
+          <ColumnDefinition Width="3*"/>
+          <ColumnDefinition Width="170"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0">
+          <TextBlock Text="Worksheet" Style="{DynamicResource FieldLabel}"/>
+          <ComboBox x:Name="sheet_cb" MaxDropDownHeight="320"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Margin="8,0,0,0">
+          <TextBlock Text="Range" Style="{DynamicResource FieldLabel}"/>
+          <ComboBox x:Name="range_cb" MaxDropDownHeight="320"
+                    ToolTip="Used range, print area, an Excel table or a named range follow the workbook when they grow. A custom range stays fixed."/>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Margin="8,0,0,0">
+          <TextBlock Text="Cells (custom range)" Style="{DynamicResource FieldLabel}"/>
+          <TextBox x:Name="range_tb" Tag="e.g. B2:F20" ToolTip="Type a range such as B2:F20, or drag across cells in the preview below"/>
+        </StackPanel>
+      </Grid>
+
+      <!-- 3 preview -->
+      <DockPanel Grid.Row="2" Margin="0,12,0,5">
+        <TextBlock x:Name="preview_info" DockPanel.Dock="Right" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+        <StackPanel Orientation="Horizontal">
+          <Border Style="{DynamicResource TickOrange}"/>
+          <TextBlock Text="Worksheet preview" FontWeight="SemiBold" Foreground="{DynamicResource Text}" VerticalAlignment="Center"/>
+          <TextBlock Text="drag across cells to pick a custom range" FontSize="11" Margin="10,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+        </StackPanel>
+      </DockPanel>
+      <Grid Grid.Row="3">
+        <DataGrid x:Name="preview_grid" Style="{DynamicResource TgPreviewGrid}" AutoGenerateColumns="False" IsReadOnly="True"
+                  CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeRows="False" CanUserReorderColumns="False"
+                  CanUserSortColumns="False" SelectionMode="Extended" SelectionUnit="Cell" HeadersVisibility="Column"
+                  GridLinesVisibility="All" EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"/>
+        <TextBlock x:Name="preview_empty" Text="Choose a workbook to see its cells here." FontSize="12"
+                   Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   TextAlignment="Center" TextWrapping="Wrap" MaxWidth="520" IsHitTestVisible="False"/>
+      </Grid>
+      <TextBlock x:Name="range_info" Grid.Row="4" Margin="1,6,0,0" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+
+      <!-- 4 the Revit view -->
+      <Grid Grid.Row="5" Margin="0,12,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="170"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="90"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0">
+          <TextBlock Text="Draw it in a" Style="{DynamicResource FieldLabel}"/>
+          <ComboBox x:Name="type_cb"
+                    ToolTip="Drafting view or legend: the table is drawn with text, lines and filled regions.&#10;Schedule: the cells are written into the title area of a schedule.&#10;The kind of view cannot be changed once the table is made."/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Margin="8,0,0,0">
+          <TextBlock Text="View name" Style="{DynamicResource FieldLabel}"/>
+          <TextBox x:Name="name_tb" Tag="Name of the Revit view"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Margin="8,0,0,0">
+          <TextBlock Text="Size %" Style="{DynamicResource FieldLabel}"/>
+          <TextBox x:Name="size_tb" Text="100" ToolTip="100 draws the table at the size Excel prints it. 25 to 400."/>
+        </StackPanel>
+        <CheckBox x:Name="auto_cb" Grid.Column="3" Margin="14,0,0,6" VerticalAlignment="Bottom" Content="Auto Sync"
+                  ToolTip="Draw this table again when the project is opened and its Excel range has changed"/>
+      </Grid>
+    </Grid>
+
+    <!-- ==================== footer ==================== -->
+    <Border x:Name="footer" Grid.Row="2" Background="{DynamicResource TitleBg}" CornerRadius="0,0,5,5" Padding="12,9">
+      <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button x:Name="cancel_btn" MinWidth="90" Margin="8,0,0,0">
+            <TextBlock Text="Cancel"/>
+          </Button>
+          <Button x:Name="ok_btn" Style="{DynamicResource GreenBtn}" MinWidth="150" Margin="8,0,0,0" Padding="18,6">
+            <TextBlock x:Name="ok_text" Text="Create Table"/>
+          </Button>
+        </StackPanel>
+        <TextBlock x:Name="hint_txt" FontSize="11.5" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
+      </DockPanel>
+    </Border>
+
+    <Grid x:Name="grips" Grid.RowSpan="3">
+      <Thumb x:Name="grip_n" Style="{DynamicResource Grip}" VerticalAlignment="Top" HorizontalAlignment="Stretch" Height="5" Cursor="SizeNS"/>
+      <Thumb x:Name="grip_s" Style="{DynamicResource Grip}" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Height="5" Cursor="SizeNS"/>
+      <Thumb x:Name="grip_w" Style="{DynamicResource Grip}" VerticalAlignment="Stretch" HorizontalAlignment="Left" Width="5" Cursor="SizeWE"/>
+      <Thumb x:Name="grip_e" Style="{DynamicResource Grip}" VerticalAlignment="Stretch" HorizontalAlignment="Right" Width="5" Cursor="SizeWE"/>
+      <Thumb x:Name="grip_nw" Style="{DynamicResource Grip}" VerticalAlignment="Top" HorizontalAlignment="Left" Height="8" Width="8" Cursor="SizeNWSE"/>
+      <Thumb x:Name="grip_ne" Style="{DynamicResource Grip}" VerticalAlignment="Top" HorizontalAlignment="Right" Height="8" Width="8" Cursor="SizeNESW"/>
+      <Thumb x:Name="grip_sw" Style="{DynamicResource Grip}" VerticalAlignment="Bottom" HorizontalAlignment="Left" Height="8" Width="8" Cursor="SizeNESW"/>
+      <Thumb x:Name="grip_se" Style="{DynamicResource Grip}" VerticalAlignment="Bottom" HorizontalAlignment="Right" Height="8" Width="8" Cursor="SizeNWSE"/>
+    </Grid>
+  </Grid>
+  </Border>
+</Window>

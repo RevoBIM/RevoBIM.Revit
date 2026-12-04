@@ -1,0 +1,246 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="RevoBIM - Table Gen" Width="1240" Height="620" MinWidth="820" MinHeight="380"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen" ShowInTaskbar="True" FontFamily="Segoe UI" FontSize="12"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+  <Border x:Name="frame" CornerRadius="6" BorderThickness="2" BorderBrush="{DynamicResource FrameEdge}"
+          Background="{DynamicResource BodyBg}">
+  <Grid x:Name="root_grid">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <!-- ==================== header: icon, RevoBIM, tool, chip, version, window controls ==================== -->
+    <Border x:Name="header_bar" Grid.Row="0" Background="{DynamicResource TitleBg}" CornerRadius="5,5,0,0"
+            Padding="10,6,6,6">
+      <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="theme_btn" Style="{DynamicResource ChipBtn}" ToolTip="Theme: Auto follows Revit's canvas - click for Dark, Light, Auto">
+            <StackPanel Orientation="Horizontal">
+              <Path x:Name="theme_glyph" Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center"
+                    Fill="{DynamicResource Orange}"
+                    Data="M 7,0 A 7,7 0 1 0 7,14 A 7,7 0 0 1 7,0 Z"/>
+              <TextBlock x:Name="theme_text" Text="Auto" Margin="6,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+          <TextBlock x:Name="version_text" Text="v0.0.0" Foreground="{DynamicResource Muted}" FontSize="11"
+                     VerticalAlignment="Center" Margin="2,0,8,0"/>
+          <Button x:Name="shrink_btn" Style="{DynamicResource ChromeBtn}" ToolTip="Shrink to taskbar (Ctrl+Shift+H)">
+            <Grid Width="14" Height="15">
+              <Path x:Name="shrink_glyph" Data="M 7,1 L 7,10 M 3,6.5 L 7,10.5 L 11,6.5 M 1.5,14 L 12.5,14"
+                    StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+              <Path x:Name="expand_glyph" Visibility="Collapsed" Data="M 7,14 L 7,4.5 M 3,8 L 7,4 L 11,8 M 1.5,1 L 12.5,1"
+                    StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                    Stroke="{DynamicResource Green}"/>
+            </Grid>
+          </Button>
+          <Button x:Name="max_btn" Style="{DynamicResource ChromeBtn}" ToolTip="Full screen (F11, or double click the header)">
+            <Path Data="M 1.5,1.5 L 11.5,1.5 L 11.5,11.5 L 1.5,11.5 Z" StrokeThickness="1.4"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+          </Button>
+          <Button x:Name="close_btn" Style="{DynamicResource CloseBtn}" ToolTip="Close">
+            <Path Data="M 1,1 L 11,11 M 11,1 L 1,11" StrokeThickness="1.6"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+          </Button>
+        </StackPanel>
+        <Image x:Name="icon_img" Width="32" Height="32" Margin="0,0,10,0" VerticalAlignment="Center"/>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="RevoBIM" Foreground="{DynamicResource Blue}" FontSize="19" FontWeight="Bold" Margin="0,-3,0,-2"/>
+          <TextBlock x:Name="tool_text" Text="Table Gen" Foreground="{DynamicResource Orange}" FontSize="13" FontWeight="SemiBold"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- ==================== toolbar ==================== -->
+    <Border x:Name="tool_bar" Grid.Row="1" Background="{DynamicResource HeadingBg}" Padding="12,8,12,8"
+            BorderBrush="{DynamicResource Edge}" BorderThickness="0,0,0,1">
+      <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+          <Button x:Name="add_btn" Padding="12,5" ToolTip="Link a range of an Excel workbook to a new drafting view, legend or schedule">
+            <StackPanel Orientation="Horizontal">
+              <Path Data="M 6,0 L 6,12 M 0,6 L 12,6" Stroke="{DynamicResource Green}" StrokeThickness="2" VerticalAlignment="Center"/>
+              <TextBlock Text="Add Table" Margin="8,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+          <Button x:Name="batch_btn" Margin="8,0,0,0" Padding="12,5" ToolTip="Actions for the ticked tables (or the selected rows when none is ticked)">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="Batch Actions" VerticalAlignment="Center"/>
+              <Path Data="M 0,0 L 4,4 L 8,0" Margin="8,1,0,0" Stroke="{DynamicResource Muted}" StrokeThickness="1.5" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+          <Button x:Name="refresh_btn" Margin="8,0,0,0" Padding="10,5" ToolTip="Look at every workbook again and show which tables need updating (F5)">
+            <StackPanel Orientation="Horizontal">
+              <Path Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" Stroke="{DynamicResource Blue}" StrokeThickness="1.6"
+                    StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                    Data="M 12,7 A 5,5 0 1 1 10.5,3.5 M 10.8,0.8 L 10.8,3.8 L 7.8,3.8"/>
+              <TextBlock Text="Refresh" Margin="7,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <CheckBox x:Name="autosync_cb" DockPanel.Dock="Right" Margin="14,0,0,0" VerticalAlignment="Center"
+                  Content="Auto sync when a project opens"
+                  ToolTip="On this PC: when a project is opened, every table with Auto Sync ticked whose Excel range has changed is drawn again.&#10;Each table's own Auto Sync tick is kept in the model and shared with the team."/>
+        <TextBox x:Name="search_tb" Margin="12,0,0,0" Tag="Search view, worksheet or file..."/>
+      </DockPanel>
+    </Border>
+
+    <!-- ==================== body: the linked tables ==================== -->
+    <Grid x:Name="body" Grid.Row="2" Margin="12,10,12,10">
+      <DataGrid x:Name="links_grid" Style="{DynamicResource TgGrid}" AutoGenerateColumns="False" IsReadOnly="True"
+                CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeRows="False" CanUserReorderColumns="False"
+                SelectionMode="Extended" SelectionUnit="FullRow" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                AlternationCount="2" EnableRowVirtualization="True" HorizontalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Auto">
+        <DataGrid.Columns>
+          <DataGridTemplateColumn x:Name="tick_col" Width="36" CanUserResize="False" CanUserSort="False">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <CheckBox IsChecked="{Binding Ticked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                          HorizontalAlignment="Center" VerticalAlignment="Center" Margin="3,0,0,0"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn Header="Status" Width="150" SortMemberPath="StateRank">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip="{Binding StateNote}">
+                  <Ellipse Style="{DynamicResource StateDot}"/>
+                  <TextBlock Text="{Binding StateText}" Style="{DynamicResource StateText}"/>
+                </StackPanel>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn Header="View Name" Width="210" SortMemberPath="ViewName">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding ViewName}" Style="{DynamicResource CellText}" FontWeight="SemiBold" ToolTip="{Binding ViewName}"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn Header="Auto Sync" Width="82" SortMemberPath="AutoSync">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <CheckBox IsChecked="{Binding AutoSync, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                          ToolTip="Draw this table again when the project is opened and its Excel range has changed"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn Header="Excel Modified" Width="128" SortMemberPath="ModifiedSort">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Modified}" Style="{DynamicResource CellText}"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn Header="Last Synced" Width="128" SortMemberPath="Synced">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Synced}" Style="{DynamicResource CellMuted}" ToolTip="{Binding SyncedTip}"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn Header="Worksheet" Width="120" SortMemberPath="Worksheet">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Worksheet}" Style="{DynamicResource CellText}"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn Header="Range" Width="150" SortMemberPath="Range">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Range}" Style="{DynamicResource CellText}" ToolTip="{Binding Range}"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn Header="View Type" Width="84" SortMemberPath="ViewType">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding ViewType}" Style="{DynamicResource CellText}"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn Header="File Path" Width="*" MinWidth="160" SortMemberPath="FilePath">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding FilePath}" Style="{DynamicResource CellMuted}" ToolTip="{Binding FileTip}"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+        </DataGrid.Columns>
+      </DataGrid>
+      <StackPanel x:Name="empty_panel" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False">
+        <TextBlock x:Name="empty_title" Text="No Excel tables are linked to this project yet" FontSize="14" FontWeight="SemiBold"
+                   Foreground="{DynamicResource Text}" HorizontalAlignment="Center"/>
+        <TextBlock x:Name="empty_text" Margin="0,6,0,0" FontSize="12" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center"
+                   TextAlignment="Center" TextWrapping="Wrap" MaxWidth="560"
+                   Text="Add Table links a range of an .xlsx workbook to a drafting view, a legend or a schedule. The link is stored in the project, so anyone with RevoBIM Tools can update it."/>
+      </StackPanel>
+    </Grid>
+
+    <!-- ==================== footer ==================== -->
+    <Border x:Name="footer" Grid.Row="3" Background="{DynamicResource TitleBg}" CornerRadius="0,0,5,5" Padding="12,9">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+
+        <Grid x:Name="prog_panel" Grid.Row="0" Grid.ColumnSpan="3" Margin="0,0,0,9" Visibility="Collapsed">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock x:Name="prog_label" Grid.Row="0" Grid.Column="0" FontSize="11" Foreground="{DynamicResource Text}"
+                     TextTrimming="CharacterEllipsis" Text="Working..."/>
+          <TextBlock x:Name="prog_pct" Grid.Row="0" Grid.Column="1" FontSize="11" FontWeight="SemiBold"
+                     Foreground="{DynamicResource Blue}" Text="0%"/>
+          <ProgressBar x:Name="prog_bar" Grid.Row="1" Grid.ColumnSpan="2" Style="{DynamicResource TsProgress}"
+                       Margin="0,5,0,0" Minimum="0" Maximum="100" Value="0"/>
+        </Grid>
+
+        <StackPanel Grid.Row="1" Grid.Column="0" VerticalAlignment="Center">
+          <TextBlock x:Name="counts_txt" FontSize="11.5" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Text}"
+                     Text="Total: 0"/>
+          <TextBlock x:Name="status_txt" FontSize="11" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
+                     Foreground="{DynamicResource Muted}" Text=""/>
+        </StackPanel>
+        <Button x:Name="cancel_btn" Grid.Row="1" Grid.Column="1" Width="84" Margin="0,0,8,0" Visibility="Collapsed"
+                Style="{DynamicResource OrangeBtn}" ToolTip="Stop after the table being drawn">
+          <TextBlock Text="Cancel"/>
+        </Button>
+        <Button x:Name="update_btn" Grid.Row="1" Grid.Column="2" Style="{DynamicResource GreenBtn}" Padding="18,6" MinWidth="170"
+                ToolTip="Draw the ticked tables again from Excel. With none ticked: every table that needs updating.">
+          <TextBlock x:Name="update_text" Text="Update"/>
+        </Button>
+      </Grid>
+    </Border>
+
+    <Grid x:Name="grips" Grid.RowSpan="4">
+      <Thumb x:Name="grip_n" Style="{DynamicResource Grip}" VerticalAlignment="Top" HorizontalAlignment="Stretch" Height="5" Cursor="SizeNS"/>
+      <Thumb x:Name="grip_s" Style="{DynamicResource Grip}" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Height="5" Cursor="SizeNS"/>
+      <Thumb x:Name="grip_w" Style="{DynamicResource Grip}" VerticalAlignment="Stretch" HorizontalAlignment="Left" Width="5" Cursor="SizeWE"/>
+      <Thumb x:Name="grip_e" Style="{DynamicResource Grip}" VerticalAlignment="Stretch" HorizontalAlignment="Right" Width="5" Cursor="SizeWE"/>
+      <Thumb x:Name="grip_nw" Style="{DynamicResource Grip}" VerticalAlignment="Top" HorizontalAlignment="Left" Height="8" Width="8" Cursor="SizeNWSE"/>
+      <Thumb x:Name="grip_ne" Style="{DynamicResource Grip}" VerticalAlignment="Top" HorizontalAlignment="Right" Height="8" Width="8" Cursor="SizeNESW"/>
+      <Thumb x:Name="grip_sw" Style="{DynamicResource Grip}" VerticalAlignment="Bottom" HorizontalAlignment="Left" Height="8" Width="8" Cursor="SizeNESW"/>
+      <Thumb x:Name="grip_se" Style="{DynamicResource Grip}" VerticalAlignment="Bottom" HorizontalAlignment="Right" Height="8" Width="8" Cursor="SizeNWSE"/>
+    </Grid>
+  </Grid>
+  </Border>
+</Window>

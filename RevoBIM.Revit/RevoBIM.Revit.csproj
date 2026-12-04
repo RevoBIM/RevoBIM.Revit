@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.62.0</Version>
+    <Version>0.63.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -384,6 +384,11 @@
     <Page Remove="UI\AutoRevCloud\Layouts\**" />
     <None Remove="UI\AutoRevCloud\Layouts\**" />
     <EmbeddedResource Include="UI\AutoRevCloud\Layouts\*.xaml" LogicalName="RevoBIM.UI.AutoRevCloud.Layouts.%(Filename)%(Extension)" />
+    <!-- Table Gen: layouts on the house chrome (window, add / edit link, message, theme), loaded at runtime by
+       UI\TableGen\TgWindow.cs, TgAddWindow.cs and TgUi.cs. Embedded as RevoBIM.UI.TableGen.Layouts.<file>. -->
+    <Page Remove="UI\TableGen\Layouts\**" />
+    <None Remove="UI\TableGen\Layouts\**" />
+    <EmbeddedResource Include="UI\TableGen\Layouts\*.xaml" LogicalName="RevoBIM.UI.TableGen.Layouts.%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- Per-user deploy for the version being built: no admin rights needed. Copies the DLL and writes the .addin manifest. -->
   <Target Name="DeployAddin" AfterTargets="Build">
