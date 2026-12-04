@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.58.0</Version>
+    <Version>0.59.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -137,6 +137,14 @@
     <Page Remove="UI\FindInView\Layouts\**" />
     <None Remove="UI\FindInView\Layouts\**" />
     <EmbeddedResource Include="UI\FindInView\Layouts\*.xaml" LogicalName="RevoBIM.UI.FindInView.Layouts.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- Callout to 3D layouts: the pyRevit XAML verbatim, loaded at runtime by UI\CalloutTo3D\C3dUi.cs.
+       Embedded as RevoBIM.UI.CalloutTo3D.Layouts.<file>. -->
+  <ItemGroup>
+    <Page Remove="UI\CalloutTo3D\Layouts\**" />
+    <None Remove="UI\CalloutTo3D\Layouts\**" />
+    <EmbeddedResource Include="UI\CalloutTo3D\Layouts\*.xaml" LogicalName="RevoBIM.UI.CalloutTo3D.Layouts.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Match Offset layouts: the pyRevit XAML verbatim, loaded at runtime by UI\MatchOffset\MoUi.cs.

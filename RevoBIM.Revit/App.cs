@@ -981,6 +981,17 @@ namespace RevoBIM
                 Image = Icon("RevisionManager", 16),
             };
             sheetTools.AddItem(revisionManager);
+            var calloutTo3D = new PushButtonData(
+                "RevoBIM_CalloutTo3D", "Callout\nto 3D", dll, typeof(Commands.CalloutTo3DCommand).FullName)
+            {
+                ToolTip = "Every callout in the project in one table. Pick the callouts, set how many sections to cut " +
+                          "across each one, and the tool creates a 3D cropped to the callout, the section array, and a " +
+                          "new sheet with all of it laid out.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("CalloutTo3D", 32),
+                Image = Icon("CalloutTo3D", 16),
+            };
+            sheetTools.AddItem(calloutTo3D);
 
             // --- Schematic (pyRevit: Schematic.panel)
             RibbonPanel schematic = app.CreateRibbonPanel(TabName, "Schematic");
