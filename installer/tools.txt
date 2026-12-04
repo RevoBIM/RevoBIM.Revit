@@ -46,6 +46,15 @@ Management|SheetManager|Sheet Manager|Every sheet in one table with parameter co
 Management|TransferSingle|Transfer Single|Copy settings and standards (styles, patterns, materials, templates, filters, system types, units), families, and publish settings (view/sheet sets with the sheets and views you pick, export setups, print settings) from any open or linked model into the models open for editing.
 Management|AddinManager|Addin Manager|Every button any addin has put on Revit's ribbon in one searchable dockable panel, grouped by the addin's tab; favourites, pins and shortcuts.
 Family Tools|FamilyThumbnail|Family Thumbnail|Thumbnails for families: Update Current makes the image of the family you are editing, Update Batch does it for ticked families of a project and loads them back, with appearance by category, gradient background and BIM family parameters.
+Point Cloud|CloudClip|Clip Cloud|Section box round the selection, a picked room, space or element, or the plan's level range.
+Point Cloud|CloudCleaner|Cloud Cleaner|Temporarily hide parts of the point cloud: cut away clutter or keep a box, undo, reset.
+Point Cloud|CloudDeviation|Cloud Deviation|Measure how far modelled elements sit from the scan, colour them OK / Check / Off and export an as-built CSV.
+Point Cloud|CloudSlice|Cloud Slice|Two clicks on the cloud make a thin section slice view; Shift+click a horizontal slab.
+Point Cloud|CloudViewSettings|Cloud View Settings|Cloud Slice section view type, depth and margins; Scan Navigator camera size.
+Point Cloud|CloudColourCycle|Colour Cycle|Step the view's point clouds through RGB, Elevation, Intensity, Normals and Single colour.
+Point Cloud|CloudSelect3D|Point Cloud 3D Selection|Click points on the cloud and a 3D view opens boxed round them.
+Point Cloud|CloudReviewView|Review View|Your own review 3D view, boxed to the area you were looking at; click again to go back.
+Point Cloud|CloudScanNavigator|Scan Navigator|List scan positions, go to a scan, isolate or hide scans and colour each scan differently.
 Sheet Tools|ProSheetsExporter|Pro Sheets Exporter|Batch export sheets and views to PDF, DWG, NWC and IFC.
 Sheet Tools|RevisionManager|Revision Manager|Add, edit, reorder and merge the project's revisions.
 Schematic|SchematicMarriage|Schematic Marriage|Marry a model element to a target element or schematic detail item, keep the pairs in the model, and push parameter values from each source to its target with Parameter Push Templates.

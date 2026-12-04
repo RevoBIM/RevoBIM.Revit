@@ -895,6 +895,48 @@ namespace RevoBIM
                 Image = Icon("FamilyThumbnailSettings", 16),
             });
 
+            // --- Point Cloud (pyRevit: Point Cloud.panel): the Cloud View pulldown, its nine tools in pyRevit's (alphabetical) order
+            RibbonPanel pointCloud = app.CreateRibbonPanel(TabName, "Point Cloud");
+            var cloudView = new PulldownButtonData("RevoBIM_CloudView", "Cloud\nView")
+            {
+                ToolTip = "Cloud View - point cloud tools: Clip Cloud, Cloud Cleaner, Cloud Deviation, Cloud Slice, Cloud View Settings, " +
+                          "Colour Cycle, Point Cloud 3D Selection, Review View and Scan Navigator. No tool ever changes a view template.",
+                LargeImage = Icon("CloudView", 32),
+                Image = Icon("CloudView", 16),
+            };
+            var cloudViewButton = pointCloud.AddItem(cloudView) as PulldownButton;
+            foreach (var cv in new[]
+            {
+                new[] { "CloudClip", "Clip Cloud", typeof(Commands.CloudClipCommand).FullName,
+                        "Section box round the selection, a picked room/space/element, or (Esc) the plan's level range. Shift+click removes the box." },
+                new[] { "CloudCleaner", "Cloud Cleaner", typeof(Commands.CloudCleanerCommand).FullName,
+                        "Temporarily hide parts of the point cloud: cut away clutter or keep a box, undo, reset. Not saved with the model." },
+                new[] { "CloudDeviation", "Cloud Deviation", typeof(Commands.CloudDeviationCommand).FullName,
+                        "Measure how far modelled elements sit from the scan, colour them OK / Check / Off and export an as-built CSV." },
+                new[] { "CloudSlice", "Cloud Slice", typeof(Commands.CloudSliceCommand).FullName,
+                        "Two clicks on the cloud make a thin section slice view. Shift+click: a horizontal slab between two diagonal clicks." },
+                new[] { "CloudViewSettings", "Cloud View Settings", typeof(Commands.CloudViewSettingsCommand).FullName,
+                        "Cloud Slice section view type, depth and margins; Scan Navigator camera size." },
+                new[] { "CloudColourCycle", "Colour Cycle", typeof(Commands.CloudColourCycleCommand).FullName,
+                        "Step the active view's point clouds through RGB, Elevation, Intensity, Normals and Single colour. Shift+click goes back to RGB." },
+                new[] { "CloudSelect3D", "Point Cloud 3D Selection", typeof(Commands.CloudSelect3DCommand).FullName,
+                        "Click points on the cloud, press Finish, and a reused 3D view opens with its section box round them." },
+                new[] { "CloudReviewView", "Review View", typeof(Commands.CloudReviewViewCommand).FullName,
+                        "Open your own review 3D view (no template, clouds on) boxed to the area you were looking at. Click again in it to go back. " +
+                        "Shift+click clears its colour overrides." },
+                new[] { "CloudScanNavigator", "Scan Navigator", typeof(Commands.CloudScanNavigatorCommand).FullName,
+                        "List scan positions, go to a scan in a perspective view, isolate or hide scans and colour each scan differently." },
+            })
+            {
+                cloudViewButton?.AddPushButton(new PushButtonData("RevoBIM_" + cv[0], cv[1], dll, cv[2])
+                {
+                    ToolTip = cv[3],
+                    AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                    LargeImage = Icon(cv[0], 32),
+                    Image = Icon(cv[0], 16),
+                });
+            }
+
             // --- Sheet Tools (pyRevit: Sheet Tools.panel)
             RibbonPanel sheetTools = app.CreateRibbonPanel(TabName, "Sheet Tools");
             var proSheets = new PushButtonData(
