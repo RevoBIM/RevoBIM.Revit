@@ -59,6 +59,7 @@ Point Cloud|CloudScanNavigator|Scan Navigator|List scan positions, go to a scan,
 Point Cloud|ShowHideClouds|Show/Hide Clouds|One click hides every point cloud in the active view, the next shows them again; view templates never get in the way.
 Sheet Tools|ProSheetsExporter|Pro Sheets Exporter|Batch export sheets and views to PDF, DWG, NWC and IFC.
 Sheet Tools|RevisionManager|Revision Manager|Add, edit, reorder and merge the project's revisions.
+Sheet Tools|AutoRevCloud|Auto RevCloud|Compare with a linked previous version and cloud what changed.
 Sheet Tools|CalloutTo3D|Callout to 3D|Turn callouts into a cropped 3D, a section array and a laid-out sheet.
 Schematic|SchematicMarriage|Schematic Marriage|Marry a model element to a target element or schematic detail item, keep the pairs in the model, and push parameter values from each source to its target with Parameter Push Templates.
 BWIC Tools|BwicIdPush|BWIC ID Push|Click a linked Generic Model element, then a host element: copies CLM_BWIC ID into BGL_BWIC ID; repeats until Escape.

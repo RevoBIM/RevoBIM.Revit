@@ -981,6 +981,17 @@ namespace RevoBIM
                 Image = Icon("RevisionManager", 16),
             };
             sheetTools.AddItem(revisionManager);
+            sheetTools.AddItem(new PushButtonData(
+                "RevoBIM_AutoRevCloud", "Auto\nRevCloud", dll, typeof(Commands.AutoRevCloudCommand).FullName)
+            {
+                ToolTip = "Auto RevCloud - compare the model against a linked previous version and revision cloud what " +
+                          "changed, grouped where the changes sit close together.\n\nLink the previous issue of the model, " +
+                          "pick it, list the views to check and the revision the clouds go on. Opens modeless, so Revit " +
+                          "stays usable while it is open.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("AutoRevCloud", 32),
+                Image = Icon("AutoRevCloud", 16),
+            });
             var calloutTo3D = new PushButtonData(
                 "RevoBIM_CalloutTo3D", "Callout\nto 3D", dll, typeof(Commands.CalloutTo3DCommand).FullName)
             {

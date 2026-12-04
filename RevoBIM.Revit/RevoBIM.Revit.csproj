@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.59.0</Version>
+    <Version>0.60.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -379,6 +379,11 @@
     <Page Remove="UI\ClickToRvt\Layouts\**" />
     <None Remove="UI\ClickToRvt\Layouts\**" />
     <EmbeddedResource Include="UI\ClickToRvt\Layouts\*.xaml" LogicalName="RevoBIM.UI.ClickToRvt.Layouts.%(Filename)%(Extension)" />
+    <!-- Auto RevCloud: layouts on the house chrome (window, tick-list picker, new revision, message, theme), loaded at
+       runtime by UI\AutoRevCloud\ArcWindow.cs and ArcUi.cs. Embedded as RevoBIM.UI.AutoRevCloud.Layouts.<file>. -->
+    <Page Remove="UI\AutoRevCloud\Layouts\**" />
+    <None Remove="UI\AutoRevCloud\Layouts\**" />
+    <EmbeddedResource Include="UI\AutoRevCloud\Layouts\*.xaml" LogicalName="RevoBIM.UI.AutoRevCloud.Layouts.%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- Per-user deploy for the version being built: no admin rights needed. Copies the DLL and writes the .addin manifest. -->
   <Target Name="DeployAddin" AfterTargets="Build">
