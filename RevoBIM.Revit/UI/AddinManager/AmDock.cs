@@ -38,6 +38,9 @@ namespace RevoBIM.UI.AddinManager
                     try { AmRibbon.UiApp = new UIApplication((Autodesk.Revit.ApplicationServices.Application)sender); }
                     catch (Exception err) { AmCore.LogException("dock/uiapp", err); }
                 };
+                // the buttons saved for the Quick Access Toolbar go back once Revit is idle: by then it has rebuilt its
+                // own toolbar from UIState.dat and every addin has made its ribbon, so the panel need not be opened first
+                app.Idling += OnStartupIdling;
             }
             catch (Exception err)
             {
@@ -57,6 +60,43 @@ namespace RevoBIM.UI.AddinManager
                 registered = false;
                 registrationError = err.Message;
                 AmCore.LogException("dock/register", err);
+            }
+        }
+
+        private const int QatStartupTries = 20;
+        private static int qatTries;
+
+        /// <summary>
+        /// Puts the saved Quick Access Toolbar buttons back after start up. Tries on a few idle ticks, since an addin may
+        /// make its buttons late, and stops as soon as all of them are in place.
+        /// </summary>
+        private static void OnStartupIdling(object sender, Autodesk.Revit.UI.Events.IdlingEventArgs args)
+        {
+            bool finished = true;
+            try
+            {
+                qatTries++;
+                var keys = AmCore.AsList(AmCore.LoadSettings(), "qat");
+                if (keys.Count > 0)
+                {
+                    int done = AmRibbon.QatReapply(AmRibbon.Scan(true, ""), keys);
+                    finished = done >= keys.Count || qatTries >= QatStartupTries;
+                    if (finished) AmCore.Log("qat at start up: " + done + " of " + keys.Count + " in place after " + qatTries + " tries");
+                }
+            }
+            catch (Exception err)
+            {
+                AmCore.LogException("qat/startup", err);
+            }
+            if (!finished) return;
+            try
+            {
+                var uiapp = sender as UIApplication;
+                if (uiapp != null) uiapp.Idling -= OnStartupIdling;
+            }
+            catch (Exception err)
+            {
+                AmCore.LogException("qat/startup unsubscribe", err);
             }
         }
 
