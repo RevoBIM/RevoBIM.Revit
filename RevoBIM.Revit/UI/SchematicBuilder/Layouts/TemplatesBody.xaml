@@ -1,0 +1,108 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid.ColumnDefinitions>
+    <ColumnDefinition Width="230"/>
+    <ColumnDefinition Width="12"/>
+    <ColumnDefinition Width="*"/>
+  </Grid.ColumnDefinitions>
+
+  <!-- ===== the templates ===== -->
+  <Grid Grid.Column="0">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,7">
+      <Border Style="{DynamicResource TickBlue}"/>
+      <TextBlock Text="Templates" Style="{DynamicResource CardTitle}"/>
+    </StackPanel>
+    <DataGrid x:Name="names_grid" Grid.Row="1" Style="{DynamicResource TgGrid}" AutoGenerateColumns="False" IsReadOnly="True"
+              CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeRows="False" CanUserReorderColumns="False"
+              CanUserSortColumns="False" SelectionMode="Single" SelectionUnit="FullRow" HeadersVisibility="None"
+              GridLinesVisibility="Horizontal" AlternationCount="2" HorizontalScrollBarVisibility="Disabled"
+              VerticalScrollBarVisibility="Auto">
+      <DataGrid.Columns>
+        <DataGridTemplateColumn Width="*">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <DockPanel LastChildFill="True">
+                <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{DynamicResource CellMuted}"/>
+                <TextBlock Text="{Binding Name}" Style="{DynamicResource CellText}" FontWeight="SemiBold" ToolTip="{Binding Name}"/>
+              </DockPanel>
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+      </DataGrid.Columns>
+    </DataGrid>
+    <DockPanel Grid.Row="2" LastChildFill="False" Margin="0,9,0,0">
+      <Button x:Name="new_btn" DockPanel.Dock="Left" Padding="12,5" ToolTip="Start an empty template"><TextBlock Text="New"/></Button>
+      <Button x:Name="delete_btn" DockPanel.Dock="Right" Padding="12,5" ToolTip="Delete the selected template"><TextBlock Text="Delete"/></Button>
+    </DockPanel>
+  </Grid>
+
+  <!-- ===== the one being edited ===== -->
+  <Grid Grid.Column="2">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <DockPanel Grid.Row="0" LastChildFill="True" Margin="0,0,0,8">
+      <TextBlock DockPanel.Dock="Left" Text="Name" Style="{DynamicResource RowLabel}"/>
+      <Button x:Name="save_new_btn" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="12,5"
+              ToolTip="Keep the selected template as it was and save these rows under the name typed"><TextBlock Text="Save as new"/></Button>
+      <Button x:Name="save_btn" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="14,5" Style="{DynamicResource OrangeBtn}"
+              ToolTip="Save these rows to the selected template (and rename it to the name typed)"><TextBlock Text="Save"/></Button>
+      <TextBox x:Name="name_tb" Tag="template name"/>
+    </DockPanel>
+    <DockPanel Grid.Row="1" LastChildFill="True" Margin="0,0,0,8">
+      <TextBlock DockPanel.Dock="Left" Text="Read from" Style="{DynamicResource RowLabel}"/>
+      <ComboBox x:Name="category_cb" ToolTip="Narrow the 'from' lists to the parameters of one category of model element"/>
+    </DockPanel>
+    <DataGrid x:Name="pairs_grid" Grid.Row="2" Style="{DynamicResource TgGrid}" AutoGenerateColumns="False" IsReadOnly="True"
+              CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeRows="False" CanUserReorderColumns="False"
+              CanUserSortColumns="False" SelectionMode="Single" SelectionUnit="FullRow" HeadersVisibility="Column"
+              GridLinesVisibility="Horizontal" AlternationCount="2" RowHeight="34" HorizontalScrollBarVisibility="Disabled"
+              VerticalScrollBarVisibility="Auto">
+      <DataGrid.Columns>
+        <DataGridTemplateColumn Header="From the model element (a parameter, a {token}, or both)" Width="*">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <ComboBox IsEditable="True" ItemsSource="{Binding FromChoices}" Margin="4,3"
+                        Text="{Binding From, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTemplateColumn Header="To the detail item's parameter" Width="*">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <ComboBox IsEditable="True" ItemsSource="{Binding ToChoices}" Margin="4,3"
+                        Text="{Binding To, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTemplateColumn Width="40" CanUserResize="False">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <Button Tag="remove" Style="{DynamicResource CellBtn}" ToolTip="Remove this row">
+                <Path Data="M 1,1 L 9,9 M 9,1 L 1,9" Stroke="{DynamicResource Red}" StrokeThickness="1.6" Margin="0,1,0,0"/>
+              </Button>
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+      </DataGrid.Columns>
+    </DataGrid>
+    <DockPanel Grid.Row="3" LastChildFill="False" Margin="0,9,0,0">
+      <Button x:Name="add_pair_btn" DockPanel.Dock="Left" Padding="12,5">
+        <StackPanel Orientation="Horizontal">
+          <Path Data="M 6,0 L 6,12 M 0,6 L 12,6" Stroke="{DynamicResource Green}" StrokeThickness="2" VerticalAlignment="Center"/>
+          <TextBlock Text="Add row" Margin="8,0,0,0" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Button>
+    </DockPanel>
+    <TextBlock x:Name="tokens_text" Grid.Row="4" Style="{DynamicResource Info}" Margin="1,9,0,0"/>
+  </Grid>
+</Grid>

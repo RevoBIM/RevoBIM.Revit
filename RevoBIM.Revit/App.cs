@@ -1028,6 +1028,16 @@ namespace RevoBIM
             // --- Schematic (pyRevit: Schematic.panel)
             RibbonPanel schematic = app.CreateRibbonPanel(TabName, "Schematic");
             schematic.AddItem(new PushButtonData(
+                "RevoBIM_SchematicBuilder", "Schematic\nBuilder", dll, typeof(Commands.SchematicBuilderCommand).FullName)
+            {
+                ToolTip = "Build MEP schematics in drafting views from the model - level lines, equipment as detail items clustered by room, " +
+                          "LV feeders routed from the circuits, and duct and pipe risers and branches from the systems joining the equipment. " +
+                          "Tabs per schematic type; Settings for the shared standards.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("SchematicBuilder", 32),
+                Image = Icon("SchematicBuilder", 16),
+            });
+            schematic.AddItem(new PushButtonData(
                 "RevoBIM_SchematicMarriage", "Schematic\nMarriage", dll, typeof(Commands.SchematicMarriageCommand).FullName)
             {
                 ToolTip = "Marry a source element to a target element or detail item, keep the pairs in the model, and push parameter " +

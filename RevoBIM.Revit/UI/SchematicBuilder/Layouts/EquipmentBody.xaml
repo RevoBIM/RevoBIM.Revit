@@ -1,0 +1,84 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid.RowDefinitions>
+    <RowDefinition Height="Auto"/>
+    <RowDefinition Height="*"/>
+    <RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+
+  <TextBlock x:Name="intro_text" Grid.Row="0" Style="{DynamicResource Info}" Margin="1,0,0,9"
+             Text="Each row is one kind of equipment: the model families that are it, and the detail item drawn for every one placed in the model."/>
+
+  <DataGrid x:Name="rows_grid" Grid.Row="1" Style="{DynamicResource TgGrid}" AutoGenerateColumns="False" IsReadOnly="True"
+            CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeRows="False" CanUserReorderColumns="False"
+            CanUserSortColumns="False" SelectionMode="Single" SelectionUnit="FullRow" HeadersVisibility="Column"
+            GridLinesVisibility="Horizontal" AlternationCount="2" RowHeight="34" HorizontalScrollBarVisibility="Auto"
+            VerticalScrollBarVisibility="Auto">
+    <DataGrid.Columns>
+      <DataGridTemplateColumn Header="Equipment type" Width="170">
+        <DataGridTemplateColumn.CellTemplate>
+          <DataTemplate>
+            <TextBox Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="4,3" Tag="name"/>
+          </DataTemplate>
+        </DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+      <DataGridTemplateColumn Header="Model families" Width="*" MinWidth="210">
+        <DataGridTemplateColumn.CellTemplate>
+          <DataTemplate>
+            <Button Tag="families" Style="{DynamicResource CellBtn}" ToolTip="{Binding FamiliesTip}">
+              <TextBlock Text="{Binding Families}" TextTrimming="CharacterEllipsis" Style="{DynamicResource SbFamText}" Margin="0"/>
+            </Button>
+          </DataTemplate>
+        </DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+      <DataGridTemplateColumn Header="Detail item" Width="*" MinWidth="190">
+        <DataGridTemplateColumn.CellTemplate>
+          <DataTemplate>
+            <Button Tag="detail" Style="{DynamicResource CellBtn}" ToolTip="{Binding DetailTip}">
+              <TextBlock Text="{Binding Detail}" TextTrimming="CharacterEllipsis" Style="{DynamicResource SbDetText}" Margin="0"/>
+            </Button>
+          </DataTemplate>
+        </DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+      <DataGridTemplateColumn Header="Stretch by" Width="170">
+        <DataGridTemplateColumn.CellTemplate>
+          <DataTemplate>
+            <ComboBox ItemsSource="{Binding StretchChoices}" SelectedItem="{Binding Stretch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                      Margin="4,3"
+                      ToolTip="A length parameter of the detail item, set so the board spans the lines leaving it.&#10;It has to be an instance parameter; type parameters are marked and cannot stretch one board alone."/>
+          </DataTemplate>
+        </DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+      <DataGridTemplateColumn Header="Parameter template" Width="200">
+        <DataGridTemplateColumn.CellTemplate>
+          <DataTemplate>
+            <ComboBox ItemsSource="{Binding TemplateChoices}" SelectedItem="{Binding TemplateChoice, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                      Margin="4,3"
+                      ToolTip="What is written onto this row's detail items: the shared list from Settings, one of the templates, or nothing"/>
+          </DataTemplate>
+        </DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+      <DataGridTemplateColumn Header="Qty" Width="56">
+        <DataGridTemplateColumn.CellTemplate>
+          <DataTemplate><TextBlock Text="{Binding Qty}" Style="{DynamicResource CellText}"/></DataTemplate>
+        </DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+    </DataGrid.Columns>
+  </DataGrid>
+
+  <DockPanel Grid.Row="2" LastChildFill="False" Margin="0,9,0,0">
+    <Button x:Name="add_btn" DockPanel.Dock="Left" Padding="12,5">
+      <StackPanel Orientation="Horizontal">
+        <Path Data="M 6,0 L 6,12 M 0,6 L 12,6" Stroke="{DynamicResource Green}" StrokeThickness="2" VerticalAlignment="Center"/>
+        <TextBlock Text="Add row" Margin="8,0,0,0" VerticalAlignment="Center"/>
+      </StackPanel>
+    </Button>
+    <Button x:Name="remove_btn" DockPanel.Dock="Left" Margin="8,0,0,0" Padding="12,5"><TextBlock Text="Remove"/></Button>
+    <Button x:Name="up_btn" DockPanel.Dock="Left" Margin="8,0,0,0" Padding="12,5" ToolTip="Move the selected row up"><TextBlock Text="Up"/></Button>
+    <Button x:Name="down_btn" DockPanel.Dock="Left" Margin="8,0,0,0" Padding="12,5" ToolTip="Move the selected row down"><TextBlock Text="Down"/></Button>
+    <Button x:Name="templates_btn" DockPanel.Dock="Right" Padding="12,5"
+            ToolTip="Parameter templates: which model parameters are written to which detail item parameters">
+      <TextBlock Text="Templates..."/>
+    </Button>
+  </DockPanel>
+</Grid>
