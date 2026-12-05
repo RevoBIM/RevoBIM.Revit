@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.67.0</Version>
+    <Version>0.69.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -389,6 +389,13 @@
     <Page Remove="UI\TableGen\Layouts\**" />
     <None Remove="UI\TableGen\Layouts\**" />
     <EmbeddedResource Include="UI\TableGen\Layouts\*.xaml" LogicalName="RevoBIM.UI.TableGen.Layouts.%(Filename)%(Extension)" />
+    <!-- Schematic Builder: its layouts are loose XAML (no code-behind), read as text and parsed at run time by
+        UI\SchematicBuilder\ (SbMainWindow.cs, SbEquipmentWindows.cs, SbSettingsWindow.cs, SbUi.cs). Dialog.xaml is the
+        shell of every secondary window; the *Body.xaml files are parsed into it. Embedded as
+        RevoBIM.UI.SchematicBuilder.Layouts.<file>. -->
+    <Page Remove="UI\SchematicBuilder\Layouts\**" />
+    <None Remove="UI\SchematicBuilder\Layouts\**" />
+    <EmbeddedResource Include="UI\SchematicBuilder\Layouts\*.xaml" LogicalName="RevoBIM.UI.SchematicBuilder.Layouts.%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- Per-user deploy for the version being built: no admin rights needed. Copies the DLL and writes the .addin manifest. -->
   <Target Name="DeployAddin" AfterTargets="Build">

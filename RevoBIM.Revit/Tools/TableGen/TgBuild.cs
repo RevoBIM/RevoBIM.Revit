@@ -633,15 +633,78 @@ namespace RevoBIM.Tools.TableGen
                                                     h.NumberOfRows + " x " + h.NumberOfColumns + ").");
             int r0 = h.FirstRowNumber, c0 = h.FirstColumnNumber;
 
-            for (int j = 0; j < t.Cols; j++)
+            // The header can never be wider than the schedule's body, and a schedule with no fields has a narrow body:
+            // Revit then refuses the wider columns (and in Revit itself says "Column Width Too Large"). So the body
+            // gets one field exactly as wide as the Excel range, filtered to show no rows, and the header columns are
+            // set to Excel's widths inside it.
+            var wantMm = new double[t.Cols];
+            for (int j = 0; j < t.Cols; j++) wantMm[j] = Math.Max(MinColMm, t.ColMm[j] * f);
+            double totalMm = wantMm.Sum();
+            BodyWidth(schedule, totalMm);
+            try
+            {
+                doc.Regenerate();
+            }
+            catch (Exception)
+            {
+            }
+            h = schedule.GetTableData().GetSectionData(SectionType.Header);
+            r0 = h.FirstRowNumber;
+            c0 = h.FirstColumnNumber;
+
+            // narrow every column first, so widening one never pushes past the total, then widen them in order
+            for (int j = 0; j < t.Cols - 1; j++)
             {
                 try
                 {
-                    h.SetColumnWidth(c0 + j, Math.Max(1.0, t.ColMm[j] * f) / 304.8);
+                    h.SetColumnWidth(c0 + j, MinColMm / 304.8);
                 }
                 catch (Exception)
                 {
                 }
+            }
+            int widthFailed = 0;
+            for (int j = 0; j < t.Cols; j++)
+            {
+                try
+                {
+                    h.SetColumnWidth(c0 + j, wantMm[j] / 304.8);
+                }
+                catch (Exception err)
+                {
+                    // the last column takes whatever is left, so it may refuse a width it already has
+                    if (j < t.Cols - 1) widthFailed++;
+                    if (j < t.Cols - 1) TgLog.Write("schedule: column " + (j + 1) + " width " + wantMm[j].ToString("0.0", CultureInfo.InvariantCulture) + " mm refused: " + err.Message);
+                }
+            }
+            var gotMm = new List<string>();
+            for (int j = 0; j < t.Cols; j++)
+            {
+                try
+                {
+                    gotMm.Add((h.GetColumnWidth(c0 + j) * 304.8).ToString("0.0", CultureInfo.InvariantCulture));
+                }
+                catch (Exception)
+                {
+                    gotMm.Add("?");
+                }
+            }
+            TgLog.Write("schedule: widths mm wanted [" + string.Join(", ", wantMm.Select(w => w.ToString("0.0", CultureInfo.InvariantCulture))) +
+                        "] total " + totalMm.ToString("0.0", CultureInfo.InvariantCulture) + ", got [" + string.Join(", ", gotMm) + "]");
+            if (widthFailed > 0) Note(widthFailed + TgCore.Plural(widthFailed, " column width was", " column widths were") + " not taken by Revit: see the log.");
+
+            // the header's own text type is the Excel range's main font, so every cell starts in Excel's style
+            TgXf baseXf = MainStyle(t);
+            double baseMm = TextMm(baseXf, f);
+            try
+            {
+                schedule.TitleTextTypeId = TextType(baseXf, f);
+                TgLog.Write("schedule: title text type = " + baseXf.Font + " " + baseMm.ToString("0.0", CultureInfo.InvariantCulture) + " mm" +
+                            (baseXf.Bold ? " bold" : "") + (baseXf.Italic ? " italic" : "") + " " + baseXf.Color);
+            }
+            catch (Exception err)
+            {
+                Note("The schedule's title text type could not be set (" + err.Message + ").");
             }
             for (int i = 0; i < t.Rows; i++)
             {
@@ -679,16 +742,19 @@ namespace RevoBIM.Tools.TableGen
                         TgCell owner = t.Cells[c.OwnerR, c.OwnerC];
                         int bottom = c.OwnerR + owner.SpanR, right = c.OwnerC + owner.SpanC;
                         var style = new TableCellStyle();
+                        // the size comes from the title text type; a cell only overrides it when Excel's size differs
+                        double cellMm = TextMm(owner.Xf, f);
+                        bool ownSize = Math.Abs(cellMm - baseMm) > 0.05;
                         var o = new TableCellStyleOverrideOptions
                         {
-                            Font = true, FontSize = true, Bold = true, Italics = true, Underline = true, FontColor = true,
+                            Font = true, FontSize = ownSize, Bold = true, Italics = true, Underline = true, FontColor = true,
                             HorizontalAlignment = true, VerticalAlignment = true,
                             BorderTopLineStyle = true, BorderBottomLineStyle = true, BorderLeftLineStyle = true, BorderRightLineStyle = true,
                             BackgroundColor = owner.Xf.Fill != null,
                         };
                         style.SetCellStyleOverrideOptions(o);
                         style.FontName = owner.Xf.Font;
-                        style.TextSize = TextMm(owner.Xf, f) * 96.0 / 25.4;      // a cell's text size is in screen pixels (96 to the inch)
+                        if (ownSize) style.TextSize = cellMm * 96.0 / 25.4;      // a cell's text size is in screen pixels (96 to the inch)
                         style.IsFontBold = owner.Xf.Bold;
                         style.IsFontItalic = owner.Xf.Italic;
                         style.IsFontUnderline = owner.Xf.Underline;
@@ -727,6 +793,85 @@ namespace RevoBIM.Tools.TableGen
                     }
                 }
             return written;
+        }
+
+        /// <summary>The narrowest column a schedule is given, in millimetres on paper.</summary>
+        private const double MinColMm = 2.0;
+        /// <summary>The body field's filter value: no element has this comment, so the body shows no rows.</summary>
+        private const string NoRows = "RevoBIM_TableGen_no_rows";
+
+        /// <summary>
+        /// Makes the schedule's body exactly <paramref name="totalMm"/> wide: one field (Comments where the category has
+        /// it), filtered so no element is listed, with its column headings hidden. Fields a user added stay, and the
+        /// tool's field takes up what they leave.
+        /// </summary>
+        private void BodyWidth(ViewSchedule schedule, double totalMm)
+        {
+            try
+            {
+                ScheduleDefinition def = schedule.Definition;
+                def.ShowHeaders = false;
+                ScheduleField field = null;
+                if (def.GetFieldCount() == 0)
+                {
+                    IList<SchedulableField> can = def.GetSchedulableFields();
+                    var comments = new ElementId(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS);
+                    SchedulableField pick = can.FirstOrDefault(s => s.ParameterId == comments) ??
+                                            can.FirstOrDefault(s => s.FieldType == ScheduleFieldType.Instance) ?? can.FirstOrDefault();
+                    if (pick == null)
+                    {
+                        Note("The schedule has nothing to add as a field, so Revit keeps its body narrow and wide columns may be cut.");
+                        return;
+                    }
+                    field = def.AddField(pick);
+                    try
+                    {
+                        def.AddFilter(new ScheduleFilter(field.FieldId, ScheduleFilterType.Equal, NoRows));
+                    }
+                    catch (Exception err)
+                    {
+                        TgLog.Write("schedule: no-rows filter not added: " + err.Message);
+                    }
+                    TgLog.Write("schedule: body field added '" + field.GetName() + "'");
+                }
+                else field = def.GetField(0);
+
+                double others = 0;
+                for (int i = 1; i < def.GetFieldCount(); i++)
+                {
+                    ScheduleField other = def.GetField(i);
+                    if (!other.IsHidden) others += other.GridColumnWidth * 304.8;
+                }
+                field.IsHidden = false;
+                field.GridColumnWidth = Math.Max(MinColMm, totalMm - others) / 304.8;
+            }
+            catch (Exception err)
+            {
+                Note("The schedule's body could not be widened to the table (" + err.Message + "): wide columns may be cut.");
+                TgLog.Write("schedule: body width failed: " + err);
+            }
+        }
+
+        /// <summary>The style most of the range's text is in.</summary>
+        private static TgXf MainStyle(TgTable t)
+        {
+            var count = new Dictionary<TgXf, int>();
+            TgXf first = null;
+            for (int i = 0; i < t.Rows; i++)
+                for (int j = 0; j < t.Cols; j++)
+                {
+                    TgCell c = t.Cells[i, j];
+                    if (c.Covered) continue;
+                    if (first == null) first = c.Xf;
+                    if (c.Text.Trim().Length == 0) continue;
+                    int n;
+                    count.TryGetValue(c.Xf, out n);
+                    count[c.Xf] = n + 1;
+                }
+            if (count.Count == 0) return first ?? t.Cells[0, 0].Xf;
+            // cells that share a font but not a border are the same text style: group by what a text type holds
+            return count.GroupBy(p => p.Key.Font + "|" + p.Key.SizePt.ToString(CultureInfo.InvariantCulture) + "|" + p.Key.Bold + "|" + p.Key.Italic + "|" + p.Key.Underline + "|" + p.Key.Color)
+                        .OrderByDescending(g => g.Sum(p => p.Value)).First().First().Key;
         }
 
         private ElementId BorderId(int weight, ElementId invisible)
