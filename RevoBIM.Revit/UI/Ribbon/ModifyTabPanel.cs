@@ -23,6 +23,8 @@ namespace RevoBIM.UI.Ribbon
     /// - "Revisions" (Revision Manager alone): while a revision cloud is selected. Not shown beside
     ///   the "RevoBIM" panel, which already has the button.
     /// - "Nudge" (Nudge Up, Nudge Down): while model elements are selected.
+    /// - "Electrical Wire" (Apply Wire Types, Re-Route Wires, Align Wire Ends): while a wire, an
+    ///   electrical circuit, an electrical fixture or a lighting fixture is selected (built in App.cs).
     ///
     /// With nothing selected, or anything else, all are hidden.
     ///
@@ -49,6 +51,8 @@ namespace RevoBIM.UI.Ribbon
         public const string NudgePanelName = "Nudge";
         /// <summary>The "Revisions" panel (Revision Manager alone) shown for a selected revision cloud.</summary>
         public const string CloudPanelName = "Revisions";
+        /// <summary>The "Electrical Wire" panel (Apply Wire Types, Re-Route Wires, Align Wire Ends) shown for a wire, circuit or fixture.</summary>
+        public const string WirePanelName = "Electrical Wire";
         private const string ModifyTabId = "Modify";
 
         private static string ownTab;
@@ -57,11 +61,13 @@ namespace RevoBIM.UI.Ribbon
         private static AW.RibbonPanel sheetPanel;
         private static AW.RibbonPanel nudgePanel;
         private static AW.RibbonPanel cloudPanel;
+        private static AW.RibbonPanel wirePanel;
 
         // What the current selection says each panel should do.
         private static bool wantSheet;
         private static bool wantNudge;
         private static bool wantCloud;
+        private static bool wantWire;
         private static string seenToken = "";
         private static bool applying;
         private static int settleLeft;
@@ -219,10 +225,28 @@ namespace RevoBIM.UI.Ribbon
                     Log("could not move the Revisions panel to the Modify tab: " + err);
                 }
 
+                // Likewise the Electrical Wire panel.
+                try
+                {
+                    AW.RibbonPanel wire = own.Panels.FirstOrDefault(p => p.Source != null && p.Source.Title == WirePanelName);
+                    if (wire != null)
+                    {
+                        own.Panels.Remove(wire);
+                        found.Panels.Add(wire);
+                        wire.IsVisible = false;
+                        wirePanel = wire;
+                    }
+                }
+                catch (Exception err)
+                {
+                    Log("could not move the Electrical Wire panel to the Modify tab: " + err);
+                }
+
                 Watch(ribbon);
                 Log("moved to the Modify tab, all hidden until a selection asks for them: RevoBIM panel" +
                     (nudgePanel != null ? ", Nudge panel" : " (Nudge panel not found)") +
-                    (cloudPanel != null ? ", Revisions panel" : " (Revisions panel not found)"));
+                    (cloudPanel != null ? ", Revisions panel" : " (Revisions panel not found)") +
+                    (wirePanel != null ? ", Electrical Wire panel" : " (Electrical Wire panel not found)"));
                 DumpTabs("after the move");
                 return true;
             }
@@ -284,6 +308,7 @@ namespace RevoBIM.UI.Ribbon
                 wantSheet = false;
                 wantNudge = false;
                 wantCloud = false;
+                wantWire = false;
                 Settle();
             }
         }
@@ -336,7 +361,7 @@ namespace RevoBIM.UI.Ribbon
         /// </summary>
         private static void Decide(Document doc, ICollection<ElementId> ids, string source)
         {
-            int sheets = 0, views = 0, viewports = 0, clouds = 0, models = 0, other = 0;
+            int sheets = 0, views = 0, viewports = 0, clouds = 0, models = 0, other = 0, wires = 0;
             var otherKinds = new List<string>();
             if (doc != null && ids != null)
             {
@@ -344,6 +369,8 @@ namespace RevoBIM.UI.Ribbon
                 {
                     Element element = doc.GetElement(id);
                     if (element == null) continue;
+                    // Counted apart from the kinds below: a wire or fixture also wants the Nudge panel.
+                    if (IsWireItem(element)) wires++;
                     // A sheet, or its title block picked in the sheet view, counts as a sheet.
                     if (element is ViewSheet || IsSheetItem(element)) sheets++;
                     else if (element is Viewport) viewports++;
@@ -366,24 +393,26 @@ namespace RevoBIM.UI.Ribbon
             bool wantedSheet = project && (sheets + views + viewports) > 0;
             bool wantedCloud = project && clouds > 0 && !wantedSheet;
             bool wantedNudge = models > 0;
-            bool changed = wantedSheet != wantSheet || wantedNudge != wantNudge || wantedCloud != wantCloud;
+            bool wantedWire = project && wires > 0;
+            bool changed = wantedSheet != wantSheet || wantedNudge != wantNudge || wantedCloud != wantCloud || wantedWire != wantWire;
             wantSheet = wantedSheet;
             wantNudge = wantedNudge;
             wantCloud = wantedCloud;
+            wantWire = wantedWire;
 
             // One line per different kind of selection, not per click.
-            string kind = sheets + "/" + views + "/" + viewports + "/" + clouds + "/" + models + "/" + other + "/" +
+            string kind = sheets + "/" + views + "/" + viewports + "/" + clouds + "/" + models + "/" + other + "/" + wires + "/" +
                           string.Join(",", otherKinds);
             if (changed || kind != lastKind)
             {
                 lastKind = kind;
                 fixLogged = 0;
-                Log(string.Format("{0}: sheets={1} views={2} viewports={3} revision clouds={4} model={5} other={6}{7} -> RevoBIM panel {8}, Revisions panel {9}, Nudge panel {10}{11}",
+                Log(string.Format("{0}: sheets={1} views={2} viewports={3} revision clouds={4} model={5} other={6} wires/circuits/fixtures={12}{7} -> RevoBIM panel {8}, Revisions panel {9}, Nudge panel {10}, Electrical Wire panel {13}{11}",
                     source, sheets, views, viewports, clouds, models, other,
                     otherKinds.Count > 0 ? " [" + string.Join("; ", otherKinds) + "]" : "",
                     wantSheet ? "SHOWN" : "hidden", wantCloud ? "SHOWN" : "hidden", wantNudge ? "SHOWN" : "hidden",
-                    doc == null ? "" : "  doc=" + doc.Title));
-                if (changed && (wantSheet || wantNudge || wantCloud))
+                    doc == null ? "" : "  doc=" + doc.Title, wires, wantWire ? "SHOWN" : "hidden"));
+                if (changed && (wantSheet || wantNudge || wantCloud || wantWire))
                     DumpTabs("when a panel is wanted");
             }
             Settle();
@@ -413,16 +442,41 @@ namespace RevoBIM.UI.Ribbon
             }
         }
 
+        /// <summary>
+        /// True for what the Electrical Wire panel is for: a wire, an electrical circuit, an
+        /// electrical fixture or a lighting fixture.
+        /// </summary>
+        private static bool IsWireItem(Element element)
+        {
+            try
+            {
+                if (element is Autodesk.Revit.DB.Electrical.Wire || element is Autodesk.Revit.DB.Electrical.ElectricalSystem)
+                    return true;
+                if (element.Category == null)
+                    return false;
+                BuiltInCategory category = element.Category.BuiltInCategory;
+                return category == BuiltInCategory.OST_Wire ||
+                       category == BuiltInCategory.OST_ElectricalCircuit ||
+                       category == BuiltInCategory.OST_ElectricalFixtures ||
+                       category == BuiltInCategory.OST_LightingFixtures;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
         /// <summary>The panels that were found and moved to the Modify tab.</summary>
         private static IEnumerable<AW.RibbonPanel> Panels()
         {
-            return new[] { sheetPanel, nudgePanel, cloudPanel }.Where(panel => panel != null);
+            return new[] { sheetPanel, nudgePanel, cloudPanel, wirePanel }.Where(panel => panel != null);
         }
 
         private static bool Wanted(AW.RibbonPanel panel)
         {
             if (ReferenceEquals(panel, sheetPanel)) return wantSheet;
             if (ReferenceEquals(panel, cloudPanel)) return wantCloud;
+            if (ReferenceEquals(panel, wirePanel)) return wantWire;
             return wantNudge;
         }
 
@@ -430,6 +484,7 @@ namespace RevoBIM.UI.Ribbon
         {
             if (ReferenceEquals(panel, sheetPanel)) return PanelName;
             if (ReferenceEquals(panel, cloudPanel)) return CloudPanelName;
+            if (ReferenceEquals(panel, wirePanel)) return WirePanelName;
             return NudgePanelName;
         }
 

@@ -511,12 +511,24 @@ namespace RevoBIM
                 LargeImage = Icon("AutoWire", 32),
                 Image = Icon("AutoWire", 16),
             });
+            // These three tips are shared with their copies on the Modify tab's "Electrical Wire" panel.
+            string reRouteWiresTip =
+                "Select a wire or a fitting on a circuit that is already wired. Its existing wires and tags are removed, and the circuit is redrawn to the same rules " +
+                "Auto Wire uses - snake route, arc wires trimmed off the symbols, wire type by the emergency parameter, home run arc to the switch, one tag.\n\n" +
+                "Shuffle and Previous step through the route options. Keep leaves one undo step; Cancel puts the view back exactly as it was.";
+            string applyWireTypesTip =
+                "Sets the wire type on wires that are already drawn, and changes nothing else. No wire is moved, redrawn, retagged or deleted.\n\n" +
+                "Select a circuit, or a wire or a fitting on one, and only those circuits are done. Select nothing and it asks before doing every circuit with wires " +
+                "in the active plan.\n\nThe type is decided by the same three questions Auto Wire draws with, in the same order: an emergency circuit is emergency " +
+                "throughout; a wire bridging two legs is permanent live; everything else takes the lighting or power type.";
+            string alignWireEndsTip =
+                "Moves the point where a wire meets its fitting onto where it belongs - the small node you would otherwise drag by hand - and changes nothing else.\n\n" +
+                "Select wires and only those are done. Select circuits and every wire on them is done. Select nothing and it asks before doing every wire in the active plan.\n\n" +
+                "An end joined to nothing is left alone - Reconnect Wires is the button for those.";
             electricalToolsButton?.AddPushButton(new PushButtonData(
                 "RevoBIM_ReRouteWires", "Re-Route Wires", dll, typeof(Commands.ReRouteWiresCommand).FullName)
             {
-                ToolTip = "Select a wire or a fitting on a circuit that is already wired. Its existing wires and tags are removed, and the circuit is redrawn to the same rules " +
-                          "Auto Wire uses - snake route, arc wires trimmed off the symbols, wire type by the emergency parameter, home run arc to the switch, one tag.\n\n" +
-                          "Shuffle and Previous step through the route options. Keep leaves one undo step; Cancel puts the view back exactly as it was.",
+                ToolTip = reRouteWiresTip,
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
                 LargeImage = Icon("ReRouteWires", 32),
                 Image = Icon("ReRouteWires", 16),
@@ -524,10 +536,7 @@ namespace RevoBIM
             electricalToolsButton?.AddPushButton(new PushButtonData(
                 "RevoBIM_ApplyWireTypes", "Apply Wire Types", dll, typeof(Commands.ApplyWireTypesCommand).FullName)
             {
-                ToolTip = "Sets the wire type on wires that are already drawn, and changes nothing else. No wire is moved, redrawn, retagged or deleted.\n\n" +
-                          "Select a circuit, or a wire or a fitting on one, and only those circuits are done. Select nothing and it asks before doing every circuit with wires " +
-                          "in the active plan.\n\nThe type is decided by the same three questions Auto Wire draws with, in the same order: an emergency circuit is emergency " +
-                          "throughout; a wire bridging two legs is permanent live; everything else takes the lighting or power type.",
+                ToolTip = applyWireTypesTip,
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
                 LargeImage = Icon("ApplyWireTypes", 32),
                 Image = Icon("ApplyWireTypes", 16),
@@ -535,9 +544,7 @@ namespace RevoBIM
             electricalToolsButton?.AddPushButton(new PushButtonData(
                 "RevoBIM_AlignWireEnds", "Align Wire Ends", dll, typeof(Commands.AlignWireEndsCommand).FullName)
             {
-                ToolTip = "Moves the point where a wire meets its fitting onto where it belongs - the small node you would otherwise drag by hand - and changes nothing else.\n\n" +
-                          "Select wires and only those are done. Select circuits and every wire on them is done. Select nothing and it asks before doing every wire in the active plan.\n\n" +
-                          "An end joined to nothing is left alone - Reconnect Wires is the button for those.",
+                ToolTip = alignWireEndsTip,
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
                 LargeImage = Icon("AlignWireEnds", 32),
                 Image = Icon("AlignWireEnds", 16),
@@ -1084,6 +1091,35 @@ namespace RevoBIM
                 ToolTip = nudgeDownTip,
                 LargeImage = Icon("NudgeDown", 32),
                 Image = Icon("NudgeDown", 16),
+            });
+
+            // --- "Electrical Wire" panel on the Modify tab, shown only while a wire, a circuit, an
+            //     electrical fixture or a lighting fixture is selected: Apply Wire Types, Re-Route
+            //     Wires and Align Wire Ends.
+            RibbonPanel wirePanel = app.CreateRibbonPanel(TabName, UI.Ribbon.ModifyTabPanel.WirePanelName);
+            wirePanel.AddItem(new PushButtonData(
+                "RevoBIM_ApplyWireTypes_Modify", "Apply Wire\nTypes", dll, typeof(Commands.ApplyWireTypesCommand).FullName)
+            {
+                ToolTip = applyWireTypesTip,
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("ApplyWireTypes", 32),
+                Image = Icon("ApplyWireTypes", 16),
+            });
+            wirePanel.AddItem(new PushButtonData(
+                "RevoBIM_ReRouteWires_Modify", "Re-Route\nWires", dll, typeof(Commands.ReRouteWiresCommand).FullName)
+            {
+                ToolTip = reRouteWiresTip,
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("ReRouteWires", 32),
+                Image = Icon("ReRouteWires", 16),
+            });
+            wirePanel.AddItem(new PushButtonData(
+                "RevoBIM_AlignWireEnds_Modify", "Align Wire\nEnds", dll, typeof(Commands.AlignWireEndsCommand).FullName)
+            {
+                ToolTip = alignWireEndsTip,
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("AlignWireEnds", 32),
+                Image = Icon("AlignWireEnds", 16),
             });
             UI.Ribbon.ModifyTabPanel.Install(app, TabName);
 
