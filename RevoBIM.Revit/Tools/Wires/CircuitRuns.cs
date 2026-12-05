@@ -159,6 +159,7 @@ namespace RevoBIM.Tools.Wires
                             try
                             {
                                 Placement result = CircuitCore.WireOneCircuit(Doc, View, Settings, job, variant, cache, vertexOverride, sagOverride, avoidOverride, wiringOverride);
+                                AlignPlaced(result, job, variant == 0);
                                 foreach (Wire wire in result.Wires) Placed.Add(wire.Id);
                                 foreach (Element extra in result.Extras) Placed.Add(extra.Id);
                                 if (result.Tag != null) Placed.Add(result.Tag.Id);
@@ -190,6 +191,37 @@ namespace RevoBIM.Tools.Wires
             }
             Refresh();
             return Placed.Count;
+        }
+
+        /// <summary>
+        /// Align Wire Ends, as part of drawing: every end that is joined to a fitting is re-docked, which is the one thing that makes Revit seat it on the
+        /// symbol, and is kept only where it finished nearer the connector. No wire is rebuilt, so tags and element ids are untouched. A wire that will not
+        /// re-dock is left exactly as it was drawn.
+        /// </summary>
+        private void AlignPlaced(Placement result, CircuitJob job, bool say)
+        {
+            if (result.Wires.Count == 0 || !WiresSettings.Bool(Settings, "align_after_draw")) return;
+            try { Doc.Regenerate(); } catch (Exception) { }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            int moved = 0, already = 0, failed = 0;
+            foreach (Wire wire in result.Wires)
+            {
+                try
+                {
+                    int m, r, a;
+                    Wire rebuilt;
+                    CircuitRuns.AlignOneWire(Doc, View, Settings, wire, 0.0, Report, out m, out r, out a, out rebuilt, "auto");
+                    moved += m;
+                    already += a;
+                }
+                catch (Exception)
+                {
+                    failed++;
+                }
+            }
+            if (say)
+                Report.InfoLine(job.Label + ": align: " + moved + " end(s) re-docked onto their symbol, " + already + " already right" + (failed > 0 ? ", " + failed + " wire(s) refused" : "") +
+                                ", " + clock.ElapsedMilliseconds + "ms.");
         }
 
         /// <summary>Keep or cancel, whichever path the session is on.</summary>
@@ -584,6 +616,12 @@ namespace RevoBIM.Tools.Wires
                     if (first != second)
                     {
                         why = "it bridges two legs";
+                        return liveType;
+                    }
+                    // the same rule Auto Wire draws with, whatever the route settings are
+                    if (CircuitCore.CrossesRooms(owners[0], owners[1], doc, cache))
+                    {
+                        why = "it crosses to another room";
                         return liveType;
                     }
                 }
@@ -1275,14 +1313,14 @@ namespace RevoBIM.Tools.Wires
         /// (Revit works out the arrival correctly the moment a wire is re-docked, so the destination does not belong in this tool). The other methods still aim at align_target.
         /// Returns moved, refused, already and the replacement wire where one was rebuilt.
         /// </summary>
-        private static void AlignOneWire(Document doc, View view, Dictionary<string, string> settings, Wire wire, double tolerance, Report report,
-                                         out int moved, out int refused, out int already, out Wire replacement)
+        internal static void AlignOneWire(Document doc, View view, Dictionary<string, string> settings, Wire wire, double tolerance, Report report,
+                                          out int moved, out int refused, out int already, out Wire replacement, string methodOverride = null)
         {
             replacement = null;
             List<string> trace = report != null ? report.Trace : new List<string>();
             long wireId = wire.Id.Value;
             if (WiresSettings.Bool(settings, "debug_geometry")) LogWireGeometry(doc, view, settings, wire, trace);
-            string method = WiresSettings.Lower(settings, "align_method", "auto");
+            string method = methodOverride ?? WiresSettings.Lower(settings, "align_method", "auto");
             if (method == "auto" || method == "redock")
             {
                 List<int> ends = WireJoinedEnds(doc, wire);

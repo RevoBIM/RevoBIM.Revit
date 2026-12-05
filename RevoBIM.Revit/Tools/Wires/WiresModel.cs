@@ -915,19 +915,49 @@ namespace RevoBIM.Tools.Wires
             var report = new Report("Reconnect Wires");
             var cache = new Dictionary<string, object>();
             List<Element> restrictTo = null;
+            // Wires selected: just those, and every miss is explained. Nothing selected: every wire in the view with a loose end is looked at, and only the
+            // ones that have a fitting beside that end are touched - a home run is meant to end in open space, so a miss there is not worth a line.
+            bool sweep = false;
             if (wires == null)
             {
                 List<Element> others;
                 bool cancelled;
-                wires = SelectedWires(uidoc, out others, out cancelled);
-                if (cancelled) return null;
+                wires = SelectedWires(uidoc, out others, out cancelled, false);
                 if (others.Count > 0)
                 {
                     List<Element> usable = others.Where(e => ElectricalConnectors(e).Count > 0).ToList();
                     if (usable.Count > 0)
                     {
                         restrictTo = usable;
-                        report.NoteLine("Search restricted to the " + usable.Count + " element(s) selected alongside the wires.");
+                        report.InfoLine("Search restricted to the " + usable.Count + " fitting(s) selected.");
+                    }
+                }
+                if (wires.Count == 0)
+                {
+                    if (!IsPlanView(view))
+                    {
+                        report.SkipLine("Wires are only drawn on a floor plan or a ceiling plan. Open one and run again.");
+                        return report;
+                    }
+                    sweep = true;
+                    int inView = 0;
+                    try
+                    {
+                        foreach (Element e in new FilteredElementCollector(doc, view.Id).OfClass(typeof(Wire)))
+                        {
+                            inView++;
+                            var wire = (Wire)e;
+                            if (WireEnds(wire).Any(end => ConnectorIsFree(end.Key))) wires.Add(wire);
+                        }
+                    }
+                    catch (Exception)
+                    {
+                    }
+                    report.InfoLine("sweep: " + inView + " wire(s) in the view, " + wires.Count + " with a loose end.");
+                    if (wires.Count == 0)
+                    {
+                        report.NoteLine(inView == 0 ? "There are no wires in this view." : "Every wire in this view is connected at both ends. Nothing needed reconnecting.");
+                        return report;
                     }
                 }
             }
@@ -943,6 +973,12 @@ namespace RevoBIM.Tools.Wires
                 return report;
             }
 
+            int leftAlone = 0;
+            Func<Element, bool> isSwitch = null;
+            if (sweep)
+            {
+                try { isSwitch = CircuitCore.MakeSwitchTest(settings); } catch (Exception) { }
+            }
             using (var transaction = new Transaction(doc, "RevoBIM Reconnect Wires"))
             {
                 ApplyFailureHandler(transaction);
@@ -956,7 +992,7 @@ namespace RevoBIM.Tools.Wires
                             sub.Start();
                             try
                             {
-                                ReconnectOne(doc, wire, candidates, settings, report, cache);
+                                ReconnectOne(doc, wire, candidates, settings, report, cache, sweep, isSwitch, ref leftAlone);
                                 sub.Commit();
                             }
                             catch (Exception error)
@@ -974,10 +1010,21 @@ namespace RevoBIM.Tools.Wires
                     report.SkipLine("The run was rolled back: " + error.Message);
                 }
             }
+            if (sweep)
+            {
+                if (leftAlone > 0)
+                    report.InfoLine(leftAlone + " loose end(s) had no fitting within " + WiresSettings.Float(settings, "search_radius_mm").ToString("0", CultureInfo.InvariantCulture) +
+                                    "mm, or point at a switch as a home run does, and were left alone.");
+                // said as notes so the window opens: a sweep nobody asked about wire by wire should say what it did, including when that was nothing
+                if (report.Fixed > 0) report.NoteLine(report.Fixed + " loose wire end(s) in this view reconnected to the fitting beside them. Undo puts them back.");
+                else if (report.Skipped == 0) report.NoteLine("No loose wire end in this view has a fitting beside it. Nothing needed reconnecting.");
+            }
+            try { uidoc.RefreshActiveView(); } catch (Exception) { }
             return report;
         }
 
-        private static void ReconnectOne(Document doc, Wire wire, List<Candidate> candidates, Dictionary<string, string> settings, Report report, Dictionary<string, object> cache)
+        private static void ReconnectOne(Document doc, Wire wire, List<Candidate> candidates, Dictionary<string, string> settings, Report report, Dictionary<string, object> cache,
+                                         bool sweep, Func<Element, bool> isSwitch, ref int leftAlone)
         {
             long wireId = Eid(wire.Id);
             ElectricalSystem circuit = WireCircuit(doc, wire, cache);
@@ -1018,6 +1065,23 @@ namespace RevoBIM.Tools.Wires
                 double distance;
                 string refusal;
                 Element target = BestTarget(doc, wire, endPoint, candidates, settings, circuit, out targetConnector, out distance, out refusal);
+                if (sweep && target != null && isSwitch != null)
+                {
+                    // a wire joined to a light at one end whose loose end stops beside a switch is a home run pointing at it, not a wire that fell off
+                    bool pointsAtSwitch = false;
+                    try { pointsAtSwitch = isSwitch(target) && WireEnds(wire).Any(end => !ConnectorIsFree(end.Key)); } catch (Exception) { }
+                    if (pointsAtSwitch)
+                    {
+                        leftAlone++;
+                        report.Trace.Add("wire " + wireId + ": loose end beside switch " + ElementName(target) + ", read as a home run and left alone");
+                        continue;
+                    }
+                }
+                if (target == null && sweep && string.IsNullOrEmpty(refusal))
+                {
+                    leftAlone++;
+                    continue;
+                }
                 if (target == null)
                 {
                     if (!string.IsNullOrEmpty(refusal)) report.SkipLine("Wire " + wireId + ": nothing joined - " + refusal + ".");
@@ -1518,21 +1582,75 @@ namespace RevoBIM.Tools.Wires
                 {
                 }
             }
+            // By point. A ceiling light can sit above the top of the room it lights, so the point is also tried a metre above the fitting's level.
+            var probes = new List<XYZ>();
             try
             {
                 XYZ point = ElementPoint(element);
                 if (point != null)
                 {
-                    Space space = doc.GetSpaceAtPoint(point);
+                    probes.Add(point);
+                    var level = doc.GetElement(element.LevelId) as Level;
+                    if (level != null) probes.Add(new XYZ(point.X, point.Y, level.ProjectElevation + WiresSettings.Mm(1000)));
+                }
+            }
+            catch (Exception)
+            {
+            }
+            foreach (XYZ probe in probes)
+            {
+                try
+                {
+                    Space space = doc.GetSpaceAtPoint(probe);
                     if (space != null)
                     {
                         name = SpatialName(space);
                         return "sp:" + space.Id.Value;
                     }
                 }
+                catch (Exception)
+                {
+                }
             }
-            catch (Exception)
+            foreach (XYZ probe in probes)
             {
+                try
+                {
+                    Room room = doc.GetRoomAtPoint(probe);
+                    if (room != null)
+                    {
+                        name = SpatialName(room);
+                        return "sp:" + room.Id.Value;
+                    }
+                }
+                catch (Exception)
+                {
+                }
+            }
+            // The rooms of a building services model are usually in the linked architecture, not in this file.
+            if (probes.Count > 0)
+            {
+                try
+                {
+                    foreach (Element e in new FilteredElementCollector(doc).OfClass(typeof(RevitLinkInstance)))
+                    {
+                        var link = (RevitLinkInstance)e;
+                        Document linked = link.GetLinkDocument();
+                        if (linked == null) continue;
+                        Transform toLink = link.GetTotalTransform().Inverse;
+                        foreach (XYZ probe in probes)
+                        {
+                            Room room = null;
+                            try { room = linked.GetRoomAtPoint(toLink.OfPoint(probe)); } catch (Exception) { }
+                            if (room == null) continue;
+                            name = SpatialName(room);
+                            return "rm:" + link.Id.Value + ":" + room.Id.Value;
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                }
             }
             name = "";
             return "";

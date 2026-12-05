@@ -208,23 +208,34 @@ namespace RevoBIM.Tools.Wires
         public static string LegKey(Element element, Document doc, Dictionary<string, string> settings, Dictionary<string, object> cache = null)
         {
             var parts = new List<string>();
-            if (WiresSettings.Bool(settings, "group_by_space"))
-            {
-                Dictionary<long, string> spaces;
-                object stored;
-                if (cache != null && cache.TryGetValue("space", out stored)) spaces = (Dictionary<long, string>)stored;
-                else
-                {
-                    spaces = new Dictionary<long, string>();
-                    if (cache != null) cache["space"] = spaces;
-                }
-                long key = element.Id.Value;
-                string spaceName;
-                if (!spaces.ContainsKey(key)) spaces[key] = WiresModel.SpaceKey(element, doc, out spaceName);
-                parts.Add(spaces[key]);
-            }
+            if (WiresSettings.Bool(settings, "group_by_space")) parts.Add(RoomKey(element, doc, cache));
             if (WiresSettings.Bool(settings, "group_by_switch")) parts.Add(SwitchIdOf(element));
             return string.Join("|", parts);
+        }
+
+        /// <summary>The room or space a fitting is in, read once per fitting. Empty where it is in none.</summary>
+        public static string RoomKey(Element element, Document doc, Dictionary<string, object> cache = null)
+        {
+            Dictionary<long, string> spaces;
+            object stored;
+            if (cache != null && cache.TryGetValue("space", out stored)) spaces = (Dictionary<long, string>)stored;
+            else
+            {
+                spaces = new Dictionary<long, string>();
+                if (cache != null) cache["space"] = spaces;
+            }
+            long key = element.Id.Value;
+            string spaceName;
+            if (!spaces.ContainsKey(key)) spaces[key] = WiresModel.SpaceKey(element, doc, out spaceName);
+            return spaces[key];
+        }
+
+        /// <summary>True where both fittings are known to be in a room and it is not the same one: the wire between them is the one that crosses.</summary>
+        public static bool CrossesRooms(Element first, Element second, Document doc, Dictionary<string, object> cache = null)
+        {
+            if (first == null || second == null) return false;
+            string a = RoomKey(first, doc, cache), b = RoomKey(second, doc, cache);
+            return a.Length > 0 && b.Length > 0 && a != b;
         }
 
         /// <summary>The switch actually connected to this light, or null. Walks the light's own connectors, and one hop further through any wire hanging off them.</summary>
@@ -1280,14 +1291,35 @@ namespace RevoBIM.Tools.Wires
             List<XYZ> points = WiresModel.WireVertices(wire);
             if (points.Count < 2) return null;
             XYZ first = points[0], last = points[points.Count - 1];
-            double midX = (first.X + last.X) / 2.0, midY = (first.Y + last.Y) / 2.0;
+            // Measured from the wire itself, not from the straight line between its ends: the middle vertex is on the wire (the deepest point of an arc, the
+            // straight of a chamfer), where the middle of the chord is off it by the whole depth of the arc - which on a long span put the tag a long way away.
+            double midX, midY;
+            int middle = points.Count / 2;
+            if (points.Count >= 3 && points.Count % 2 == 1)
+            {
+                midX = points[middle].X;
+                midY = points[middle].Y;
+            }
+            else if (points.Count >= 4)
+            {
+                midX = (points[middle - 1].X + points[middle].X) / 2.0;
+                midY = (points[middle - 1].Y + points[middle].Y) / 2.0;
+            }
+            else
+            {
+                midX = (first.X + last.X) / 2.0;
+                midY = (first.Y + last.Y) / 2.0;
+            }
             double dx = last.X - first.X, dy = last.Y - first.Y;
             double length = Math.Sqrt(dx * dx + dy * dy);
             double offset = TagOffset(view, settings);
             if (length > 1.0e-9)
             {
-                midX += (-dy / length) * offset;
-                midY += (dx / length) * offset;
+                // on the side the wire bulges to, so the tag sits outside the curve rather than between the wire and the line of fittings
+                double bulge = dx * (midY - first.Y) - dy * (midX - first.X);
+                double way = bulge < 0.0 ? -1.0 : 1.0;
+                midX += way * (-dy / length) * offset;
+                midY += way * (dx / length) * offset;
             }
             var point = new XYZ(midX, midY, first.Z);
             bool leader = WiresSettings.Bool(settings, "tag_leader");
@@ -1514,6 +1546,21 @@ namespace RevoBIM.Tools.Wires
                                 ", side=" + side + ", sag=" + sag.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " (" + sagMode + ").");
             var spanNotes = new Dictionary<string, int>();
             var crossingSet = new HashSet<int>(crossings);
+            // A lighting wire that runs to a fitting in another room is permanent live whatever the route settings are: the legs above only know about
+            // rooms when the route is chained by space, and this is a rule about the drawing, not about how the route was found.
+            int roomCrossings = 0;
+            if (job.IsLighting && liveType != null)
+            {
+                for (int position = 0; position < order2.Count - 1; position++)
+                {
+                    if (!CrossesRooms(items[order2[position]].Element, items[order2[position + 1]].Element, doc, cache)) continue;
+                    crossingSet.Add(position);
+                    roomCrossings++;
+                }
+            }
+            if (variant == 0 && job.IsLighting)
+                result.Info.Add(job.Label + ": rooms: " + items.Count(m => RoomKey(m.Element, doc, cache).Length > 0) + " of " + items.Count + " fitting(s) in a room or space, " +
+                                roomCrossings + " span(s) cross between rooms" + (liveType == null ? " (no permanent live wire type is set)" : "") + ".");
             var emergency = new Dictionary<int, bool>();
             bool allEmergency = false;
             if (job.IsLighting && emergencyType != null)

@@ -125,7 +125,7 @@ namespace RevoBIM.Commands
         }
     }
 
-    /// <summary>Reconnect Wires: joins loose wire ends back onto the circuited fittings beside them. With "Keep asking" ticked it asks again until Escape.</summary>
+    /// <summary>Reconnect Wires: finds the wires in the view with a loose end beside a fitting and joins them to it. With wires selected, only those are done.</summary>
     [Transaction(TransactionMode.Manual)]
     public class ReconnectWiresCommand : IExternalCommand
     {
@@ -134,17 +134,10 @@ namespace RevoBIM.Commands
             return WiresRun.Go(data, "RevoBIM Reconnect Wires", (uiapp, doc) =>
             {
                 var settings = WiresSettings.Load();
-                bool keepRunning = WiresSettings.Bool(settings, "keep_running");
+                Report report;
                 using (new DialogSuppressor(uiapp))
-                {
-                    while (true)
-                    {
-                        Report report = WiresModel.RunReconnect(uiapp, settings);
-                        if (report == null) return;   // Escape
-                        WiresResultsWindow.Show(report, settings, uiapp);
-                        if (!keepRunning) return;
-                    }
-                }
+                    report = WiresModel.RunReconnect(uiapp, settings);
+                if (report != null) WiresResultsWindow.Show(report, settings, uiapp);
             });
         }
     }

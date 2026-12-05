@@ -25,9 +25,9 @@ namespace RevoBIM.Tools.Wires
     /// </summary>
     public static class WiresSettings
     {
-        public const string Version = "3.9.0";
+        public const string Version = "3.10.0";
         public const string ToolName = "Wires";
-        public const int SettingsVersion = 19;
+        public const int SettingsVersion = 20;
 
         public static readonly CategoryDef[] CategoryDefs =
         {
@@ -69,6 +69,9 @@ namespace RevoBIM.Tools.Wires
               "bulging the same way. A straight stretch keeps the side chosen above."),
             R("Circuits", "Drawing the run", "choice", "wire_ends", "Where a wire meets its fitting", "auto",
               "auto=Revit stops it at the edge of the symbol|trim=the tool trims it back, by the settings below"),
+            R("Circuits", "Drawing the run", "check", "align_after_draw", "Align the wire ends as they are drawn", "yes",
+              "Auto Wire and Re-Route Wires finish each wire the way Align Wire Ends does: the end is taken off its fitting and put back, so Revit seats it " +
+              "on the symbol. Slower on a big circuit, since every end is re-docked on every Shuffle."),
             R("Circuits", "Drawing the run", "choice", "trim_from", "Trim the wire back from", "extent",
               "extent=the family's plan extent, plus a gap|fixed=a fixed gap from the centre"),
             R("Circuits", "Drawing the run", "number", "trim_gap_paper_mm", "Gap left at the symbol, on paper (mm)", "2", ""),
@@ -119,7 +122,8 @@ namespace RevoBIM.Tools.Wires
             R("Circuits", "Tags", "tagtype", "wire_tag_type", "Wire tag type", "", ""),
             R("Circuits", "Tags", "choice", "tag_which", "Tag goes on", "homerun",
               "homerun=the home run, else the longest wire|longest=the longest wire|first=the first wire in the run"),
-            R("Circuits", "Tags", "number", "tag_offset_mm", "Tag offset from the wire (mm)", "250", ""),
+            R("Circuits", "Tags", "number", "tag_offset_mm", "Tag offset from the wire (mm)", "50",
+              "Measured from the wire itself, at its middle, on the side it bulges to."),
             R("Circuits", "Tags", "check", "tag_offset_is_paper", "That offset is a paper measurement", "no",
               "Off, 250mm is a real distance and holds its position against the model at every scale. On, it is multiplied by the view scale and holds " +
               "its position on the sheet instead."),
@@ -166,7 +170,8 @@ namespace RevoBIM.Tools.Wires
             R("Reconnect", "Finding the element", "number", "search_radius_mm", "Look this far from a loose end (mm)", "600",
               "Measured in plan only. A ceiling light sits metres above the plan the wire is drawn on."),
             R("Reconnect", "Finding the element", "check", "require_circuit", "Only offer elements that already carry a circuit", "yes", ""),
-            R("Reconnect", "Finding the element", "check", "require_unwired", "Only offer elements with no wire on them yet", "yes", ""),
+            R("Reconnect", "Finding the element", "check", "require_unwired", "Only offer elements with no wire on them yet", "no",
+              "Off by default: a light in the middle of a run has two wires on it, and with this on the second of them could never be put back."),
             R("Reconnect", "Finding the element", "check", "match_system_type", "Match the connector's system type", "yes", ""),
             R("Reconnect", "Finding the element", "categories", "categories", "Categories searched", DefaultCategories, ""),
 
@@ -183,7 +188,6 @@ namespace RevoBIM.Tools.Wires
             R("Running", "Reporting", "check", "debug_report", "Put a Debug button on the results window", "yes",
               "Writes everything about the run - release, settings, what the lookups resolved to, and every line including the informational ones - to " +
               "%APPDATA%\\RevoBIM\\wires_debug.txt, and copies it to the clipboard so it can be pasted straight into a message."),
-            R("Running", "Reporting", "check", "keep_running", "Keep asking for wires until Escape", "no", ""),
         };
 
         /// <summary>
@@ -253,6 +257,7 @@ namespace RevoBIM.Tools.Wires
             { 17, new[] { "align_method", "align_max_gap_mm" } },
             { 18, new[] { "align_target", "align_method" } },
             { 19, new[] { "align_method" } },
+            { 20, new[] { "tag_offset_mm", "tag_offset_is_paper", "require_unwired" } },
         };
 
         // ------------------------------------------------------------------ files
