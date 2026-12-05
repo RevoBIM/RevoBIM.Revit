@@ -839,6 +839,19 @@ namespace RevoBIM.UI.ProSheets
                 }
                 Rebuild(Selected());
                 SayCore(string.Format("Column \"{0}\" added. It is saved to the model on Apply.", name));
+                // A new column lives in the drawer: open it, once the rebuilt grid has laid out, so
+                // the column is seen.
+                if (!MoreOpen)
+                {
+                    try
+                    {
+                        Window.Dispatcher.BeginInvoke(DispatcherPriority.Loaded,
+                                                      new Action(() => SetMore(true, true)));
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
             }
 
             internal RoutedEventHandler MakeEditColumn(string columnId)

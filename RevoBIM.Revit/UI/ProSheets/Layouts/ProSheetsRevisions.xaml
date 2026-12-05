@@ -96,22 +96,69 @@
               <RowDefinition Height="Auto"/>
               <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
-            <!-- The column groups - Standard, Custom, Issue Status, Issued
-                 To, Issued Method - each one coloured strip across all of
-                 its columns, its name centred. Drawn in code from the
-                 columns' widths and kept in step as they are resized,
-                 dragged and scrolled. -->
-            <Border x:Name="RevisionBandHost" Grid.Row="0" Height="24"
-                    ClipToBounds="True">
-              <Canvas x:Name="RevisionBands"/>
-            </Border>
-            <DataGrid x:Name="RevisionGrid" Grid.Row="1"
-                      IsReadOnly="False"
-                      SelectionMode="Extended"
-                      CanUserSortColumns="False"
-                      CanUserReorderColumns="True"
-                      HorizontalScrollBarVisibility="Auto"
-                      VerticalScrollBarVisibility="Auto"/>
+
+            <!-- Top right (1.59.0): the table's own size, and the drawer
+                 holding the columns of your own - Custom, Issue Status,
+                 Issued To, Issued Method. Closed each time the manager
+                 opens; the arrow slides the window open to show them. -->
+            <StackPanel Grid.Row="0" Orientation="Horizontal"
+                        HorizontalAlignment="Right" Margin="0,0,0,8">
+              <Button x:Name="RevZoomOutButton" Style="{DynamicResource IconButton}"
+                      Width="24" ToolTip="Make the table smaller, to see more of it (Ctrl + wheel back)">
+                <Path Width="11" Height="11" Stretch="Uniform"
+                      Fill="{DynamicResource TextBrush}"
+                      Data="M 0,5 L 11,5 L 11,7 L 0,7 Z"/>
+              </Button>
+              <Button x:Name="RevZoomResetButton" Style="{DynamicResource ChipButton}"
+                      Content="100%" MinWidth="50" Margin="2,0,2,0"
+                      ToolTip="The table's size. Click to go back to 100%"/>
+              <Button x:Name="RevZoomInButton" Style="{DynamicResource IconButton}"
+                      Width="24" Margin="0,0,12,0"
+                      ToolTip="Make the table bigger (Ctrl + wheel forward)">
+                <Path Width="11" Height="11" Stretch="Uniform"
+                      Fill="{DynamicResource TextBrush}"
+                      Data="M 4.5,0 L 6.5,0 L 6.5,4.5 L 11,4.5 L 11,6.5 L 6.5,6.5 L 6.5,11 L 4.5,11 L 4.5,6.5 L 0,6.5 L 0,4.5 L 4.5,4.5 Z"/>
+              </Button>
+              <Button x:Name="RevMoreButton" Style="{DynamicResource ChipButton}"
+                      ToolTip="Show the columns of your own - Custom, Issue Status, Issued To and Issued Method">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock x:Name="RevMoreText" Text="More properties"
+                             VerticalAlignment="Center"
+                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                  <Path x:Name="RevMoreArrow" Width="7" Height="10" Stretch="Uniform"
+                        Margin="7,0,0,0" VerticalAlignment="Center"
+                        RenderTransformOrigin="0.5,0.5"
+                        Fill="{DynamicResource BlueBrush}"
+                        Data="M 0,0 L 7,5 L 0,10 Z"/>
+                </StackPanel>
+              </Button>
+            </StackPanel>
+
+            <!-- The bands and the table, scaled together by the zoom above:
+                 the bands are placed from the columns' widths in this host's
+                 own coordinates, so they stay over their columns. -->
+            <Grid x:Name="RevisionZoomHost" Grid.Row="1">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+              </Grid.RowDefinitions>
+              <!-- The column groups - Standard, Custom, Issue Status, Issued
+                   To, Issued Method - each one coloured strip across all of
+                   its columns, its name centred. Drawn in code from the
+                   columns' widths and kept in step as they are resized,
+                   dragged and scrolled. -->
+              <Border x:Name="RevisionBandHost" Grid.Row="0" Height="24"
+                      ClipToBounds="True">
+                <Canvas x:Name="RevisionBands"/>
+              </Border>
+              <DataGrid x:Name="RevisionGrid" Grid.Row="1"
+                        IsReadOnly="False"
+                        SelectionMode="Extended"
+                        CanUserSortColumns="False"
+                        CanUserReorderColumns="True"
+                        HorizontalScrollBarVisibility="Auto"
+                        VerticalScrollBarVisibility="Auto"/>
+            </Grid>
           </Grid>
 
           <ScrollViewer Grid.Column="1" Margin="14,0,0,0"

@@ -225,6 +225,7 @@ namespace RevoBIM.UI.ProSheets
                 BuildColumns();
                 FillSettings();
                 Wire();
+                WireZoom();
                 Refill();
                 PaintSeriesButton();
                 PaintFollowButton();
@@ -987,7 +988,10 @@ namespace RevoBIM.UI.ProSheets
                     column.Header = Header(field, title, extra);
                     GridControl.Columns.Add(column);
                 }
-                GridControl.Columns.Add(PlusColumn());
+                PlusCol = PlusColumn();
+                GridControl.Columns.Add(PlusCol);
+                // The columns of your own live in the drawer (1.59.0): shown or hidden as it stands.
+                ApplyMore();
                 // The first column (Sequence, unless dragged) stays put while the rest scroll, so a
                 // row can still be told apart on a small screen.
                 try
@@ -1065,10 +1069,14 @@ namespace RevoBIM.UI.ProSheets
                 }
                 try
                 {
-                    double @fixed = GridControl.Columns.Where(column => !column.Width.IsStar)
-                        .Sum(column => column.ActualWidth);
-                    double extra = Window.ActualWidth - GridControl.ActualWidth + GridSlack;
-                    PsUi.FitWidth(Window, NeededWidth(@fixed, DescriptionWidthCore(), extra), Owner, OwnerHandle);
+                    // Only the columns showing: the drawer's are closed when the window opens.
+                    // Scaled by the table's zoom, as the window sees it.
+                    double scale = GridZoom != null ? GridZoom.Scale : 1.0;
+                    double @fixed = GridControl.Columns
+                        .Where(column => !column.Width.IsStar && column.Visibility == Visibility.Visible)
+                        .Sum(column => column.ActualWidth) * scale;
+                    double extra = Window.ActualWidth - GridControl.ActualWidth * scale + GridSlack;
+                    PsUi.FitWidth(Window, NeededWidth(@fixed, DescriptionWidthCore() * scale, extra), Owner, OwnerHandle);
                 }
                 catch (Exception)
                 {
