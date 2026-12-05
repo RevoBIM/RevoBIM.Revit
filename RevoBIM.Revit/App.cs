@@ -923,10 +923,20 @@ namespace RevoBIM
                 Image = Icon("FamilyThumbnailSettings", 16),
             });
 
-            // --- Point Cloud (pyRevit: Point Cloud.panel): Click to RVT Element, the Cloud View pulldown with its nine tools in
-            // pyRevit's (alphabetical) order, then Show/Hide Clouds
+            // --- Point Cloud (pyRevit: Point Cloud.panel): one "Point Cloud Tools" dropdown holding Click to RVT Element, the
+            // nine Cloud View tools in pyRevit's (alphabetical) order, then Show/Hide Clouds, a separator between the groups
+            // (a dropdown cannot sit inside another dropdown).
             RibbonPanel pointCloud = app.CreateRibbonPanel(TabName, "Point Cloud");
-            pointCloud.AddItem(new PushButtonData("RevoBIM_ClickToRvt", "Click to\nRVT Element", dll, typeof(Commands.ClickToRvtCommand).FullName)
+            var pointCloudTools = new PulldownButtonData("RevoBIM_PointCloudTools", "Point Cloud\nTools")
+            {
+                ToolTip = "Point cloud tools: Click to RVT Element, Clip Cloud, Cloud Cleaner, Cloud Deviation, Cloud Slice, Cloud View " +
+                          "Settings, Colour Cycle, Point Cloud 3D Selection, Review View, Scan Navigator and Show/Hide Clouds. " +
+                          "No tool ever changes a view template.",
+                LargeImage = Icon("PointCloudToolsFolder", 32),
+                Image = Icon("PointCloudToolsFolder", 16),
+            };
+            var pointCloudButton = pointCloud.AddItem(pointCloudTools) as PulldownButton;
+            pointCloudButton?.AddPushButton(new PushButtonData("RevoBIM_ClickToRvt", "Click to RVT Element", dll, typeof(Commands.ClickToRvtCommand).FullName)
             {
                 ToolTip = "Drag a box round a group of scan points in a linked point cloud, say what they are (pipe, duct, cable tray, conduit, " +
                           "wall, floor, ceiling, column or beam) or leave it on Auto-detect, and the element is placed along the selection at the " +
@@ -935,14 +945,7 @@ namespace RevoBIM
                 LargeImage = Icon("ClickToRvt", 32),
                 Image = Icon("ClickToRvt", 16),
             });
-            var cloudView = new PulldownButtonData("RevoBIM_CloudView", "Cloud\nView")
-            {
-                ToolTip = "Cloud View - point cloud tools: Clip Cloud, Cloud Cleaner, Cloud Deviation, Cloud Slice, Cloud View Settings, " +
-                          "Colour Cycle, Point Cloud 3D Selection, Review View and Scan Navigator. No tool ever changes a view template.",
-                LargeImage = Icon("CloudView", 32),
-                Image = Icon("CloudView", 16),
-            };
-            var cloudViewButton = pointCloud.AddItem(cloudView) as PulldownButton;
+            pointCloudButton?.AddSeparator();
             foreach (var cv in new[]
             {
                 new[] { "CloudClip", "Clip Cloud", typeof(Commands.CloudClipCommand).FullName,
@@ -966,7 +969,7 @@ namespace RevoBIM
                         "List scan positions, go to a scan in a perspective view, isolate or hide scans and colour each scan differently." },
             })
             {
-                cloudViewButton?.AddPushButton(new PushButtonData("RevoBIM_" + cv[0], cv[1], dll, cv[2])
+                pointCloudButton?.AddPushButton(new PushButtonData("RevoBIM_" + cv[0], cv[1], dll, cv[2])
                 {
                     ToolTip = cv[3],
                     AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
@@ -974,7 +977,8 @@ namespace RevoBIM
                     Image = Icon(cv[0], 16),
                 });
             }
-            pointCloud.AddItem(new PushButtonData("RevoBIM_ShowHideClouds", "Show/Hide\nClouds", dll, typeof(Commands.ShowHideCloudsCommand).FullName)
+            pointCloudButton?.AddSeparator();
+            pointCloudButton?.AddPushButton(new PushButtonData("RevoBIM_ShowHideClouds", "Show/Hide Clouds", dll, typeof(Commands.ShowHideCloudsCommand).FullName)
             {
                 ToolTip = "Show or hide all point clouds in the active view. Hides the point cloud elements themselves, so view templates never get in the way.",
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
@@ -1009,7 +1013,14 @@ namespace RevoBIM
                 Image = Icon("RevisionManager", 16),
             };
             sheetTools.AddItem(revisionManager);
-            sheetTools.AddItem(new PushButtonData(
+            var sheetToolsDropdown = new PulldownButtonData("RevoBIM_SheetTools", "Sheet\nTools")
+            {
+                ToolTip = "Sheet tools: Auto RevCloud and Callout to 3D.",
+                LargeImage = Icon("SheetToolsFolder", 32),
+                Image = Icon("SheetToolsFolder", 16),
+            };
+            var sheetToolsButton = sheetTools.AddItem(sheetToolsDropdown) as PulldownButton;
+            sheetToolsButton?.AddPushButton(new PushButtonData(
                 "RevoBIM_AutoRevCloud", "Auto\nRevCloud", dll, typeof(Commands.AutoRevCloudCommand).FullName)
             {
                 ToolTip = "Auto RevCloud - compare the model against a linked previous version and revision cloud what " +
@@ -1030,11 +1041,18 @@ namespace RevoBIM
                 LargeImage = Icon("CalloutTo3D", 32),
                 Image = Icon("CalloutTo3D", 16),
             };
-            sheetTools.AddItem(calloutTo3D);
+            sheetToolsButton?.AddPushButton(calloutTo3D);
 
             // --- Schematic (pyRevit: Schematic.panel)
             RibbonPanel schematic = app.CreateRibbonPanel(TabName, "Schematic");
-            schematic.AddItem(new PushButtonData(
+            var schematicTools = new PulldownButtonData("RevoBIM_SchematicTools", "Schematic\nTools")
+            {
+                ToolTip = "Schematic tools: Schematic Builder and Schematic Marriage.",
+                LargeImage = Icon("SchematicToolsFolder", 32),
+                Image = Icon("SchematicToolsFolder", 16),
+            };
+            var schematicToolsButton = schematic.AddItem(schematicTools) as PulldownButton;
+            schematicToolsButton?.AddPushButton(new PushButtonData(
                 "RevoBIM_SchematicBuilder", "Schematic\nBuilder", dll, typeof(Commands.SchematicBuilderCommand).FullName)
             {
                 ToolTip = "Build MEP schematics in drafting views from the model - level lines, equipment as detail items clustered by room, " +
@@ -1044,7 +1062,7 @@ namespace RevoBIM
                 LargeImage = Icon("SchematicBuilder", 32),
                 Image = Icon("SchematicBuilder", 16),
             });
-            schematic.AddItem(new PushButtonData(
+            schematicToolsButton?.AddPushButton(new PushButtonData(
                 "RevoBIM_SchematicMarriage", "Schematic\nMarriage", dll, typeof(Commands.SchematicMarriageCommand).FullName)
             {
                 ToolTip = "Marry a source element to a target element or detail item, keep the pairs in the model, and push parameter " +
