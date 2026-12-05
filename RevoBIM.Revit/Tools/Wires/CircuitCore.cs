@@ -1285,7 +1285,93 @@ namespace RevoBIM.Tools.Wires
         }
 
         /// <summary>One tag, offset square to the wire it sits on.</summary>
-        public static IndependentTag PlaceTag(Document doc, View view, Dictionary<string, string> settings, Wire wire, FamilySymbol tagType)
+        /// <summary>The furthest a wire tag may sit from its wire, whatever the offset setting or the tag family says.</summary>
+        public const double TagLimitMm = 300.0;
+
+        private static double DistanceToWire(List<XYZ> points, double x, double y)
+        {
+            double best = double.MaxValue;
+            for (int i = 0; i < points.Count - 1; i++)
+                best = Math.Min(best, WiresGeom.PointToSegment(x, y, points[i].X, points[i].Y, points[i + 1].X, points[i + 1].Y));
+            return best;
+        }
+
+        /// <summary>Where the tag actually is on the drawing: the middle of what Revit drew for it, which is not the head where the family's label is set off its origin.</summary>
+        private static XYZ TagCentre(IndependentTag tag, View view)
+        {
+            try
+            {
+                BoundingBoxXYZ box = tag.get_BoundingBox(view);
+                if (box != null) return new XYZ((box.Min.X + box.Max.X) / 2.0, (box.Min.Y + box.Max.Y) / 2.0, box.Min.Z);
+            }
+            catch (Exception)
+            {
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Asking for a position is not the same as getting it: the tag family may hold its label well off its origin, and Revit may seat a leadered tag
+        /// where it likes. So the tag is measured after it is placed, and moved by however far it missed. Two goes, each read back.
+        /// </summary>
+        private static void SettleTag(Document doc, View view, IndependentTag tag, List<XYZ> wirePoints, XYZ wanted, List<string> log, string label)
+        {
+            string mm = "0";
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            double limit = WiresSettings.Mm(TagLimitMm);
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                try { doc.Regenerate(); } catch (Exception) { }
+                XYZ centre = TagCentre(tag, view);
+                XYZ head = null;
+                try { head = tag.TagHeadPosition; } catch (Exception) { }
+                if (centre == null) centre = head;
+                if (centre == null)
+                {
+                    if (log != null) log.Add(label + ": tag: placed, but Revit will not say where.");
+                    return;
+                }
+                double off = DistanceToWire(wirePoints, centre.X, centre.Y);
+                double miss = WiresGeom.PlanDistance(centre, wanted);
+                if (log != null)
+                    log.Add(label + ": tag: try " + attempt + ", " + WiresSettings.ToMm(off).ToString(mm, inv) + "mm from the wire, " + WiresSettings.ToMm(miss).ToString(mm, inv) +
+                            "mm from where it was asked for" + (head != null ? ", head " + WiresSettings.ToMm(WiresGeom.PlanDistance(head, wanted)).ToString(mm, inv) + "mm off" : "") + ".");
+                // near enough to where it was asked for, and inside the limit: leave it
+                if (off <= limit && miss <= WiresSettings.Mm(100)) return;
+                if (attempt == 2) return;
+                var shift = new XYZ(wanted.X - centre.X, wanted.Y - centre.Y, 0.0);
+                bool movedIt = false;
+                if (head != null)
+                {
+                    try
+                    {
+                        tag.TagHeadPosition = new XYZ(head.X + shift.X, head.Y + shift.Y, head.Z);
+                        movedIt = true;
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+                if (!movedIt)
+                {
+                    try
+                    {
+                        ElementTransformUtils.MoveElement(doc, tag.Id, shift);
+                        movedIt = true;
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+                if (!movedIt)
+                {
+                    if (log != null) log.Add(label + ": tag: Revit refused to move it.");
+                    return;
+                }
+            }
+        }
+
+        public static IndependentTag PlaceTag(Document doc, View view, Dictionary<string, string> settings, Wire wire, FamilySymbol tagType, List<string> log = null, string label = "")
         {
             if (tagType == null || wire == null) return null;
             List<XYZ> points = WiresModel.WireVertices(wire);
@@ -1312,7 +1398,8 @@ namespace RevoBIM.Tools.Wires
             }
             double dx = last.X - first.X, dy = last.Y - first.Y;
             double length = Math.Sqrt(dx * dx + dy * dy);
-            double offset = TagOffset(view, settings);
+            // never more than the limit, whatever the setting says
+            double offset = Math.Min(TagOffset(view, settings), WiresSettings.Mm(TagLimitMm));
             if (length > 1.0e-9)
             {
                 // on the side the wire bulges to, so the tag sits outside the curve rather than between the wire and the line of fittings
@@ -1340,7 +1427,12 @@ namespace RevoBIM.Tools.Wires
             {
                 try
                 {
-                    return IndependentTag.Create(doc, tagType.Id, view.Id, reference, leader, TagOrientation.Horizontal, point);
+                    IndependentTag tag = IndependentTag.Create(doc, tagType.Id, view.Id, reference, leader, TagOrientation.Horizontal, point);
+                    if (tag != null)
+                    {
+                        try { SettleTag(doc, view, tag, points, point, log, label); } catch (Exception) { }
+                    }
+                    return tag;
                 }
                 catch (Exception)
                 {
@@ -1692,7 +1784,7 @@ namespace RevoBIM.Tools.Wires
             {
                 FamilySymbol tagType = WiresModel.FindTagType(doc, WiresSettings.Get(settings, "wire_tag_family"), WiresSettings.Get(settings, "wire_tag_type"), cache);
                 Wire target = TagTarget(settings, result.Wires, homeRun);
-                result.Tag = PlaceTag(doc, view, settings, target, tagType);
+                result.Tag = PlaceTag(doc, view, settings, target, tagType, result.Info, job.Label);
                 if (result.Tag == null) result.Notes.Add(job.Label + ": the wire tag would not place - check a wire tag family is loaded.");
             }
             return result;

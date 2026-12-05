@@ -25,7 +25,7 @@ namespace RevoBIM.Tools.Wires
     /// </summary>
     public static class WiresSettings
     {
-        public const string Version = "3.10.0";
+        public const string Version = "3.10.1";
         public const string ToolName = "Wires";
         public const int SettingsVersion = 20;
 
