@@ -25,6 +25,7 @@ namespace RevoBIM.Tools.TableGen
         private readonly Dictionary<string, ElementId> textTypes = new Dictionary<string, ElementId>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, ElementId> fillTypes = new Dictionary<string, ElementId>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<int, GraphicsStyle> lineStyles = new Dictionary<int, GraphicsStyle>();
+        private readonly Dictionary<string, ElementId> imageTypes = new Dictionary<string, ElementId>(StringComparer.OrdinalIgnoreCase);
         private ElementId invisibleStyle;
         private ElementId solidPattern;
 
@@ -145,7 +146,8 @@ namespace RevoBIM.Tools.TableGen
         private void ClearOwned(View view, bool everything)
         {
             List<ElementId> ids = new FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType()
-                .Where(e => e.OwnerViewId == view.Id && e.Id != view.Id && (everything || e is TextNote || e is FilledRegion || e is CurveElement))
+                .Where(e => e.OwnerViewId == view.Id && e.Id != view.Id &&
+                            (everything || e is TextNote || e is FilledRegion || e is CurveElement || (e is ImageInstance && OwnImage(e))))
                 .Select(e => e.Id).ToList();
             if (ids.Count == 0) return;
             try
@@ -404,6 +406,8 @@ namespace RevoBIM.Tools.TableGen
                     }
                 }
 
+            made += PlaceImages(view, t, xs, ys, k, pad);
+
             if (placed.Any(p => p.Value[2] > 0))
             {
                 doc.Regenerate();
@@ -425,6 +429,208 @@ namespace RevoBIM.Tools.TableGen
                 }
             }
             return made;
+        }
+
+        // ------------------------------------------------------------------ pictures
+
+        private static readonly string[] RevitImageExts = { ".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff" };
+
+        /// <summary>An image the tool placed: its type is one of the tool's (named RevoBIM_TableGen_...).</summary>
+        private bool OwnImage(Element e)
+        {
+            try
+            {
+                Element type = doc.GetElement(e.GetTypeId());
+                return type != null && type.Name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// The image type for a picture, loaded into the model once per picture (named by a hash of its bytes, so the
+        /// same picture in many tables or syncs is one type). Formats Revit cannot load (gif, emf, wmf) go in as png.
+        /// </summary>
+        private ElementId ImageTypeFor(TgImage img)
+        {
+            ElementId id;
+            if (imageTypes.TryGetValue(img.Hash, out id)) return id;
+            id = ElementId.InvalidElementId;
+            try
+            {
+                byte[] data = img.Bytes;
+                string ext = img.Ext;
+                if (Array.IndexOf(RevitImageExts, ext) < 0)
+                {
+                    using (var input = new System.IO.MemoryStream(img.Bytes))
+                    using (System.Drawing.Image picture = System.Drawing.Image.FromStream(input))
+                    using (var output = new System.IO.MemoryStream())
+                    {
+                        picture.Save(output, System.Drawing.Imaging.ImageFormat.Png);
+                        data = output.ToArray();
+                        ext = ".png";
+                    }
+                }
+                string file = Prefix + img.Hash + ext;
+                ImageType type = new FilteredElementCollector(doc).OfClass(typeof(ImageType)).Cast<ImageType>()
+                    .FirstOrDefault(x => string.Equals(x.Name, file, StringComparison.OrdinalIgnoreCase));
+                if (type == null)
+                {
+                    string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "RevoBIM_TableGen");
+                    System.IO.Directory.CreateDirectory(folder);
+                    string path = System.IO.Path.Combine(folder, file);
+                    System.IO.File.WriteAllBytes(path, data);
+                    // Import keeps the picture inside the model: the temporary file is not needed afterwards
+                    type = ImageType.Create(doc, new ImageTypeOptions(path, false, ImageTypeSource.Import));
+                    TgLog.Write("image: loaded '" + img.Name + "' as image type '" + type.Name + "' (" + type.WidthInPixels + " x " + type.HeightInPixels + " px)");
+                    try
+                    {
+                        System.IO.File.Delete(path);
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+                id = type.Id;
+            }
+            catch (Exception err)
+            {
+                Note("Picture \"" + img.Name + "\" could not be loaded into Revit (" + err.Message + ").");
+                TgLog.Write("image: '" + img.Name + "' (" + img.Ext + ", " + (img.Bytes == null ? 0 : img.Bytes.Length) + " bytes) failed: " + err.Message);
+            }
+            imageTypes[img.Hash] = id;
+            return id;
+        }
+
+        /// <summary>
+        /// The range's pictures as image instances in a drafting view or legend: a floating picture at its place and
+        /// size in Excel, a "Place in Cell" picture fitted inside its cell, centred, keeping its proportions.
+        /// </summary>
+        private int PlaceImages(View view, TgTable t, double[] xs, double[] ys, double k, double pad)
+        {
+            foreach (string n in t.ImageNotes) Note(n);
+            int made = 0;
+            foreach (TgImage img in t.Images)
+            {
+                ElementId typeId = ImageTypeFor(img);
+                if (typeId == ElementId.InvalidElementId) continue;
+                try
+                {
+                    double left = img.XMm * k, top = -img.YMm * k, w = img.WMm * k, h = img.HMm * k;
+                    ImageInstance inst = ImageInstance.Create(doc, view, typeId, new ImagePlacementOptions(new XYZ(left, top, 0), BoxPlacement.TopLeft));
+                    if (img.InCell)
+                    {
+                        // fit inside the cell, less the text padding, keeping the picture's own shape
+                        double natW = inst.Width, natH = inst.Height;
+                        double boxW = Math.Max(w - 2 * pad, w * 0.5), boxH = Math.Max(h - 2 * pad, h * 0.5);
+                        double s = natW > 0 && natH > 0 ? Math.Min(boxW / natW, boxH / natH) : 1;
+                        inst.LockProportions = true;
+                        inst.Width = natW * s;
+                        inst.SetLocation(new XYZ(left + w / 2, top - h / 2, 0), BoxPlacement.Center);
+                    }
+                    else
+                    {
+                        inst.LockProportions = false;
+                        inst.Width = w;
+                        inst.Height = h;
+                        inst.SetLocation(new XYZ(left, top, 0), BoxPlacement.TopLeft);
+                    }
+                    made++;
+                }
+                catch (Exception err)
+                {
+                    Note("Picture \"" + img.Name + "\" could not be placed in the view (" + err.Message + ").");
+                    TgLog.Write("image: '" + img.Name + "' not placed in '" + view.Name + "': " + err.Message);
+                }
+            }
+            if (t.Images.Count > 0) TgLog.Write("image: " + made + " of " + t.Images.Count + " placed in '" + view.Name + "'");
+            return made;
+        }
+
+        /// <summary>
+        /// The range's pictures in a schedule's header cells. A schedule cell shows a picture fitted to the cell, so a
+        /// floating picture goes in the cell its top left corner is in, and the empty cells it covers are merged with
+        /// that cell to give it Excel's room. A "Place in Cell" picture goes in its own cell.
+        /// </summary>
+        private int ScheduleImages(TableSectionData h, TgTable t, int r0, int c0)
+        {
+            foreach (string n in t.ImageNotes) Note(n);
+            int made = 0;
+            var used = new HashSet<long>();
+            foreach (TgImage img in t.Images)
+            {
+                ElementId typeId = ImageTypeFor(img);
+                if (typeId == ElementId.InvalidElementId) continue;
+                if (!img.InCell && (t.Cells[img.R, img.C].Text.Trim().Length > 0 || t.Cells[img.R, img.C].Covered))
+                {
+                    // a picture floating over a cell with text: a schedule cell holds text or a picture, so it moves to
+                    // the first empty cell it covers rather than wiping the text
+                    bool moved = false;
+                    for (int i = img.R; i < img.R + img.SpanR && !moved; i++)
+                        for (int j = img.C; j < img.C + img.SpanC && !moved; j++)
+                        {
+                            TgCell c = t.Cells[i, j];
+                            if (c.Covered || c.Text.Trim().Length > 0 || used.Contains(((long)i << 20) + j)) continue;
+                            img.SpanR -= i - img.R;
+                            img.SpanC -= j - img.C;
+                            img.R = i;
+                            img.C = j;
+                            moved = true;
+                        }
+                    if (!moved)
+                    {
+                        Note("Picture \"" + img.Name + "\" sits over cells that all hold text: a schedule cell holds text or a picture, so it is left out of the schedule.");
+                        continue;
+                    }
+                }
+                TgCell anchor = t.Cells[img.R, img.C];
+                long key = ((long)img.R << 20) + img.C;
+                if (!used.Add(key))
+                {
+                    Note("Two pictures start in the same cell: a schedule cell holds one picture, so \"" + img.Name + "\" is left out.");
+                    continue;
+                }
+                try
+                {
+                    if (!img.InCell && (img.SpanR > 1 || img.SpanC > 1) && anchor.SpanR == 1 && anchor.SpanC == 1 && Free(t, img))
+                    {
+                        h.MergeCells(new TableMergedCell(r0 + img.R, c0 + img.C, r0 + img.R + img.SpanR - 1, c0 + img.C + img.SpanC - 1));
+                        for (int i = img.R; i < img.R + img.SpanR; i++)
+                            for (int j = img.C; j < img.C + img.SpanC; j++)
+                            {
+                                if (i == img.R && j == img.C) continue;
+                                t.Cells[i, j].Covered = true;                    // so no second picture lands in the block
+                                used.Add(((long)i << 20) + j);
+                            }
+                    }
+                    if (!h.IsValidImageSymbolId(typeId)) throw new InvalidOperationException("Revit does not accept this image type in a schedule");
+                    h.InsertImage(r0 + img.R, c0 + img.C, typeId);
+                    made++;
+                }
+                catch (Exception err)
+                {
+                    Note("Picture \"" + img.Name + "\" could not be put in the schedule (" + err.Message + ").");
+                    TgLog.Write("image: '" + img.Name + "' not put in the schedule: " + err.Message);
+                }
+            }
+            if (t.Images.Count > 0) TgLog.Write("image: " + made + " of " + t.Images.Count + " put in schedule cells");
+            return made;
+        }
+
+        /// <summary>The cells a floating picture covers, other than its own, are empty, unmerged and picture-free.</summary>
+        private static bool Free(TgTable t, TgImage img)
+        {
+            for (int i = img.R; i < img.R + img.SpanR; i++)
+                for (int j = img.C; j < img.C + img.SpanC; j++)
+                {
+                    if (i == img.R && j == img.C) continue;
+                    TgCell c = t.Cells[i, j];
+                    if (c.Covered || c.SpanR > 1 || c.SpanC > 1 || c.Text.Trim().Length > 0) return false;
+                    if (t.Images.Any(o => !ReferenceEquals(o, img) && o.R == i && o.C == j)) return false;
+                }
+            return true;
         }
 
         private bool Line(View view, int weight, string colour, double x1, double y1, double x2, double y2, double minLength)
@@ -729,6 +935,14 @@ namespace RevoBIM.Tools.TableGen
                     TgCell c = t.Cells[i, j];
                     try
                     {
+                        // a picture from the last sync is taken out first: the cell holds text again
+                        if (h.GetCellType(r0 + i, c0 + j) == CellType.Graphic) h.ClearCell(r0 + i, c0 + j);
+                    }
+                    catch (Exception)
+                    {
+                    }
+                    try
+                    {
                         h.SetCellText(r0 + i, c0 + j, c.Covered ? "" : c.Text.Replace("\r\n", "\n"));
                         written++;
                     }
@@ -792,6 +1006,7 @@ namespace RevoBIM.Tools.TableGen
                         Note("A merged block could not be merged in the schedule (" + err.Message + ").");
                     }
                 }
+            written += ScheduleImages(h, t, r0, c0);
             return written;
         }
 

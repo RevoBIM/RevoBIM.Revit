@@ -237,6 +237,7 @@ namespace RevoBIM.UI.TableGen
             : base(TgUi.Config, "TableGen.xaml")
         {
             RevoChrome.OwnToRevit(Win, uiapp);
+            RevoChrome.ReturnToRevitOnClose(Win, uiapp);
 
             grid = Find<DataGrid>("links_grid");
             searchTb = Find<TextBox>("search_tb");

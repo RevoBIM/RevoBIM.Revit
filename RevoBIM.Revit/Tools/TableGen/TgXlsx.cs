@@ -167,6 +167,37 @@ namespace RevoBIM.Tools.TableGen
         public int Style;
         public string Text;
         public bool Number;
+        /// <summary>Excel's value-metadata index (1-based): a "Place in Cell" picture when it points at a rich value.</summary>
+        public int Vm;
+    }
+
+    /// <summary>A picture on a worksheet, where Excel anchors it: a cell (zero-based) and an offset into it, and its size.</summary>
+    public sealed class TgPicture
+    {
+        public int Row, Col;
+        /// <summary>The cell its bottom right corner is in, or -1 when Excel did not say (one-cell anchors).</summary>
+        public int ToRow = -1, ToCol = -1;
+        public double XOffMm, YOffMm, WMm, HMm;
+        /// <summary>Excel's "Place in Cell": the picture fills its cell, keeping its proportions.</summary>
+        public bool InCell;
+        public byte[] Bytes;
+        /// <summary>The file type as stored in the workbook, lower case with the dot (".png").</summary>
+        public string Ext = "";
+        public string Name = "";
+        public string Hash = "";
+    }
+
+    /// <summary>A picture inside the range to draw, in millimetres from the range's top left corner (at 100%).</summary>
+    public sealed class TgImage
+    {
+        /// <summary>The table cell its top left corner is in, and how many rows and columns it covers.</summary>
+        public int R, C, SpanR = 1, SpanC = 1;
+        public double XMm, YMm, WMm, HMm;
+        public bool InCell;
+        public byte[] Bytes;
+        public string Ext = "";
+        public string Name = "";
+        public string Hash = "";
     }
 
     public sealed class TgColSpec
@@ -186,6 +217,9 @@ namespace RevoBIM.Tools.TableGen
         public readonly HashSet<int> HiddenRows = new HashSet<int>();
         public readonly List<TgColSpec> ColSpecs = new List<TgColSpec>();
         public readonly List<TgRef> Merges = new List<TgRef>();
+        public readonly List<TgPicture> Pictures = new List<TgPicture>();
+        /// <summary>Pictures that are in the workbook but could not be read (a linked file, a missing part).</summary>
+        public readonly List<string> PictureNotes = new List<string>();
         public double DefaultRowPt = 15, DefaultColPx = 64;
         public List<TgXf> Styles = new List<TgXf>();
         /// <summary>The cells holding a value, a fill or a border; null on an empty sheet.</summary>
@@ -247,6 +281,8 @@ namespace RevoBIM.Tools.TableGen
         public TgCell[,] Cells;
         public double[] ColMm, RowMm;
         public string Hash = "";
+        public readonly List<TgImage> Images = new List<TgImage>();
+        public readonly List<string> ImageNotes = new List<string>();
 
         public double WidthMm { get { return ColMm.Sum(); } }
         public double HeightMm { get { return RowMm.Sum(); } }
@@ -804,6 +840,16 @@ namespace RevoBIM.Tools.TableGen
                     using (Stream s = e.Open())
                     using (XmlReader reader = XmlReader.Create(s))
                         ReadSheetXml(reader, sheet, only);
+                    try
+                    {
+                        ReadPictures(zip, info.Part, sheet);
+                        ReadCellPictures(zip, sheet);
+                    }
+                    catch (Exception err)
+                    {
+                        // a picture never stops the table: it is drawn without them
+                        sheet.PictureNotes.Add("The pictures could not be read (" + err.Message + ").");
+                    }
                 }
             }
             catch (XmlException err)
@@ -883,13 +929,14 @@ namespace RevoBIM.Tools.TableGen
                             nextCol = col + 1;
                             if (only != null && (col < only.Value.C1 || col > only.Value.C2)) continue;
                             int style = Int(c, "s");
+                            int vm = Int(c, "vm");
                             bool number;
                             string text = CellText(c, style, out number);
                             bool decorated = sheet.Xf(style).Decorated;
-                            if (text.Length == 0 && !decorated && style == 0) continue;
+                            if (text.Length == 0 && !decorated && style == 0 && vm == 0) continue;
                             if (cells == null) cells = new List<TgRawCell>();
-                            cells.Add(new TgRawCell { Col = col, Style = style, Text = text, Number = number });
-                            if (text.Length > 0 || decorated)
+                            cells.Add(new TgRawCell { Col = col, Style = style, Text = text, Number = number, Vm = vm });
+                            if (text.Length > 0 || decorated || vm > 0)
                             {
                                 r1 = Math.Min(r1, r);
                                 r2 = Math.Max(r2, r);
@@ -968,6 +1015,238 @@ namespace RevoBIM.Tools.TableGen
             catch (Exception)
             {
                 return TgFormat.General(value, CultureInfo.CurrentCulture);
+            }
+        }
+
+        // ------------------------------------------------------------------ pictures
+
+        private static readonly XNamespace Xdr = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+        private const double EmuPerMm = 36000.0;
+
+        private static byte[] Bytes(ZipArchive zip, string part)
+        {
+            ZipArchiveEntry e = Entry(zip, part);
+            if (e == null) return null;
+            using (Stream s = e.Open())
+            using (var ms = new MemoryStream())
+            {
+                s.CopyTo(ms);
+                return ms.ToArray();
+            }
+        }
+
+        private static TgPicture Picture(ZipArchive zip, string mediaPart)
+        {
+            byte[] data = Bytes(zip, mediaPart);
+            if (data == null || data.Length == 0) return null;
+            var p = new TgPicture
+            {
+                Bytes = data,
+                Ext = (System.IO.Path.GetExtension(mediaPart) ?? "").ToLowerInvariant(),
+                Name = System.IO.Path.GetFileName(mediaPart) ?? "",
+            };
+            using (SHA256 sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(data);
+                var hex = new StringBuilder();
+                for (int i = 0; i < 8; i++) hex.Append(hash[i].ToString("x2", CultureInfo.InvariantCulture));
+                p.Hash = hex.ToString();
+            }
+            return p;
+        }
+
+        private static long Long(XElement parent, XNamespace ns, string name)
+        {
+            XElement e = parent == null ? null : parent.Element(ns + name);
+            long v;
+            return e != null && long.TryParse(e.Value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) ? v : 0;
+        }
+
+        /// <summary>
+        /// Pictures floating over the cells (Insert > Pictures): the sheet's drawing part, each picture where its top left
+        /// corner is anchored and at its own size. Shapes, charts and text boxes are not pictures and are left out.
+        /// </summary>
+        private void ReadPictures(ZipArchive zip, string sheetPart, TgSheet sheet)
+        {
+            foreach (KeyValuePair<string, string> rel in Rels(zip, sheetPart).Values)
+            {
+                if (!rel.Key.EndsWith("/drawing", StringComparison.OrdinalIgnoreCase)) continue;
+                XDocument drawing = Xml(zip, rel.Value);
+                if (drawing == null || drawing.Root == null) continue;
+                Dictionary<string, KeyValuePair<string, string>> media = Rels(zip, rel.Value);
+                foreach (XElement anchor in drawing.Root.Elements())
+                {
+                    string kind = anchor.Name.LocalName;
+                    if (kind != "twoCellAnchor" && kind != "oneCellAnchor") continue;
+                    XElement from = anchor.Element(Xdr + "from");
+                    if (from == null) continue;
+                    foreach (XElement pic in anchor.Descendants(Xdr + "pic"))
+                    {
+                        XElement nv = pic.Descendants(Xdr + "cNvPr").FirstOrDefault();
+                        if (nv != null && IsTrue((string)nv.Attribute("hidden"))) continue;
+                        XElement blip = pic.Descendants(Draw + "blip").FirstOrDefault();
+                        string embed = blip == null ? null : (string)blip.Attribute(Rel + "embed");
+                        KeyValuePair<string, string> target;
+                        if (embed == null || !media.TryGetValue(embed, out target))
+                        {
+                            string name = nv == null ? "" : (string)nv.Attribute("name") ?? "";
+                            sheet.PictureNotes.Add("Picture \"" + name + "\" is linked to a file rather than saved in the workbook, so it is left out.");
+                            continue;
+                        }
+                        TgPicture p = Picture(zip, target.Value);
+                        if (p == null) continue;
+                        p.Col = (int)Long(from, Xdr, "col");
+                        p.Row = (int)Long(from, Xdr, "row");
+                        p.XOffMm = Long(from, Xdr, "colOff") / EmuPerMm;
+                        p.YOffMm = Long(from, Xdr, "rowOff") / EmuPerMm;
+                        XElement to = anchor.Element(Xdr + "to");
+                        if (to != null)
+                        {
+                            p.ToCol = (int)Long(to, Xdr, "col");
+                            p.ToRow = (int)Long(to, Xdr, "row");
+                        }
+                        // the picture's own size; in a group its frame is the group's, so the anchor's size is used
+                        XElement ext = pic.Ancestors(Xdr + "grpSp").Any() ? null
+                            : pic.Elements(Xdr + "spPr").Elements(Draw + "xfrm").Elements(Draw + "ext").FirstOrDefault();
+                        if (ext == null) ext = anchor.Element(Xdr + "ext");
+                        if (ext != null)
+                        {
+                            long cx, cy;
+                            long.TryParse((string)ext.Attribute("cx"), NumberStyles.Integer, CultureInfo.InvariantCulture, out cx);
+                            long.TryParse((string)ext.Attribute("cy"), NumberStyles.Integer, CultureInfo.InvariantCulture, out cy);
+                            p.WMm = cx / EmuPerMm;
+                            p.HMm = cy / EmuPerMm;
+                        }
+                        if ((p.WMm <= 0 || p.HMm <= 0) && to != null)
+                        {
+                            // no size given: from the anchor's two corners and the sheet's column widths and row heights
+                            p.WMm = SpanMm(sheet, true, p.Col, p.ToCol) - p.XOffMm + Long(to, Xdr, "colOff") / EmuPerMm;
+                            p.HMm = SpanMm(sheet, false, p.Row, p.ToRow) - p.YOffMm + Long(to, Xdr, "rowOff") / EmuPerMm;
+                        }
+                        if (p.WMm <= 0 || p.HMm <= 0) continue;
+                        sheet.Pictures.Add(p);
+                        Grow(sheet, p.Row, p.Col, p.ToRow < 0 ? p.Row : p.ToRow, p.ToCol < 0 ? p.Col : p.ToCol);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Millimetres from the start of column (or row) a to the start of b, at 100%.</summary>
+        private static double SpanMm(TgSheet sheet, bool columns, int a, int b)
+        {
+            double mm = 0;
+            for (int i = a; i < b; i++)
+            {
+                if (columns)
+                {
+                    TgColSpec spec = sheet.Col(i);
+                    if (spec != null && spec.Hidden) continue;
+                    mm += (spec == null ? sheet.DefaultColPx : spec.Px) * 25.4 / 96.0;
+                }
+                else
+                {
+                    if (sheet.HiddenRows.Contains(i)) continue;
+                    double pt;
+                    mm += (sheet.RowPt.TryGetValue(i, out pt) ? pt : sheet.DefaultRowPt) * 25.4 / 72.0;
+                }
+            }
+            return mm;
+        }
+
+        /// <summary>The used range takes in a picture, so "used range" links show it.</summary>
+        private static void Grow(TgSheet sheet, int r1, int c1, int r2, int c2)
+        {
+            var p = new TgRef(r1, c1, r2, c2);
+            sheet.Used = sheet.Used == null ? p
+                : new TgRef(Math.Min(sheet.Used.Value.R1, p.R1), Math.Min(sheet.Used.Value.C1, p.C1),
+                            Math.Max(sheet.Used.Value.R2, p.R2), Math.Max(sheet.Used.Value.C2, p.C2));
+        }
+
+        /// <summary>
+        /// Excel's "Place in Cell" pictures: the cell holds #VALUE! and a value-metadata index; that leads through
+        /// metadata.xml and the rich value parts to a picture in xl/media. The cell's text is cleared for them.
+        /// </summary>
+        private void ReadCellPictures(ZipArchive zip, TgSheet sheet)
+        {
+            bool any = sheet.Rows.Values.Any(list => list.Any(c => c.Vm > 0));
+            if (!any) return;
+            XDocument meta = Xml(zip, "xl/metadata.xml");
+            XDocument values = Xml(zip, "xl/richData/rdrichvalue.xml");
+            XDocument structures = Xml(zip, "xl/richData/rdrichvaluestructure.xml");
+            XDocument relList = Xml(zip, "xl/richData/richValueRel.xml");
+            if (meta == null || meta.Root == null || values == null || values.Root == null || relList == null || relList.Root == null) return;
+
+            // futureMetadata XLRICHVALUE: block k -> rich value index
+            var future = new List<int>();
+            XElement fm = meta.Root.Elements().FirstOrDefault(e => e.Name.LocalName == "futureMetadata" && (string)e.Attribute("name") == "XLRICHVALUE");
+            if (fm != null)
+                foreach (XElement bk in fm.Elements().Where(e => e.Name.LocalName == "bk"))
+                {
+                    XElement rvb = bk.Descendants().FirstOrDefault(e => e.Name.LocalName == "rvb");
+                    int i;
+                    future.Add(rvb != null && int.TryParse((string)rvb.Attribute("i"), NumberStyles.Integer, CultureInfo.InvariantCulture, out i) ? i : -1);
+                }
+            // valueMetadata: vm (1-based) -> futureMetadata block
+            var valueBlocks = new List<int>();
+            XElement vmeta = meta.Root.Elements().FirstOrDefault(e => e.Name.LocalName == "valueMetadata");
+            if (vmeta != null)
+                foreach (XElement bk in vmeta.Elements().Where(e => e.Name.LocalName == "bk"))
+                {
+                    XElement rc = bk.Elements().FirstOrDefault(e => e.Name.LocalName == "rc");
+                    int v;
+                    valueBlocks.Add(rc != null && int.TryParse((string)rc.Attribute("v"), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) ? v : -1);
+                }
+            // which position in each structure holds the picture's index
+            var keyAt = new List<int>();
+            if (structures != null && structures.Root != null)
+                foreach (XElement s in structures.Root.Elements().Where(e => e.Name.LocalName == "s"))
+                {
+                    List<XElement> keys = s.Elements().Where(e => e.Name.LocalName == "k").ToList();
+                    keyAt.Add(keys.FindIndex(k => ((string)k.Attribute("n") ?? "") == "_rvRel:LocalImageIdentifier"));
+                }
+            List<XElement> rvs = values.Root.Elements().Where(e => e.Name.LocalName == "rv").ToList();
+            List<string> relIds = relList.Root.Elements().Where(e => e.Name.LocalName == "rel")
+                .Select(e => (string)e.Attribute(Rel + "id") ?? "").ToList();
+            Dictionary<string, KeyValuePair<string, string>> media = Rels(zip, "xl/richData/richValueRel.xml");
+
+            var cache = new Dictionary<int, TgPicture>();
+            foreach (KeyValuePair<int, List<TgRawCell>> row in sheet.Rows)
+            {
+                List<TgRawCell> list = row.Value;
+                for (int n = 0; n < list.Count; n++)
+                {
+                    TgRawCell cell = list[n];
+                    if (cell.Vm <= 0 || cell.Vm > valueBlocks.Count) continue;
+                    int block = valueBlocks[cell.Vm - 1];
+                    if (block < 0 || block >= future.Count) continue;
+                    int rvIndex = future[block];
+                    if (rvIndex < 0 || rvIndex >= rvs.Count) continue;
+                    XElement rv = rvs[rvIndex];
+                    int s;
+                    if (!int.TryParse((string)rv.Attribute("s"), NumberStyles.Integer, CultureInfo.InvariantCulture, out s)) s = 0;
+                    int at = s >= 0 && s < keyAt.Count ? keyAt[s] : 0;
+                    if (at < 0) continue;                                        // a rich value that is not a picture (stocks, geography)
+                    List<XElement> vs = rv.Elements().Where(e => e.Name.LocalName == "v").ToList();
+                    int relIndex;
+                    if (at >= vs.Count || !int.TryParse(vs[at].Value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out relIndex)) continue;
+                    if (relIndex < 0 || relIndex >= relIds.Count) continue;
+                    KeyValuePair<string, string> target;
+                    if (!media.TryGetValue(relIds[relIndex], out target)) continue;
+                    TgPicture source;
+                    if (!cache.TryGetValue(relIndex, out source))
+                    {
+                        source = Picture(zip, target.Value);
+                        cache[relIndex] = source;
+                    }
+                    if (source == null) continue;
+                    sheet.Pictures.Add(new TgPicture
+                    {
+                        Row = row.Key, Col = cell.Col, InCell = true, Bytes = source.Bytes, Ext = source.Ext, Name = source.Name, Hash = source.Hash,
+                    });
+                    cell.Text = "";                                              // Excel stores #VALUE! under the picture
+                    cell.Number = false;
+                    list[n] = cell;
+                }
             }
         }
 
@@ -1156,8 +1435,56 @@ namespace RevoBIM.Tools.TableGen
                     }
             }
 
+            MapPictures(sheet, table, rows, cols);
             table.Hash = HashOf(table);
             return table;
+        }
+
+        /// <summary>The sheet's pictures whose top left corner is in the range, placed against the range's own rows and columns.</summary>
+        private static void MapPictures(TgSheet sheet, TgTable t, List<int> rows, List<int> cols)
+        {
+            t.ImageNotes.AddRange(sheet.PictureNotes);
+            if (sheet.Pictures.Count == 0) return;
+            var xs = new double[t.Cols + 1];
+            var ys = new double[t.Rows + 1];
+            for (int j = 0; j < t.Cols; j++) xs[j + 1] = xs[j] + t.ColMm[j];
+            for (int i = 0; i < t.Rows; i++) ys[i + 1] = ys[i] + t.RowMm[i];
+            foreach (TgPicture p in sheet.Pictures)
+            {
+                int i = rows.IndexOf(p.Row), j = cols.IndexOf(p.Col);
+                if (i < 0 || j < 0) continue;                                    // outside the range, or in a hidden row or column
+                var img = new TgImage { InCell = p.InCell, Bytes = p.Bytes, Ext = p.Ext, Name = p.Name, Hash = p.Hash };
+                if (p.InCell)
+                {
+                    TgCell owner = t.Cells[t.Cells[i, j].OwnerR, t.Cells[i, j].OwnerC];
+                    img.R = t.Cells[i, j].OwnerR;
+                    img.C = t.Cells[i, j].OwnerC;
+                    img.SpanR = owner.SpanR;
+                    img.SpanC = owner.SpanC;
+                    img.XMm = xs[img.C];
+                    img.YMm = ys[img.R];
+                    img.WMm = xs[img.C + img.SpanC] - img.XMm;
+                    img.HMm = ys[img.R + img.SpanR] - img.YMm;
+                }
+                else
+                {
+                    img.R = i;
+                    img.C = j;
+                    img.XMm = xs[j] + Math.Min(p.XOffMm, t.ColMm[j]);
+                    img.YMm = ys[i] + Math.Min(p.YOffMm, t.RowMm[i]);
+                    img.WMm = p.WMm;
+                    img.HMm = p.HMm;
+                    // the cells it covers (a sliver under half a millimetre does not count)
+                    int c2 = j;
+                    while (c2 + 1 < t.Cols && xs[c2 + 1] < img.XMm + img.WMm - 0.5) c2++;
+                    int r2 = i;
+                    while (r2 + 1 < t.Rows && ys[r2 + 1] < img.YMm + img.HMm - 0.5) r2++;
+                    img.SpanC = c2 - j + 1;
+                    img.SpanR = r2 - i + 1;
+                }
+                if (img.WMm <= 0 || img.HMm <= 0) continue;
+                t.Images.Add(img);
+            }
         }
 
         /// <summary>A fingerprint of everything that is drawn: when it matches the last sync, the view is already right.</summary>
@@ -1176,6 +1503,11 @@ namespace RevoBIM.Tools.TableGen
                     sb.Append(c.Covered ? "~" : c.Text).Append('\u0001').Append(c.SpanR).Append('.').Append(c.SpanC).Append('\u0001')
                       .Append(c.Number ? "n" : "t").Append(c.Xf.Signature()).Append('\u0002');
                 }
+            // pictures: which one, where and how big (only when there are any, so older links keep their fingerprint)
+            foreach (TgImage img in t.Images)
+                sb.Append("\nimg ").Append(img.Hash).Append(' ').Append(img.InCell ? "cell " : "")
+                  .Append(img.XMm.ToString("0.#", CultureInfo.InvariantCulture)).Append(',').Append(img.YMm.ToString("0.#", CultureInfo.InvariantCulture)).Append(' ')
+                  .Append(img.WMm.ToString("0.#", CultureInfo.InvariantCulture)).Append('x').Append(img.HMm.ToString("0.#", CultureInfo.InvariantCulture));
             using (SHA256 sha = SHA256.Create())
             {
                 byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString()));

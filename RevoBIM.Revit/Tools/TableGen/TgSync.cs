@@ -211,7 +211,7 @@ namespace RevoBIM.Tools.TableGen
                     result.ViewId = view.Id.Value;
                     result.Note = string.Join(" ", builder.Notes);
                     TgLog.Write("create: '" + work.ViewName + "' (" + work.ViewType + ") from '" + check.ResolvedPath + "' [" + work.Sheet + "!" +
-                                check.Table.Ref + "] " + check.Table.Rows + "x" + check.Table.Cols + ", " + made + " written" +
+                                check.Table.Ref + "] " + check.Table.Rows + "x" + check.Table.Cols + ", " + made + " written" + (check.Table.Images.Count > 0 ? ", " + check.Table.Images.Count + " pictures" : "") +
                                 (builder.Notes.Count > 0 ? "; notes: " + result.Note : ""));
                 }
                 catch (Exception err)
@@ -280,7 +280,7 @@ namespace RevoBIM.Tools.TableGen
                             result.ViewId = view.Id.Value;
                             result.Note = (remade ? "The view had been deleted: drawn in a new one. " : "") + string.Join(" ", builder.Notes);
                             TgLog.Write("update: '" + work.ViewName + "' [" + work.Sheet + "!" + check.Table.Ref + "] " + check.Table.Rows + "x" +
-                                        check.Table.Cols + ", " + made + " written" + (remade ? ", new view" : "") +
+                                        check.Table.Cols + ", " + made + " written" + (check.Table.Images.Count > 0 ? ", " + check.Table.Images.Count + " pictures" : "") + (remade ? ", new view" : "") +
                                         (builder.Notes.Count > 0 ? "; notes: " + string.Join(" ", builder.Notes) : ""));
                         }
                         catch (Exception err)

@@ -173,6 +173,40 @@ namespace RevoBIM.Helpers
             }
         }
 
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+        private static extern bool SetForegroundWindow(IntPtr hwnd);
+
+        /// <summary>
+        /// When the window closes, Revit comes to the front. Without it Windows can hand the focus to whatever program
+        /// was used before Revit (a modeless tool window that shows in the taskbar is closed as its own window).
+        /// Revit is brought forward while the window is still there, which is when Windows lets this process do it.
+        /// </summary>
+        public static void ReturnToRevitOnClose(Window window, UIApplication uiapp)
+        {
+            IntPtr revit;
+            try
+            {
+                revit = uiapp.MainWindowHandle;
+            }
+            catch (Exception)
+            {
+                return;
+            }
+            if (revit == IntPtr.Zero) return;
+            window.Closing += (s, a) =>
+            {
+                if (a.Cancel) return;
+                try
+                {
+                    if (window.IsActive) SetForegroundWindow(revit);
+                }
+                catch (Exception)
+                {
+                }
+            };
+        }
+
         /// <summary>Run after the current event has finished (dispatcher, background priority).</summary>
         public static void Later(Window window, Action fn)
         {
