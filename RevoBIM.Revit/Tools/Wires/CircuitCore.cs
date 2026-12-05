@@ -857,6 +857,132 @@ namespace RevoBIM.Tools.Wires
             return WiresSettings.Float(settings, "arc_sag_percent");
         }
 
+        /// <summary>True where the wire is drawn connector to connector and Revit is left to stop it at the edge of each symbol (the default).</summary>
+        public static bool RevitEnds(Dictionary<string, string> settings)
+        {
+            return WiresSettings.Lower(settings, "wire_ends", "auto") != "trim";
+        }
+
+        /// <summary>The connector's own position, which is where Revit starts and ends a connected wire, or the fallback where it cannot be read.</summary>
+        private static XYZ ConnectorPoint(Connector connector, XYZ fallback)
+        {
+            try
+            {
+                if (connector != null && connector.Origin != null) return connector.Origin;
+            }
+            catch (Exception)
+            {
+            }
+            return fallback;
+        }
+
+        /// <summary>The points between the two ends of a run; where there are none, the middle of it, so Revit always has something to bend the wire through.</summary>
+        private static List<XYZ> Between(List<XYZ> points, bool dropStart, bool dropEnd)
+        {
+            var inner = new List<XYZ>();
+            if (points == null) return inner;
+            int first = dropStart ? 1 : 0, last = points.Count - (dropEnd ? 2 : 1);
+            for (int i = first; i <= last; i++) inner.Add(points[i]);
+            if (inner.Count == 0 && points.Count >= 2)
+            {
+                XYZ a = points[0], b = points[points.Count - 1];
+                inner.Add(new XYZ((a.X + b.X) / 2.0, (a.Y + b.Y) / 2.0, a.Z));
+            }
+            return inner;
+        }
+
+        /// <summary>
+        /// One wire drawn the way Revit draws its own. Wire.Create puts the two connector positions on the ends of whatever vertex list it is given, so the
+        /// list handed over here is only the points BETWEEN the fittings: one middle point makes three in all, which Revit draws as a true circular arc that
+        /// runs through both connectors, and Revit then stops the drawn wire at the edge of each symbol itself. Handing over trimmed end points as well (what
+        /// the tool did before) made five points, which Revit draws as a spline with a kink beside each fitting. Returns null where Revit refuses.
+        /// </summary>
+        private static Wire PlaceSegmentOnConnectors(Document doc, View view, Dictionary<string, string> settings, Element elementA, XYZ pointA, Element elementB, XYZ pointB,
+                                                     ElementType wireType, double planeZ, double sag, string side, double midCount, string sagMode, string wiring)
+        {
+            Connector connectorA = FreeConnector(elementA), connectorB = FreeConnector(elementB);
+            if (connectorA == null || connectorB == null) return null;
+            XYZ a = ConnectorPoint(connectorA, pointA), b = ConnectorPoint(connectorB, pointB);
+            double length = WiresGeom.PlanDistance(a, b);
+            if (length < 1.0e-9) return null;
+            double depth = WiresGeom.Sagitta(view, sagMode, sag, length);
+            string wiringName = wiring ?? WiresSettings.Get(settings, "wiring_type", "arc");
+            List<XYZ> points = WiresGeom.SegmentPoints(a, b, planeZ, depth, side, 0.0, 0.0, midCount, wiringName, WiresSettings.Float(settings, "chamfer_angle_deg"));
+            if (points == null || points.Count < 2) return null;
+            try
+            {
+                return Wire.Create(doc, wireType.Id, view.Id, WiresModel.WiringKind(wiring), Between(points, true, true), connectorA, connectorB);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>The home run drawn the same way: from the connector, through the points between, with Revit stopping it at the symbol. Returns null where Revit refuses.</summary>
+        private static Wire PlaceHomeRunOnConnectors(Document doc, View view, Dictionary<string, string> settings, Element element, XYZ point, XYZ targetPoint, ElementType wireType,
+                                                     double planeZ, double sag, string side, Element targetElement, string wiring, out string note)
+        {
+            note = "";
+            Connector connectorA = FreeConnector(element);
+            if (connectorA == null) return null;
+            XYZ a = ConnectorPoint(connectorA, point);
+            bool arrow = WiresSettings.Lower(settings, "home_run_style", "arrow") != "full";
+            Connector connectorB = !arrow && targetElement != null ? FreeConnector(targetElement) : null;
+            XYZ target = ConnectorPoint(connectorB, targetPoint);
+            double dx = target.X - a.X, dy = target.Y - a.Y;
+            double length = Math.Sqrt(dx * dx + dy * dy);
+            if (length < 1.0e-9) return null;
+            double ux = dx / length, uy = dy / length;
+            double gap = WiresGeom.Paper(view, WiresSettings.Float(settings, "trim_gap_paper_mm"));
+            // only an estimate of where the symbol ends, used to measure the arrow from its edge and to keep a loose end off the switch
+            double edgeA = WiresGeom.TrimDistance(view, settings, element, ux, uy, length);
+            string sagMode = WiresSettings.Get(settings, "arc_sag_mode", "span");
+            string wiringName = wiring ?? WiresSettings.Get(settings, "wiring_type", "arc");
+            double chamfer = WiresSettings.Float(settings, "chamfer_angle_deg");
+            WiringType kind = WiresModel.WiringKind(wiring);
+            try
+            {
+                if (arrow)
+                {
+                    double reach = WiresGeom.Paper(view, WiresSettings.Float(settings, "home_run_arrow_paper_mm"));
+                    reach = Math.Min(reach, Math.Max(0.0, length - edgeA - gap));
+                    if (reach <= 0.0) return null;
+                    double run = edgeA + reach;
+                    var finish = new XYZ(a.X + ux * run, a.Y + uy * run, planeZ);
+                    double depth = WiresGeom.Sagitta(view, sagMode, sag, run);
+                    // one middle point and the loose end: three with the connector, so it is a true arc
+                    List<XYZ> points = WiresGeom.SegmentPoints(a, finish, planeZ, depth, side, 0.0, 0.0, 1, wiringName, chamfer);
+                    if (points == null || points.Count < 2) return null;
+                    return Wire.Create(doc, wireType.Id, view.Id, kind, Between(points, true, false), connectorA, null);
+                }
+                double mids = WiresSettings.Float(settings, "mid_vertices");
+                if (connectorB != null)
+                {
+                    double depth = WiresGeom.Sagitta(view, sagMode, sag, length);
+                    List<XYZ> points = WiresGeom.SegmentPoints(a, target, planeZ, depth, side, 0.0, 0.0, mids, wiringName, chamfer);
+                    if (points != null && points.Count >= 2)
+                    {
+                        Wire joined = null;
+                        try { joined = Wire.Create(doc, wireType.Id, view.Id, kind, Between(points, true, true), connectorA, connectorB); } catch (Exception) { }
+                        if (joined != null) return joined;
+                    }
+                }
+                // nothing to join at the far end, so stop short of it
+                double edgeB = targetElement != null ? WiresGeom.TrimDistance(view, settings, targetElement, ux, uy, length) : gap;
+                double stubDepth = WiresGeom.Sagitta(view, sagMode, sag, Math.Max(1.0e-9, length - edgeB));
+                List<XYZ> stub = WiresGeom.SegmentPoints(a, target, planeZ, stubDepth, side, 0.0, edgeB, mids, wiringName, chamfer);
+                if (stub == null || stub.Count < 2) return null;
+                Wire wire = Wire.Create(doc, wireType.Id, view.Id, kind, Between(stub, true, false), connectorA, null);
+                if (wire != null && connectorB != null) note = "the switch would not take the wire, so the home run is a stub";
+                return wire;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
         /// <summary>One wire between two fittings, trimmed back from both symbols. Returns (wire, note).</summary>
         public static Wire PlaceSegment(Document doc, View view, Dictionary<string, string> settings, Element elementA, XYZ pointA, Element elementB, XYZ pointB,
                                         ElementType wireType, double planeZ, double sag, string side, out string note, double? midCount = null, string sagMode = null,
@@ -869,6 +995,18 @@ namespace RevoBIM.Tools.Wires
                 note = "the two fittings sit on the same point";
                 return null;
             }
+            if (midCount == null) midCount = WiresSettings.Float(settings, "mid_vertices");
+            if (sagMode == null) sagMode = WiresSettings.Get(settings, "arc_sag_mode", "span");
+            if (RevitEnds(settings))
+            {
+                Wire direct = PlaceSegmentOnConnectors(doc, view, settings, elementA, pointA, elementB, pointB, wireType, planeZ, sag, side, midCount.Value, sagMode, wiring);
+                if (direct != null)
+                {
+                    note = "";
+                    return direct;
+                }
+                // Revit would not take it that way, so fall through to the tool's own trim
+            }
             double ux = dx / length, uy = dy / length;
             double trimA, trimB;
             if (WiresSettings.Lower(settings, "trim_from", "extent") == "fixed")
@@ -880,8 +1018,6 @@ namespace RevoBIM.Tools.Wires
                 trimA = WiresGeom.TrimDistance(view, settings, elementA, ux, uy, length);
                 trimB = WiresGeom.TrimDistance(view, settings, elementB, ux, uy, length);
             }
-            if (midCount == null) midCount = WiresSettings.Float(settings, "mid_vertices");
-            if (sagMode == null) sagMode = WiresSettings.Get(settings, "arc_sag_mode", "span");
             // the depth is resolved against this span, so a share of the span means a share of THIS span rather than of the run as a whole
             double depth = WiresGeom.Sagitta(view, sagMode, sag, Math.Max(1.0e-9, length - trimA - trimB));
             string wiringName = wiring ?? WiresSettings.Get(settings, "wiring_type", "arc");
@@ -968,6 +1104,12 @@ namespace RevoBIM.Tools.Wires
             {
                 note = "the switch sits on the fitting";
                 return null;
+            }
+            if (RevitEnds(settings))
+            {
+                Wire direct = PlaceHomeRunOnConnectors(doc, view, settings, element, point, targetPoint, wireType, planeZ, sag, side, targetElement, wiring, out note);
+                if (direct != null) return direct;
+                // Revit would not take it that way, so fall through to the tool's own trim
             }
             double ux = dx / length, uy = dy / length;
             double gap = WiresGeom.Paper(view, WiresSettings.Float(settings, "trim_gap_paper_mm"));
@@ -1365,6 +1507,11 @@ namespace RevoBIM.Tools.Wires
             double spacing = byLength ? WiresGeom.VertexSpacing(spanLengths, wanted) : 0.0;
 
             int flipped = 0, stillClashing = 0;
+            bool flow = WiresSettings.Bool(settings, "arc_flow");
+            bool homeRunWanted = job.SwitchPoint != null && WiresSettings.Bool(settings, "switch_home_run");
+            if (variant == 0)
+                result.Info.Add(job.Label + ": draw: ends=" + (RevitEnds(settings) ? "revit" : "trim") + ", flow=" + (flow ? "on" : "off") + ", wiring=" + wiring +
+                                ", side=" + side + ", sag=" + sag.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " (" + sagMode + ").");
             var spanNotes = new Dictionary<string, int>();
             var crossingSet = new HashSet<int>(crossings);
             var emergency = new Dictionary<int, bool>();
@@ -1394,13 +1541,20 @@ namespace RevoBIM.Tools.Wires
                 ElementType segmentType = SegmentType(position, order2, crossingSet, emergency, wireType, liveType, emergencyType, allEmergency);
                 double mids = byLength ? Math.Max(WiresGeom.MinVertices, WiresGeom.VerticesFor(spanLengths[position], spacing)) : WiresGeom.ClampVertices(wanted);
                 string spanSide = side;
+                if (flow)
+                {
+                    // the fitting before this span and the one after it (the switch, for the last span) say which way the run is turning
+                    XYZ before = position > 0 ? items[order2[position - 1]].Point : null;
+                    XYZ after = position + 2 < order2.Count ? items[order2[position + 2]].Point : (homeRunWanted ? job.SwitchPoint : null);
+                    spanSide = WiresGeom.FlowSide(before, pointA, pointB, after, side);
+                }
                 if (obstacles.Count > 0)
                 {
                     double depth = spanDepth(pointA, pointB);
-                    int hits = SpanClashes(pointA, pointB, depth, side, obstacles);
+                    int hits = SpanClashes(pointA, pointB, depth, spanSide, obstacles);
                     if (hits > 0)
                     {
-                        string other = side.Trim().ToLowerInvariant() != "right" ? "right" : "left";
+                        string other = spanSide.Trim().ToLowerInvariant() != "right" ? "right" : "left";
                         if (SpanClashes(pointA, pointB, depth, other, obstacles) < hits)
                         {
                             spanSide = other;
@@ -1440,7 +1594,9 @@ namespace RevoBIM.Tools.Wires
                 ElementType homeRunType = wireType;
                 if (allEmergency && emergencyType != null) homeRunType = emergencyType;
                 string note;
-                homeRun = PlaceHomeRun(doc, view, settings, element, point, job.SwitchPoint, homeRunType, planeZ, sag, side, job.SwitchElement, wiring, out note);
+                string homeRunSide = side;
+                if (flow && order2.Count > 1) homeRunSide = WiresGeom.FlowSide(items[order2[order2.Count - 2]].Point, point, job.SwitchPoint, null, side);
+                homeRun = PlaceHomeRun(doc, view, settings, element, point, job.SwitchPoint, homeRunType, planeZ, sag, homeRunSide, job.SwitchElement, wiring, out note);
                 if (homeRun == null)
                 {
                     if (WiresSettings.Bool(settings, "stub_if_no_connection")) result.Notes.Add(job.Label + ": no home run - " + note + ".");

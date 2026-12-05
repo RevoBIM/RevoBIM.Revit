@@ -25,7 +25,7 @@ namespace RevoBIM.Tools.Wires
     /// </summary>
     public static class WiresSettings
     {
-        public const string Version = "3.8.0";
+        public const string Version = "3.9.0";
         public const string ToolName = "Wires";
         public const int SettingsVersion = 19;
 
@@ -64,6 +64,11 @@ namespace RevoBIM.Tools.Wires
               "makes a short hop bulge hard and a long one look flat."),
             R("Circuits", "Drawing the run", "number", "arc_sag_paper_mm", "Arc depth on paper (mm), when measured that way", "3", ""),
             R("Circuits", "Drawing the run", "choice", "arc_side", "Arc bulges to the", "left", "left|right"),
+            R("Circuits", "Drawing the run", "check", "arc_flow", "Bend each wire with the run", "yes",
+              "Each wire bulges to the outside of the turn the route makes at its fittings, so a run reads as one flowing line rather than every wire " +
+              "bulging the same way. A straight stretch keeps the side chosen above."),
+            R("Circuits", "Drawing the run", "choice", "wire_ends", "Where a wire meets its fitting", "auto",
+              "auto=Revit stops it at the edge of the symbol|trim=the tool trims it back, by the settings below"),
             R("Circuits", "Drawing the run", "choice", "trim_from", "Trim the wire back from", "extent",
               "extent=the family's plan extent, plus a gap|fixed=a fixed gap from the centre"),
             R("Circuits", "Drawing the run", "number", "trim_gap_paper_mm", "Gap left at the symbol, on paper (mm)", "2", ""),
@@ -181,6 +186,27 @@ namespace RevoBIM.Tools.Wires
             R("Running", "Reporting", "check", "keep_running", "Keep asking for wires until Escape", "no", ""),
         };
 
+        /// <summary>
+        /// Settings the window only shows with "Show advanced settings" ticked: the ones that are set once (or never) and the ones that only matter when
+        /// something is going wrong. Everything else is what gets changed from job to job. A new setting is advanced only if it is named here.
+        /// </summary>
+        private static readonly HashSet<string> AdvancedKeys = new HashSet<string>
+        {
+            "arc_sag_mode", "arc_sag_paper_mm", "trim_from", "trim_gap_paper_mm", "trim_fixed_paper_mm", "align_target", "trim_max_paper_mm",
+            "align_tolerance_mm", "align_max_gap_mm", "align_method", "chamfer_angle_deg", "vertex_mode",
+            "two_opt", "clash_clearance_mm", "modeless_shuffle", "max_members",
+            "tag_which", "tag_offset_mm", "tag_offset_is_paper", "report_offscreen",
+            "lighting_categories", "remove_panel_home_runs", "end_chain_at_switch", "switch_categories", "home_run_arrow_paper_mm", "stub_if_no_connection",
+            "power_categories",
+            "require_unwired", "match_system_type", "categories", "snap_on_connect", "recreate_if_refused",
+            "debug_geometry", "debug_report",
+        };
+
+        public static bool IsAdvanced(SettingRow row)
+        {
+            return row != null && AdvancedKeys.Contains(row.Key);
+        }
+
         private static readonly Dictionary<string, string> defaults = BuildDefaults();
         private static readonly List<string> tabs = Schema.Select(r => r.Tab).Distinct().ToList();
 
@@ -192,6 +218,8 @@ namespace RevoBIM.Tools.Wires
             d["categories"] = DefaultCategories;
             // Not on any tab: the theme chip in every window header saves it straight away. follow / dark / light.
             d["theme"] = "follow";
+            // Not on any tab either: the "Show advanced settings" tick at the foot of the settings window.
+            d["show_advanced"] = "no";
             return d;
         }
 

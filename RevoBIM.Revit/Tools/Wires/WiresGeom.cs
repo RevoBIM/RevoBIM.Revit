@@ -191,6 +191,36 @@ namespace RevoBIM.Tools.Wires
             return ArcThrough(ax, ay, bx, by, sag, side, count, planeZ);
         }
 
+        /// <summary>
+        /// Which side a span should bulge to so the run reads as one flowing line: the outside of the turn the route makes at each end of the span,
+        /// which is the side a smooth curve through the four fittings would take. The two ends vote by how sharp their turn is; a run that is
+        /// straight at both ends (or turns equally both ways) keeps the side asked for in the settings. previous and next may be null.
+        /// </summary>
+        public static string FlowSide(XYZ previous, XYZ pointA, XYZ pointB, XYZ next, string fallback)
+        {
+            double dx = pointB.X - pointA.X, dy = pointB.Y - pointA.Y;
+            double length = Math.Sqrt(dx * dx + dy * dy);
+            if (length < 1.0e-9) return fallback;
+            double ux = dx / length, uy = dy / length;
+            // positive = bulge left of the direction of travel. A left turn puts the outside of the bend on the right, so it votes negative.
+            double vote = 0.0;
+            if (previous != null)
+            {
+                double px = pointA.X - previous.X, py = pointA.Y - previous.Y;
+                double reach = Math.Sqrt(px * px + py * py);
+                if (reach > 1.0e-9) vote -= (px * uy - py * ux) / reach;
+            }
+            if (next != null)
+            {
+                double nx = next.X - pointB.X, ny = next.Y - pointB.Y;
+                double reach = Math.Sqrt(nx * nx + ny * ny);
+                if (reach > 1.0e-9) vote -= (ux * ny - uy * nx) / reach;
+            }
+            // under about ten degrees of turn in total the run is straight as far as the eye can tell
+            if (Math.Abs(vote) < 0.17) return fallback;
+            return vote > 0.0 ? "left" : "right";
+        }
+
         /// <summary>The distance between vertices, from the run as a whole, so a span of average length gets the number asked for and the rest in proportion.</summary>
         public static double VertexSpacing(IEnumerable<double> spanLengths, double onAverageSpan)
         {

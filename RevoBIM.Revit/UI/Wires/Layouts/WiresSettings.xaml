@@ -73,7 +73,7 @@
         <StackPanel x:Name="TabStrip" Orientation="Horizontal"/>
       </Border>
 
-      <Border Grid.Row="2" Margin="14,12,14,10" Height="452"
+      <Border Grid.Row="2" Margin="14,12,14,10" MaxHeight="452"
               Background="Transparent">
         <ScrollViewer VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
@@ -89,9 +89,14 @@
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
-          <Button x:Name="ShortcutsButton" Grid.Column="0"
-                  Content="Keyboard Shortcuts&#x2026;" Style="{DynamicResource BtnGhost}"
-                  Margin="0"/>
+          <StackPanel Grid.Column="0" Orientation="Horizontal">
+            <Button x:Name="ShortcutsButton"
+                    Content="Keyboard Shortcuts&#x2026;" Style="{DynamicResource BtnGhost}"
+                    Margin="0"/>
+            <CheckBox x:Name="AdvancedCheck" Content="Show advanced settings"
+                      VerticalAlignment="Center" Margin="14,0,0,0"
+                      ToolTip="The settings that are set once, or only matter when a wire will not do what it is told"/>
+          </StackPanel>
           <TextBlock x:Name="StatusText" Grid.Column="1" Text="" FontSize="11"
                      Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
                      Margin="12,0,0,0"/>
