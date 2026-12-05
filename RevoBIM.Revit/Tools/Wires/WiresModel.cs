@@ -974,6 +974,7 @@ namespace RevoBIM.Tools.Wires
             }
 
             int leftAlone = 0;
+            var rejoined = new HashSet<long>();
             Func<Element, bool> isSwitch = null;
             if (sweep)
             {
@@ -992,8 +993,16 @@ namespace RevoBIM.Tools.Wires
                             sub.Start();
                             try
                             {
+                                int before = report.Fixed;
                                 ReconnectOne(doc, wire, candidates, settings, report, cache, sweep, isSwitch, ref leftAlone);
                                 sub.Commit();
+                                try
+                                {
+                                    if (report.Fixed > before && wire.IsValidObject) rejoined.Add(wire.Id.Value);
+                                }
+                                catch (Exception)
+                                {
+                                }
                             }
                             catch (Exception error)
                             {
@@ -1001,6 +1010,12 @@ namespace RevoBIM.Tools.Wires
                                 report.SkipLine("Wire " + Eid(wire.Id) + " left untouched: " + error.Message);
                             }
                         }
+                    }
+                    // a tag rides on its wire, so the tags on the wires that were rejoined are taken off and put back beside them
+                    if (rejoined.Count > 0)
+                    {
+                        int retagged = CircuitCore.ReseatTags(doc, view, settings, wires, rejoined, report.Trace);
+                        if (retagged > 0) report.InfoLine(retagged + " wire tag(s) taken off and put back beside their wire.");
                     }
                     transaction.Commit();
                 }

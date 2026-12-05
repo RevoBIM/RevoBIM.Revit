@@ -45,6 +45,22 @@ namespace RevoBIM.Commands
             }
         }
 
+        /// <summary>
+        /// Writes the debug report of every run to %APPDATA%\RevoBIM\wires_debug.txt, whether or not a window opens. A run that goes to plan is silent,
+        /// which left nothing to read when the drawing was wrong but the tool thought it was right.
+        /// </summary>
+        public static void Record(UIApplication uiapp, System.Collections.Generic.Dictionary<string, string> settings, Report report)
+        {
+            if (report == null) return;
+            try
+            {
+                WiresModel.WriteDebugReport(WiresModel.DebugReport(uiapp, settings, report));
+            }
+            catch (Exception)
+            {
+            }
+        }
+
         public static void Say(string title, string message)
         {
             try
@@ -69,6 +85,7 @@ namespace RevoBIM.Commands
                 Report report;
                 using (new DialogSuppressor(uiapp))
                     report = CircuitRuns.RunWireCircuits(uiapp, settings, (session, headline) => WiresShuffleWindow.Show(session, headline, "Auto Wire", uiapp));
+                WiresRun.Record(uiapp, settings, report);
                 if (report != null && !report.Deferred) WiresResultsWindow.Show(report, settings, uiapp);
             });
         }
@@ -86,6 +103,7 @@ namespace RevoBIM.Commands
                 Report report;
                 using (new DialogSuppressor(uiapp))
                     report = CircuitRuns.RunRejig(uiapp, settings, (session, headline) => WiresShuffleWindow.Show(session, headline, "Re-Route Wires", uiapp));
+                WiresRun.Record(uiapp, settings, report);
                 if (report != null && !report.Deferred) WiresResultsWindow.Show(report, settings, uiapp);
             });
         }
@@ -103,6 +121,7 @@ namespace RevoBIM.Commands
                 Report report;
                 using (new DialogSuppressor(uiapp))
                     report = CircuitRuns.RunApplyTypes(uiapp, settings, (m, d) => WiresConfirmWindow.Ask(m, d, "Apply Wire Types", "Apply to the view", uiapp));
+                WiresRun.Record(uiapp, settings, report);
                 if (report != null) WiresResultsWindow.Show(report, settings, uiapp);
             });
         }
@@ -120,6 +139,7 @@ namespace RevoBIM.Commands
                 Report report;
                 using (new DialogSuppressor(uiapp))
                     report = CircuitRuns.RunAlignEnds(uiapp, settings, (m, d) => WiresConfirmWindow.Ask(m, d, "Align Wire Ends", "Align the view", uiapp));
+                WiresRun.Record(uiapp, settings, report);
                 if (report != null) WiresResultsWindow.Show(report, settings, uiapp);
             });
         }
@@ -137,6 +157,7 @@ namespace RevoBIM.Commands
                 Report report;
                 using (new DialogSuppressor(uiapp))
                     report = WiresModel.RunReconnect(uiapp, settings);
+                WiresRun.Record(uiapp, settings, report);
                 if (report != null) WiresResultsWindow.Show(report, settings, uiapp);
             });
         }

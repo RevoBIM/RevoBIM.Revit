@@ -158,8 +158,10 @@ namespace RevoBIM.Tools.Wires
                             sub.Start();
                             try
                             {
-                                Placement result = CircuitCore.WireOneCircuit(Doc, View, Settings, job, variant, cache, vertexOverride, sagOverride, avoidOverride, wiringOverride);
-                                AlignPlaced(result, job, variant == 0);
+                                CircuitJob current = job;
+                                // the ends are aligned inside the draw, before the tag goes on, so the tag is placed against the wire as it finishes up
+                                Placement result = CircuitCore.WireOneCircuit(Doc, View, Settings, job, variant, cache, vertexOverride, sagOverride, avoidOverride, wiringOverride,
+                                                                              placed => AlignPlaced(placed, current, variant == 0));
                                 foreach (Wire wire in result.Wires) Placed.Add(wire.Id);
                                 foreach (Element extra in result.Extras) Placed.Add(extra.Id);
                                 if (result.Tag != null) Placed.Add(result.Tag.Id);
@@ -1459,7 +1461,9 @@ namespace RevoBIM.Tools.Wires
             string mode = WiresSettings.Lower(settings, "align_target", "trim");
             report.InfoLine("Ends are set " + (mode == "centre" ? "on the connector at the symbol centre" : "short of the symbol, by the trim setting") + ".");
 
-            int movedTotal = 0, refusedTotal = 0, alreadyTotal = 0, untouched = 0, rebuilds = 0;
+            int movedTotal = 0, refusedTotal = 0, alreadyTotal = 0, untouched = 0, rebuilds = 0, retagged = 0;
+            var finished = new List<Wire>();
+            var movedIds = new HashSet<long>();
             using (var transaction = new Transaction(doc, "RevoBIM Align Wire Ends"))
             {
                 WiresModel.ApplyFailureHandler(transaction);
@@ -1477,6 +1481,9 @@ namespace RevoBIM.Tools.Wires
                                 Wire rebuilt;
                                 AlignOneWire(doc, view, settings, wire, tolerance, report, out m, out r, out a, out rebuilt);
                                 if (rebuilt != null) rebuilds++;
+                                Wire now = rebuilt ?? wire;
+                                finished.Add(now);
+                                if (m > 0) movedIds.Add(now.Id.Value);
                                 if (m == 0 && r == 0 && a == 0) untouched++;
                                 movedTotal += m;
                                 refusedTotal += r;
@@ -1490,6 +1497,8 @@ namespace RevoBIM.Tools.Wires
                             }
                         }
                     }
+                    // a tag rides on its wire, so the tags on the wires that moved are taken off and put back beside them
+                    retagged = CircuitCore.ReseatTags(doc, view, settings, finished, movedIds, report.Trace);
                     transaction.Commit();
                 }
                 catch (Exception error)
@@ -1499,6 +1508,7 @@ namespace RevoBIM.Tools.Wires
                     return report;
                 }
             }
+            if (retagged > 0) report.InfoLine(retagged + " wire tag(s) taken off and put back beside their wire.");
             report.Aligned = movedTotal;
             if (movedTotal > 0) report.OkLine(movedTotal + " wire end(s) pulled onto their fitting, across " + work.Count + " wire(s).");
             if (alreadyTotal > 0) report.InfoLine(alreadyTotal + " end(s) were left as they were - Revit put them back in the same place, so they were already right.");

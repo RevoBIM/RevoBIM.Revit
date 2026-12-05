@@ -1322,9 +1322,12 @@ namespace RevoBIM.Tools.Wires
             for (int attempt = 0; attempt < 3; attempt++)
             {
                 try { doc.Regenerate(); } catch (Exception) { }
-                XYZ centre = TagCentre(tag, view);
                 XYZ head = null;
                 try { head = tag.TagHeadPosition; } catch (Exception) { }
+                bool leadered = false;
+                try { leadered = tag.HasLeader; } catch (Exception) { }
+                // a leadered tag's box takes in the whole leader, so its middle says nothing about where the tag is: the head is the thing to measure there
+                XYZ centre = leadered && head != null ? head : TagCentre(tag, view);
                 if (centre == null) centre = head;
                 if (centre == null)
                 {
@@ -1371,7 +1374,72 @@ namespace RevoBIM.Tools.Wires
             }
         }
 
-        public static IndependentTag PlaceTag(Document doc, View view, Dictionary<string, string> settings, Wire wire, FamilySymbol tagType, List<string> log = null, string label = "")
+        /// <summary>
+        /// Takes the tags off these wires and puts them back beside the wire as it is now. A tag rides on its wire, so a wire whose end has been taken off
+        /// and put back (which is what aligning and reconnecting do) can carry its tag a long way from where it was. Every tag on a wire named in moved is
+        /// redone; on the others only a tag that has ended up further off than the limit is. Same tag type, same leader. Returns how many were redone.
+        /// </summary>
+        public static int ReseatTags(Document doc, View view, Dictionary<string, string> settings, IEnumerable<Wire> wires, HashSet<long> moved, List<string> log)
+        {
+            var byId = new Dictionary<long, Wire>();
+            foreach (Wire wire in wires)
+            {
+                try
+                {
+                    if (wire != null && wire.IsValidObject) byId[wire.Id.Value] = wire;
+                }
+                catch (Exception)
+                {
+                }
+            }
+            if (byId.Count == 0) return 0;
+            try { doc.Regenerate(); } catch (Exception) { }
+            int redone = 0;
+            double limit = WiresSettings.Mm(TagLimitMm);
+            foreach (IndependentTag tag in TagsOn(doc, view, byId.Values.Cast<Element>().ToList()))
+            {
+                try
+                {
+                    Wire host = null;
+                    foreach (ElementId hostId in tag.GetTaggedLocalElementIds())
+                        if (byId.TryGetValue(hostId.Value, out host)) break;
+                    if (host == null) continue;
+                    List<XYZ> points = WiresModel.WireVertices(host);
+                    if (points.Count < 2) continue;
+                    XYZ head = tag.TagHeadPosition;
+                    double off = DistanceToWire(points, head.X, head.Y);
+                    bool forced = moved != null && moved.Contains(host.Id.Value);
+                    if (!forced && off <= limit) continue;
+                    var symbol = doc.GetElement(tag.GetTypeId()) as FamilySymbol;
+                    if (symbol == null) continue;
+                    bool leader = tag.HasLeader;
+                    string label = "wire " + host.Id.Value;
+                    if (log != null) log.Add(label + ": tag: was " + WiresSettings.ToMm(off).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "mm from the wire, taken off and put back.");
+                    using (var sub = new SubTransaction(doc))
+                    {
+                        sub.Start();
+                        doc.Delete(tag.Id);
+                        IndependentTag again = PlaceTag(doc, view, settings, host, symbol, log, label, leader);
+                        if (again == null)
+                        {
+                            // better the tag where it was than no tag
+                            sub.RollBack();
+                            if (log != null) log.Add(label + ": tag: would not go back on, so it was left where it was.");
+                            continue;
+                        }
+                        sub.Commit();
+                        redone++;
+                    }
+                }
+                catch (Exception)
+                {
+                }
+            }
+            return redone;
+        }
+
+        public static IndependentTag PlaceTag(Document doc, View view, Dictionary<string, string> settings, Wire wire, FamilySymbol tagType, List<string> log = null, string label = "",
+                                              bool? leaderOverride = null)
         {
             if (tagType == null || wire == null) return null;
             List<XYZ> points = WiresModel.WireVertices(wire);
@@ -1409,7 +1477,7 @@ namespace RevoBIM.Tools.Wires
                 midY += way * (dx / length) * offset;
             }
             var point = new XYZ(midX, midY, first.Z);
-            bool leader = WiresSettings.Bool(settings, "tag_leader");
+            bool leader = leaderOverride ?? WiresSettings.Bool(settings, "tag_leader");
             try
             {
                 if (!tagType.IsActive)
@@ -1509,7 +1577,8 @@ namespace RevoBIM.Tools.Wires
 
         /// <summary>Draws one circuit at the given route variant. Inside a transaction.</summary>
         public static Placement WireOneCircuit(Document doc, View view, Dictionary<string, string> settings, CircuitJob job, int variant = 0, Dictionary<string, object> cache = null,
-                                               double? vertexOverride = null, double? sagOverride = null, bool? avoidOverride = null, string wiringOverride = null)
+                                               double? vertexOverride = null, double? sagOverride = null, bool? avoidOverride = null, string wiringOverride = null,
+                                               Action<Placement> beforeTag = null)
         {
             var result = new Placement(job) { Variant = variant };
             List<Member> items = job.Members;
@@ -1777,6 +1846,14 @@ namespace RevoBIM.Tools.Wires
                 List<long> keep = result.Wires.Select(w => w.Id.Value).ToList();
                 int removed = RemovePanelHomeRuns(doc, job.ExistingWires, keep);
                 if (removed > 0) result.Info.Add(job.Label + ": " + removed + " home run(s) back to the panel removed.");
+            }
+
+            // Anything that moves the wires (aligning their ends) has to happen before the tag goes on: a tag rides on its wire, and an end that is taken
+            // off its fitting and put back carries the tag away with it.
+            if (beforeTag != null)
+            {
+                try { beforeTag(result); } catch (Exception) { }
+                try { doc.Regenerate(); } catch (Exception) { }
             }
 
             // the tag
