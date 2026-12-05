@@ -56,6 +56,31 @@
             <StackPanel Grid.Column="2" Orientation="Horizontal"
                         HorizontalAlignment="Right" VerticalAlignment="Center"
                         Margin="0,0,10,0">
+              <!-- The size of the whole tool: smaller fits more on a small
+                   screen. Ctrl+minus, Ctrl+plus and Ctrl+0 do the same.
+                   Kept left of the template buttons (1.58.0): the header
+                   reflows as the size changes, and the - used to sit next to
+                   Delete template, which could end up under the mouse. -->
+              <Button x:Name="ZoomOutButton" Style="{DynamicResource IconButton}"
+                      Width="24" ToolTip="Make the tool smaller, to see more (Ctrl+minus)">
+                <Path Width="11" Height="11" Stretch="Uniform"
+                      Fill="{DynamicResource TextBrush}"
+                      Data="M 0,5 L 11,5 L 11,7 L 0,7 Z"/>
+              </Button>
+              <Button x:Name="ZoomResetButton" Style="{DynamicResource ChipButton}"
+                      Content="100%" MinWidth="50" Margin="2,0,2,0"
+                      ToolTip="The tool's size. Click to go back to 100% (Ctrl+0)"/>
+              <Button x:Name="ZoomInButton" Style="{DynamicResource IconButton}"
+                      Width="24"
+                      ToolTip="Make the tool bigger (Ctrl+plus)">
+                <Path Width="11" Height="11" Stretch="Uniform"
+                      Fill="{DynamicResource TextBrush}"
+                      Data="M 4.5,0 L 6.5,0 L 6.5,4.5 L 11,4.5 L 11,6.5 L 6.5,6.5 L 6.5,11 L 4.5,11 L 4.5,6.5 L 0,6.5 L 0,4.5 L 4.5,4.5 Z"/>
+              </Button>
+
+              <Border Width="1" Margin="11,3,11,3"
+                      Background="{DynamicResource EdgeBrush}"/>
+
               <TextBlock Text="Template" Style="{DynamicResource FieldLabel}"
                          Margin="0,0,8,0"/>
               <ComboBox x:Name="ProfileCombo" Width="190" Tag="No template"
@@ -98,25 +123,6 @@
 
               <Border Width="1" Margin="11,3,11,3"
                       Background="{DynamicResource EdgeBrush}"/>
-
-              <!-- The size of the whole tool: smaller fits more on a small
-                   screen. Ctrl+minus, Ctrl+plus and Ctrl+0 do the same. -->
-              <Button x:Name="ZoomOutButton" Style="{DynamicResource IconButton}"
-                      Width="24" ToolTip="Make the tool smaller, to see more (Ctrl+minus)">
-                <Path Width="11" Height="11" Stretch="Uniform"
-                      Fill="{DynamicResource TextBrush}"
-                      Data="M 0,5 L 11,5 L 11,7 L 0,7 Z"/>
-              </Button>
-              <Button x:Name="ZoomResetButton" Style="{DynamicResource ChipButton}"
-                      Content="100%" MinWidth="50" Margin="2,0,2,0"
-                      ToolTip="The tool's size. Click to go back to 100% (Ctrl+0)"/>
-              <Button x:Name="ZoomInButton" Style="{DynamicResource IconButton}"
-                      Width="24" Margin="0,0,9,0"
-                      ToolTip="Make the tool bigger (Ctrl+plus)">
-                <Path Width="11" Height="11" Stretch="Uniform"
-                      Fill="{DynamicResource TextBrush}"
-                      Data="M 4.5,0 L 6.5,0 L 6.5,4.5 L 11,4.5 L 11,6.5 L 6.5,6.5 L 6.5,11 L 4.5,11 L 4.5,6.5 L 0,6.5 L 0,4.5 L 4.5,4.5 Z"/>
-              </Button>
 
               <Button x:Name="SetupButton" Style="{DynamicResource ChipButton}"
                       Content="Set up" Margin="0,0,7,0"

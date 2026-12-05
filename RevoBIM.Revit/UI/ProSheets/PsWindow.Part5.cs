@@ -1090,6 +1090,21 @@ namespace RevoBIM.UI.ProSheets
                     if (answer == null)
                         return;
                     replacing = answer == "secondary";
+                    // Replace all deletes templates: ask once more (1.58.0).
+                    if (replacing)
+                    {
+                        string sure = new PsUi.Prompt(
+                            title: "Delete templates",
+                            headline: string.Format(Inv, "Delete the {0} template{1} saved for this project?",
+                                existing.Count, Plural(existing.Count)),
+                            message: "Replace all removes these before loading the file. Nothing that has " +
+                                     "already been exported is touched.",
+                            detail: string.Join("\n", existing.Select(n => "   " + n)),
+                            primary: "Delete and replace", secondary: "Keep them",
+                            themeName: ThemeName, owner: Window).Show();
+                        if (sure != "primary")
+                            return;
+                    }
                 }
                 else
                 {
