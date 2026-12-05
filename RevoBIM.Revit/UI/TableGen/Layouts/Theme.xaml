@@ -769,8 +769,16 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="MenuItem">
-          <Border x:Name="bd" Background="Transparent" CornerRadius="3" Padding="10,5,14,5">
-            <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
+          <Border x:Name="bd" Background="Transparent" CornerRadius="3" Padding="8,5,14,5">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="24"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <ContentPresenter x:Name="icon" ContentSource="Icon" Width="14" Height="14"
+                                HorizontalAlignment="Left" VerticalAlignment="Center"/>
+              <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center"/>
+            </Grid>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsHighlighted" Value="True">
@@ -778,6 +786,7 @@
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter Property="Foreground" Value="{DynamicResource Hint}"/>
+              <Setter TargetName="icon" Property="Opacity" Value="0.35"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>

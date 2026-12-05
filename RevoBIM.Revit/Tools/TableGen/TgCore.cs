@@ -197,7 +197,7 @@ namespace RevoBIM.Tools.TableGen
     /// <summary>Table Gen's rules that need neither Revit nor WPF: paths, change detection, sizes.</summary>
     public static class TgCore
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
         public const string ToolName = "Table Gen";
 
         public static int ClampSize(int pct)

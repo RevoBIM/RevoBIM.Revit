@@ -506,30 +506,61 @@ namespace RevoBIM.UI.TableGen
                 menu.Items.Add(new MenuItem { Header = n + TgCore.Plural(n, " ticked table", " ticked tables"), IsEnabled = false });
                 menu.Items.Add(new Separator());
             }
-            menu.Items.Add(Item("Update Views", "Draw the views again from Excel, changed or not", n > 0, () => UpdateRows(targets)));
-            menu.Items.Add(Item("Open View", "Show the view in Revit", n == 1, () => OpenView(targets[0])));
+            bool found = targets.Any(r => r.Status.Check.ResolvedPath.Length > 0);
+            menu.Items.Add(Item("Open Excel", n > 1 ? "Open the workbooks in Excel" : "Open the workbook in Excel", n > 0 && found,
+                                () => OpenFiles(targets, false), IconExcel, "Green"));
+            menu.Items.Add(Item("Open Folder", n > 1 ? "Show the workbooks in File Explorer" : "Show the workbook in File Explorer", n > 0 && found,
+                                () => OpenFiles(targets, true), IconFolder, "Orange"));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Item("Update Views", "Draw the views again from Excel, changed or not", n > 0, () => UpdateRows(targets), IconUpdate, "Blue"));
+            menu.Items.Add(Item("Open View", "Show the view in Revit", n == 1, () => OpenView(targets[0]), IconView, "Blue"));
             menu.Items.Add(Item("Edit Link...", "Change the workbook, worksheet, range, view name, size or Auto Sync (also: double click the row)", n == 1,
-                                () => Edit(targets[0])));
+                                () => Edit(targets[0]), IconEdit, "Orange"));
             menu.Items.Add(Item("Reload From...", "Point the links at another workbook with the same worksheets, and draw the views from it", n > 0,
-                                () => ReloadFrom(targets)));
-            menu.Items.Add(Item("Duplicate Views", "A second view and link for each table", n > 0, () => Duplicate(targets)));
+                                () => ReloadFrom(targets), IconReload, "Purple"));
+            menu.Items.Add(Item("Duplicate Views", "A second view and link for each table", n > 0, () => Duplicate(targets), IconDuplicate, "Teal"));
             menu.Items.Add(new Separator());
             menu.Items.Add(Item("Use Relative Path", "Find the workbook from the model's folder: the link survives the project folder being moved or copied",
-                                n > 0, () => PathMode(targets, true)));
-            menu.Items.Add(Item("Use Absolute Path", "Find the workbook by its full path", n > 0, () => PathMode(targets, false)));
-            menu.Items.Add(Item("Open Excel Files", "Open the workbooks in Excel", n > 0, () => OpenFiles(targets, false)));
-            menu.Items.Add(Item("Open Folders", "Show the workbooks in File Explorer", n > 0, () => OpenFiles(targets, true)));
+                                n > 0, () => PathMode(targets, true), IconRelative, "Teal"));
+            menu.Items.Add(Item("Use Absolute Path", "Find the workbook by its full path", n > 0, () => PathMode(targets, false), IconAbsolute, "Muted"));
             menu.Items.Add(new Separator());
-            menu.Items.Add(Item("Unlink Views", "Remove the links and keep the views as they are drawn now", n > 0, () => Remove(targets, false)));
-            menu.Items.Add(Item("Delete Views", "Remove the links and delete their views from the model", n > 0, () => Remove(targets, true)));
+            menu.Items.Add(Item("Unlink Views", "Remove the links and keep the views as they are drawn now", n > 0, () => Remove(targets, false), IconUnlink, "Orange"));
+            menu.Items.Add(Item("Delete Views", "Remove the links and delete their views from the model", n > 0, () => Remove(targets, true), IconDelete, "Red"));
+            TgLog.Write("menu: " + n + " target(s), workbook found = " + found);
             menu.IsOpen = true;
         }
 
-        private static MenuItem Item(string header, string tip, bool enabled, Action action)
+        // 14 x 14 line icons for the menu, drawn in the palette colour named with them
+        private const string IconExcel = "M 1.5,1.5 L 12.5,1.5 L 12.5,12.5 L 1.5,12.5 Z M 1.5,5 L 12.5,5 M 1.5,8.75 L 12.5,8.75 M 5.5,5 L 5.5,12.5";
+        private const string IconFolder = "M 1,3 L 5,3 L 6.5,4.5 L 13,4.5 L 13,12 L 1,12 Z M 1,6.5 L 13,6.5";
+        private const string IconUpdate = "M 12,7 A 5,5 0 1 1 10.5,3.5 M 10.8,0.8 L 10.8,3.8 L 7.8,3.8";
+        private const string IconView = "M 1,7 C 3,3 11,3 13,7 C 11,11 3,11 1,7 Z M 7,5.2 A 1.8,1.8 0 1 0 7,8.8 A 1.8,1.8 0 1 0 7,5.2 Z";
+        private const string IconEdit = "M 2,12 L 2.5,9.5 L 9.5,2.5 L 11.5,4.5 L 4.5,11.5 Z M 8,4 L 10,6";
+        private const string IconReload = "M 1.5,4.5 L 11,4.5 M 8.5,2 L 11,4.5 L 8.5,7 M 12.5,9.5 L 3,9.5 M 5.5,7 L 3,9.5 L 5.5,12";
+        private const string IconDuplicate = "M 4.5,4.5 L 4.5,1.5 L 12.5,1.5 L 12.5,9.5 L 9.5,9.5 M 1.5,4.5 L 9.5,4.5 L 9.5,12.5 L 1.5,12.5 Z";
+        private const string IconRelative = "M 2,1.5 L 2,7 A 3.5,3.5 0 0 0 5.5,10.5 L 12.5,10.5 M 9.5,7.5 L 12.5,10.5 L 9.5,13.5";
+        private const string IconAbsolute = "M 1.5,4 L 12.5,4 L 12.5,10 L 1.5,10 Z M 4,7 L 5,7 M 8,7 L 10.5,7";
+        private const string IconUnlink = "M 5.5,3.5 L 4,3.5 A 3.5,3.5 0 0 0 4,10.5 L 5.5,10.5 M 8.5,3.5 L 10,3.5 A 3.5,3.5 0 0 1 10,10.5 L 8.5,10.5 M 7,0.8 L 7,2.6 M 7,11.4 L 7,13.2";
+        private const string IconDelete = "M 1.5,3.5 L 12.5,3.5 M 5,3.5 L 5,1.5 L 9,1.5 L 9,3.5 M 3,3.5 L 4,12.5 L 10,12.5 L 11,3.5 M 6,6 L 6,10 M 8,6 L 8,10";
+
+        private static MenuItem Item(string header, string tip, bool enabled, Action action, string icon = null, string colour = "Muted")
         {
             var item = new MenuItem { Header = header, ToolTip = tip, IsEnabled = enabled };
+            if (icon != null) item.Icon = MenuIcon(icon, colour);
             item.Click += (s, a) => action();
             return item;
+        }
+
+        private static System.Windows.Shapes.Path MenuIcon(string data, string colour)
+        {
+            var path = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse(data), Width = 14, Height = 14, Stretch = Stretch.None, StrokeThickness = 1.4,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round,
+                SnapsToDevicePixels = false,
+            };
+            path.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, colour);
+            return path;
         }
 
         // ------------------------------------------------------------------
