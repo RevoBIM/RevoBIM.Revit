@@ -1052,7 +1052,8 @@ namespace RevoBIM.Tools.PanelTemplateManager
         public PstmJob Job;
         public Document Doc;
         public Action<JobResult, string> OnComplete;
-        private PstmOps.DialogSwallower swallower;
+        // One for the Revit session: a handler per window would leave another DialogBoxShowing hook behind each time the tool opens.
+        private static PstmOps.DialogSwallower swallower;
 
         public void Execute(UIApplication app)
         {
