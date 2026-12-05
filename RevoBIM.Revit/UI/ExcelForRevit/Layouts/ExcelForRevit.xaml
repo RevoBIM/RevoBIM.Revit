@@ -229,6 +229,31 @@
       </Setter>
     </Style>
 
+    <!-- The - and + either side of the table size chip -->
+    <Style x:Key="ZoomBtn" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource TextMute}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Width" Value="24"/>
+      <Setter Property="Height" Value="22"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="B" Background="Transparent" BorderBrush="Transparent"
+                    BorderThickness="1" CornerRadius="3">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Orange}"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextBody}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <!-- The green + that adds a scratch column, and the x that drops one -->
     <Style x:Key="AddColBtn" TargetType="Button">
       <Setter Property="Foreground" Value="#FFFFFF"/>
@@ -564,8 +589,34 @@
             <Button x:Name="BtnReload"     Style="{DynamicResource ToolBtn}"/>
           </StackPanel>
 
-          <Border x:Name="GroupBar" Grid.Row="0" Grid.Column="1" VerticalAlignment="Center"
-                  HorizontalAlignment="Right" Background="{DynamicResource BgCard}"
+          <StackPanel x:Name="AsideBar" Grid.Row="0" Grid.Column="1" Orientation="Horizontal"
+                      VerticalAlignment="Center" HorizontalAlignment="Right">
+          <!-- the table's own size (1.21.0), as in Pro Sheets: only the table
+               scales; Ctrl + mouse wheel over it does the same -->
+          <Border x:Name="ZoomBar" VerticalAlignment="Center"
+                  Background="{DynamicResource BgCard}"
+                  BorderBrush="{DynamicResource Edge}" BorderThickness="1"
+                  CornerRadius="4" Padding="4" Margin="10,0,0,0">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Button x:Name="ZoomOutBtn" Style="{DynamicResource ZoomBtn}"
+                      ToolTip="Make the table smaller, to see more of it (Ctrl + wheel back)">
+                <Path Width="10" Height="10" Stretch="Uniform"
+                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      Data="M 0,5 L 11,5 L 11,7 L 0,7 Z"/>
+              </Button>
+              <Button x:Name="ZoomResetBtn" Style="{DynamicResource ChipBtn}"
+                      Content="100%" MinWidth="50" Margin="3,0,3,0"
+                      ToolTip="The table's size. Click to go back to 100%"/>
+              <Button x:Name="ZoomInBtn" Style="{DynamicResource ZoomBtn}"
+                      ToolTip="Make the table bigger (Ctrl + wheel forward)">
+                <Path Width="10" Height="10" Stretch="Uniform"
+                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      Data="M 4.5,0 L 6.5,0 L 6.5,4.5 L 11,4.5 L 11,6.5 L 6.5,6.5 L 6.5,11 L 4.5,11 L 4.5,6.5 L 0,6.5 L 0,4.5 L 4.5,4.5 Z"/>
+              </Button>
+            </StackPanel>
+          </Border>
+          <Border x:Name="GroupBar" VerticalAlignment="Center"
+                  Background="{DynamicResource BgCard}"
                   BorderBrush="{DynamicResource Edge}" BorderThickness="1"
                   CornerRadius="4" Padding="12,4,6,4" Margin="10,0,0,0">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -576,6 +627,7 @@
               <Button x:Name="BtnExpand" Style="{DynamicResource ToolBtn}"/>
             </StackPanel>
           </Border>
+          </StackPanel>
         </Grid>
       </Border>
 

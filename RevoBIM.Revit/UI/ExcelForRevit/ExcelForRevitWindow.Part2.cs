@@ -681,7 +681,7 @@ namespace RevoBIM.UI.ExcelForRevit
             {
                 total = ToolGrid.ActualWidth;
                 needed = ToolStrip.DesiredSize.Width;
-                aside = GroupBar.ActualWidth + 16.0;
+                aside = (AsideBar ?? GroupBar).ActualWidth + 16.0;
             }
             catch (Exception)
             {

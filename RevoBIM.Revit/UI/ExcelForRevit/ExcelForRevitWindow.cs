@@ -138,6 +138,13 @@ namespace RevoBIM.UI.ExcelForRevit
             }
             catch (Exception) { }
             GroupBar = (Border)f("GroupBar");
+            AsideBar = f("AsideBar") as FrameworkElement;
+            try
+            {
+                TableZoom = new EfrTableZoom(GridHost,
+                    f("ZoomOutBtn") as ButtonBase, f("ZoomResetBtn") as ContentControl, f("ZoomInBtn") as ButtonBase);
+            }
+            catch (Exception) { }
             ToolStrip = (StackPanel)f("ToolStrip");
             ToolGrid = (WGrid)f("ToolGrid");
             Button b;

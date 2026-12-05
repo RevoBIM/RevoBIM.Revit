@@ -116,6 +116,10 @@ namespace RevoBIM.UI.ExcelForRevit
         internal Button BtnIsolate;
         internal Button BtnTheme;
         internal Border GroupBar;
+        /// <summary>The zoom box and Sort Headings together, right of the toolbar.</summary>
+        internal FrameworkElement AsideBar;
+        /// <summary>The table's own size: - / + / Ctrl + wheel (1.21.0).</summary>
+        internal EfrTableZoom TableZoom;
         internal StackPanel ToolStrip;
         internal WGrid ToolGrid;
         internal DataGridColumn SortCol;
