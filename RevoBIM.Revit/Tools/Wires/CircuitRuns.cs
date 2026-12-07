@@ -159,6 +159,7 @@ namespace RevoBIM.Tools.Wires
                             try
                             {
                                 CircuitJob current = job;
+                                var drawClock = System.Diagnostics.Stopwatch.StartNew();
                                 // the ends are aligned inside the draw, before the tag goes on, so the tag is placed against the wire as it finishes up
                                 Placement result = CircuitCore.WireOneCircuit(Doc, View, Settings, job, variant, cache, vertexOverride, sagOverride, avoidOverride, wiringOverride,
                                                                               placed => AlignPlaced(placed, current, variant == 0));
@@ -170,6 +171,7 @@ namespace RevoBIM.Tools.Wires
                                 Alternatives = Math.Max(Alternatives, result.Options);
                                 if (variant == 0)
                                 {
+                                    Report.InfoLine(job.Label + ": time: " + result.Wires.Count + " wire(s) drawn, aligned and tagged in " + drawClock.ElapsedMilliseconds + "ms.");
                                     foreach (string note in result.Info) Report.InfoLine(note);
                                     foreach (string note in result.Notes) Report.NoteLine(note);
                                 }
@@ -205,25 +207,20 @@ namespace RevoBIM.Tools.Wires
             if (result.Wires.Count == 0 || !WiresSettings.Bool(Settings, "align_after_draw")) return;
             try { Doc.Regenerate(); } catch (Exception) { }
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            int moved = 0, already = 0, failed = 0;
-            foreach (Wire wire in result.Wires)
+            int moved = 0, already = 0, leftAlone = 0, unjoined;
+            // the trace of every end is only worth keeping for the first draw: a Shuffle would add the same few hundred lines again
+            List<string> trace = say ? Report.Trace : new List<string>();
+            try
             {
-                try
-                {
-                    int m, r, a;
-                    Wire rebuilt;
-                    CircuitRuns.AlignOneWire(Doc, View, Settings, wire, 0.0, Report, out m, out r, out a, out rebuilt, "auto");
-                    moved += m;
-                    already += a;
-                }
-                catch (Exception)
-                {
-                    failed++;
-                }
+                CircuitRuns.RedockBatch(Doc, View, Settings, result.Wires, trace, out moved, out already, out leftAlone, out unjoined);
+            }
+            catch (Exception error)
+            {
+                trace.Add("  redock: stopped (" + error.Message + ")");
             }
             if (say)
-                Report.InfoLine(job.Label + ": align: " + moved + " end(s) re-docked onto their symbol, " + already + " already right" + (failed > 0 ? ", " + failed + " wire(s) refused" : "") +
-                                ", " + clock.ElapsedMilliseconds + "ms.");
+                Report.InfoLine(job.Label + ": align: " + moved + " end(s) re-docked onto their symbol, " + already + " already right" +
+                                (leftAlone > 0 ? ", " + leftAlone + " left as drawn" : "") + ", " + clock.ElapsedMilliseconds + "ms.");
         }
 
         /// <summary>Keep or cancel, whichever path the session is on.</summary>
@@ -458,7 +455,9 @@ namespace RevoBIM.Tools.Wires
             ElectricalSystem circuit = PickCircuit(uidoc, report);
             if (circuit == null) return report.Lines.Count > 0 ? report : null;
             List<CircuitJob> jobs;
+            var prepareClock = System.Diagnostics.Stopwatch.StartNew();
             View view = Prepare(uidoc, settings, report, out jobs, null, circuit);
+            report.InfoLine("time: circuit read in " + prepareClock.ElapsedMilliseconds + "ms.");
             if (view == null) return report;
             if (jobs.Count == 0)
             {
@@ -1055,6 +1054,182 @@ namespace RevoBIM.Tools.Wires
             return false;
         }
 
+        private sealed class DockItem
+        {
+            public Wire Wire;
+            public int Index;
+            public string Key;
+            public EndTarget State;
+            public XYZ Here, Node;
+            public double Was;
+            public bool Off, Bad, Worse;
+            public string Why = "";
+        }
+
+        /// <summary>
+        /// The re-dock, for many wires at once. It is the same four steps as TryRedock - end off its fitting, vertex shoved clear, vertex back on the node,
+        /// end back on - but each step is done to every end before Revit is asked to regenerate, so a circuit costs four regenerations rather than four per
+        /// end. On a big model the regeneration is the whole cost: 85 wires took 97 seconds one end at a time.
+        /// An end that Revit refuses, or that finishes further from its node than it started, cannot be undone on its own, so the whole pass is rolled
+        /// back and run again without those ends, which are then left exactly as they were drawn.
+        /// Returns the ids of the wires that had an end moved.
+        /// </summary>
+        internal static HashSet<long> RedockBatch(Document doc, View view, Dictionary<string, string> settings, IEnumerable<Wire> wires, List<string> trace,
+                                                  out int moved, out int already, out int leftAlone, out int unjoined)
+        {
+            var movedWires = new HashSet<long>();
+            moved = already = leftAlone = unjoined = 0;
+            if (trace == null) trace = new List<string>();
+            var ends = new List<KeyValuePair<Wire, int>>();
+            foreach (Wire wire in wires)
+            {
+                List<int> joined;
+                try { joined = WireJoinedEnds(doc, wire); } catch (Exception) { continue; }
+                if (joined.Count == 0) unjoined++;
+                foreach (int index in joined) ends.Add(new KeyValuePair<Wire, int>(wire, index));
+            }
+            if (ends.Count == 0) return movedWires;
+            var excluded = new HashSet<string>();
+            double shove = WiresSettings.Mm(RedockShoves[0]);
+            double slack = WiresSettings.Mm(1);
+            var inv = CultureInfo.InvariantCulture;
+            for (int pass = 0; pass < 4; pass++)
+            {
+                using (var sub = new SubTransaction(doc))
+                {
+                    sub.Start();
+                    var items = new List<DockItem>();
+                    // every end is resolved inside this pass: a sub-transaction invalidates connector references taken before it
+                    foreach (var end in ends)
+                    {
+                        string key = end.Key.Id.Value + ":" + end.Value;
+                        if (excluded.Contains(key)) continue;
+                        EndTarget state = null;
+                        try { state = EndState(doc, view, settings, end.Key, end.Value); } catch (Exception) { }
+                        XYZ here = VertexNow(end.Key, end.Value);
+                        XYZ node = null;
+                        try { if (state != null && state.Partner != null) node = state.Partner.Origin; } catch (Exception) { }
+                        if (state == null || state.Connector == null || state.Partner == null || here == null || node == null)
+                        {
+                            excluded.Add(key);
+                            trace.Add("  wire " + end.Key.Id.Value + " end " + end.Value + ": no connector pair, left alone");
+                            continue;
+                        }
+                        items.Add(new DockItem { Wire = end.Key, Index = end.Value, Key = key, State = state, Here = here, Node = node, Was = WiresGeom.PlanDistance(here, node) });
+                    }
+                    if (items.Count == 0)
+                    {
+                        sub.RollBack();
+                        break;
+                    }
+                    foreach (DockItem it in items)
+                    {
+                        try
+                        {
+                            it.State.Connector.DisconnectFrom(it.State.Partner);
+                            it.Off = true;
+                        }
+                        catch (Exception error)
+                        {
+                            it.Bad = true;
+                            it.Why = "would not come off (" + FirstLine(error) + ")";
+                        }
+                    }
+                    doc.Regenerate();
+                    foreach (DockItem it in items)
+                    {
+                        if (!it.Off || it.Bad) continue;
+                        try { it.Wire.SetVertex(it.Index, new XYZ(it.Here.X + shove, it.Here.Y + shove, it.Here.Z)); }
+                        catch (Exception error)
+                        {
+                            it.Bad = true;
+                            it.Why = "would not move clear (" + FirstLine(error) + ")";
+                        }
+                    }
+                    doc.Regenerate();
+                    foreach (DockItem it in items)
+                    {
+                        if (!it.Off || it.Bad) continue;
+                        try { it.Wire.SetVertex(it.Index, new XYZ(it.Node.X, it.Node.Y, it.Here.Z)); }
+                        catch (Exception error)
+                        {
+                            it.Bad = true;
+                            it.Why = "would not go back on the node (" + FirstLine(error) + ")";
+                        }
+                    }
+                    doc.Regenerate();
+                    foreach (DockItem it in items)
+                    {
+                        if (!it.Off) continue;
+                        try { it.State.Connector.ConnectTo(it.State.Partner); }
+                        catch (Exception error)
+                        {
+                            it.Bad = true;
+                            it.Why = "would not reconnect (" + FirstLine(error) + ")";
+                        }
+                    }
+                    doc.Regenerate();
+                    int trouble = 0;
+                    foreach (DockItem it in items)
+                    {
+                        if (!it.Bad)
+                        {
+                            XYZ landed = VertexNow(it.Wire, it.Index);
+                            if (landed == null)
+                            {
+                                it.Bad = true;
+                                it.Why = "the vertex went away";
+                            }
+                            else
+                            {
+                                double now = WiresGeom.PlanDistance(landed, it.Node);
+                                if (now > it.Was + slack)
+                                {
+                                    it.Worse = true;
+                                    it.Why = "finished further off (" + WiresSettings.ToMm(now).ToString("0", inv) + "mm, was " + WiresSettings.ToMm(it.Was).ToString("0", inv) + "mm)";
+                                }
+                                else if (now < it.Was - slack)
+                                {
+                                    it.Why = "took, " + WiresSettings.ToMm(now).ToString("0", inv) + "mm from the node (was " + WiresSettings.ToMm(it.Was).ToString("0", inv) + "mm)";
+                                }
+                            }
+                        }
+                        if (it.Bad || it.Worse) trouble++;
+                    }
+                    if (trouble > 0)
+                    {
+                        sub.RollBack();
+                        foreach (DockItem it in items)
+                        {
+                            if (!it.Bad && !it.Worse) continue;
+                            excluded.Add(it.Key);
+                            trace.Add("  wire " + it.Wire.Id.Value + " end " + it.Index + ": " + it.Why + ", left as drawn");
+                        }
+                        trace.Add("  redock pass " + pass + ": " + trouble + " of " + items.Count + " end(s) set aside, running again without them");
+                        continue;
+                    }
+                    sub.Commit();
+                    foreach (DockItem it in items)
+                    {
+                        if (it.Why.Length > 0)
+                        {
+                            moved++;
+                            movedWires.Add(it.Wire.Id.Value);
+                            trace.Add("  wire " + it.Wire.Id.Value + " end " + it.Index + ": " + it.Why);
+                        }
+                        else already++;
+                    }
+                    trace.Add("  redock pass " + pass + ": " + items.Count + " end(s) re-docked together, " + moved + " moved, " + already + " put back where they were");
+                    leftAlone = excluded.Count;
+                    return movedWires;
+                }
+            }
+            // every pass found something new to set aside, so nothing was kept
+            leftAlone = ends.Count;
+            trace.Add("  redock: no clean pass in four goes, every end left as drawn");
+            return movedWires;
+        }
+
         /// <summary>
         /// Shoves the end, then walks it in towards the node. Revit refuses a vertex that lands within tolerance of one it already holds - so first the vertex is shoved
         /// somewhere free and put straight back; if that does not do it, the end is set at increasing distances back from the node until one is accepted.
@@ -1470,7 +1645,19 @@ namespace RevoBIM.Tools.Wires
                 transaction.Start();
                 try
                 {
-                    foreach (Wire wire in work)
+                    string method = WiresSettings.Lower(settings, "align_method", "auto");
+                    bool together = method == "auto" || method == "redock";
+                    if (together)
+                    {
+                        // every end in one pass: the regeneration is what costs, and this way there are four of them rather than four per end
+                        var clock = System.Diagnostics.Stopwatch.StartNew();
+                        int leftAlone;
+                        movedIds = RedockBatch(doc, view, settings, work, report.Trace, out movedTotal, out alreadyTotal, out leftAlone, out untouched);
+                        alreadyTotal += leftAlone;
+                        finished.AddRange(work);
+                        report.InfoLine("align: " + work.Count + " wire(s), " + clock.ElapsedMilliseconds + "ms.");
+                    }
+                    foreach (Wire wire in together ? new List<Wire>() : work)
                     {
                         using (var sub = new SubTransaction(doc))
                         {

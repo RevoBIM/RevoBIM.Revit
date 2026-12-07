@@ -25,7 +25,7 @@ namespace RevoBIM.Tools.Wires
     /// </summary>
     public static class WiresSettings
     {
-        public const string Version = "3.10.2";
+        public const string Version = "3.11.0";
         public const string ToolName = "Wires";
         public const int SettingsVersion = 20;
 
@@ -71,7 +71,7 @@ namespace RevoBIM.Tools.Wires
               "auto=Revit stops it at the edge of the symbol|trim=the tool trims it back, by the settings below"),
             R("Circuits", "Drawing the run", "check", "align_after_draw", "Align the wire ends as they are drawn", "yes",
               "Auto Wire and Re-Route Wires finish each wire the way Align Wire Ends does: the end is taken off its fitting and put back, so Revit seats it " +
-              "on the symbol. Slower on a big circuit, since every end is re-docked on every Shuffle."),
+              "on the symbol. Every end of the circuit is done in one pass."),
             R("Circuits", "Drawing the run", "choice", "trim_from", "Trim the wire back from", "extent",
               "extent=the family's plan extent, plus a gap|fixed=a fixed gap from the centre"),
             R("Circuits", "Drawing the run", "number", "trim_gap_paper_mm", "Gap left at the symbol, on paper (mm)", "2", ""),
