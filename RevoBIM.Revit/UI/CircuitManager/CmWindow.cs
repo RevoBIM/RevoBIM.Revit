@@ -32,6 +32,7 @@ using Orientation = System.Windows.Controls.Orientation;
 using Path = System.Windows.Shapes.Path;
 using Popup = System.Windows.Controls.Primitives.Popup;
 using TextBox = System.Windows.Controls.TextBox;
+using ToggleButton = System.Windows.Controls.Primitives.ToggleButton;
 
 namespace RevoBIM.UI.CircuitManager
 {
@@ -199,6 +200,7 @@ namespace RevoBIM.UI.CircuitManager
             Find<Button>("clear_btn").Click += (s, a) => ClearStaged();
             Find<Button>("group_btn").Click += Wrap(ToggleGroup);
             Find<Button>("isolate_btn").Click += Wrap(IsolateInView);
+            Find<Button>("schedule_btn").Click += Wrap(OpenPanelSchedules);
             Find<Button>("colour_btn").Click += Wrap(Colourise);
             Find<Button>("clear_colour_btn").Click += Wrap(ClearColours);
             grouped = CmSettings.Get("group_panel") == "1";
@@ -1443,6 +1445,168 @@ namespace RevoBIM.UI.CircuitManager
             runner.Submit(job, done);
         }
 
+        // ================================================================== find in circuit manager
+        /// <summary>Is this window showing that project?</summary>
+        public bool IsFor(Document other)
+        {
+            try
+            {
+                return other != null && doc.IsValidObject && doc.Equals(other);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Takes the table to these circuits (Find in Circuit Manager): reads the model again if one is not in
+        /// the table yet, lifts the filters if they hide one, selects their rows, opens their panel groups and
+        /// scrolls the first into view.
+        /// </summary>
+        public void GoTo(ICollection<long> eids)
+        {
+            var wanted = new HashSet<long>(eids);
+            if (wanted.Any(e => !byEid.ContainsKey(e)))
+            {
+                // drawn since the window read the model
+                ReadModel();
+                BuildTable(null);
+            }
+            List<int> found = wanted.Where(e => byEid.ContainsKey(e)).Select(e => byEid[e]).ToList();
+            if (found.Count == 0)
+            {
+                SetStatus("That circuit is not in this project's circuit list.");
+                CmSettings.Log("goto: " + wanted.Count + " asked, none in the table");
+                return;
+            }
+            bool lifted = false;
+            if (found.Any(i => (dtRows[i]["vis"] as string) != "1"))
+            {
+                ResetFilters();
+                lifted = true;
+            }
+            try
+            {
+                dg.UnselectAllCells();
+            }
+            catch (Exception)
+            {
+            }
+            Reselect(wanted);
+            CmSettings.Log("goto: " + wanted.Count + " asked, " + found.Count + " found, filters lifted " + lifted + ", grouped " + grouped +
+                           " [" + string.Join(", ", found.Take(20).Select(i => rows[i].V("panel") + "/" + rows[i].V("num"))) + "]");
+            string names = string.Join(", ", found.OrderBy(i => dtRows[i]["gkey"] as string ?? "", StringComparer.Ordinal).Take(4)
+                                                  .Select(i => rows[i].V("panel") + " / " + rows[i].V("num")));
+            if (found.Count > 4) names += " + " + (found.Count - 4) + " more";
+            SetStatus("Found " + found.Count + " circuit" + (found.Count == 1 ? "" : "s") + " from the Revit selection: " + names + "." +
+                      (lifted ? " The filters were cleared to show " + (found.Count == 1 ? "it" : "them") + "." : ""));
+            // the rows exist only once the table has been laid out (a window just opened has not been yet)
+            Win.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => Reveal(wanted)));
+        }
+
+        /// <summary>Opens the panel groups holding these circuits and scrolls the first of them into view.</summary>
+        private void Reveal(HashSet<long> eids)
+        {
+            try
+            {
+                var items = new List<DataRowView>();
+                foreach (DataRowView item in view)
+                {
+                    int i = int.Parse((string)item.Row["ridx"], CultureInfo.InvariantCulture);
+                    if (eids.Contains(rows[i].Eid)) items.Add(item);
+                }
+                if (items.Count == 0) return;
+                if (grouped && dg.Items.Groups != null)
+                {
+                    foreach (object g in dg.Items.Groups)
+                    {
+                        var group = g as CollectionViewGroup;
+                        if (group == null || !items.Any(item => group.Items.Contains(item))) continue;
+                        var container = dg.ItemContainerGenerator.ContainerFromItem(group) as GroupItem;
+                        if (container == null) continue;
+                        container.ApplyTemplate();
+                        var toggle = container.Template == null ? null : container.Template.FindName("tog", container) as ToggleButton;
+                        if (toggle != null) toggle.IsChecked = true;
+                    }
+                    dg.UpdateLayout();
+                }
+                DataGridColumn first = dg.Columns.OrderBy(c => c.DisplayIndex).FirstOrDefault(c => c.Visibility == Visibility.Visible);
+                dg.ScrollIntoView(items[0], first);
+                if (first != null) dg.CurrentCell = new DataGridCellInfo(items[0], first);
+                dg.Focus();
+            }
+            catch (Exception ex)
+            {
+                CmSettings.Log("goto: reveal: " + ex);
+            }
+        }
+
+        // ================================================================== panel schedules
+        /// <summary>Opens the Revit panel schedule of every panel the selected circuits are on.</summary>
+        private void OpenPanelSchedules()
+        {
+            if (runner.Busy)
+            {
+                SetStatus("Still busy with the last request...");
+                return;
+            }
+            List<int> sel = SelectedInOrder();
+            if (sel.Count == 0)
+            {
+                SetStatus("Select one or more circuits first.");
+                return;
+            }
+            int panels = sel.Select(i => GroupText(rows[i])).Distinct().Count();
+            if (panels > 6)
+            {
+                string choice = CmDialogs.Ask(this, "Open " + panels + " panel schedules?",
+                                              "The selected circuits are on " + panels + " panels. Each panel's schedule opens as its own Revit view.",
+                                              new[] { "Cancel" }, new[] { "Open them", "GreenBtn" });
+                if (choice != "Open them") return;
+            }
+            List<ElementId> ids = sel.Select(i => rows[i].ElementId).ToList();
+            Document targetDoc = doc;
+            SetBusy(true);
+            SetStatus("Opening the panel schedule" + (panels == 1 ? "" : "s") + "...");
+
+            Func<UIApplication, object> job = app =>
+            {
+                if (!targetDoc.IsValidObject) throw new InvalidOperationException("The project this window was opened on has been closed.");
+                UIDocument uidoc = app.ActiveUIDocument;
+                if (uidoc == null || uidoc.Document == null || !uidoc.Document.Equals(targetDoc))
+                    throw new InvalidOperationException("Switch Revit back to the project these circuits are in, then try again.");
+                var circuits = new List<ElectricalSystem>();
+                foreach (ElementId id in ids)
+                {
+                    var circuit = targetDoc.GetElement(id) as ElectricalSystem;
+                    if (circuit != null) circuits.Add(circuit);
+                }
+                return CmRevit.OpenPanelSchedules(uidoc, circuits, CmSettings.Log);
+            };
+            Action<object, string> done = (result, error) => RevoChrome.Later(Win, () =>
+            {
+                SetBusy(false);
+                if (error != null)
+                {
+                    CmSettings.Log("schedule: " + error);
+                    SetStatus("No panel schedule was opened.");
+                    CmDialogs.Tell(this, "No panel schedule was opened", Brief(error));
+                    return;
+                }
+                var opened = (ScheduleResult)result;
+                string text = opened.Opened.Count == 0 ? "No panel schedule was opened."
+                    : "Opened " + opened.Opened.Count + " panel schedule" + (opened.Opened.Count == 1 ? "" : "s") + ": " + string.Join(", ", opened.Opened.Take(6)) +
+                      (opened.Opened.Count > 6 ? "..." : "") + ".";
+                SetStatus(text + (opened.Problems.Count > 0 ? " " + opened.Problems.Count + " not opened." : ""));
+                // a schedule that could not be opened needs saying; one that did is in front of the user
+                if (opened.Problems.Count > 0)
+                    CmDialogs.Tell(this, opened.Opened.Count == 0 ? "No panel schedule was opened" : "Some panel schedules were not opened",
+                                   string.Join("\n", opened.Problems.Take(40)));
+            });
+            if (!runner.Submit(job, done)) SetBusy(false);
+        }
+
         /// <summary>Gives each selected circuit its own colour in the active view: its elements, wires and tags.</summary>
         private void Colourise()
         {
@@ -1596,6 +1760,7 @@ namespace RevoBIM.UI.CircuitManager
                 Find("undo_btn").IsEnabled = stage.CanUndo;
                 // lit only while there is a circuit to act on
                 Find("isolate_btn").IsEnabled = selected.Count > 0;
+                Find("schedule_btn").IsEnabled = selected.Count > 0;
                 Find("colour_btn").IsEnabled = selected.Count > 0;
                 Find("clear_colour_btn").IsEnabled = colourMemory.Count > 0;
                 SetText("sel_text", rows.Count + " circuits  |  " + shown + " shown  |  " + selected.Count + " selected  |  " + stage.Count + " staged");

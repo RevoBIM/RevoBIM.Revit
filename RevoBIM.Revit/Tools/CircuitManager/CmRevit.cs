@@ -149,6 +149,13 @@ namespace RevoBIM.Tools.CircuitManager
         }
     }
 
+    /// <summary>What Open panel schedule did: the schedules opened, and what could not be.</summary>
+    public sealed class ScheduleResult
+    {
+        public readonly List<string> Opened = new List<string>();
+        public readonly List<string> Problems = new List<string>();
+    }
+
     public sealed class FixedColumn
     {
         public string Key, Heading, Kind;
@@ -504,6 +511,82 @@ namespace RevoBIM.Tools.CircuitManager
             List<string> keys = paramKeys.ToList();
             var reader = new LevelReader(doc);
             return CollectCircuits(doc).Select(es => ReadRow(es, keys, reader)).ToList();
+        }
+
+        // ------------------------------------------------------------------ panel schedules
+        /// <summary>
+        /// Opens the panel schedule of every panel these circuits are on, each as its own Revit view (the last
+        /// one ends up in front). Reads and changes the active view only; must run in Revit's API context,
+        /// outside a transaction. A panel with no schedule, and a circuit with no panel, are reported.
+        /// </summary>
+        public static ScheduleResult OpenPanelSchedules(UIDocument uidoc, List<ElectricalSystem> circuits, Action<string> log = null)
+        {
+            Document doc = uidoc.Document;
+            var result = new ScheduleResult();
+
+            // panel id -> its schedules (a panel normally has one)
+            var byPanel = new Dictionary<long, List<PanelScheduleView>>();
+            foreach (PanelScheduleView view in new FilteredElementCollector(doc).OfClass(typeof(PanelScheduleView)).Cast<PanelScheduleView>())
+            {
+                try
+                {
+                    if (view.IsTemplate || view.IsPanelScheduleTemplate()) continue;
+                    long key = view.GetPanel().Value;
+                    if (key <= 0) continue;
+                    if (!byPanel.ContainsKey(key)) byPanel[key] = new List<PanelScheduleView>();
+                    byPanel[key].Add(view);
+                }
+                catch (Exception)
+                {
+                }
+            }
+
+            var panels = new List<Element>();
+            var seen = new HashSet<long>();
+            int unassigned = 0;
+            foreach (ElectricalSystem circuit in circuits)
+            {
+                Element panel = null;
+                try { panel = circuit.BaseEquipment; } catch (Exception) { }
+                if (panel == null)
+                {
+                    unassigned++;
+                    continue;
+                }
+                if (seen.Add(panel.Id.Value)) panels.Add(panel);
+            }
+            if (unassigned > 0)
+                result.Problems.Add(unassigned + " selected circuit" + (unassigned == 1 ? " is" : "s are") + " not on a panel, so " +
+                                    (unassigned == 1 ? "it has" : "they have") + " no panel schedule.");
+
+            foreach (Element panel in panels)
+            {
+                string name = ElemName(panel);
+                List<PanelScheduleView> views;
+                if (!byPanel.TryGetValue(panel.Id.Value, out views))
+                {
+                    result.Problems.Add("Panel " + name + " has no panel schedule yet. Select the panel in Revit and use Create Panel Schedules.");
+                    continue;
+                }
+                foreach (PanelScheduleView view in views)
+                {
+                    string viewName = "";
+                    try { viewName = view.Name ?? ""; } catch (Exception) { }
+                    try
+                    {
+                        uidoc.ActiveView = view;
+                        result.Opened.Add(viewName.Length > 0 ? viewName : name);
+                    }
+                    catch (Exception ex)
+                    {
+                        result.Problems.Add("Revit would not open the schedule of panel " + name + ": " + ex.Message);
+                    }
+                }
+            }
+            if (log != null)
+                log("schedule: " + circuits.Count + " circuit(s), " + panels.Count + " panel(s), " + byPanel.Count + " panel(s) with a schedule in the project -> opened [" +
+                    string.Join(", ", result.Opened) + "], problems [" + string.Join(" / ", result.Problems) + "]");
+            return result;
         }
 
         // ------------------------------------------------------------------ writing

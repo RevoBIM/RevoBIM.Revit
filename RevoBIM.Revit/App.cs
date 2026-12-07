@@ -1161,6 +1161,16 @@ namespace RevoBIM
                 LargeImage = Icon("SelectionOnNewCircuit", 32),
                 Image = Icon("SelectionOnNewCircuit", 16),
             });
+            // Modify tab only: it needs a fixture, wire or circuit selected, which is when this panel shows.
+            wirePanel.AddItem(new PushButtonData(
+                "RevoBIM_FindInCircuitManager_Modify", "Find in\nCircuit Manager", dll, typeof(Commands.FindInCircuitManagerCommand).FullName)
+            {
+                ToolTip = "Opens Circuit Manager and takes it to the circuit the selected lighting fixture, electrical fixture, wire or circuit is on: " +
+                          "its row is selected, its panel group opened and scrolled into view. Several selected elements go to all their circuits.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("CircuitManager", 32),
+                Image = Icon("CircuitManager", 16),
+            });
             UI.Ribbon.ModifyTabPanel.Install(app, TabName);
 
             // --- About: always the last panel, on the right of the tab. Build version and release date.
