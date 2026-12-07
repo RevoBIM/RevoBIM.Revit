@@ -82,7 +82,7 @@ namespace RevoBIM.Tools.ColouriseCircuits
     /// </summary>
     public static class CcModel
     {
-        public const string Version = "1.1.0";
+        public const string Version = "1.1.1";
         public const int ElementLimit = 20;
         public const string ColourTransaction = "Colourise Circuits in View - colourise";
         public const string ClearTransaction = "Colourise Circuits in View - reset view";
@@ -210,10 +210,12 @@ namespace RevoBIM.Tools.ColouriseCircuits
             }
             if (circuits.Count == 0) return "Those circuits are no longer in the model.";
             string summary;
-            ok = FivCircuits.Isolate(doc, view, circuits, out summary);
+            // one reading of the view serves the isolate and the zoom
+            CircuitParts parts = FivCircuits.PartsInView(doc, view, circuits);
+            ok = FivCircuits.Isolate(doc, view, circuits, out summary, parts);
             bool zoomed = false;
             // fit the window around what was isolated (only where this project is the one in front)
-            if (ok && uidoc != null && uidoc.Document != null && uidoc.Document.Equals(doc)) zoomed = FivCircuits.Zoom(uidoc, view, circuits);
+            if (ok && uidoc != null && uidoc.Document != null && uidoc.Document.Equals(doc)) zoomed = FivCircuits.Zoom(uidoc, view, circuits, parts);
             CcLog.Write("isolate: " + circuits.Count + " circuit(s) -> " + (ok ? "ok, zoomed " + zoomed : "not isolated") + ": " + summary);
             return summary;
         }

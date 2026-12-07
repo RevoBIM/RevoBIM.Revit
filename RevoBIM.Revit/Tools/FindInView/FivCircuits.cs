@@ -18,6 +18,18 @@ namespace RevoBIM.Tools.FindInView
         public int WireCount { get { return Wires.Values.Sum(l => l.Count); } }
         public int TagCount { get { return Tags.Values.Sum(l => l.Count); } }
 
+        private HashSet<long> drawnMembers;
+
+        /// <summary>
+        /// The member ids the view draws (all of them where Revit could not be asked). Read once and kept:
+        /// the in-view check, the isolate and the zoom of one request all ask.
+        /// </summary>
+        public HashSet<long> DrawnMembers(Document doc, View view)
+        {
+            if (drawnMembers == null) drawnMembers = FivCircuits.Drawn(doc, view, Members.Values.SelectMany(l => l).ToList());
+            return drawnMembers;
+        }
+
         /// <summary>Every id, once.</summary>
         public List<ElementId> All()
         {
@@ -197,7 +209,7 @@ namespace RevoBIM.Tools.FindInView
         }
 
         /// <summary>The ids of these that the view draws; all of them where that could not be asked.</summary>
-        private static HashSet<long> Drawn(Document doc, View view, List<ElementId> ids)
+        internal static HashSet<long> Drawn(Document doc, View view, List<ElementId> ids)
         {
             var elements = new List<Element>();
             foreach (ElementId id in ids)
@@ -218,12 +230,20 @@ namespace RevoBIM.Tools.FindInView
         /// </summary>
         public static bool AllInView(Document doc, View view, List<ElectricalSystem> circuits)
         {
+            CircuitParts parts;
+            return AllInView(doc, view, circuits, out parts);
+        }
+
+        /// <summary>As above, and hands back what it read of the view, so the isolate and the zoom need not read it again.</summary>
+        public static bool AllInView(Document doc, View view, List<ElectricalSystem> circuits, out CircuitParts parts)
+        {
+            parts = null;
             if (view == null || circuits.Count == 0) return false;
             try
             {
                 if (!view.CanUseTemporaryVisibilityModes()) return false;
-                CircuitParts parts = PartsInView(doc, view, circuits);
-                HashSet<long> drawn = Drawn(doc, view, parts.Members.Values.SelectMany(l => l).ToList());
+                parts = PartsInView(doc, view, circuits);
+                HashSet<long> drawn = parts.DrawnMembers(doc, view);
                 foreach (long key in parts.Members.Keys)
                     if (parts.Wires[key].Count == 0 && !parts.Members[key].Any(id => drawn.Contains(id.Value))) return false;
                 return true;
@@ -239,13 +259,13 @@ namespace RevoBIM.Tools.FindInView
         /// Fits the view's window around what it draws of these circuits (their elements there and their
         /// wires). The view must be open. Returns whether it zoomed.
         /// </summary>
-        public static bool Zoom(Autodesk.Revit.UI.UIDocument uidoc, View view, List<ElectricalSystem> circuits)
+        public static bool Zoom(Autodesk.Revit.UI.UIDocument uidoc, View view, List<ElectricalSystem> circuits, CircuitParts parts = null)
         {
             try
             {
                 Document doc = uidoc.Document;
-                CircuitParts parts = PartsInView(doc, view, circuits);
-                HashSet<long> drawn = Drawn(doc, view, parts.Members.Values.SelectMany(l => l).ToList());
+                if (parts == null) parts = PartsInView(doc, view, circuits);
+                HashSet<long> drawn = parts.DrawnMembers(doc, view);
                 var elements = new List<Element>();
                 foreach (ElementId id in parts.Members.Values.SelectMany(l => l).Where(i => drawn.Contains(i.Value))
                                               .Concat(parts.Wires.Values.SelectMany(l => l)))
@@ -315,13 +335,13 @@ namespace RevoBIM.Tools.FindInView
         /// drawn there and the tags on either. One transaction; nothing is isolated where the view draws none of
         /// it (that would leave an empty view). Returns whether it isolated, and says what happened.
         /// </summary>
-        public static bool Isolate(Document doc, View view, List<ElectricalSystem> circuits, out string summary)
+        public static bool Isolate(Document doc, View view, List<ElectricalSystem> circuits, out string summary, CircuitParts parts = null)
         {
             string viewName = FivModel.SafeViewName(view);
             string what = circuits.Count == 1 ? "circuit " + Label(circuits[0]) : circuits.Count + " circuits";
-            CircuitParts parts = PartsInView(doc, view, circuits);
-            List<ElementId> memberIds = parts.Members.Values.SelectMany(l => l).ToList();
-            int drawn = DrawnCount(doc, view, memberIds);
+            // parts: what a caller has already read of this view for these circuits
+            if (parts == null) parts = PartsInView(doc, view, circuits);
+            int drawn = parts.DrawnMembers(doc, view).Count;
             FivLog.Write("isolate: view '" + viewName + "', " + circuits.Count + " circuit(s), members " + parts.MemberCount +
                          " (drawn " + drawn + "), wires " + parts.WireCount + ", tags " + parts.TagCount);
 

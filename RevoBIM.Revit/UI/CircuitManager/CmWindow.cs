@@ -1395,7 +1395,7 @@ namespace RevoBIM.UI.CircuitManager
         }
 
         /// <summary>The message of an exception text, without its type name and stack.</summary>
-        private static string Brief(string error)
+        internal static string Brief(string error)
         {
             string line = (error ?? "").Replace("\r", "").Split('\n')[0];
             int cut = line.IndexOf("Exception: ", StringComparison.Ordinal);
@@ -1440,14 +1440,16 @@ namespace RevoBIM.UI.CircuitManager
                     }
                     View active = null;
                     try { active = uidoc.ActiveView; } catch (Exception) { }
-                    bool here = circuits.Count == ids.Count && RevoBIM.Tools.FindInView.FivCircuits.AllInView(targetDoc, active, circuits);
+                    // read once: the check, the isolate and the zoom all work from the same reading of the view
+                    RevoBIM.Tools.FindInView.CircuitParts parts = null;
+                    bool here = circuits.Count == ids.Count && RevoBIM.Tools.FindInView.FivCircuits.AllInView(targetDoc, active, circuits, out parts);
                     CmSettings.Log("isolate: active view '" + (active == null ? "" : active.Name) + "' shows them all: " + here);
                     if (here)
                     {
                         string summary;
-                        if (RevoBIM.Tools.FindInView.FivCircuits.Isolate(targetDoc, active, circuits, out summary))
+                        if (RevoBIM.Tools.FindInView.FivCircuits.Isolate(targetDoc, active, circuits, out summary, parts))
                         {
-                            bool zoomed = RevoBIM.Tools.FindInView.FivCircuits.Zoom(uidoc, active, circuits);
+                            bool zoomed = RevoBIM.Tools.FindInView.FivCircuits.Zoom(uidoc, active, circuits, parts);
                             CmSettings.Log("isolate: in the active view, zoomed " + zoomed);
                             try { uidoc.RefreshActiveView(); } catch (Exception) { }
                             return new RevoBIM.UI.FindInView.FivFlow.Outcome { Summary = summary, IsolatedViewId = active.Id.Value };

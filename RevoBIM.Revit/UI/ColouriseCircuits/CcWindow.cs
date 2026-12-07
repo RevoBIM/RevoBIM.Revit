@@ -4,7 +4,6 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Threading;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using RevoBIM.Helpers;
@@ -161,13 +160,6 @@ namespace RevoBIM.UI.ColouriseCircuits
             return rows.Count == 0 || (rows.Count == isolatedIds.Count && rows.All(r => isolatedIds.Contains(r.Id)));
         }
 
-        private static string Brief(string error)
-        {
-            string line = (error ?? "").Replace("\r", "").Split('\n')[0];
-            int cut = line.IndexOf("Exception: ", StringComparison.Ordinal);
-            if (cut >= 0) line = line.Substring(cut + "Exception: ".Length);
-            return line.Trim();
-        }
 
         /// <summary>Isolates the selected circuits in the coloured view (their elements, wires and tags).</summary>
         private void IsolateSelected()
@@ -196,7 +188,7 @@ namespace RevoBIM.UI.ColouriseCircuits
                 if (error != null)
                 {
                     CcLog.Write("isolate: " + error);
-                    SetStatus("Not isolated: " + Brief(error));
+                    SetStatus("Not isolated: " + CmWindow.Brief(error));
                     return;
                 }
                 var outcome = (Tuple<bool, string>)result;
@@ -228,7 +220,7 @@ namespace RevoBIM.UI.ColouriseCircuits
             };
             Action<object, string> done = (result, error) => RevoChrome.Later(Win, () =>
             {
-                string problem = error != null ? Brief(error) : (string)result;
+                string problem = error != null ? CmWindow.Brief(error) : (string)result;
                 if (!string.IsNullOrEmpty(problem))
                 {
                     CcLog.Write("unisolate: " + (error ?? problem));
@@ -304,7 +296,7 @@ namespace RevoBIM.UI.ColouriseCircuits
             };
             Action<object, string> done = (result, error) => RevoChrome.Later(Win, () =>
             {
-                string problem = error != null ? Brief(error) : (string)result;
+                string problem = error != null ? CmWindow.Brief(error) : (string)result;
                 if (!string.IsNullOrEmpty(problem))
                 {
                     CcLog.Write("reset: " + (error ?? problem));
