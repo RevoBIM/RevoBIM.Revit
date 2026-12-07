@@ -18,7 +18,7 @@ namespace RevoBIM.UI.ColouriseCircuits
 {
     /// <summary>
     /// The Colourise Circuits in View window: one row per circuit coloured in the view, with its colour and what
-    /// is on it. Clicking rows isolates those circuits in the view; Unisolate shows the whole view again; Done -
+    /// is on it. Select rows and press Isolate to isolate those circuits in the view and zoom to them; the same button then reads Unisolate; Done -
     /// reset view (or closing the window) takes the colours and the isolate off and closes. Modeless: Revit is
     /// reached through an ExternalEvent. The chrome, theme and message boxes are Circuit Manager's.
     /// </summary>
@@ -45,9 +45,8 @@ namespace RevoBIM.UI.ColouriseCircuits
         private readonly CmRunner runner;
         private readonly DataGrid dg;
         private readonly TextBlock status;
-        private readonly DispatcherTimer selTimer;
-        private bool quiet;        // selection being changed by the window itself
         private bool isolated;
+        private HashSet<long> isolatedIds = new HashSet<long>();   // the circuits the view is isolated to
         private bool resetDone;    // the view has been put back: the window may close
         private bool closing;
 
@@ -72,20 +71,13 @@ namespace RevoBIM.UI.ColouriseCircuits
             SetStatus("Coloured " + drawn + ", " + start.Wires + " wire" + (start.Wires == 1 ? "" : "s") + ", " + start.Tags + " tag" +
                       (start.Tags == 1 ? "" : "s") + ". Done - reset view puts the view back.");
 
-            selTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
-            selTimer.Tick += (s, a) =>
+            // nothing is isolated until the button is pressed: selecting rows only chooses what it will isolate
+            dg.SelectionChanged += (s, a) => RefreshCounts();
+            Find<Button>("isolate_btn").Click += (s, a) =>
             {
-                selTimer.Stop();
-                IsolateSelected();
+                if (ShowsUnisolate()) Unisolate();
+                else IsolateSelected();
             };
-            dg.SelectionChanged += (s, a) =>
-            {
-                RefreshCounts();
-                if (quiet) return;
-                selTimer.Stop();
-                selTimer.Start();
-            };
-            Find<Button>("unisolate_btn").Click += (s, a) => Unisolate();
             Find<Button>("done_btn").Click += (s, a) => Win.Close();
             Win.Closing += OnClosing;
             RefreshCounts();
@@ -143,12 +135,30 @@ namespace RevoBIM.UI.ColouriseCircuits
             try
             {
                 int n = dg.SelectedItems.Count;
-                SetText("sel_text", dg.Items.Count + " circuits  |  " + n + " selected" + (isolated ? "  |  isolated" : ""));
-                Find("unisolate_btn").IsEnabled = isolated;
+                SetText("sel_text", dg.Items.Count + " circuits  |  " + n + " selected" + (isolated ? "  |  " + isolatedIds.Count + " isolated" : ""));
+                bool un = ShowsUnisolate();
+                SetText("isolate_text", un ? "Unisolate" : "Isolate");
+                FrameworkElement btn = Find("isolate_btn");
+                btn.IsEnabled = un || n > 0;
+                btn.ToolTip = un ? "Unisolate: show the whole view again. The circuit colours stay on."
+                                 : "Isolate the selected circuits in the view (elements, wires and tags) and zoom to them. Ctrl / Shift selects more than one.";
+                if (un) btn.ClearValue(FrameworkElement.StyleProperty);
+                else btn.SetResourceReference(FrameworkElement.StyleProperty, "OrangeBtn");
             }
             catch (Exception)
             {
             }
+        }
+
+        /// <summary>
+        /// The one button is Unisolate while the view is isolated to exactly what is selected (or nothing is
+        /// selected); with a different selection it is Isolate again, for the new selection.
+        /// </summary>
+        private bool ShowsUnisolate()
+        {
+            if (!isolated) return false;
+            List<CcRow> rows = Selected();
+            return rows.Count == 0 || (rows.Count == isolatedIds.Count && rows.All(r => isolatedIds.Contains(r.Id)));
         }
 
         private static string Brief(string error)
@@ -165,8 +175,7 @@ namespace RevoBIM.UI.ColouriseCircuits
             if (closing) return;
             if (runner.Busy)
             {
-                // Revit is still on the last request: try again once it is back
-                selTimer.Start();
+                SetStatus("Still busy with the last request...");
                 return;
             }
             List<CcRow> rows = Selected();
@@ -178,7 +187,7 @@ namespace RevoBIM.UI.ColouriseCircuits
             {
                 if (!doc.IsValidObject) throw new InvalidOperationException("The project this window was opened on has been closed.");
                 bool ok;
-                string summary = CcModel.Isolate(doc, viewId, ids, out ok);
+                string summary = CcModel.Isolate(app.ActiveUIDocument, doc, viewId, ids, out ok);
                 Refresh(app);
                 return Tuple.Create(ok, summary);
             };
@@ -191,8 +200,12 @@ namespace RevoBIM.UI.ColouriseCircuits
                     return;
                 }
                 var outcome = (Tuple<bool, string>)result;
-                if (outcome.Item1) isolated = true;
-                SetStatus(outcome.Item1 ? "Isolated " + what + " in \"" + viewName + "\". Unisolate shows the whole view again." : outcome.Item2);
+                if (outcome.Item1)
+                {
+                    isolated = true;
+                    isolatedIds = new HashSet<long>(ids);
+                }
+                SetStatus(outcome.Item1 ? "Isolated " + what + " in \"" + viewName + "\" and zoomed to " + (ids.Count == 1 ? "it" : "them") + ". Unisolate shows the whole view again." : outcome.Item2);
                 RefreshCounts();
             });
             runner.Submit(job, done);
@@ -200,21 +213,11 @@ namespace RevoBIM.UI.ColouriseCircuits
 
         private void Unisolate()
         {
-            selTimer.Stop();
             if (runner.Busy)
             {
                 SetStatus("Still busy with the last request...");
                 return;
             }
-            quiet = true;
-            try
-            {
-                dg.UnselectAll();
-            }
-            catch (Exception)
-            {
-            }
-            quiet = false;
             SetStatus("Showing the whole view again...");
             Func<UIApplication, object> job = app =>
             {
@@ -233,6 +236,7 @@ namespace RevoBIM.UI.ColouriseCircuits
                     return;
                 }
                 isolated = false;
+                isolatedIds.Clear();
                 SetStatus("The whole view is showing again. The circuit colours are still on.");
                 RefreshCounts();
             });
@@ -285,7 +289,6 @@ namespace RevoBIM.UI.ColouriseCircuits
             args.Cancel = true;
             if (closing) return;
             closing = true;
-            selTimer.Stop();
             SetStatus("Resetting the view...");
             foreach (string name in new[] { "body", "footer" })
             {

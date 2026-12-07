@@ -61,7 +61,7 @@
       <StackPanel>
         <TextBlock x:Name="view_text" Foreground="{DynamicResource Text}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         <TextBlock x:Name="hint_text" Foreground="{DynamicResource Muted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
-                   Text="Click a circuit to isolate it in the view - Ctrl / Shift for more than one."/>
+                   Text="Select one or more circuits (Ctrl / Shift for more), then press Isolate."/>
       </StackPanel>
     </Border>
 
@@ -132,13 +132,13 @@
         </DockPanel>
         <DockPanel Grid.Row="1">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-            <Button x:Name="unisolate_btn" Margin="0,0,8,0" IsEnabled="False"
-                    ToolTip="Unisolate: show the whole view again. The circuit colours stay on.">
+            <Button x:Name="isolate_btn" Style="{DynamicResource OrangeBtn}" Margin="0,0,8,0" IsEnabled="False"
+                    ToolTip="Isolate the selected circuits in the view">
               <StackPanel Orientation="Horizontal">
                 <Path Width="14" Height="12" VerticalAlignment="Center" StrokeThickness="1.5" StrokeLineJoin="Round"
                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                       Data="M 1,6 C 3,2.5 5,1.5 7,1.5 C 9,1.5 11,2.5 13,6 C 11,9.5 9,10.5 7,10.5 C 5,10.5 3,9.5 1,6 Z M 5,6 A 2,2 0 1 0 9,6 A 2,2 0 1 0 5,6"/>
-                <TextBlock Text="Unisolate" Margin="7,0,0,0"/>
+                <TextBlock x:Name="isolate_text" Text="Isolate" Margin="7,0,0,0"/>
               </StackPanel>
             </Button>
             <Button x:Name="done_btn" Style="{DynamicResource GreenBtn}" Padding="14,6"

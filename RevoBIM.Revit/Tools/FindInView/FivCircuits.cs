@@ -196,6 +196,76 @@ namespace RevoBIM.Tools.FindInView
             return drawn == null ? -1 : drawn.Count;
         }
 
+        /// <summary>The ids of these that the view draws; all of them where that could not be asked.</summary>
+        private static HashSet<long> Drawn(Document doc, View view, List<ElementId> ids)
+        {
+            var elements = new List<Element>();
+            foreach (ElementId id in ids)
+            {
+                Element e = doc.GetElement(id);
+                if (e != null) elements.Add(e);
+            }
+            List<ElementId> categoryIds;
+            List<string> categoryNames;
+            FivModel.CategoriesOf(elements, out categoryIds, out categoryNames);
+            HashSet<long> drawn = ids.Count == 0 ? new HashSet<long>() : FivModel.DrawnInView(doc, view, ids, categoryIds);
+            return drawn ?? new HashSet<long>(ids.Select(i => i.Value));
+        }
+
+        /// <summary>
+        /// Does the view show every one of these circuits - at least one of its elements drawn there, or one of
+        /// its wires? Circuit Manager's Isolate in view isolates straight away where it does. Reads only.
+        /// </summary>
+        public static bool AllInView(Document doc, View view, List<ElectricalSystem> circuits)
+        {
+            if (view == null || circuits.Count == 0) return false;
+            try
+            {
+                if (!view.CanUseTemporaryVisibilityModes()) return false;
+                CircuitParts parts = PartsInView(doc, view, circuits);
+                HashSet<long> drawn = Drawn(doc, view, parts.Members.Values.SelectMany(l => l).ToList());
+                foreach (long key in parts.Members.Keys)
+                    if (parts.Wires[key].Count == 0 && !parts.Members[key].Any(id => drawn.Contains(id.Value))) return false;
+                return true;
+            }
+            catch (Exception err)
+            {
+                FivLog.Write("circuits: in-view check failed: " + err.Message);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Fits the view's window around what it draws of these circuits (their elements there and their
+        /// wires). The view must be open. Returns whether it zoomed.
+        /// </summary>
+        public static bool Zoom(Autodesk.Revit.UI.UIDocument uidoc, View view, List<ElectricalSystem> circuits)
+        {
+            try
+            {
+                Document doc = uidoc.Document;
+                CircuitParts parts = PartsInView(doc, view, circuits);
+                HashSet<long> drawn = Drawn(doc, view, parts.Members.Values.SelectMany(l => l).ToList());
+                var elements = new List<Element>();
+                foreach (ElementId id in parts.Members.Values.SelectMany(l => l).Where(i => drawn.Contains(i.Value))
+                                              .Concat(parts.Wires.Values.SelectMany(l => l)))
+                {
+                    Element e = doc.GetElement(id);
+                    if (e != null) elements.Add(e);
+                }
+                if (elements.Count == 0) return false;
+                string note;
+                bool ok = FivModel.ZoomToElements(uidoc, view, elements, FivCore.LoadSettings(), false, out note);
+                FivLog.Write("circuits: zoom to " + elements.Count + " element(s) -> " + ok + (note.Length > 0 ? " (" + note + ")" : ""));
+                return ok;
+            }
+            catch (Exception err)
+            {
+                FivLog.Write("circuits: zoom failed: " + err.Message);
+                return false;
+            }
+        }
+
         /// <summary>
         /// Takes Revit's temporary hide / isolate off these views (one transaction). Returns how many views had
         /// it on; problem is "" or what went wrong. A view that has gone, or has no isolate on, is skipped.

@@ -1422,11 +1422,39 @@ namespace RevoBIM.UI.CircuitManager
             List<ElementId> ids = sel.Select(i => rows[i].ElementId).ToList();
             Document targetDoc = doc;
             CmSettings.Log("isolate: " + ids.Count + " circuit(s) [" + string.Join(", ", sel.Take(20).Select(i => rows[i].V("panel") + "/" + rows[i].V("num"))) + "]");
-            SetStatus("Find in View is opening for " + ids.Count + " circuit" + (ids.Count == 1 ? "" : "s") + "...");
+            SetStatus("Isolating " + ids.Count + " circuit" + (ids.Count == 1 ? "" : "s") + " (Find in View opens if the active view does not show " +
+                      (ids.Count == 1 ? "it" : "them all") + ")...");
 
             Func<UIApplication, object> job = app =>
             {
                 if (!targetDoc.IsValidObject) throw new InvalidOperationException("The project this window was opened on has been closed.");
+                // the active view already shows every selected circuit: isolate there, no view to pick
+                UIDocument uidoc = app.ActiveUIDocument;
+                if (uidoc != null && uidoc.Document != null && uidoc.Document.Equals(targetDoc))
+                {
+                    var circuits = new List<ElectricalSystem>();
+                    foreach (ElementId id in ids)
+                    {
+                        var circuit = targetDoc.GetElement(id) as ElectricalSystem;
+                        if (circuit != null) circuits.Add(circuit);
+                    }
+                    View active = null;
+                    try { active = uidoc.ActiveView; } catch (Exception) { }
+                    bool here = circuits.Count == ids.Count && RevoBIM.Tools.FindInView.FivCircuits.AllInView(targetDoc, active, circuits);
+                    CmSettings.Log("isolate: active view '" + (active == null ? "" : active.Name) + "' shows them all: " + here);
+                    if (here)
+                    {
+                        string summary;
+                        if (RevoBIM.Tools.FindInView.FivCircuits.Isolate(targetDoc, active, circuits, out summary))
+                        {
+                            bool zoomed = RevoBIM.Tools.FindInView.FivCircuits.Zoom(uidoc, active, circuits);
+                            CmSettings.Log("isolate: in the active view, zoomed " + zoomed);
+                            try { uidoc.RefreshActiveView(); } catch (Exception) { }
+                            return new RevoBIM.UI.FindInView.FivFlow.Outcome { Summary = summary, IsolatedViewId = active.Id.Value };
+                        }
+                        CmSettings.Log("isolate: active view refused (" + summary + "), opening Find in View");
+                    }
+                }
                 return RevoBIM.UI.FindInView.FivFlow.RunCircuits(app, targetDoc, ids);
             };
             Action<object, string> done = (result, error) => RevoChrome.Later(Win, () =>

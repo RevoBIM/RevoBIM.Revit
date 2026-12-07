@@ -114,7 +114,7 @@
         <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,6">
           <TextBlock Text="Selected circuits:" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
           <Button x:Name="isolate_btn" Style="{DynamicResource OrangeBtn}" Margin="0,0,8,0" IsEnabled="False"
-                  ToolTip="Open Find in View on the selected circuits: pick a view and they are isolated there with their wires and tags">
+                  ToolTip="Isolate the selected circuits with their wires and tags, and zoom to them. Where the active view shows them all it is done there; otherwise Find in View opens to pick a view.">
             <StackPanel Orientation="Horizontal">
               <Path Width="13" Height="12" VerticalAlignment="Center" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                     Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"

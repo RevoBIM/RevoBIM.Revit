@@ -15,7 +15,7 @@ namespace RevoBIM.Tools.FindInView
     /// </summary>
     public static class FivCore
     {
-        public const string Version = "1.18.1";
+        public const string Version = "1.18.2";
         public const string ToolName = "Find in View";
 
         /// <summary>The add-in build: version, build date and the DLL's path, for the debug header.</summary>
