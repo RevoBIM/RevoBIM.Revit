@@ -12,6 +12,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Electrical;
 using Autodesk.Revit.UI;
 using RevoBIM.Helpers;
 using RevoBIM.Tools.FindInView;
@@ -87,11 +88,15 @@ namespace RevoBIM.UI.FindInView
         public List<ElementId> ElementIds;
         public List<ElementId> CategoryIds;
         public List<string> CategoryNames;
+        /// <summary>The circuits being looked for (their elements are in Elements). Empty for an ordinary selection.</summary>
+        public List<ElectricalSystem> Circuits;
 
         public FivWindow(UIDocument uidoc, UIApplication uiapp, Dictionary<string, string> settings, List<ViewRow> rows,
                          List<Element> elements, List<ElementId> elementIds, List<ElementId> categoryIds,
-                         List<string> categoryNames, bool alreadyTiled, IEnumerable<long> openViewIds)
+                         List<string> categoryNames, bool alreadyTiled, IEnumerable<long> openViewIds,
+                         List<ElectricalSystem> circuits = null)
         {
+            Circuits = circuits ?? new List<ElectricalSystem>();
             this.uidoc = uidoc;
             this.uiapp = uiapp;
             this.settings = settings;
@@ -391,6 +396,24 @@ namespace RevoBIM.UI.FindInView
             }
             Dictionary<string, int> counts = FivModel.CategoryCounts(Elements);
             var parts = counts.Keys.OrderBy(k => k, StringComparer.Ordinal).Select(k => counts[k] + " x " + k).ToList();
+            if (Circuits.Count > 0)
+            {
+                // a circuit is found through the elements on it; the level of each is what picks the view
+                List<string> lines;
+                try
+                {
+                    lines = FivCircuits.Describe(uidoc.Document, Circuits.Take(8));
+                }
+                catch (Exception)
+                {
+                    lines = Circuits.Take(8).Select(FivCircuits.Label).ToList();
+                }
+                if (Circuits.Count > 8) lines.Add("+ " + (Circuits.Count - 8) + " more");
+                F<TextBlock>("SelectionText").Text = FivCore.Plural(Circuits.Count, "circuit") + " to find (" +
+                    FivCore.Plural(Elements.Count, "element") + ")\n" + string.Join("\n", lines) +
+                    "\n\nShow Me opens the view and isolates the circuit there: its elements, wires and tags.";
+                return;
+            }
             string text = FivCore.Plural(Elements.Count, "element") + " selected";
             if (parts.Count > 0) text += "\n" + string.Join("\n", parts);
             F<TextBlock>("SelectionText").Text = text;
@@ -576,6 +599,14 @@ namespace RevoBIM.UI.FindInView
                 return;
             }
 
+            // a circuit's id stands for the elements on it; anything else found replaces a circuit search
+            Circuits = FivCircuits.Expand(ref elements, ref ids);
+            if (elements.Count == 0)
+            {
+                Circuits = new List<ElectricalSystem>();
+                F<TextBlock>("IdStatus").Text = "That circuit has no elements on it, so there is nothing to find in a view.";
+                return;
+            }
             Elements = elements;
             ElementIds = ids;
             List<ElementId> categoryIds;
@@ -592,7 +623,10 @@ namespace RevoBIM.UI.FindInView
             {
             }
 
-            string note = "Selected " + FivCore.Plural(elements.Count, "element") + " in Revit.";
+            string note = Circuits.Count > 0
+                ? "Found " + FivCore.Plural(Circuits.Count, "circuit") + "; selected " + FivCore.Plural(elements.Count, "element") + " on " +
+                  (Circuits.Count == 1 ? "it" : "them") + " in Revit."
+                : "Selected " + FivCore.Plural(elements.Count, "element") + " in Revit.";
             if (missing.Count > 0)
                 note += " Not in this model: " + string.Join(", ", missing.Take(6)) + (missing.Count > 6 ? "..." : "");
             F<TextBlock>("IdStatus").Text = note;
@@ -666,7 +700,8 @@ namespace RevoBIM.UI.FindInView
         {
             var parts = new List<string>
             {
-                Elements.Count == 0 ? "nothing selected" : FivCore.Plural(Elements.Count, "element") + " selected",
+                Circuits.Count > 0 ? FivCore.Plural(Circuits.Count, "circuit") + ", " + FivCore.Plural(Elements.Count, "element")
+                : Elements.Count == 0 ? "nothing selected" : FivCore.Plural(Elements.Count, "element") + " selected",
             };
             if (CategoryNames.Count > 0) parts.Add(FivCore.Plural(CategoryNames.Count, "category", "categories"));
             F<TextBlock>("StatusText").Text = string.Join("   |   ", parts);
@@ -681,7 +716,9 @@ namespace RevoBIM.UI.FindInView
             if (row != null)
             {
                 string beside = F<CheckBox>("ChkOpenTiled").IsChecked == true ? " beside the current view" : "";
-                string ending = Elements.Count > 0 ? " and zooms to the selection." : ".";
+                string ending = Circuits.Count > 0
+                    ? " and isolates the " + (Circuits.Count == 1 ? "circuit" : "circuits") + " there with wires and tags."
+                    : Elements.Count > 0 ? " and zooms to the selection." : ".";
                 hint.Text = "Show Me opens \"" + row.Name + "\"" + beside + ending;
             }
             else if (hiddenLastView.Length > 0)
@@ -860,7 +897,8 @@ namespace RevoBIM.UI.FindInView
             ResultRow = row;
             settings["last_view"] = row.Name;
             settings["last_view_id"] = row.ViewId.Value.ToString();
-            FivLog.Write("show-me: '" + row.Name + "' (" + row.ViewId.Value + ", " + row.TypeLabel + ") with " + Elements.Count + " element(s)");
+            FivLog.Write("show-me: '" + row.Name + "' (" + row.ViewId.Value + ", " + row.TypeLabel + ") with " + Elements.Count + " element(s)" +
+                         (Circuits.Count > 0 ? ", " + Circuits.Count + " circuit(s) to isolate" : ""));
             Save();
             window.Close();
         }

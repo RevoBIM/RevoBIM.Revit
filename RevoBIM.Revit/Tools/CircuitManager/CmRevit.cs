@@ -120,6 +120,9 @@ namespace RevoBIM.Tools.CircuitManager
         public readonly Dictionary<string, string> Kinds = new Dictionary<string, string>();
         public readonly Dictionary<string, string> Reasons = new Dictionary<string, string>();
         public bool CustomOk;
+        /// <summary>The level the circuit's panel is on ("" where there is no panel or it has no level) and its elevation, for Group by panel.</summary>
+        public string PanelLevel = "";
+        public double PanelElev = double.MaxValue;
 
         public string V(string key)
         {
@@ -170,6 +173,7 @@ namespace RevoBIM.Tools.CircuitManager
             new FixedColumn { Key = "panel", Heading = "Panel", Kind = "string", Editable = false },
             new FixedColumn { Key = "num", Heading = "Circuit Number", Kind = "string", Editable = false },
             new FixedColumn { Key = "load", Heading = "Load Name", Kind = "string", Editable = false },
+            new FixedColumn { Key = "level", Heading = "Level", Kind = "string", Editable = false },
             new FixedColumn { Key = "stype", Heading = "System Type", Kind = "string", Editable = false },
             new FixedColumn { Key = "pm", Heading = "Path Mode", Kind = "pm", Editable = true },
             new FixedColumn { Key = "po", Heading = "Path Offset (mm)", Kind = "po", Editable = true },
@@ -384,11 +388,79 @@ namespace RevoBIM.Tools.CircuitManager
             return result;
         }
 
-        public static CircuitRow ReadRow(ElectricalSystem es, IEnumerable<string> paramKeys)
+        /// <summary>The project's levels, read once per pass, and the level already worked out for each element (a panel feeds many circuits).</summary>
+        public sealed class LevelReader
         {
+            public readonly List<KeyValuePair<string, double>> Levels;
+            private readonly Dictionary<string, double> elevation = new Dictionary<string, double>();
+            private readonly Dictionary<long, string> known = new Dictionary<long, string>();
+            private readonly Document doc;
+
+            public LevelReader(Document doc)
+            {
+                this.doc = doc;
+                Levels = RevoBIM.Tools.FindInView.FivModel.ProjectLevels(doc);
+                foreach (var l in Levels) elevation[l.Key] = l.Value;
+            }
+
+            public string LevelOf(Element element)
+            {
+                if (element == null) return "";
+                string name;
+                if (known.TryGetValue(element.Id.Value, out name)) return name;
+                try
+                {
+                    string note;
+                    name = RevoBIM.Tools.FindInView.FivModel.ElementLevel(doc, element, Levels, out note) ?? "";
+                }
+                catch (Exception)
+                {
+                    name = "";
+                }
+                known[element.Id.Value] = name;
+                return name;
+            }
+
+            public double Elevation(string name)
+            {
+                double e;
+                return elevation.TryGetValue(name ?? "", out e) ? e : double.MaxValue;
+            }
+        }
+
+        /// <summary>"L01, L02": the levels the circuit's elements are on, lowest first.</summary>
+        private static string LevelsText(ElectricalSystem es, LevelReader reader)
+        {
+            var names = new HashSet<string>();
+            try
+            {
+                foreach (Element e in es.Elements)
+                {
+                    string name = reader.LevelOf(e);
+                    if (name.Length > 0) names.Add(name);
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return string.Join(", ", names.OrderBy(n => reader.Elevation(n)).ThenBy(n => n, StringComparer.Ordinal));
+        }
+
+        public static CircuitRow ReadRow(ElectricalSystem es, IEnumerable<string> paramKeys, LevelReader reader = null)
+        {
+            if (reader == null) reader = new LevelReader(es.Document);
             var row = new CircuitRow { Eid = es.Id.Value, ElementId = es.Id };
             Dictionary<string, string> v = row.Values;
             v["panel"] = PanelName(es);
+            v["level"] = LevelsText(es, reader);
+            try
+            {
+                row.PanelLevel = reader.LevelOf(es.BaseEquipment);
+                row.PanelElev = reader.Elevation(row.PanelLevel);
+            }
+            catch (Exception)
+            {
+            }
             try { v["num"] = es.CircuitNumber ?? ""; } catch (Exception) { v["num"] = ""; }
             try { v["load"] = es.LoadName ?? ""; } catch (Exception) { v["load"] = ""; }
             try { v["stype"] = S(es.SystemType); } catch (Exception) { v["stype"] = ""; }
@@ -430,7 +502,8 @@ namespace RevoBIM.Tools.CircuitManager
         public static List<CircuitRow> ReadRows(Document doc, IEnumerable<string> paramKeys)
         {
             List<string> keys = paramKeys.ToList();
-            return CollectCircuits(doc).Select(es => ReadRow(es, keys)).ToList();
+            var reader = new LevelReader(doc);
+            return CollectCircuits(doc).Select(es => ReadRow(es, keys, reader)).ToList();
         }
 
         // ------------------------------------------------------------------ writing
@@ -644,6 +717,7 @@ namespace RevoBIM.Tools.CircuitManager
                 return results;
             }
             // commit regenerates - prove what landed against the model as it now is
+            var reader = new LevelReader(doc);
             foreach (long eid in todo)
             {
                 ElectricalSystem es = elements[eid];
@@ -651,7 +725,7 @@ namespace RevoBIM.Tools.CircuitManager
                 {
                     var rk = Tuple.Create(eid, kv.Key);
                     if (results[rk] != null) continue;
-                    CircuitRow now = ReadRow(es, kv.Key.StartsWith(ParamPrefix, StringComparison.Ordinal) ? new[] { kv.Key } : new string[0]);
+                    CircuitRow now = ReadRow(es, kv.Key.StartsWith(ParamPrefix, StringComparison.Ordinal) ? new[] { kv.Key } : new string[0], reader);
                     string kind = now.Kind(kv.Key);
                     if (kind == "double") continue;   // Revit formats it its own way; SetValueString said yes
                     string want = kv.Value;

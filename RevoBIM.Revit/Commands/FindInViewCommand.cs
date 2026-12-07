@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Electrical;
 using Autodesk.Revit.UI;
 using RevoBIM.Tools.FindInView;
 using RevoBIM.UI.FindInView;
@@ -85,10 +86,24 @@ namespace RevoBIM.Commands
                     }
                 }
 
+                // a circuit (picked in the System Browser, or by id) stands for the elements on it, and is
+                // isolated in the view that opens
+                List<ElectricalSystem> circuits = FivCircuits.Expand(ref selected, ref selectedIds);
+                if (circuits.Count > 0)
+                {
+                    FivModel.CategoriesOf(selected, out categoryIds, out categoryNames);
+                    if (selected.Count == 0)
+                    {
+                        FivUi.Message("The selected circuit" + (circuits.Count == 1 ? " has" : "s have") + " no elements on " +
+                                      (circuits.Count == 1 ? "it" : "them") + ", so there is nothing to find in a view.", palette, uiapp);
+                        return Result.Cancelled;
+                    }
+                }
+
                 // Launched on a selection that is already drawn in the view you are in: frame it here and
                 // stop. Opening a window to ask which view to go to, when the answer is "this one", is the
-                // long way round.
-                if (launchedWithSelection)
+                // long way round. Not for circuits: those are isolated, so the view is always chosen.
+                if (launchedWithSelection && circuits.Count == 0)
                 {
                     stage = "looking in the view you are in";
                     View here = null;
@@ -114,41 +129,11 @@ namespace RevoBIM.Commands
                     }
                 }
 
-                stage = "reading the views";
-                List<ViewRow> rows = FivModel.ReadViews(doc);
-                FivLog.Write("views: " + rows.Count + " listable");
-                if (rows.Count == 0)
-                {
-                    FivUi.Message("This project has no views the tool can open and zoom.\n\n" +
-                                  "Drafting views, legends, schedules and sheets are left out because they cannot show model elements.",
-                                  palette, uiapp);
-                    return Result.Cancelled;
-                }
-
-                stage = "showing the window";
-                List<FivCore.WinRect> rects = FivModel.ReadWindowRects(uidoc);
-                bool alreadyTiled = FivCore.LooksTiled(rects);
-                var window = new FivWindow(uidoc, uiapp, settings, rows, selected, selectedIds, categoryIds, categoryNames,
-                                           alreadyTiled, rects.Select(r => r.ViewId));
-                ViewRow chosen = window.Show();
-                if (chosen == null)
-                {
-                    FivLog.Write("window: closed without a view");
-                    return Result.Cancelled;
-                }
-
-                // the selection can have been changed from inside the window, by id, so the zoom has to use
-                // what the window ended up with rather than what it opened with
-                // The window is closed by now: the active view cannot be changed while a modal dialog is open.
-                stage = "opening the view";
-                settings = FivCore.LoadSettings();
-                string note;
-                bool ok = FivModel.ActivateAndZoom(uidoc, chosen.View, window.Elements, window.ElementIds, settings, uiapp,
-                                                   hostViewId, window.CategoryIds, out note);
-                FivLog.Write("result: ok " + ok + (note.Length > 0 ? ", note: " + note.Replace("\n", " / ") : ""));
-                // report only when there is something that needs a look
-                if (!ok || note.Length > 0) FivUi.Message(note, palette, uiapp);
-                return Result.Succeeded;
+                // the view list, the window, the view and the zoom (and the isolate, for circuits) are shared
+                // with Circuit Manager's Isolate in view: UI\FindInView\FivFlow.cs
+                FivFlow.Outcome outcome = FivFlow.PickAndShow(uiapp, uidoc, settings, palette, selected, selectedIds, categoryIds,
+                                                              categoryNames, circuits, hostViewId, ref stage);
+                return outcome.Cancelled ? Result.Cancelled : Result.Succeeded;
             }
             catch (Exception err)
             {

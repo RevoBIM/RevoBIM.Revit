@@ -75,9 +75,60 @@ namespace RevoBIM.UI.CircuitManager
             new StateStyle { Value = "bad", Bg = "BadBg", Fg = "BadText", Bold = true },
             new StateStyle { Value = "copy", Bg = "CopyBg", Fg = null, Bold = false },
             new StateStyle { Value = "ro", Bg = "ReadOnlyBg", Fg = null, Bold = false },
+            new StateStyle { Value = "over", Bg = "BadBg", Fg = "BadText", Bold = true },   // Elements over the limit
         };
 
         private const string Caret = "M 0,0 L 8,0 L 4,5 Z";
+        /// <summary>An Elements count above this is shown red and bold.</summary>
+        private const int ElementLimit = 20;
+        private const string NoTint = "Transparent";
+
+        /// <summary>A panel's heading in Group by panel: collapsed until clicked, the house colours.</summary>
+        private const string GroupItemXaml =
+            "<Style xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" TargetType=\"GroupItem\">" +
+            "<Setter Property=\"Template\"><Setter.Value><ControlTemplate TargetType=\"GroupItem\"><StackPanel>" +
+            "<ToggleButton x:Name=\"tog\" IsChecked=\"False\" Focusable=\"False\" Cursor=\"Hand\" ToolTip=\"Click to open or close this panel\">" +
+            "<ToggleButton.Template><ControlTemplate TargetType=\"ToggleButton\">" +
+            "<Border x:Name=\"bd\" Background=\"{DynamicResource HeadingBg}\" BorderBrush=\"{DynamicResource Edge}\" BorderThickness=\"0,0,0,1\" Padding=\"8,5\">" +
+            "<StackPanel Orientation=\"Horizontal\">" +
+            "<Path x:Name=\"arrow\" Data=\"M 0,0 L 5,4 L 0,8 Z\" Fill=\"{DynamicResource Orange}\" VerticalAlignment=\"Center\" Margin=\"0,0,9,0\" Width=\"9\" Height=\"9\"/>" +
+            "<ContentPresenter VerticalAlignment=\"Center\"/></StackPanel></Border>" +
+            "<ControlTemplate.Triggers>" +
+            "<Trigger Property=\"IsChecked\" Value=\"True\"><Setter TargetName=\"arrow\" Property=\"Data\" Value=\"M 0,1 L 8,1 L 4,6 Z\"/></Trigger>" +
+            "<Trigger Property=\"IsMouseOver\" Value=\"True\"><Setter TargetName=\"bd\" Property=\"Background\" Value=\"{DynamicResource HoverBg}\"/></Trigger>" +
+            "</ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>" +
+            "<StackPanel Orientation=\"Horizontal\">" +
+            "<TextBlock Text=\"{Binding Name}\" FontWeight=\"SemiBold\" Foreground=\"{DynamicResource Text}\"/>" +
+            "<TextBlock Text=\"{Binding ItemCount, StringFormat='      {0} shown'}\" Foreground=\"{DynamicResource Muted}\"/>" +
+            "</StackPanel></ToggleButton>" +
+            "<ItemsPresenter x:Name=\"items\" Visibility=\"Collapsed\"/>" +
+            "</StackPanel><ControlTemplate.Triggers>" +
+            "<Trigger SourceName=\"tog\" Property=\"IsChecked\" Value=\"True\"><Setter TargetName=\"items\" Property=\"Visibility\" Value=\"Visible\"/></Trigger>" +
+            "</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>";
+
+        /// <summary>Puts the panel groups in panel level, then panel name order, whatever order their rows arrive in.</summary>
+        private sealed class GroupOrder : System.Collections.IComparer
+        {
+            private readonly Dictionary<string, int> rank;
+
+            public GroupOrder(Dictionary<string, int> rank)
+            {
+                this.rank = rank;
+            }
+
+            private int Rank(object o)
+            {
+                var g = o as CollectionViewGroup;
+                string name = g != null ? g.Name as string : o as string;
+                int r;
+                return name != null && rank.TryGetValue(name, out r) ? r : int.MaxValue;
+            }
+
+            public int Compare(object a, object b)
+            {
+                return Rank(a).CompareTo(Rank(b));
+            }
+        }
 
         private readonly UIApplication uiapp;
         private readonly Document doc;
@@ -110,6 +161,13 @@ namespace RevoBIM.UI.CircuitManager
         private readonly DispatcherTimer filterTimer;
         private readonly DispatcherTimer watchdog;
         private readonly TickPopup tick;
+        private bool grouped;
+        private Dictionary<string, int> groupRank = new Dictionary<string, int>();
+        private List<int> rowRank = new List<int>();
+        /// <summary>{view id: {element id: its overrides before Colourise}} - what Clear colours puts back.</summary>
+        private readonly Dictionary<long, Dictionary<long, OverrideGraphicSettings>> colourMemory =
+            new Dictionary<long, Dictionary<long, OverrideGraphicSettings>>();
+        private Dictionary<long, string> tints = new Dictionary<long, string>();
 
         public CmWindow(UIApplication uiapp) : base(CmUi.Config, "CircuitManager.xaml")
         {
@@ -139,6 +197,19 @@ namespace RevoBIM.UI.CircuitManager
             Find<Button>("apply_btn").Click += (s, a) => Apply();
             Find<Button>("undo_btn").Click += (s, a) => Undo();
             Find<Button>("clear_btn").Click += (s, a) => ClearStaged();
+            Find<Button>("group_btn").Click += Wrap(ToggleGroup);
+            Find<Button>("isolate_btn").Click += Wrap(IsolateInView);
+            Find<Button>("colour_btn").Click += Wrap(Colourise);
+            Find<Button>("clear_colour_btn").Click += Wrap(ClearColours);
+            grouped = CmSettings.Get("group_panel") == "1";
+            try
+            {
+                dg.GroupStyle.Add(new GroupStyle { ContainerStyle = (Style)XamlReader.Parse(GroupItemXaml) });
+            }
+            catch (Exception ex)
+            {
+                CmSettings.Log("group style: " + ex);
+            }
             var dbg = Find<CheckBox>("debug_chk");
             dbg.IsChecked = CmSettings.Get("debug") == "1";
             dbg.Checked += (s, a) => CmSettings.Set("debug", "1");
@@ -210,7 +281,45 @@ namespace RevoBIM.UI.CircuitManager
             if (bad.ContainsKey(k)) return "bad";
             if (copyMarks.Contains(k)) return "copy";
             if (ColEditable(key) && !row.CanEdit(key)) return "ro";
+            int count;
+            if (key == "nelem" && int.TryParse(row.V(key), NumberStyles.Integer, CultureInfo.InvariantCulture, out count) && count > ElementLimit)
+                return "over";
             return "";
+        }
+
+        /// <summary>The heading a circuit falls under in Group by panel: its panel and the level the panel is on.</summary>
+        private static string GroupText(CircuitRow row)
+        {
+            string panel = row.V("panel");
+            return (panel.Length > 0 ? panel : "(no panel)") + "   |   " + (row.PanelLevel.Length > 0 ? row.PanelLevel : "no level");
+        }
+
+        /// <summary>Ranks the panel groups: the panel's level (lowest first, no level last), then the panel name.</summary>
+        private void RankGroups()
+        {
+            var first = new Dictionary<string, CircuitRow>();
+            foreach (CircuitRow row in rows)
+            {
+                string text = GroupText(row);
+                if (!first.ContainsKey(text)) first[text] = row;
+            }
+            List<string> ordered = first.Keys.ToList();
+            ordered.Sort((a, b) =>
+            {
+                int c = first[a].PanelElev.CompareTo(first[b].PanelElev);
+                if (c != 0) return c;
+                c = CmLogic.NaturalCompare(first[a].V("panel"), first[b].V("panel"));
+                return c != 0 ? c : string.CompareOrdinal(a, b);
+            });
+            groupRank = new Dictionary<string, int>();
+            for (int i = 0; i < ordered.Count; i++) groupRank[ordered[i]] = i;
+            rowRank = rows.Select(r => groupRank[GroupText(r)]).ToList();
+        }
+
+        private string Tint(int i)
+        {
+            string hex;
+            return tints.TryGetValue(rows[i].Eid, out hex) ? hex : NoTint;
         }
 
         private bool ColEditable(string key)
@@ -225,7 +334,8 @@ namespace RevoBIM.UI.CircuitManager
             colName.Clear();
             keyOfName.Clear();
             var dt = new DataTable("circuits");
-            foreach (string c in new[] { "ridx", "vis", "gkey", "hl" }) dt.Columns.Add(c, typeof(string));
+            foreach (string c in new[] { "ridx", "vis", "gkey", "hl", "grp", "tint" }) dt.Columns.Add(c, typeof(string));
+            RankGroups();
             for (int i = 0; i < defs.Count; i++)
             {
                 string name = "f" + i;
@@ -238,7 +348,7 @@ namespace RevoBIM.UI.CircuitManager
             dtRows = new List<DataRow>();
             for (int i = 0; i < rows.Count; i++)
             {
-                var values = new List<object> { i.ToString(CultureInfo.InvariantCulture), "1", "", "0" };
+                var values = new List<object> { i.ToString(CultureInfo.InvariantCulture), "1", "", "0", GroupText(rows[i]), Tint(i) };
                 foreach (string key in cols)
                 {
                     values.Add(Display(i, key));
@@ -258,6 +368,7 @@ namespace RevoBIM.UI.CircuitManager
             view.RowFilter = "[vis] = '1'";
             view.Sort = "[gkey] ASC";
             dg.ItemsSource = view;
+            ApplyGrouping();
             selected = new HashSet<int>();
             hlRows = new HashSet<int>();
             if (reselect != null && reselect.Count > 0) Reselect(reselect);
@@ -297,6 +408,15 @@ namespace RevoBIM.UI.CircuitManager
                 tcol.IsReadOnly = true;
                 col = tcol;
             }
+            else if (key == "num")
+            {
+                // the circuit number carries the swatch of the colour Colourise gave the circuit
+                var tcol = new DataGridTemplateColumn();
+                tcol.CellTemplate = (DataTemplate)XamlReader.Parse(NumberCellXaml(name));
+                tcol.SortMemberPath = name;
+                tcol.IsReadOnly = true;
+                col = tcol;
+            }
             else
             {
                 var tcol = new DataGridTextColumn();
@@ -314,6 +434,17 @@ namespace RevoBIM.UI.CircuitManager
             col.CellStyle = CellStyle(name, editable);
             col.Header = MakeHeader(key, head, editable);
             return col;
+        }
+
+        /// <summary>The Circuit Number cell: a colour swatch (hidden until Colourise gives the circuit one) and the number.</summary>
+        private static string NumberCellXaml(string name)
+        {
+            return "<DataTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><DockPanel Background=\"Transparent\">" +
+                   "<Border DockPanel.Dock=\"Left\" Width=\"11\" Height=\"11\" CornerRadius=\"2\" Margin=\"0,0,6,0\" VerticalAlignment=\"Center\" " +
+                   "Background=\"{Binding tint}\" ToolTip=\"The colour this circuit has in the view\"><Border.Style><Style TargetType=\"Border\"><Style.Triggers>" +
+                   "<DataTrigger Binding=\"{Binding tint}\" Value=\"" + NoTint + "\"><Setter Property=\"Visibility\" Value=\"Collapsed\"/></DataTrigger>" +
+                   "</Style.Triggers></Style></Border.Style></Border>" +
+                   "<TextBlock Text=\"{Binding " + name + "}\" VerticalAlignment=\"Center\" TextTrimming=\"CharacterEllipsis\"/></DockPanel></DataTemplate>";
         }
 
         private Style CellStyle(string name, bool editable)
@@ -474,6 +605,9 @@ namespace RevoBIM.UI.CircuitManager
                 });
             }
             else if (sortDesc) order.Reverse();
+            // grouped: the panels lead (their level, then their name) and the chosen sort orders the circuits inside each
+            if (grouped && rowRank.Count == rows.Count)
+                order = CmLogic.StableSort(order, (x, y) => rowRank[x].CompareTo(rowRank[y]));
             for (int place = 0; place < order.Count; place++)
                 SetCell(dtRows[order[place]], "gkey", place.ToString("D8", CultureInfo.InvariantCulture));
             foreach (string k in heads.Keys.ToList()) PaintHead(k);
@@ -1119,8 +1253,9 @@ namespace RevoBIM.UI.CircuitManager
                 if (!targetDoc.IsValidObject) throw new InvalidOperationException("The project this window was opened on has been closed.");
                 Dictionary<Tuple<long, string>, string> results = CmRevit.ApplyChanges(targetDoc, changes, CmSettings.Log);
                 var fresh = new Dictionary<long, CircuitRow>();
+                var reader = new CmRevit.LevelReader(targetDoc);
                 foreach (ElectricalSystem es in CmRevit.CollectCircuits(targetDoc))
-                    if (changes.ContainsKey(es.Id.Value)) fresh[es.Id.Value] = CmRevit.ReadRow(es, keys);
+                    if (changes.ContainsKey(es.Id.Value)) fresh[es.Id.Value] = CmRevit.ReadRow(es, keys, reader);
                 return Tuple.Create(results, fresh);
             };
             Action<object, string> done = (result, error) => RevoChrome.Later(Win, () => AfterApply(result, error));
@@ -1204,12 +1339,247 @@ namespace RevoBIM.UI.CircuitManager
             SetStatus("Revit did not answer - the window is free again. Press Refresh to see what landed.");
         }
 
+        // ================================================================== group by panel
+        private void ToggleGroup()
+        {
+            grouped = !grouped;
+            CmSettings.Set("group_panel", grouped ? "1" : "0");
+            ApplyView();       // the panels lead the order before the groups are made
+            ApplyGrouping();
+            CmSettings.Log("group: " + (grouped ? "on, " + groupRank.Count + " panel(s)" : "off"));
+            SetStatus(grouped
+                ? "Grouped by panel: " + groupRank.Count + " panel" + (groupRank.Count == 1 ? "" : "s") + ", by panel level then name. Click a panel to open it; press the button again to ungroup."
+                : "Grouping off.");
+        }
+
+        /// <summary>Makes (or drops) the panel groups on the table as it now stands, and lights the button while they are on.</summary>
+        private void ApplyGrouping()
+        {
+            try
+            {
+                var groups = dg.Items.GroupDescriptions;
+                groups.Clear();
+                if (grouped)
+                {
+                    var description = new PropertyGroupDescription("grp");
+                    description.CustomSort = new GroupOrder(groupRank);
+                    groups.Add(description);
+                }
+            }
+            catch (Exception ex)
+            {
+                CmSettings.Log("group: " + ex);
+            }
+            try
+            {
+                var btn = Find<Button>("group_btn");
+                if (grouped) btn.SetResourceReference(FrameworkElement.StyleProperty, "OrangeBtn");
+                else btn.ClearValue(FrameworkElement.StyleProperty);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        // ================================================================== isolate and colourise
+        /// <summary>The selected circuits, in the order the table shows them.</summary>
+        private List<int> SelectedInOrder()
+        {
+            return selected.Where(i => i >= 0 && i < rows.Count)
+                           .OrderBy(i => dtRows[i]["gkey"] as string ?? "", StringComparer.Ordinal).ToList();
+        }
+
+        /// <summary>The message of an exception text, without its type name and stack.</summary>
+        private static string Brief(string error)
+        {
+            string line = (error ?? "").Replace("\r", "").Split('\n')[0];
+            int cut = line.IndexOf("Exception: ", StringComparison.Ordinal);
+            if (cut >= 0) line = line.Substring(cut + "Exception: ".Length);
+            int inner = line.IndexOf(" ---> ", StringComparison.Ordinal);
+            if (inner > 0) line = line.Substring(0, inner);
+            return line.Trim();
+        }
+
+        /// <summary>Opens Find in View on the selected circuits; the view picked there has them isolated with their wires and tags.</summary>
+        private void IsolateInView()
+        {
+            if (runner.Busy)
+            {
+                SetStatus("Still busy with the last request...");
+                return;
+            }
+            List<int> sel = SelectedInOrder();
+            if (sel.Count == 0)
+            {
+                SetStatus("Select one or more circuits first.");
+                return;
+            }
+            List<ElementId> ids = sel.Select(i => rows[i].ElementId).ToList();
+            Document targetDoc = doc;
+            CmSettings.Log("isolate: " + ids.Count + " circuit(s) [" + string.Join(", ", sel.Take(20).Select(i => rows[i].V("panel") + "/" + rows[i].V("num"))) + "]");
+            SetStatus("Find in View is opening for " + ids.Count + " circuit" + (ids.Count == 1 ? "" : "s") + "...");
+
+            Func<UIApplication, object> job = app =>
+            {
+                if (!targetDoc.IsValidObject) throw new InvalidOperationException("The project this window was opened on has been closed.");
+                return RevoBIM.UI.FindInView.FivFlow.RunCircuits(app, targetDoc, ids);
+            };
+            Action<object, string> done = (result, error) => RevoChrome.Later(Win, () =>
+            {
+                if (error != null)
+                {
+                    CmSettings.Log("isolate: " + error);
+                    SetStatus("Isolate in view did not run.");
+                    CmDialogs.Tell(this, "Isolate in view did not run", Brief(error));
+                    return;
+                }
+                var outcome = (RevoBIM.UI.FindInView.FivFlow.Outcome)result;
+                string text = outcome.Cancelled ? "Isolate in view closed without picking a view."
+                    : outcome.Summary.Length > 0 ? outcome.Summary : "The view was opened.";
+                CmSettings.Log("isolate: " + text);
+                SetStatus(text);
+            });
+            // no busy state: Find in View is a modal window, and the watchdog would free a job that is only waiting on the user
+            runner.Submit(job, done);
+        }
+
+        /// <summary>Gives each selected circuit its own colour in the active view: its elements, wires and tags.</summary>
+        private void Colourise()
+        {
+            if (runner.Busy)
+            {
+                SetStatus("Still busy with the last request...");
+                return;
+            }
+            List<int> sel = SelectedInOrder();
+            if (sel.Count == 0)
+            {
+                SetStatus("Select one or more circuits first.");
+                return;
+            }
+            List<ElementId> ids = sel.Select(i => rows[i].ElementId).ToList();
+            Document targetDoc = doc;
+            SetBusy(true);
+            SetStatus("Colouring " + ids.Count + " circuit" + (ids.Count == 1 ? "" : "s") + " in the active view...");
+
+            Func<UIApplication, object> job = app =>
+            {
+                if (!targetDoc.IsValidObject) throw new InvalidOperationException("The project this window was opened on has been closed.");
+                UIDocument uidoc = app.ActiveUIDocument;
+                if (uidoc == null || uidoc.Document == null || !uidoc.Document.Equals(targetDoc))
+                    throw new InvalidOperationException("Switch Revit back to the project these circuits are in, then try again.");
+                View active = uidoc.ActiveView;
+                if (active == null) throw new InvalidOperationException("There is no active view to colour.");
+                var circuits = new List<ElectricalSystem>();
+                foreach (ElementId id in ids)
+                {
+                    var circuit = targetDoc.GetElement(id) as ElectricalSystem;
+                    if (circuit != null) circuits.Add(circuit);
+                }
+                ColourResult colour = CmColour.Apply(targetDoc, active, circuits, colourMemory, CmSettings.Log);
+                try
+                {
+                    uidoc.RefreshActiveView();
+                }
+                catch (Exception)
+                {
+                }
+                return colour;
+            };
+            Action<object, string> done = (result, error) => RevoChrome.Later(Win, () =>
+            {
+                SetBusy(false);
+                if (error != null)
+                {
+                    CmSettings.Log("colour: " + error);
+                    SetStatus("Nothing was coloured.");
+                    CmDialogs.Tell(this, "Nothing was coloured", Brief(error));
+                    RefreshCounts();
+                    return;
+                }
+                var colour = (ColourResult)result;
+                if (colour.Problem != null)
+                {
+                    SetStatus("Nothing was coloured.");
+                    CmDialogs.Tell(this, "Nothing was coloured", colour.Problem);
+                    RefreshCounts();
+                    return;
+                }
+                SetTints(colour.Hex);
+                string drawn = colour.Drawn >= 0 && colour.Drawn < colour.Elements
+                    ? colour.Drawn + " of " + colour.Elements + " elements drawn there" : colour.Elements + " element" + (colour.Elements == 1 ? "" : "s");
+                SetStatus("Coloured " + colour.Hex.Count + " circuit" + (colour.Hex.Count == 1 ? "" : "s") + " in \"" + colour.ViewName + "\": " + drawn +
+                          ", " + colour.Wires + " wire" + (colour.Wires == 1 ? "" : "s") + ", " + colour.Tags + " tag" + (colour.Tags == 1 ? "" : "s") +
+                          ". The swatch by each circuit number is its colour. Clear colours puts the view back.");
+                RefreshCounts();
+            });
+            if (!runner.Submit(job, done)) SetBusy(false);
+        }
+
+        /// <summary>Shows which colour each circuit has, in the Circuit Number cells.</summary>
+        private void SetTints(Dictionary<long, string> hex)
+        {
+            tints = new Dictionary<long, string>(hex);
+            for (int i = 0; i < rows.Count && i < dtRows.Count; i++) SetCell(dtRows[i], "tint", Tint(i));
+        }
+
+        private void ClearColours()
+        {
+            if (runner.Busy)
+            {
+                SetStatus("Still busy with the last request...");
+                return;
+            }
+            if (colourMemory.Count == 0)
+            {
+                SetStatus("No circuit colours to clear.");
+                return;
+            }
+            Document targetDoc = doc;
+            SetBusy(true);
+            SetStatus("Clearing the circuit colours...");
+            Func<UIApplication, object> job = app =>
+            {
+                if (!targetDoc.IsValidObject) throw new InvalidOperationException("The project this window was opened on has been closed.");
+                int views, elements;
+                string problem = CmColour.Clear(targetDoc, colourMemory, CmSettings.Log, out views, out elements);
+                try
+                {
+                    if (app.ActiveUIDocument != null) app.ActiveUIDocument.RefreshActiveView();
+                }
+                catch (Exception)
+                {
+                }
+                return Tuple.Create(problem, views, elements);
+            };
+            Action<object, string> done = (result, error) => RevoChrome.Later(Win, () =>
+            {
+                SetBusy(false);
+                string problem = error != null ? Brief(error) : ((Tuple<string, int, int>)result).Item1;
+                if (!string.IsNullOrEmpty(problem))
+                {
+                    CmSettings.Log("colour: clear: " + (error ?? problem));
+                    SetStatus("The colours were not cleared.");
+                    CmDialogs.Tell(this, "The colours were not cleared", problem);
+                    RefreshCounts();
+                    return;
+                }
+                var counts = (Tuple<string, int, int>)result;
+                SetTints(new Dictionary<long, string>());
+                SetStatus("Circuit colours cleared: " + counts.Item3 + " element" + (counts.Item3 == 1 ? "" : "s") + " in " + counts.Item2 +
+                          " view" + (counts.Item2 == 1 ? "" : "s") + " put back as they were.");
+                RefreshCounts();
+            });
+            if (!runner.Submit(job, done)) SetBusy(false);
+        }
+
         // ================================================================== status
         private void SetStatus(string text)
         {
             try
             {
                 status.Text = text;
+                status.ToolTip = text;
             }
             catch (Exception)
             {
@@ -1224,6 +1594,10 @@ namespace RevoBIM.UI.CircuitManager
                 SetText("apply_text", "Apply (" + stage.Count + ")");
                 Find("apply_btn").IsEnabled = stage.Count > 0;
                 Find("undo_btn").IsEnabled = stage.CanUndo;
+                // lit only while there is a circuit to act on
+                Find("isolate_btn").IsEnabled = selected.Count > 0;
+                Find("colour_btn").IsEnabled = selected.Count > 0;
+                Find("clear_colour_btn").IsEnabled = colourMemory.Count > 0;
                 SetText("sel_text", rows.Count + " circuits  |  " + shown + " shown  |  " + selected.Count + " selected  |  " + stage.Count + " staged");
                 bool filtered = cols.Any(k => CmLogic.IsFiltered(k, textFilters, tickFilters));
                 SetText("reset_text", "Reset filters" + (filtered ? " *" : ""));
@@ -1238,12 +1612,55 @@ namespace RevoBIM.UI.CircuitManager
         // ================================================================== life cycle
         private void OnClosing(object sender, System.ComponentModel.CancelEventArgs args)
         {
-            if (forceClose || stage.Count == 0) return;
-            int n = stage.Count;
-            string choice = CmDialogs.Ask(this, n + " staged change" + (n == 1 ? "" : "s") + " not applied",
-                                          "Closing now throws them away.",
-                                          new[] { "Close without applying" }, new[] { "Keep open", "GreenBtn" });
-            if (choice != "Close without applying") args.Cancel = true;
+            if (forceClose) return;
+            if (stage.Count > 0)
+            {
+                int n = stage.Count;
+                string choice = CmDialogs.Ask(this, n + " staged change" + (n == 1 ? "" : "s") + " not applied",
+                                              "Closing now throws them away.",
+                                              new[] { "Close without applying" }, new[] { "Keep open", "GreenBtn" });
+                if (choice != "Close without applying")
+                {
+                    args.Cancel = true;
+                    return;
+                }
+            }
+            if (colourMemory.Count > 0) AskAboutColours();
+        }
+
+        /// <summary>The colours are meant to be temporary, so closing with them still on offers to take them off.</summary>
+        private void AskAboutColours()
+        {
+            int n = colourMemory.Count;
+            string choice = CmDialogs.Ask(this, "Circuit colours are still on " + n + " view" + (n == 1 ? "" : "s"),
+                                          "Clear them now, or leave them on. Left on, they stay in the view until you undo in Revit or reset the " +
+                                          "element overrides by hand: this window is what remembers how the view looked before.",
+                                          new[] { "Leave them on" }, new[] { "Clear colours", "GreenBtn" });
+            if (choice != "Clear colours")
+            {
+                CmSettings.Log("colour: left on at close, " + n + " view(s)");
+                return;
+            }
+            Document targetDoc = doc;
+            Func<UIApplication, object> job = app =>
+            {
+                if (!targetDoc.IsValidObject) return null;
+                int views, elements;
+                CmColour.Clear(targetDoc, colourMemory, CmSettings.Log, out views, out elements);
+                try
+                {
+                    if (app.ActiveUIDocument != null) app.ActiveUIDocument.RefreshActiveView();
+                }
+                catch (Exception)
+                {
+                }
+                return null;
+            };
+            // the window is on its way out: nothing to report back to
+            runner.Submit(job, (result, error) =>
+            {
+                if (error != null) CmSettings.Log("colour: clear at close: " + error);
+            });
         }
 
         protected override void OnClosed()

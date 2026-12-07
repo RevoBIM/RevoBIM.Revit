@@ -73,6 +73,16 @@
           <Button x:Name="refresh_btn" Margin="8,0,0,0" ToolTip="Read the circuits from the model again - staged edits are kept">
             <TextBlock Text="Refresh"/>
           </Button>
+          <Button x:Name="group_btn" Margin="8,0,0,0"
+                  ToolTip="Group the circuits by panel, collapsed, panels sorted by their level and then by name. Press again to ungroup.">
+            <StackPanel Orientation="Horizontal">
+              <Path x:Name="group_glyph" Width="13" Height="12" VerticalAlignment="Center" StrokeThickness="1.5"
+                    StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    Data="M 1,1.5 L 12,1.5 M 5,6 L 12,6 M 5,10.5 L 12,10.5 M 2,1.5 L 2,10.5 L 5,10.5 M 2,6 L 5,6"/>
+              <TextBlock x:Name="group_text" Text="Group by panel" Margin="7,0,0,0"/>
+            </StackPanel>
+          </Button>
         </StackPanel>
         <TextBlock x:Name="hint_text" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextAlignment="Right"
                    TextTrimming="CharacterEllipsis" Margin="12,0,0,0"
@@ -108,13 +118,25 @@
             <Border Width="12" Height="12" CornerRadius="2" Background="{DynamicResource ReadOnlyBg}" Margin="0,0,5,0"/>
             <TextBlock Text="Read only" Foreground="{DynamicResource Muted}" Margin="0,0,12,0"/>
             <Border Width="12" Height="12" CornerRadius="2" Background="{DynamicResource BadBg}" Margin="0,0,5,0"/>
-            <TextBlock Text="Revit refused" Foreground="{DynamicResource Muted}"/>
+            <TextBlock Text="Revit refused / over 20 elements" Foreground="{DynamicResource Muted}"/>
           </StackPanel>
           <TextBlock x:Name="status_text" Foreground="{DynamicResource Text}" VerticalAlignment="Center"
                      TextTrimming="CharacterEllipsis" Text="Reading circuits..."/>
         </DockPanel>
         <DockPanel Grid.Row="1">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button x:Name="isolate_btn" Style="{DynamicResource OrangeBtn}" Margin="0,0,8,0" IsEnabled="False"
+                    ToolTip="Open Find in View on the selected circuits: pick a view and they are isolated there with their wires and tags">
+              <TextBlock Text="Isolate in view"/>
+            </Button>
+            <Button x:Name="colour_btn" Margin="0,0,8,0" IsEnabled="False"
+                    ToolTip="Colourise selected circuits in view: each selected circuit gets its own colour in the active view, on its elements, wires and tags. Clear colours puts the view back.">
+              <TextBlock Text="Colourise in view"/>
+            </Button>
+            <Button x:Name="clear_colour_btn" Margin="0,0,20,0" IsEnabled="False"
+                    ToolTip="Put back every view Colourise changed, exactly as it was">
+              <TextBlock Text="Clear colours"/>
+            </Button>
             <Button x:Name="undo_btn" Margin="0,0,8,0" ToolTip="Undo the last staged change (Ctrl+Z)">
               <TextBlock Text="Undo"/>
             </Button>
@@ -128,7 +150,8 @@
           <CheckBox x:Name="debug_chk" VerticalAlignment="Center" ToolTip="Write a debug log to %APPDATA%\RevoBIM\circuit_manager_debug.txt">
             <TextBlock Text="Debug log" Foreground="{DynamicResource Muted}"/>
           </CheckBox>
-          <TextBlock x:Name="sel_text" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="16,0,0,0"/>
+          <TextBlock x:Name="sel_text" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="16,0,12,0"
+                     TextTrimming="CharacterEllipsis"/>
         </DockPanel>
       </Grid>
     </Border>
