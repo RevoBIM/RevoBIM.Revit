@@ -45,14 +45,17 @@ namespace RevoBIM.UI.Wires
         private List<string> cachedWireTypes, cachedLineStyles, cachedParameters;
         private List<Tuple<string, string, FamilySymbol>> cachedTags;
 
-        public WiresSettingsWindow(UIApplication uiapp)
+        public WiresSettingsWindow(UIApplication uiapp, bool setup = false)
         {
             this.uiapp = uiapp;
+            this.setup = setup;
             try { doc = uiapp.ActiveUIDocument.Document; } catch (Exception) { doc = null; }
+            // wire types and worksets belong to a project, never to a family being edited
+            try { if (doc != null && doc.IsFamilyDocument) doc = null; } catch (Exception) { doc = null; }
             window = WiresUi.LoadWindow("WiresSettings.xaml");
             WiresUi.DressHeader(window, true);
             WiresUi.OwnedByRevit(window, uiapp);
-            Dictionary<string, string> saved = WiresSettings.Load();
+            Dictionary<string, string> saved = doc != null ? WiresSettings.Load(doc) : WiresSettings.Load();
             advanced = WiresSettings.Bool(saved, "show_advanced");
             Build();
             Fill(saved);
@@ -60,23 +63,93 @@ namespace RevoBIM.UI.Wires
             WireAdvanced();
             LinkTagDropdowns();
             ShowTab(FirstTab());
+            if (setup) DressForSetup();
             if (lookupNotes.Count > 0) Status(string.Join(" ", lookupNotes));
+            else if (!setup && doc != null) Status("Wire types and the circuit workset are kept for this project.");
         }
 
+        /// <summary>
+        /// First run of a wiring tool in a project: the same window, cut down to the settings that belong to the project - the lighting and power wire types and the
+        /// circuit workset - on one page. Apply saves them and lets the tool run; Cancel stops it, and the question comes back next time.
+        /// </summary>
+        public static Dictionary<string, string> EnsureProject(UIApplication uiapp, Document doc)
+        {
+            if (doc == null) return WiresSettings.Load();
+            if (!WiresSettings.IsProjectSetUp(doc))
+            {
+                var window = new WiresSettingsWindow(uiapp, true);
+                window.Show();
+                if (!window.Saved) return null;
+            }
+            return WiresSettings.Load(doc);
+        }
+
+        private const string SetupTab = "This project";
+
+        private void DressForSetup()
+        {
+            WiresUi.SetText(window, "ToolName", "Wires - set up this project");
+            try { window.Title = "RevoBIM Wires - set up this project"; } catch (Exception) { }
+            foreach (string name in new[] { "AdvancedCheck", "DefaultsButton", "ShortcutsButton", "TabStrip" })
+            {
+                try
+                {
+                    var element = window.FindName(name) as UIElement;
+                    if (element != null) element.Visibility = Visibility.Collapsed;
+                }
+                catch (Exception)
+                {
+                }
+            }
+            try
+            {
+                var apply = window.FindName("ApplyButton") as Button;
+                if (apply != null) apply.Content = "Save and continue";
+            }
+            catch (Exception)
+            {
+            }
+            try { window.Width = 760; } catch (Exception) { }
+        }
+
+        /// <summary>True once Apply has written the settings.</summary>
+        public bool Saved { get; private set; }
+
         // -- the short list and the full one
+        private readonly bool setup;                    // the first-run window: project settings only
         private bool advanced;                          // the full list is showing
         private Dictionary<string, string> pending;     // values carried across a rebuild, so an edit on a row that is then hidden is not lost
         private string currentTab;
 
         private bool Shown(SettingRow row)
         {
+            if (setup) return WiresSettings.ProjectKeys.Contains(row.Key);
             return advanced || !WiresSettings.IsAdvanced(row);
+        }
+
+        private IEnumerable<string> TabNames()
+        {
+            return setup ? new List<string> { SetupTab } : WiresSettings.Tabs;
+        }
+
+        private bool OnTab(SettingRow row, string tab)
+        {
+            return setup ? tab == SetupTab : row.Tab == tab;
+        }
+
+        /// <summary>The section a row sits in. On the setup page the rows come from three tabs, so the tab names the section.</summary>
+        private string SectionOf(SettingRow row)
+        {
+            if (!setup) return row.Section;
+            if (row.Tab == "Lighting") return "Lighting wire types";
+            if (row.Tab == "Power") return "Power wire types";
+            return "Circuits";
         }
 
         private string FirstTab()
         {
-            foreach (string tab in WiresSettings.Tabs) if (tabPanels.ContainsKey(tab)) return tab;
-            return WiresSettings.Tabs[0];
+            foreach (string tab in TabNames()) if (tabPanels.ContainsKey(tab)) return tab;
+            return TabNames().First();
         }
 
         /// <summary>The tick at the foot of the window: rebuilds the tabs with or without the advanced rows, keeping everything typed so far.</summary>
@@ -227,10 +300,10 @@ namespace RevoBIM.UI.Wires
             controls.Clear();
             tabButtons.Clear();
             tabPanels.Clear();
-            foreach (string tab in WiresSettings.Tabs)
+            foreach (string tab in TabNames())
             {
                 // a tab with nothing but advanced rows is not offered on the short list
-                if (!WiresSettings.Schema.Any(r => r.Tab == tab && r.Kind != "note" && Shown(r))) continue;
+                if (!WiresSettings.Schema.Any(r => OnTab(r, tab) && r.Kind != "note" && Shown(r))) continue;
                 var button = new Button { Content = tab, Tag = tab };
                 try { button.Style = (Style)window.FindResource("TabBtn"); } catch (Exception) { }
                 string name = tab;
@@ -251,9 +324,10 @@ namespace RevoBIM.UI.Wires
             var sections = new List<KeyValuePair<string, List<SettingRow>>>();
             foreach (SettingRow row in WiresSettings.Schema)
             {
-                if (row.Tab != tab || !Shown(row)) continue;
-                if (sections.Count == 0 || sections[sections.Count - 1].Key != row.Section)
-                    sections.Add(new KeyValuePair<string, List<SettingRow>>(row.Section, new List<SettingRow>()));
+                if (!OnTab(row, tab) || !Shown(row)) continue;
+                string section = SectionOf(row);
+                if (sections.Count == 0 || sections[sections.Count - 1].Key != section)
+                    sections.Add(new KeyValuePair<string, List<SettingRow>>(section, new List<SettingRow>()));
                 sections[sections.Count - 1].Value.Add(row);
             }
             var grid = new Grid();
@@ -341,7 +415,7 @@ namespace RevoBIM.UI.Wires
                 controls[row.Key] = new Control_ { Kind = kind, Control = field, Extra = row.Extra };
                 made.Add(Pair(row.Label, field, kind == "number" ? 90 : 150));
             }
-            else if (kind == "choice" || kind == "wiretype" || kind == "tagfamily" || kind == "tagtype" || kind == "parameter" || kind == "linestyle")
+            else if (kind == "choice" || kind == "wiretype" || kind == "tagfamily" || kind == "tagtype" || kind == "parameter" || kind == "linestyle" || kind == "workset")
             {
                 var combo = new ComboBox();
                 controls[row.Key] = new Control_ { Kind = kind, Control = combo, Extra = row.Extra };
@@ -396,6 +470,20 @@ namespace RevoBIM.UI.Wires
                 return labels.Count == 0 ? new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("", "No wire tag family loaded") } : same(labels);
             }
             if (kind == "parameter") return same(ParameterLabels());
+            if (kind == "workset")
+            {
+                bool workshared = false;
+                try { workshared = doc != null && doc.IsWorkshared; } catch (Exception) { }
+                var list = new List<KeyValuePair<string, string>>
+                {
+                    new KeyValuePair<string, string>("", workshared ? "<leave circuits where they are>" : "<this model is not workshared>"),
+                };
+                list.AddRange(same(CircuitWorkset.WorksetNames(doc)));
+                // a saved workset this model does not have is still offered, so opening the window does not quietly drop it
+                string saved = doc != null ? WiresSettings.Get(WiresSettings.Load(doc), "circuit_workset", "") : "";
+                if (saved.Length > 0 && !list.Any(o => o.Key == saved)) list.Add(new KeyValuePair<string, string>(saved, saved + "  (not in this model)"));
+                return list;
+            }
             if (kind == "linestyle")
             {
                 List<string> labels = LineStyleLabels();
@@ -582,11 +670,19 @@ namespace RevoBIM.UI.Wires
             };
             wire("ApplyButton", () =>
             {
-                if (WiresSettings.Save(Collect()))
+                Dictionary<string, string> collected = Collect();
+                if (!WiresSettings.Save(collected))
                 {
-                    try { window.Close(); } catch (Exception) { }
+                    Status("Could not write " + WiresSettings.SettingsPath());
+                    return;
                 }
-                else Status("Could not write " + WiresSettings.SettingsPath());
+                if (doc != null && !WiresSettings.SaveProject(doc, collected))
+                {
+                    Status("Could not write " + WiresSettings.ProjectsPath());
+                    return;
+                }
+                Saved = true;
+                try { window.Close(); } catch (Exception) { }
             });
             wire("CancelButton", () => { try { window.Close(); } catch (Exception) { } });
             wire("DefaultsButton", () =>

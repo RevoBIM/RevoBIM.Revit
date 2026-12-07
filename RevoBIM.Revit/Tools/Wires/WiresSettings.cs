@@ -25,7 +25,7 @@ namespace RevoBIM.Tools.Wires
     /// </summary>
     public static class WiresSettings
     {
-        public const string Version = "3.11.0";
+        public const string Version = "3.12.0";
         public const string ToolName = "Wires";
         public const int SettingsVersion = 20;
 
@@ -131,6 +131,10 @@ namespace RevoBIM.Tools.Wires
 
             R("Circuits", "What is included", "check", "skip_wired_circuits", "Leave circuits that already have wires alone", "yes", ""),
             R("Circuits", "What is included", "check", "report_offscreen", "Say when a circuit has members outside this view", "yes", ""),
+
+            R("Circuits", "Worksets", "workset", "circuit_workset", "Put the circuits on workset", "",
+              "Every circuit Auto Wire, Re-Route Wires, Apply Wire Types or Selection on New Circuit draws or changes is moved to this workset. " +
+              "Left blank, circuits stay where they are. Kept for this project, like the wire types."),
 
             // -- Lighting ------------------------------------------------------------
             R("Lighting", "Wire types", "wiretype", "lighting_wire_type", "Lighting wire", "", ""),
@@ -346,6 +350,135 @@ namespace RevoBIM.Tools.Wires
                     sb.Append(key).Append('=').Append(settings.TryGetValue(key, out v) ? v : defaults[key]).Append('\n');
                 }
                 File.WriteAllText(SettingsPath(), sb.ToString(), new UTF8Encoding(false));
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        // ------------------------------------------------------------------ per project
+        /// <summary>
+        /// The settings that belong to a project rather than to the person: wire types are named in the model, and so are worksets. They are kept per project in
+        /// %APPDATA%\RevoBIM\wires_projects.txt (one "project&lt;TAB&gt;key=value" line each) and laid over wires.txt when a tool runs in that project.
+        /// A project with no lines there has not been set up yet, which is what makes the wiring tools ask on the first run.
+        /// </summary>
+        public static readonly string[] ProjectKeys =
+        {
+            "lighting_wire_type", "lighting_emergency_wire_type", "lighting_live_wire_type", "power_wire_type", "circuit_workset",
+        };
+
+        public static string ProjectsPath()
+        {
+            return Path.Combine(SettingsDir(), "wires_projects.txt");
+        }
+
+        /// <summary>Which project this is: the central model for a workshared one (so every local copy shares it), else the file, else the title of an unsaved one.</summary>
+        public static string ProjectKey(Document doc)
+        {
+            if (doc == null) return "";
+            try
+            {
+                if (doc.IsWorkshared)
+                {
+                    ModelPath central = doc.GetWorksharingCentralModelPath();
+                    if (central != null)
+                    {
+                        string path = ModelPathUtils.ConvertModelPathToUserVisiblePath(central);
+                        if (!string.IsNullOrWhiteSpace(path)) return Clean(path);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(doc.PathName)) return Clean(doc.PathName);
+            }
+            catch (Exception)
+            {
+            }
+            try
+            {
+                return "title:" + Clean(doc.Title);
+            }
+            catch (Exception)
+            {
+                return "";
+            }
+        }
+
+        private static string Clean(string text)
+        {
+            return (text ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ').Trim().ToLowerInvariant();
+        }
+
+        private static List<string[]> ReadProjects()
+        {
+            var rows = new List<string[]>();
+            try
+            {
+                if (!File.Exists(ProjectsPath())) return rows;
+                foreach (string raw in File.ReadAllLines(ProjectsPath(), Encoding.UTF8))
+                {
+                    if (raw.Length == 0 || raw.StartsWith("#", StringComparison.Ordinal)) continue;
+                    int tab = raw.IndexOf('\t');
+                    if (tab <= 0) continue;
+                    string rest = raw.Substring(tab + 1);
+                    int eq = rest.IndexOf('=');
+                    if (eq <= 0) continue;
+                    rows.Add(new[] { raw.Substring(0, tab), rest.Substring(0, eq).Trim(), rest.Substring(eq + 1).Trim() });
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return rows;
+        }
+
+        /// <summary>The project's own values, or an empty dictionary for a project never set up.</summary>
+        public static Dictionary<string, string> ProjectValues(Document doc)
+        {
+            var values = new Dictionary<string, string>();
+            string key = ProjectKey(doc);
+            if (key.Length == 0) return values;
+            foreach (string[] row in ReadProjects())
+                if (row[0] == key) values[row[1]] = row[2];
+            return values;
+        }
+
+        public static bool IsProjectSetUp(Document doc)
+        {
+            return ProjectValues(doc).ContainsKey("setup");
+        }
+
+        /// <summary>wires.txt with this project's wire types and workset laid over it.</summary>
+        public static Dictionary<string, string> Load(Document doc)
+        {
+            Dictionary<string, string> settings = Load();
+            foreach (var pair in ProjectValues(doc))
+                if (ProjectKeys.Contains(pair.Key)) settings[pair.Key] = pair.Value;
+            return settings;
+        }
+
+        /// <summary>Writes this project's values and marks it set up. Every other project's lines are kept as they were.</summary>
+        public static bool SaveProject(Document doc, Dictionary<string, string> settings)
+        {
+            string key = ProjectKey(doc);
+            if (key.Length == 0) return false;
+            try
+            {
+                Directory.CreateDirectory(SettingsDir());
+                var sb = new StringBuilder();
+                sb.Append("# RevoBIM - Wires settings kept per project (project<TAB>key=value)\n");
+                foreach (string[] row in ReadProjects())
+                    if (row[0] != key) sb.Append(row[0]).Append('\t').Append(row[1]).Append('=').Append(row[2]).Append('\n');
+                sb.Append(key).Append("\tsetup=").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)).Append('\n');
+                foreach (string name in ProjectKeys)
+                    sb.Append(key).Append('\t').Append(name).Append('=').Append((Get(settings, name) ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim()).Append('\n');
+                File.WriteAllText(ProjectsPath(), sb.ToString(), new UTF8Encoding(false));
                 return true;
             }
             catch (Exception)

@@ -502,7 +502,8 @@ namespace RevoBIM
             electricalToolsButton?.AddPushButton(new PushButtonData(
                 "RevoBIM_AutoWire", "Auto Wire", dll, typeof(Commands.AutoWireCommand).FullName)
             {
-                ToolTip = "Select fittings and only their circuits are wired. Select nothing and every circuit in the active plan that has no wires yet is wired.\n\n" +
+                ToolTip = "Select circuits and only those circuits are wired; select fittings and only their circuits are wired. Select nothing and it asks " +
+                          "\"Auto Wire all circuits not wired in view?\" - OK wires every circuit in the active plan that has no wires yet.\n\n" +
                           "One continuous snake per circuit rather than a spider, arc wires between fitting centres, trimmed back so the wire never runs over a symbol.\n\n" +
                           "The wire type comes from the fitting: emergency where the emergency parameter reads yes, permanent live where the run crosses from one switch " +
                           "system to the next, the lighting type otherwise. The home run is a short arc leaving the light the switch is wired to, pointing at that switch. " +
@@ -525,6 +526,10 @@ namespace RevoBIM
                 "Moves the point where a wire meets its fitting onto where it belongs - the small node you would otherwise drag by hand - and changes nothing else.\n\n" +
                 "Select wires and only those are done. Select circuits and every wire on them is done. Select nothing and it asks before doing every wire in the active plan.\n\n" +
                 "An end joined to nothing is left alone - Reconnect Wires is the button for those.";
+            string selectionOnNewCircuitTip =
+                "Select fittings that are already on a circuit and press this. They are taken off that circuit and their wires are deleted, " +
+                "with any wire selected along with them.\n\nThe fittings stay selected, so Power puts them straight onto a new circuit - then Auto Wire " +
+                "wires just that circuit. A circuit left with nothing on it is deleted. Nothing selected: pick the fittings, then Finish.";
             electricalToolsButton?.AddPushButton(new PushButtonData(
                 "RevoBIM_ReRouteWires", "Re-Route Wires", dll, typeof(Commands.ReRouteWiresCommand).FullName)
             {
@@ -561,10 +566,19 @@ namespace RevoBIM
                 Image = Icon("ReconnectWires", 16),
             });
             electricalToolsButton?.AddPushButton(new PushButtonData(
+                "RevoBIM_SelectionOnNewCircuit", "Selection on New Circuit", dll, typeof(Commands.SelectionOnNewCircuitCommand).FullName)
+            {
+                ToolTip = selectionOnNewCircuitTip,
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("SelectionOnNewCircuit", 32),
+                Image = Icon("SelectionOnNewCircuit", 16),
+            });
+            electricalToolsButton?.AddPushButton(new PushButtonData(
                 "RevoBIM_WiresSettings", "Wire Settings", dll, typeof(Commands.WiresSettingsCommand).FullName)
             {
                 ToolTip = "Search radius, which categories count as wireable, how far out of true an end has to be before it is worth pulling, the lighting and power wire types, " +
-                          "tags, and how results are reported. Written to %APPDATA%\\RevoBIM\\wires.txt as plain key=value text.",
+                          "the workset circuits go on, tags, and how results are reported. Written to %APPDATA%\\RevoBIM\\wires.txt as plain key=value text; the wire types " +
+                          "and circuit workset are kept per project in wires_projects.txt, and the first wiring tool run in a project asks for them.",
                 AvailabilityClassName = typeof(Commands.AlwaysAvailable).FullName,
                 LargeImage = Icon("WiresSettings", 32),
                 Image = Icon("WiresSettings", 16),
@@ -1138,6 +1152,14 @@ namespace RevoBIM
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
                 LargeImage = Icon("AlignWireEnds", 32),
                 Image = Icon("AlignWireEnds", 16),
+            });
+            wirePanel.AddItem(new PushButtonData(
+                "RevoBIM_SelectionOnNewCircuit_Modify", "Selection on\nNew Circuit", dll, typeof(Commands.SelectionOnNewCircuitCommand).FullName)
+            {
+                ToolTip = selectionOnNewCircuitTip,
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("SelectionOnNewCircuit", 32),
+                Image = Icon("SelectionOnNewCircuit", 16),
             });
             UI.Ribbon.ModifyTabPanel.Install(app, TabName);
 

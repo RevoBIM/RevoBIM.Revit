@@ -81,10 +81,12 @@ namespace RevoBIM.Commands
         {
             return WiresRun.Go(data, "RevoBIM Auto Wire", (uiapp, doc) =>
             {
-                var settings = WiresSettings.Load();
+                var settings = WiresSettingsWindow.EnsureProject(uiapp, doc);
+                if (settings == null) return;
                 Report report;
                 using (new DialogSuppressor(uiapp))
-                    report = CircuitRuns.RunWireCircuits(uiapp, settings, (session, headline) => WiresShuffleWindow.Show(session, headline, "Auto Wire", uiapp));
+                    report = CircuitRuns.RunWireCircuits(uiapp, settings, (session, headline) => WiresShuffleWindow.Show(session, headline, "Auto Wire", uiapp),
+                                                         (m, d) => WiresConfirmWindow.Ask(m, d, "Auto Wire", "OK", uiapp));
                 WiresRun.Record(uiapp, settings, report);
                 if (report != null && !report.Deferred) WiresResultsWindow.Show(report, settings, uiapp);
             });
@@ -99,7 +101,8 @@ namespace RevoBIM.Commands
         {
             return WiresRun.Go(data, "RevoBIM Re-Route Wires", (uiapp, doc) =>
             {
-                var settings = WiresSettings.Load();
+                var settings = WiresSettingsWindow.EnsureProject(uiapp, doc);
+                if (settings == null) return;
                 Report report;
                 using (new DialogSuppressor(uiapp))
                     report = CircuitRuns.RunRejig(uiapp, settings, (session, headline) => WiresShuffleWindow.Show(session, headline, "Re-Route Wires", uiapp));
@@ -117,7 +120,8 @@ namespace RevoBIM.Commands
         {
             return WiresRun.Go(data, "RevoBIM Apply Wire Types", (uiapp, doc) =>
             {
-                var settings = WiresSettings.Load();
+                var settings = WiresSettingsWindow.EnsureProject(uiapp, doc);
+                if (settings == null) return;
                 Report report;
                 using (new DialogSuppressor(uiapp))
                     report = CircuitRuns.RunApplyTypes(uiapp, settings, (m, d) => WiresConfirmWindow.Ask(m, d, "Apply Wire Types", "Apply to the view", uiapp));
@@ -135,7 +139,8 @@ namespace RevoBIM.Commands
         {
             return WiresRun.Go(data, "RevoBIM Align Wire Ends", (uiapp, doc) =>
             {
-                var settings = WiresSettings.Load();
+                var settings = WiresSettingsWindow.EnsureProject(uiapp, doc);
+                if (settings == null) return;
                 Report report;
                 using (new DialogSuppressor(uiapp))
                     report = CircuitRuns.RunAlignEnds(uiapp, settings, (m, d) => WiresConfirmWindow.Ask(m, d, "Align Wire Ends", "Align the view", uiapp));
@@ -153,10 +158,32 @@ namespace RevoBIM.Commands
         {
             return WiresRun.Go(data, "RevoBIM Reconnect Wires", (uiapp, doc) =>
             {
-                var settings = WiresSettings.Load();
+                var settings = WiresSettingsWindow.EnsureProject(uiapp, doc);
+                if (settings == null) return;
                 Report report;
                 using (new DialogSuppressor(uiapp))
                     report = WiresModel.RunReconnect(uiapp, settings);
+                WiresRun.Record(uiapp, settings, report);
+                if (report != null) WiresResultsWindow.Show(report, settings, uiapp);
+            });
+        }
+    }
+
+    /// <summary>
+    /// Selection on New Circuit: takes the selected fittings off their circuit, deletes their wires, and leaves them selected so Power puts them on a new one.
+    /// </summary>
+    [Transaction(TransactionMode.Manual)]
+    public class SelectionOnNewCircuitCommand : IExternalCommand
+    {
+        public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
+        {
+            return WiresRun.Go(data, "RevoBIM Selection on New Circuit", (uiapp, doc) =>
+            {
+                var settings = WiresSettingsWindow.EnsureProject(uiapp, doc);
+                if (settings == null) return;
+                Report report;
+                using (new DialogSuppressor(uiapp))
+                    report = CircuitRelease.Run(uiapp, settings);
                 WiresRun.Record(uiapp, settings, report);
                 if (report != null) WiresResultsWindow.Show(report, settings, uiapp);
             });

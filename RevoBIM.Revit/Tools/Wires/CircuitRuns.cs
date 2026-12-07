@@ -38,6 +38,8 @@ namespace RevoBIM.Tools.Wires
         private string wiringOverride;
         public int Clashing;
         private string title = "RevoBIM Wires";
+        /// <summary>Each circuit's workset before the run moved it, so a modeless Cancel can put it back.</summary>
+        private readonly Dictionary<long, int> worksetBefore = new Dictionary<long, int>();
 
         public Session(UIDocument uidoc, Dictionary<string, string> settings, List<CircuitJob> jobs, Dictionary<string, List<Member>> switches, Report report)
         {
@@ -97,6 +99,7 @@ namespace RevoBIM.Tools.Wires
                     foreach (var shot in removed) if (shot.Key == "wire") CircuitCore.RestoreWire(Doc, (CircuitCore.WireShot)shot.Value);
                     foreach (var shot in removed) if (shot.Key == "tag") CircuitCore.RestoreTag(Doc, (CircuitCore.TagShot)shot.Value);
                     removed.Clear();
+                    CircuitWorkset.Restore(Doc, worksetBefore);
                     cleared = false;
                     transaction.Commit();
                 }
@@ -151,6 +154,7 @@ namespace RevoBIM.Tools.Wires
                     }
                     int count = 0;
                     Clashing = 0;
+                    var drawnCircuits = new List<ElectricalSystem>();
                     foreach (CircuitJob job in Jobs)
                     {
                         using (var sub = new SubTransaction(Doc))
@@ -176,6 +180,7 @@ namespace RevoBIM.Tools.Wires
                                     foreach (string note in result.Notes) Report.NoteLine(note);
                                 }
                                 sub.Commit();
+                                if (result.Wires.Count > 0) drawnCircuits.Add(job.Circuit);
                             }
                             catch (Exception error)
                             {
@@ -184,6 +189,8 @@ namespace RevoBIM.Tools.Wires
                             }
                         }
                     }
+                    // the circuits just drawn go onto the project's circuit workset (said once; a reshuffle only re-asserts it)
+                    CircuitWorkset.Assign(Doc, Settings, drawnCircuits, variant == 0 ? Report : null, worksetBefore);
                     transaction.Commit();
                     Report.Drawn = count;
                 }
@@ -357,7 +364,7 @@ namespace RevoBIM.Tools.Wires
 
         /// <summary>Everything read from the model before a single transaction opens.</summary>
         public static View Prepare(UIDocument uidoc, Dictionary<string, string> settings, Report report, out List<CircuitJob> jobs, List<Element> restrictTo = null,
-                                   ElectricalSystem onlyCircuit = null)
+                                   ElectricalSystem onlyCircuit = null, HashSet<long> onlyCircuits = null)
         {
             jobs = null;
             Document doc = uidoc.Document;
@@ -369,6 +376,14 @@ namespace RevoBIM.Tools.Wires
             {
                 long target = onlyCircuit.Id.Value;
                 jobs = jobs.Where(j => j.Circuit.Id.Value == target).ToList();
+            }
+            if (onlyCircuits != null && onlyCircuits.Count > 0)
+            {
+                jobs = jobs.Where(j => onlyCircuits.Contains(j.Circuit.Id.Value)).ToList();
+                int missing = onlyCircuits.Count - jobs.Count;
+                if (missing > 0)
+                    report.NoteLine(missing + " selected circuit(s) have no " + (wantPower ? "" : "lighting ") + "fittings drawn in this view" +
+                                    (wantPower ? "." : " - power circuits are only wired with \"Include power circuits in Auto Wire\" ticked in Wire Settings."));
             }
             Dictionary<string, List<Member>> switches = CircuitCore.FindSwitchDevices(doc, view, settings);
             foreach (CircuitJob job in jobs)
@@ -388,24 +403,37 @@ namespace RevoBIM.Tools.Wires
         }
 
         /// <summary>
-        /// Auto Wire. With something selected, wires the circuits that selection sits on and nothing else; with nothing selected, wires every circuit in the view that
-        /// has no wires yet. shufflePrompt returns true (kept), false (cancelled) or null (the floating prompt is still open and owns the session).
+        /// Auto Wire. With circuits selected, wires those circuits (every member drawn in the view) and nothing else; with only fittings selected, wires those fittings'
+        /// circuits; with nothing selected, asks first, then wires every circuit in the view that has no wires yet. shufflePrompt returns true (kept), false (cancelled)
+        /// or null (the floating prompt is still open and owns the session).
         /// </summary>
-        public static Report RunWireCircuits(UIApplication uiapp, Dictionary<string, string> settings, Func<Session, string, bool?> shufflePrompt = null)
+        public static Report RunWireCircuits(UIApplication uiapp, Dictionary<string, string> settings, Func<Session, string, bool?> shufflePrompt = null,
+                                             Func<string, string, bool> confirm = null)
         {
             UIDocument uidoc = uiapp.ActiveUIDocument;
             Document doc = uidoc.Document;
             var report = new Report("Auto Wire");
             List<Element> restrictTo = null;
+            HashSet<long> onlyCircuits = null;
             try
             {
                 var chosen = new List<Element>();
+                bool circuitPicked = false;
                 foreach (ElementId id in uidoc.Selection.GetElementIds())
                 {
                     Element element = doc.GetElement(id);
-                    if (element != null && WiresModel.ElectricalConnectors(element).Count > 0) chosen.Add(element);
+                    if (element is ElectricalSystem) circuitPicked = true;
+                    else if (element != null && WiresModel.ElectricalConnectors(element).Count > 0) chosen.Add(element);
                 }
-                if (chosen.Count > 0)
+                if (circuitPicked)
+                {
+                    // a circuit in the selection (Revit leaves the new one selected after Power) means whole circuits: everything selected counts by its circuit
+                    List<ElectricalSystem> circuits = SelectedCircuits(uidoc);
+                    onlyCircuits = new HashSet<long>(circuits.Select(c => c.Id.Value));
+                    report.InfoLine(circuits.Count + " circuit(s) selected, so only " + (circuits.Count == 1 ? "that one is" : "those are") + " wired: " +
+                                    string.Join(", ", circuits.Select(WiresModel.CircuitLabel)) + ".");
+                }
+                else if (chosen.Count > 0)
                 {
                     restrictTo = chosen;
                     report.InfoLine(chosen.Count + " fitting(s) selected, so only their circuits are wired.");
@@ -414,12 +442,22 @@ namespace RevoBIM.Tools.Wires
             catch (Exception)
             {
             }
+            if (restrictTo == null && onlyCircuits == null && confirm != null && WiresModel.IsPlanView(doc.ActiveView))
+            {
+                if (!confirm("Auto Wire all circuits not wired in view?",
+                             "Every circuit in this view that has no wires yet is wired. Circuits that already have wires are left alone. " +
+                             "Select a circuit first to wire just that one."))
+                {
+                    report.InfoLine("Cancelled.");
+                    return null;
+                }
+            }
             List<CircuitJob> jobs;
-            View view = Prepare(uidoc, settings, report, out jobs, restrictTo);
+            View view = Prepare(uidoc, settings, report, out jobs, restrictTo, null, onlyCircuits);
             if (view == null) return report;
 
             // A deliberate pick means redraw it: the existing wires and tags come out first. The sweep leaves already-wired circuits alone.
-            bool sweeping = restrictTo == null;
+            bool sweeping = restrictTo == null && onlyCircuits == null;
             if (sweeping && WiresSettings.Bool(settings, "skip_wired_circuits"))
             {
                 int skipped = jobs.Count(j => j.ExistingWires.Count > 0);
@@ -433,7 +471,7 @@ namespace RevoBIM.Tools.Wires
             }
             if (jobs.Count == 0)
             {
-                if (restrictTo != null) report.NoteLine("Nothing selected is on a circuit that needs wiring.");
+                if (!sweeping) report.NoteLine("Nothing selected is on a circuit that needs wiring.");
                 else report.NoteLine("No circuited fittings in this view need wiring.");
                 return report;
             }
@@ -441,7 +479,7 @@ namespace RevoBIM.Tools.Wires
             var session = new Session(uidoc, settings, jobs, new Dictionary<string, List<Member>>(), report);
             session.Switches = CircuitCore.FindSwitchDevices(doc, view, settings);
             session.Start("RevoBIM Auto Wire");
-            session.Place(0, restrictTo != null);
+            session.Place(0, !sweeping);
             FinishRun(session, settings, shufflePrompt, report, jobs.Count + " circuit(s) drawn.", "Auto Wire");
             return report;
         }
@@ -845,6 +883,7 @@ namespace RevoBIM.Tools.Wires
                 try
                 {
                     foreach (var pair in work) total += ApplyTypesToCircuit(doc, settings, pair.Key, pair.Value, report, cache, emergencyCache);
+                    CircuitWorkset.Assign(doc, settings, work.Select(p => p.Key), report);
                     transaction.Commit();
                 }
                 catch (Exception error)
