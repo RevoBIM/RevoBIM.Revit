@@ -197,6 +197,50 @@ namespace RevoBIM.Tools.FindInView
         }
 
         /// <summary>
+        /// Takes Revit's temporary hide / isolate off these views (one transaction). Returns how many views had
+        /// it on; problem is "" or what went wrong. A view that has gone, or has no isolate on, is skipped.
+        /// </summary>
+        public static int Unisolate(Document doc, IEnumerable<long> viewIds, out string problem)
+        {
+            problem = "";
+            var views = new List<View>();
+            foreach (long id in viewIds)
+            {
+                try
+                {
+                    var view = doc.GetElement(RevoBIM.Helpers.RevitCompat.Id(id)) as View;
+                    if (view != null && view.IsTemporaryHideIsolateActive()) views.Add(view);
+                }
+                catch (Exception)
+                {
+                }
+            }
+            if (views.Count == 0) return 0;
+            using (var transaction = new Transaction(doc, "RevoBIM - reset temporary isolate"))
+            {
+                try
+                {
+                    transaction.Start();
+                    foreach (View view in views) view.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
+                    transaction.Commit();
+                }
+                catch (Exception err)
+                {
+                    try
+                    {
+                        if (transaction.HasStarted() && !transaction.HasEnded()) transaction.RollBack();
+                    }
+                    catch (Exception)
+                    {
+                    }
+                    problem = "Revit would not reset the temporary isolate: " + err.Message;
+                    return 0;
+                }
+            }
+            return views.Count;
+        }
+
+        /// <summary>
         /// Isolates the circuits in the view with Revit's temporary hide / isolate: their elements, their wires
         /// drawn there and the tags on either. One transaction; nothing is isolated where the view draws none of
         /// it (that would leave an empty view). Returns whether it isolated, and says what happened.

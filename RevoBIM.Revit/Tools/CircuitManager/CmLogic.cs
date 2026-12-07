@@ -22,7 +22,7 @@ namespace RevoBIM.Tools.CircuitManager
     /// </summary>
     public static class CmLogic
     {
-        public const string Version = "1.2.0";
+        public const string Version = "1.3.0";
         public const string ToolName = "Circuit Manager";
         public const string ToolKey = "circuit_manager";
 

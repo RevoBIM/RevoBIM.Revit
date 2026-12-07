@@ -19,6 +19,7 @@ namespace RevoBIM.UI.FindInView
         {
             public bool Cancelled;
             public string Summary = "";   // what happened, for a status line; "" where there is nothing to say
+            public long IsolatedViewId;   // the view a circuit was isolated in, or 0
         }
 
         /// <summary>
@@ -77,6 +78,7 @@ namespace RevoBIM.UI.FindInView
                 outcome.Summary = summary;
                 // a circuit that was not isolated needs saying; one that was is plain to see
                 if (!isolated) notes.Add(summary);
+                else outcome.IsolatedViewId = chosen.ViewId.Value;
                 try
                 {
                     uidoc.RefreshActiveView();

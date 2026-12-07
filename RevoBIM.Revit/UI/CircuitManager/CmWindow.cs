@@ -169,6 +169,8 @@ namespace RevoBIM.UI.CircuitManager
         private readonly Dictionary<long, Dictionary<long, OverrideGraphicSettings>> colourMemory =
             new Dictionary<long, Dictionary<long, OverrideGraphicSettings>>();
         private Dictionary<long, string> tints = new Dictionary<long, string>();
+        /// <summary>The views Isolate in view isolated circuits in - what Reset all takes the temporary isolate off.</summary>
+        private readonly HashSet<long> isolatedViews = new HashSet<long>();
 
         public CmWindow(UIApplication uiapp) : base(CmUi.Config, "CircuitManager.xaml")
         {
@@ -203,6 +205,7 @@ namespace RevoBIM.UI.CircuitManager
             Find<Button>("schedule_btn").Click += Wrap(OpenPanelSchedules);
             Find<Button>("colour_btn").Click += Wrap(Colourise);
             Find<Button>("clear_colour_btn").Click += Wrap(ClearColours);
+            Find<Button>("reset_all_btn").Click += Wrap(ResetAll);
             grouped = CmSettings.Get("group_panel") == "1";
             try
             {
@@ -1436,6 +1439,7 @@ namespace RevoBIM.UI.CircuitManager
                     return;
                 }
                 var outcome = (RevoBIM.UI.FindInView.FivFlow.Outcome)result;
+                if (outcome.IsolatedViewId != 0) isolatedViews.Add(outcome.IsolatedViewId);
                 string text = outcome.Cancelled ? "Isolate in view closed without picking a view."
                     : outcome.Summary.Length > 0 ? outcome.Summary : "The view was opened.";
                 CmSettings.Log("isolate: " + text);
@@ -1489,6 +1493,7 @@ namespace RevoBIM.UI.CircuitManager
             try
             {
                 dg.UnselectAllCells();
+                dg.UnselectAll();
             }
             catch (Exception)
             {
@@ -1733,6 +1738,98 @@ namespace RevoBIM.UI.CircuitManager
                 SetStatus("Circuit colours cleared: " + counts.Item3 + " element" + (counts.Item3 == 1 ? "" : "s") + " in " + counts.Item2 +
                           " view" + (counts.Item2 == 1 ? "" : "s") + " put back as they were.");
                 RefreshCounts();
+            });
+            if (!runner.Submit(job, done)) SetBusy(false);
+        }
+
+        // ================================================================== reset all
+        /// <summary>
+        /// Puts the window and the views back to a clean start: no filters, sorted by panel, ungrouped, nothing
+        /// selected, no circuit colours, and no temporary isolate on the views this window isolated or on the
+        /// active view. Staged edits are not touched (Clear staged drops those).
+        /// </summary>
+        private void ResetAll()
+        {
+            if (runner.Busy)
+            {
+                SetStatus("Still busy with the last request...");
+                return;
+            }
+            tickFilters.Clear();
+            foreach (HeadInfo h in heads.Values.ToList()) h.Box.Text = "";
+            textFilters.Clear();
+            filterTimer.Stop();
+            sortKey = "panel";
+            sortDesc = false;
+            CmSettings.Set("sort_key", sortKey, false);
+            CmSettings.Set("sort_desc", "0", false);
+            grouped = false;
+            CmSettings.Set("group_panel", "0");
+            ApplyView();
+            ApplyGrouping();
+            try
+            {
+                dg.UnselectAllCells();
+                dg.UnselectAll();
+            }
+            catch (Exception)
+            {
+            }
+            RefreshCounts();
+
+            Document targetDoc = doc;
+            var viewIds = new List<long>(isolatedViews);
+            int colouredViews = colourMemory.Count;
+            CmSettings.Log("reset all: filters, sort, grouping and selection reset; " + colouredViews + " coloured view(s), " +
+                           viewIds.Count + " isolated view(s) remembered");
+            SetBusy(true);
+            SetStatus("Resetting...");
+            Func<UIApplication, object> job = app =>
+            {
+                if (!targetDoc.IsValidObject) throw new InvalidOperationException("The project this window was opened on has been closed.");
+                int views, elements;
+                string problem = CmColour.Clear(targetDoc, colourMemory, CmSettings.Log, out views, out elements);
+                UIDocument uidoc = app.ActiveUIDocument;
+                bool here = uidoc != null && uidoc.Document != null && uidoc.Document.Equals(targetDoc);
+                try
+                {
+                    if (here && uidoc.ActiveView != null) viewIds.Add(uidoc.ActiveView.Id.Value);
+                }
+                catch (Exception)
+                {
+                }
+                string isolateProblem;
+                int unisolated = RevoBIM.Tools.FindInView.FivCircuits.Unisolate(targetDoc, viewIds.Distinct().ToList(), out isolateProblem);
+                try
+                {
+                    if (here) uidoc.RefreshActiveView();
+                }
+                catch (Exception)
+                {
+                }
+                string both = string.Join("\n", new[] { problem, isolateProblem }.Where(p => !string.IsNullOrEmpty(p)));
+                return Tuple.Create(both, views, unisolated);
+            };
+            Action<object, string> done = (result, error) => RevoChrome.Later(Win, () =>
+            {
+                SetBusy(false);
+                var counts = result as Tuple<string, int, int>;
+                string problem = error != null ? Brief(error) : counts.Item1;
+                if (colourMemory.Count == 0) SetTints(new Dictionary<long, string>());
+                if (string.IsNullOrEmpty(problem)) isolatedViews.Clear();
+                RefreshCounts();
+                if (!string.IsNullOrEmpty(problem))
+                {
+                    CmSettings.Log("reset all: " + (error ?? problem));
+                    SetStatus("Filters, sort, grouping and selection reset - the views were not fully reset.");
+                    CmDialogs.Tell(this, "The views were not fully reset", problem);
+                    return;
+                }
+                CmSettings.Log("reset all: colours cleared in " + counts.Item2 + " view(s), isolate reset in " + counts.Item3 + " view(s)");
+                string text = "Reset: filters, sort, grouping and selection";
+                if (counts.Item2 > 0) text += ", circuit colours in " + counts.Item2 + " view" + (counts.Item2 == 1 ? "" : "s");
+                if (counts.Item3 > 0) text += ", temporary isolate in " + counts.Item3 + " view" + (counts.Item3 == 1 ? "" : "s");
+                SetStatus(text + "." + (stage.Count > 0 ? " Staged edits are kept." : ""));
             });
             if (!runner.Submit(job, done)) SetBusy(false);
         }

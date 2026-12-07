@@ -115,19 +115,39 @@
           <TextBlock Text="Selected circuits:" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
           <Button x:Name="isolate_btn" Style="{DynamicResource OrangeBtn}" Margin="0,0,8,0" IsEnabled="False"
                   ToolTip="Open Find in View on the selected circuits: pick a view and they are isolated there with their wires and tags">
-            <TextBlock Text="Isolate in view"/>
+            <StackPanel Orientation="Horizontal">
+              <Path Width="13" Height="12" VerticalAlignment="Center" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    Data="M 3,6 A 3.5,3.5 0 1 0 10,6 A 3.5,3.5 0 1 0 3,6 M 6.5,0.5 L 6.5,3 M 6.5,9 L 6.5,11.5 M 0.5,6 L 3,6 M 10,6 L 12.5,6"/>
+              <TextBlock Text="Isolate in view" Margin="7,0,0,0"/>
+            </StackPanel>
           </Button>
           <Button x:Name="schedule_btn" Style="{DynamicResource OrangeBtn}" Margin="0,0,8,0" IsEnabled="False"
                   ToolTip="Open the Revit panel schedule of each panel the selected circuits are on">
-            <TextBlock Text="Open panel schedule"/>
+            <StackPanel Orientation="Horizontal">
+              <Path Width="13" Height="12" VerticalAlignment="Center" StrokeThickness="1.5" StrokeLineJoin="Round"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    Data="M 1,1.5 L 12,1.5 L 12,10.5 L 1,10.5 Z M 1,4.5 L 12,4.5 M 1,7.5 L 12,7.5 M 5,4.5 L 5,10.5"/>
+              <TextBlock Text="Open panel schedule" Margin="7,0,0,0"/>
+            </StackPanel>
           </Button>
           <Button x:Name="colour_btn" Margin="0,0,8,0" IsEnabled="False"
                   ToolTip="Colourise selected circuits in view: each selected circuit gets its own colour in the active view, on its elements, wires and tags. Clear colours puts the view back.">
-            <TextBlock Text="Colourise in view"/>
+            <StackPanel Orientation="Horizontal">
+              <Path Width="13" Height="12" VerticalAlignment="Center" StrokeThickness="1.5" StrokeLineJoin="Round"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    Data="M 6.5,0.8 C 6.5,0.8 2.8,5 2.8,7.6 A 3.7,3.7 0 0 0 10.2,7.6 C 10.2,5 6.5,0.8 6.5,0.8 Z"/>
+              <TextBlock Text="Colourise in view" Margin="7,0,0,0"/>
+            </StackPanel>
           </Button>
           <Button x:Name="clear_colour_btn" Margin="0,0,8,0" IsEnabled="False"
                   ToolTip="Put back every view Colourise changed, exactly as it was">
-            <TextBlock Text="Clear colours"/>
+            <StackPanel Orientation="Horizontal">
+              <Path Width="13" Height="12" VerticalAlignment="Center" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    Data="M 6.5,0.8 C 6.5,0.8 2.8,5 2.8,7.6 A 3.7,3.7 0 0 0 10.2,7.6 C 10.2,5 6.5,0.8 6.5,0.8 Z M 1,11 L 12,1.5"/>
+              <TextBlock Text="Clear colours" Margin="7,0,0,0"/>
+            </StackPanel>
           </Button>
         </WrapPanel>
         <DockPanel Grid.Row="0" Margin="0,0,0,6">
@@ -146,6 +166,15 @@
         </DockPanel>
         <DockPanel Grid.Row="2">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button x:Name="reset_all_btn" Margin="0,0,8,0"
+                    ToolTip="Reset all: clear every filter, sort by panel again, ungroup, clear the selection, clear the circuit colours and reset the temporary isolate (the views this window isolated, and the active view). Staged edits are kept.">
+              <StackPanel Orientation="Horizontal">
+                <Path Width="13" Height="12" VerticalAlignment="Center" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      Data="M 10.6,6.5 A 4.2,4.2 0 1 1 8.6,2.4 M 8.2,0.5 L 8.9,2.6 L 6.7,3.3"/>
+                <TextBlock Text="Reset all" Margin="7,0,0,0"/>
+              </StackPanel>
+            </Button>
             <Button x:Name="undo_btn" Margin="0,0,8,0" ToolTip="Undo the last staged change (Ctrl+Z)">
               <TextBlock Text="Undo"/>
             </Button>

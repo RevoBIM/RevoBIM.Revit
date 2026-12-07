@@ -15,6 +15,8 @@ namespace RevoBIM.Tools.CircuitManager
         public string Problem;   // set where nothing was coloured
         public readonly Dictionary<long, string> Hex = new Dictionary<long, string>();   // circuit id -> "#RRGGBB"
         public int Elements, Drawn, Wires, Tags;
+        public readonly Dictionary<long, int> WiresOf = new Dictionary<long, int>();   // circuit id -> wires drawn in the view
+        public readonly Dictionary<long, int> TagsOf = new Dictionary<long, int>();    // circuit id -> tags in the view
     }
 
     /// <summary>
@@ -115,7 +117,8 @@ namespace RevoBIM.Tools.CircuitManager
         /// kept by the window; this view's entry is put back first and then rebuilt for this run.
         /// </summary>
         public static ColourResult Apply(Document doc, View view, List<ElectricalSystem> circuits,
-                                         Dictionary<long, Dictionary<long, OverrideGraphicSettings>> memory, Action<string> log)
+                                         Dictionary<long, Dictionary<long, OverrideGraphicSettings>> memory, Action<string> log,
+                                         string transactionName = "Circuit Manager - colourise circuits")
         {
             var result = new ColourResult { ViewName = FivModel.SafeViewName(view) };
             bool allowed = true;
@@ -159,7 +162,7 @@ namespace RevoBIM.Tools.CircuitManager
 
             ElementId solid = SolidFill(doc);
             long viewKey = view.Id.Value;
-            using (var t = new Transaction(doc, "Circuit Manager - colourise circuits"))
+            using (var t = new Transaction(doc, transactionName))
             {
                 try
                 {
@@ -174,6 +177,8 @@ namespace RevoBIM.Tools.CircuitManager
                         if (result.Hex.ContainsKey(key) || !parts.Members.ContainsKey(key)) continue;
                         byte[] rgb = ColourFor(index++);
                         result.Hex[key] = Hex(rgb);
+                        result.WiresOf[key] = parts.Wires[key].Count;
+                        result.TagsOf[key] = parts.Tags[key].Count;
                         OverrideGraphicSettings filled = Settings(rgb, solid, true);
                         OverrideGraphicSettings lines = Settings(rgb, solid, false);
                         foreach (ElementId id in parts.Members[key]) Paint(view, id, filled, before);
@@ -225,12 +230,12 @@ namespace RevoBIM.Tools.CircuitManager
 
         /// <summary>Puts every coloured view back as it was (one transaction) and empties the memory. Returns "" or what went wrong.</summary>
         public static string Clear(Document doc, Dictionary<long, Dictionary<long, OverrideGraphicSettings>> memory, Action<string> log,
-                                   out int views, out int elements)
+                                   out int views, out int elements, string transactionName = "Circuit Manager - clear circuit colours")
         {
             views = 0;
             elements = 0;
             if (memory.Count == 0) return "";
-            using (var t = new Transaction(doc, "Circuit Manager - clear circuit colours"))
+            using (var t = new Transaction(doc, transactionName))
             {
                 try
                 {

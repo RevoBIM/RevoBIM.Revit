@@ -459,7 +459,7 @@ namespace RevoBIM
             RibbonPanel electrical = app.CreateRibbonPanel(TabName, "Electrical");
             var electricalTools = new PulldownButtonData("RevoBIM_ElectricalTools", "Electrical\nTools")
             {
-                ToolTip = "Electrical tools: Circuit Manager, Containment System Creator, Panel Template Manager and the Wires tools.",
+                ToolTip = "Electrical tools: Circuit Manager, Colourise Circuits in View, Containment System Creator, Panel Template Manager and the Wires tools.",
                 LargeImage = Icon("ElectricalToolsFolder", 32),
                 Image = Icon("ElectricalToolsFolder", 16),
             };
@@ -472,6 +472,17 @@ namespace RevoBIM
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
                 LargeImage = Icon("CircuitManager", 32),
                 Image = Icon("CircuitManager", 16),
+            });
+
+            electricalToolsButton?.AddPushButton(new PushButtonData(
+                "RevoBIM_ColouriseCircuits", "Colourise Circuits in View", dll, typeof(Commands.ColouriseCircuitsCommand).FullName)
+            {
+                ToolTip = "Give every circuit in the active view its own temporary colour - elements, wires and tags - and list the circuits with " +
+                          "their colour, level and element count (red over 20). Click circuits in the list to isolate them in the view; " +
+                          "Unisolate shows the view again and Done - reset view puts it back exactly as it was.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("ColouriseCircuits", 32),
+                Image = Icon("ColouriseCircuits", 16),
             });
 
             electricalToolsButton?.AddPushButton(new PushButtonData(

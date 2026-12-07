@@ -436,7 +436,7 @@ namespace RevoBIM.Tools.CircuitManager
         }
 
         /// <summary>"L01, L02": the levels the circuit's elements are on, lowest first.</summary>
-        private static string LevelsText(ElectricalSystem es, LevelReader reader)
+        public static string LevelsText(ElectricalSystem es, LevelReader reader)
         {
             var names = new HashSet<string>();
             try
