@@ -22,6 +22,8 @@ namespace RevoBIM.Tools.FamilyHarvester
         [DataMember(Order = 9)] public string SourceModel { get; set; }
         [DataMember(Order = 10)] public long SizeBytes { get; set; }
         [DataMember(Order = 11)] public List<string> Types { get; set; }
+        [DataMember(Order = 12)] public string Discipline { get; set; }   // the first folder: Mechanical & Plumbing, Electrical ...
+        [DataMember(Order = 13)] public bool SystemFamily { get; set; }   // filed under <Discipline>\System Families
     }
 
     /// <summary>manifest.json at the repository root.</summary>
@@ -46,6 +48,13 @@ namespace RevoBIM.Tools.FamilyHarvester
         public string RelativePath { get; set; }
         public string Fingerprint { get; set; }
         public List<string> Types { get; set; } = new List<string>();
+
+        /// <summary>The headings it is listed under (Transfer Single's disciplines); Fire Protection is under two.</summary>
+        public List<string> Disciplines { get; set; } = new List<string>();
+        /// <summary>Its category belongs to the System Families folder: left unticked by All.</summary>
+        public bool IsSystem { get; set; }
+        /// <summary>Ticked in the list: only ticked families are published. Nothing is ticked to start with.</summary>
+        public bool Checked { get; set; }
     }
 
     public enum PlanAction { Add, Update, Delete, Unchanged }

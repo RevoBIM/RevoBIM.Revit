@@ -29,11 +29,19 @@ namespace RevoBIM.Tools.FamilyHarvester
             return s.Length == 0 ? "_" : s;
         }
 
-        /// <summary>Category folder and one file per family: "Duct Accessories\Fire Damper.rfa".</summary>
-        public static string RelativePathFor(string category, string familyName)
+        /// <summary>
+        /// One file per family, in the folders the list shows: discipline, then "System Families" for those categories, then
+        /// the category. "Mechanical &amp; Plumbing\Duct Accessories\Fire Damper.rfa",
+        /// "Electrical\System Families\Cable Tray Fittings\Bend.rfa". A blank discipline leaves that folder out.
+        /// </summary>
+        public static string RelativePathFor(string discipline, bool isSystem, string category, string familyName)
         {
-            return Path.Combine(SafeName(category), SafeName(familyName) + ".rfa");
+            string path = string.IsNullOrWhiteSpace(discipline) ? "" : SafeName(discipline);
+            if (isSystem) path = Path.Combine(path, SystemFolder);
+            return Path.Combine(path, SafeName(category), SafeName(familyName) + ".rfa");
         }
+
+        public const string SystemFolder = "System Families";
 
         /// <summary>Revit's numbered backups: Family.0001.rfa</summary>
         public static bool IsRevitBackup(string fileName) { return BackupPattern.IsMatch(fileName ?? ""); }

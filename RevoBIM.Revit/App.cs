@@ -925,10 +925,13 @@ namespace RevoBIM
             familyThumbnailButton?.AddPushButton(new PushButtonData(
                 "RevoBIM_FamilyHarvester", "Family Harvester", dll, typeof(Commands.FamilyHarvesterCommand).FullName)
             {
-                ToolTip = "Family Harvester - run it in the family container model. Mirrors every loadable family into the repository folder " +
-                          "(inside Desktop Connector) as Category\\Family.rfa, one file per family, and deletes anything else there: Revit backups, " +
-                          "copies, families no longer in the model, files in the wrong category folder.\n\n" +
-                          "A preview lists what will be added, updated and deleted before anything happens. Each published family is stamped with " +
+                ToolTip = "Family Harvester - run it in the family container model. Tick the families to harvest in a list grouped by discipline " +
+                          "and category (system families such as pipe, duct, cable tray and conduit fittings sit in their own folder and are left " +
+                          "out by All). The ticked families are published to the repository folder (inside Desktop Connector) as " +
+                          "Discipline\\Category\\Family.rfa, one file per family; anything there that is not a family of the model is deleted: " +
+                          "Revit backups, copies, families no longer in the model, files in the wrong folder. The first run opens a setup window " +
+                          "for the repository, the stamp parameters and the thumbnail look.\n\n" +
+                          "Compare lists what will be added, updated and deleted before anything happens. Each published family is stamped with " +
                           "its version, creator and date and saved with a clean thumbnail (connectors, reference planes and dimensions hidden), " +
                           "using the look and the parameters set in Family Thumbnail's Settings. The container model itself is not changed. " +
                           "manifest.json in the repository lists every family with its version.",

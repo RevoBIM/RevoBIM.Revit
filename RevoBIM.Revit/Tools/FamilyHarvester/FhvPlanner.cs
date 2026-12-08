@@ -6,9 +6,11 @@ using System.Linq;
 namespace RevoBIM.Tools.FamilyHarvester
 {
     /// <summary>
-    /// One-way mirror: the container model is the truth. Every family gets exactly one file at Category\Family.rfa; anything
-    /// else in the repository (backups, copies, families no longer in the model, files in the wrong category folder) is
-    /// planned for deletion. No Revit references.
+    /// One-way mirror: the container model is the truth. Every family gets exactly one file at
+    /// Discipline\[System Families\]Category\Family.rfa; anything else in the repository (backups, copies, families no
+    /// longer in the model, files in the wrong folder) is
+    /// planned for deletion. Only the ticked families are published; an unticked family's file and manifest entry are kept
+    /// as they are. No Revit references.
     /// </summary>
     public static class MirrorPlanner
     {
@@ -43,6 +45,27 @@ namespace RevoBIM.Tools.FamilyHarvester
                 bool samePath = prevByPath.TryGetValue(src.RelativePath, out FamilyRecord prev);
                 if (!samePath) prevByName.TryGetValue(src.Name, out prev); // category moved: keep its history
 
+                if (!src.Checked)
+                {
+                    // Not ticked: not published, and what the repository already holds of it is left exactly as it is.
+                    if (prev != null && !string.IsNullOrEmpty(prev.RelativePath))
+                    {
+                        planned.Add(prev.RelativePath);
+                        if (onDisk.TryGetValue(prev.RelativePath, out long kept))
+                            plan.Items.Add(new PlanItem
+                            {
+                                Action = PlanAction.Unchanged,
+                                RelativePath = prev.RelativePath,
+                                Source = src,
+                                Previous = prev,
+                                NewVersion = prev.Version,
+                                ExistingSizeBytes = kept,
+                                Reason = "Not ticked",
+                            });
+                    }
+                    continue;
+                }
+
                 bool exists = onDisk.TryGetValue(src.RelativePath, out long size);
                 bool sameContent = prev != null && string.Equals(prev.Fingerprint, src.Fingerprint, StringComparison.Ordinal);
 
@@ -62,6 +85,7 @@ namespace RevoBIM.Tools.FamilyHarvester
                         : PathRules.NextVersion(prev.Version, true);
                     item.Reason = prev == null ? "New family"
                         : !samePath && !cmp.Equals(prev.Category, src.Category) ? "Category changed (was " + prev.Category + ")"
+                        : !samePath ? "Folder changed (was " + Path.GetDirectoryName(prev.RelativePath) + ")"
                         : "Missing from repository";
                 }
                 else if (sameContent && samePath && !forceAll)
@@ -93,8 +117,8 @@ namespace RevoBIM.Tools.FamilyHarvester
                 string reason;
                 if (PathRules.IsRevitBackup(file)) reason = "Revit backup copy";
                 else if (!file.EndsWith(".rfa", StringComparison.OrdinalIgnoreCase)) reason = "Not a family file";
-                else if (prev != null && sourceNames.Contains(prev.Name)) reason = "Moved to another category";
-                else if (sourceNames.Contains(Path.GetFileNameWithoutExtension(file))) reason = "Wrong category folder";
+                else if (prev != null && sourceNames.Contains(prev.Name)) reason = "Moved to another folder";
+                else if (sourceNames.Contains(Path.GetFileNameWithoutExtension(file))) reason = "Wrong folder";
                 else reason = "Not in model";
 
                 plan.Items.Add(new PlanItem

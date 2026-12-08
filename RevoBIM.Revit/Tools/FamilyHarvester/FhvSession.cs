@@ -54,11 +54,16 @@ namespace RevoBIM.Tools.FamilyHarvester
                     }
 
                     types.Sort(StringComparer.OrdinalIgnoreCase);
+                    bool isSystem;
+                    List<string> disciplines = FhvGroups.Classify(family.FamilyCategory, out isSystem);
                     var src = new SourceFamily
                     {
                         Name = family.Name,
                         Category = category,
-                        RelativePath = PathRules.RelativePathFor(category, family.Name),
+                        Disciplines = disciplines,
+                        IsSystem = isSystem,
+                        // a category under two headings (Fire Protection) is filed under the first
+                        RelativePath = PathRules.RelativePathFor(disciplines.Count > 0 ? disciplines[0] : "", isSystem, category, family.Name),
                         Fingerprint = PathRules.Fingerprint(lines),
                         Types = types,
                     };
@@ -121,6 +126,8 @@ namespace RevoBIM.Tools.FamilyHarvester
         public HarvestPlan Plan { get; private set; } = new HarvestPlan();
         public List<string> Skipped { get; } = new List<string>();
         public FtSettings Thumbnail { get { return thumb; } }
+        /// <summary>Every editable loadable family of the model; the window ticks the ones to publish.</summary>
+        public List<SourceFamily> Sources { get { return sources; } }
 
         public string UserName { get { return uiapp.Application.Username; } }
         public string RevitVersion { get { return uiapp.Application.VersionNumber; } }
@@ -147,7 +154,7 @@ namespace RevoBIM.Tools.FamilyHarvester
             if (Skipped.Count > 0)
                 Plan.Warnings.Add(Skipped.Count + (Skipped.Count == 1 ? " family" : " families") + " skipped: " +
                                   string.Join(", ", Skipped.Take(8)) + (Skipped.Count > 8 ? ", ..." : ""));
-            FhvCore.Log("plan: repository '" + Settings.RepositoryPath + "' manifest families " + previous.Families.Count + " force=" + Settings.ForceRepublishAll
+            FhvCore.Log("plan: ticked " + sources.Count(s => s.Checked) + " of " + sources.Count + " | repository '" + Settings.RepositoryPath + "' manifest families " + previous.Families.Count + " force=" + Settings.ForceRepublishAll
                         + " | add " + Plan.Count(PlanAction.Add) + ", update " + Plan.Count(PlanAction.Update) + ", delete " + Plan.Count(PlanAction.Delete)
                         + ", unchanged " + Plan.Count(PlanAction.Unchanged));
             foreach (string warning in Plan.Warnings) FhvCore.Log("plan warning: " + warning);
@@ -341,6 +348,8 @@ namespace RevoBIM.Tools.FamilyHarvester
                 SourceModel = Doc.Title,
                 SizeBytes = new FileInfo(full).Length,
                 Types = new List<string>(src.Types),
+                Discipline = src.Disciplines.Count > 0 ? src.Disciplines[0] : "",
+                SystemFamily = src.IsSystem,
             };
         }
 

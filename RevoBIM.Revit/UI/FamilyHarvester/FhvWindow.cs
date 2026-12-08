@@ -21,7 +21,9 @@ using VerticalAlignment = System.Windows.VerticalAlignment;
 namespace RevoBIM.UI.FamilyHarvester
 {
     /// <summary>
-    /// The Family Harvester window: a preview of what the mirror will add, update and delete in the repository, then the run.
+    /// The Family Harvester window. Page 1: every family of the model in a tick tree grouped like Transfer Single's (nothing
+    /// ticked to start with; system families are never ticked by All). Compare then builds page 2: a preview of what the
+    /// mirror will add, update and delete in the repository, then the run.
     /// Built on Family Thumbnail's chrome (theme, shrink drawer, logo). Modal inside the command, so every Revit call made
     /// from the timer ticks is in API context. One item per tick, with a tick in between so "Working..." paints first.
     /// </summary>
@@ -40,6 +42,8 @@ namespace RevoBIM.UI.FamilyHarvester
         }
 
         private readonly FhvSession session;
+        private readonly FhvTree tree;
+        private bool onPlanPage;
         private readonly List<Row> rows = new List<Row>();
         private readonly DispatcherTimer timer;
         private List<Row> queue = new List<Row>();
@@ -62,7 +66,24 @@ namespace RevoBIM.UI.FamilyHarvester
             Get<TextBlock>("tbSource").Text = session.Doc.Title;
             Get<Button>("btnSettings").Click += (a, b) => OnSettings();
             Get<Button>("btnOpenRepo").Click += (a, b) => OnOpenRepo();
-            Get<Button>("btnChangeRepo").Click += (a, b) => OnChangeRepo();
+            Get<Button>("btnSetup").Click += (a, b) => OnSetup();
+            Get<Button>("btnCompare").Click += (a, b) => OnCompare();
+            Get<Button>("btnBack").Click += (a, b) => OnBack();
+            Get<Button>("btnTheme").Click += (a, b) => ApplyExtraBrushes(); // after the chrome's own handler
+            Win.Activated += (a, b) => ApplyExtraBrushes();
+            ApplyExtraBrushes();
+
+            tree = new FhvTree(Get<System.Windows.Controls.TreeView>("FamilyTree"), Get<TextBlock>("tbTreeEmpty"), OnTicksChanged);
+            var search = Get<System.Windows.Controls.TextBox>("tbSearch");
+            search.TextChanged += (a, b) =>
+            {
+                Get<TextBlock>("tbSearchHint").Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                tree.Rebuild(search.Text);
+            };
+            Get<Button>("btnAll").Click += (a, b) => tree.SetVisible(true);
+            Get<Button>("btnNone").Click += (a, b) => tree.SetVisible(false);
+            Get<Button>("btnExpand").Click += (a, b) => tree.ExpandAll(true);
+            Get<Button>("btnCollapse").Click += (a, b) => tree.ExpandAll(false);
             Get<CheckBox>("cbShowUnchanged").Click += (a, b) => ApplyFilter();
             Get<CheckBox>("cbForceAll").Click += (a, b) => OnForceAll();
             Get<Button>("btnSync").Click += (a, b) => OnSync();
@@ -76,7 +97,62 @@ namespace RevoBIM.UI.FamilyHarvester
                 closeWhenStopped = true;
                 SetStatus("Stopping after the current family, then closing...", "bOrange");
             };
-            LoadPlan();
+            tree.SetFamilies(session.Sources, "");
+            ShowRepo();
+            ShowPage(false);
+        }
+
+        // ---- the family list (page 1) ------------------------------------------------------------------
+
+        /// <summary>The two discipline colours Family Thumbnail's palette lacks (Transfer Single's purple and teal).</summary>
+        private void ApplyExtraBrushes()
+        {
+            bool dark = IsDark();
+            Win.Resources["bPurple"] = FtUi.BrushFromHex(dark ? "#B48EF0" : "#7A4FC4");
+            Win.Resources["bTeal"] = FtUi.BrushFromHex(dark ? "#3FC1C9" : "#17858C");
+        }
+
+        private void ShowRepo()
+        {
+            var repo = Get<TextBlock>("tbRepo");
+            repo.Text = session.Settings.RepositoryPath;
+            repo.ToolTip = session.Settings.RepositoryPath;
+        }
+
+        private void ShowPage(bool plan)
+        {
+            onPlanPage = plan;
+            Visibility planVis = plan ? Visibility.Visible : Visibility.Collapsed;
+            Get<FrameworkElement>("FamiliesPage").Visibility = plan ? Visibility.Collapsed : Visibility.Visible;
+            foreach (string name in new[] { "PlanTop", "PlanCard", "PlanProgress", "btnBack", "btnSync" })
+                Get<FrameworkElement>(name).Visibility = planVis;
+            Get<Button>("btnCompare").Visibility = plan ? Visibility.Collapsed : Visibility.Visible;
+            if (!plan) OnTicksChanged();
+        }
+
+        private void OnTicksChanged()
+        {
+            int ticked = tree.Ticked;
+            int system = session.Sources.Count(s => s.IsSystem);
+            Get<TextBlock>("tbTicked").Text = ticked + " of " + tree.Total + " families ticked"
+                + (system > 0 ? "   |   " + system + " in System Families folders, left out by All" : "");
+            Get<Button>("btnCompare").IsEnabled = ticked > 0;
+            if (onPlanPage) return;
+            SetStatus(tree.Total == 0 ? "This model has no editable loadable families."
+                : ticked == 0 ? "Tick the families to harvest, then Compare."
+                : ticked + (ticked == 1 ? " family" : " families") + " ticked. Compare shows what would change; nothing is written yet.", "bMuted");
+        }
+
+        private void OnCompare()
+        {
+            if (running || finished || tree.Ticked == 0) return;
+            if (Rebuild()) ShowPage(true);
+        }
+
+        private void OnBack()
+        {
+            if (running || finished) return;
+            ShowPage(false);
         }
 
         // ---- the plan ----------------------------------------------------------------------------------
@@ -102,9 +178,7 @@ namespace RevoBIM.UI.FamilyHarvester
             foreach (PlanItem item in plan.Items.OrderBy(i => Rank(i.Action)).ThenBy(i => i.RelativePath, StringComparer.OrdinalIgnoreCase))
                 AddRow(list, item);
 
-            var repo = Get<TextBlock>("tbRepo");
-            repo.Text = session.Settings.RepositoryPath;
-            repo.ToolTip = session.Settings.RepositoryPath;
+            ShowRepo();
             Get<TextBlock>("tbAdd").Text = plan.Count(PlanAction.Add).ToString();
             Get<TextBlock>("tbUpdate").Text = plan.Count(PlanAction.Update).ToString();
             Get<TextBlock>("tbDelete").Text = plan.Count(PlanAction.Delete).ToString();
@@ -121,7 +195,7 @@ namespace RevoBIM.UI.FamilyHarvester
             int work = Work().Count;
             Get<Button>("btnSync").IsEnabled = work > 0;
             SetStatus(work == 0
-                ? "The repository already mirrors the model. Nothing to do."
+                ? "The repository already holds the ticked families as they are in the model. Nothing to do."
                 : work + " change(s) ready. Review them, then Synchronise.", "bMuted");
             ApplyFilter();
             SetProgress();
@@ -218,10 +292,10 @@ namespace RevoBIM.UI.FamilyHarvester
             string family = item.Source != null ? item.Source.Name : Path.GetFileNameWithoutExtension(item.RelativePath);
             string[] texts =
             {
-                item.Action.ToString(), Path.GetDirectoryName(item.RelativePath) ?? "", family, VersionText(item),
-                SizeText(item.ExistingSizeBytes), item.Reason ?? "", status,
+                item.Action.ToString(), item.Source != null ? item.Source.Category : Path.GetDirectoryName(item.RelativePath) ?? "", family,
+                VersionText(item), SizeText(item.ExistingSizeBytes), item.Reason ?? "", status,
             };
-            string[] tips = { null, null, item.RelativePath, null, null, null, statusTip };
+            string[] tips = { null, Path.GetDirectoryName(item.RelativePath), item.RelativePath, null, null, null, statusTip };
             for (int i = 0; i < texts.Length; i++)
             {
                 row.Texts[i].Text = texts[i];
@@ -254,17 +328,19 @@ namespace RevoBIM.UI.FamilyHarvester
                 row.Border.Visibility = all || row.Item.Action != PlanAction.Unchanged ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        private void Rebuild()
+        private bool Rebuild()
         {
             try
             {
                 session.BuildPlan();
                 LoadPlan();
+                return true;
             }
             catch (Exception err)
             {
                 FhvCore.Log("rebuild failed: " + err);
                 MessageBox.Show(Win, err.Message, "Family Harvester", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
             }
         }
 
@@ -292,14 +368,30 @@ namespace RevoBIM.UI.FamilyHarvester
             }
         }
 
-        private void OnChangeRepo()
+        /// <summary>The setup window again. The stamp parameters are part of what is compared, so the model is read again; ticks are kept.</summary>
+        private void OnSetup()
         {
             if (running || finished) return;
-            string picked = PickFolder(session.Settings.RepositoryPath);
-            if (picked == null) return;
-            session.Settings.RepositoryPath = picked;
-            session.Settings.Save();
-            Rebuild();
+            if (!FhvSetupWindow.Open(Uiapp, session.Settings, false, Win)) return;
+            try
+            {
+                var ticked = new HashSet<string>(session.Sources.Where(s => s.Checked).Select(s => s.Name), StringComparer.OrdinalIgnoreCase);
+                session.ReloadThumbnailSettings();
+                session.Scan();
+                foreach (SourceFamily s in session.Sources) s.Checked = ticked.Contains(s.Name);
+                tree.SetFamilies(session.Sources, Get<System.Windows.Controls.TextBox>("tbSearch").Text);
+                ShowRepo();
+                if (onPlanPage)
+                {
+                    if (tree.Ticked == 0 || !Rebuild()) ShowPage(false);
+                }
+                else OnTicksChanged();
+            }
+            catch (Exception err)
+            {
+                FhvCore.Log("setup reload failed: " + err);
+                MessageBox.Show(Win, err.Message, "Family Harvester", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void OnForceAll()
@@ -371,7 +463,7 @@ namespace RevoBIM.UI.FamilyHarvester
             }
 
             running = true;
-            foreach (string name in new[] { "btnSync", "btnChangeRepo", "btnSettings" }) Get<Button>(name).IsEnabled = false;
+            foreach (string name in new[] { "btnSync", "btnSetup", "btnSettings", "btnBack" }) Get<Button>(name).IsEnabled = false;
             Get<CheckBox>("cbForceAll").IsEnabled = false;
             Get<Button>("btnClose").Content = "Stop";
             SetProgress();
@@ -458,7 +550,7 @@ namespace RevoBIM.UI.FamilyHarvester
 
         // ---- the command's flow ------------------------------------------------------------------------
 
-        /// <summary>Run in the family container model: scan, plan, then the window.</summary>
+        /// <summary>Run in the family container model: setup on the first run, scan, then the window.</summary>
         public static void Run(UIApplication uiapp)
         {
             UIDocument uidoc = uiapp.ActiveUIDocument;
@@ -483,15 +575,13 @@ namespace RevoBIM.UI.FamilyHarvester
                 FhvSettings settings = FhvSettings.Load();
                 if (string.IsNullOrWhiteSpace(settings.RepositoryPath) || !Directory.Exists(settings.RepositoryPath))
                 {
-                    string picked = PickFolder(settings.RepositoryPath);
-                    if (picked == null) return;
-                    settings.RepositoryPath = picked;
-                    settings.Save();
+                    // first run, or the repository has gone: the setup window, saved before anything else happens
+                    FhvCore.Log("no repository ('" + settings.RepositoryPath + "'): setup first");
+                    if (!FhvSetupWindow.Open(uiapp, settings, true, null)) return;
                 }
 
                 var session = new FhvSession(uiapp, uidoc.Document, settings);
-                session.Scan();
-                session.BuildPlan();
+                session.Scan(); // nothing is ticked yet; the plan is built by Compare
                 new FhvWindow(uiapp, session, session.Thumbnail.ThemeMode).Show(null);
             }
             finally
