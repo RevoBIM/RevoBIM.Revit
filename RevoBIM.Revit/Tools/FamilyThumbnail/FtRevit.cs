@@ -750,6 +750,41 @@ namespace RevoBIM.Tools.FamilyThumbnail
             doc.ExportImage(options);
         }
 
+        /// <summary>
+        /// A PNG of a view as it stands, cropped and sized like a thumbnail (Family Harvester's catalogue image: the preview
+        /// Revit stores inside a family is fixed at 128 px and the API has no size for it, so a sharper one is a file of its
+        /// own). The view is the thumbnail view after BakePreview, which already carries the clean appearance. Throws when
+        /// Revit writes no image.
+        /// </summary>
+        public static void ExportViewPng(Document doc, ElementId viewId, FtSettings s, int size, string destination)
+        {
+            var view = doc.GetElement(viewId) as View;
+            if (view == null) throw new Exception("The thumbnail view was not found.");
+            string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "revobim_ft_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                ExportView(doc, view, tempDir, Math.Min(4096, size * 2)); // exported large, scaled down for a crisp result
+                string raw = ExportedFile(tempDir);
+                if (raw == null) throw new Exception("Revit did not write an image file.");
+                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(destination));
+                if (File.Exists(destination)) File.Delete(destination);
+                try
+                {
+                    FtImage.Process(raw, destination, size, s.FitMode, "PNG");
+                }
+                catch (Exception err)
+                {
+                    FtCore.Swallowed("export_view_png.process", err);
+                    File.Copy(raw, destination, true); // not cropped, still an image
+                }
+            }
+            finally
+            {
+                DeleteFolder(tempDir);
+            }
+        }
+
         /// <summary>A void API call is not evidence: find the file that actually landed.</summary>
         private static string ExportedFile(string folder)
         {

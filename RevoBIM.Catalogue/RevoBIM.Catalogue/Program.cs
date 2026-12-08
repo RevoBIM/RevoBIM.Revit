@@ -261,6 +261,11 @@ namespace RevoBIM.Catalogue
             seed.Families.Add(Family("BGL_Bend_Tray", "Electrical", "Cable Tray Fittings", "2024", true));
             ManifestStore.Save(root, seed);
 
+            // the catalogue's 256 px images live in a folder the Harvester's mirror must never delete from
+            Check(PathRules.IsReserved(PathRules.ThumbPathFor("abc123")) && PathRules.ThumbPathFor("") == null
+                  && !PathRules.IsReserved(@"Electrical\_catalogue.rfa") && !PathRules.IsReserved(@"_catalogue.rfa"),
+                  "catalogue images are kept out of the mirror");
+
             // an old manifest has none of the catalogue's fields: it still loads, everything Ungrouped
             Manifest m = CatalogueStore.Load(root);
             Check(m.Families.Count == 5 && m.Groups.Count == 0 && m.Families.All(f => f.Tags != null && f.Group == ""), "manifest without catalogue fields loads");

@@ -306,11 +306,14 @@ namespace RevoBIM.Tools.FamilyHarvester
                         FileOps.CopyInto(staged, full);
                         item.ExistingSizeBytes = new FileInfo(full).Length;
                         item.Result = Record(item, full);
+                        PublishThumb(item, staged + ".png");
                         try { File.Delete(staged); } catch (Exception) { /* the staging folder goes at the end anyway */ }
                         break;
 
                     case PlanAction.Delete:
                         FileOps.Delete(full);
+                        string gone = PathRules.ThumbPathFor(item.Previous?.Id);
+                        if (gone != null) FileOps.Delete(Path.Combine(Settings.RepositoryPath, gone));
                         break;
                 }
                 item.Status = ItemStatus.Done;
@@ -352,6 +355,20 @@ namespace RevoBIM.Tools.FamilyHarvester
                 }
                 if (previewId == null) item.Notes.Add("no thumbnail view; Revit's default preview kept");
                 FtRevit.SaveWithPreview(fd, staged, previewId, true);
+
+                // The catalogue's own image, from the same view. After the save, so a failure here cannot cost the family.
+                if (previewId != null)
+                {
+                    try
+                    {
+                        FtRevit.ExportViewPng(fd, previewId, HarvestSettings(), PathRules.ThumbPixels, staged + ".png");
+                    }
+                    catch (Exception err)
+                    {
+                        FtCore.Swallowed("harvester.catalogue_image", err);
+                        item.Notes.Add("no " + PathRules.ThumbPixels + " px catalogue image (" + err.Message + "); the catalogue shows the 128 px preview");
+                    }
+                }
             }
             finally
             {
@@ -362,6 +379,62 @@ namespace RevoBIM.Tools.FamilyHarvester
                 }
             }
             return staged;
+        }
+
+        /// <summary>
+        /// Copies the family's catalogue image into the repository as _catalogue\thumbs\&lt;Id&gt;.png. When none was made this
+        /// time, an older image of the family is removed: it would show the family as it was.
+        /// </summary>
+        private void PublishThumb(PlanItem item, string stagedPng)
+        {
+            string relative = PathRules.ThumbPathFor(item.Result?.Id);
+            if (relative == null) return;
+            string full = Path.Combine(Settings.RepositoryPath, relative);
+            try
+            {
+                if (File.Exists(stagedPng) && new FileInfo(stagedPng).Length > 0)
+                {
+                    FileOps.CopyInto(stagedPng, full);
+                    FhvCore.Log("catalogue image: " + relative + " " + new FileInfo(full).Length + " bytes");
+                }
+                else
+                {
+                    FileOps.Delete(full);
+                }
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("harvester.publish_thumb", err);
+                item.Notes.Add("catalogue image not copied: " + err.Message);
+            }
+            finally
+            {
+                try { File.Delete(stagedPng); } catch (Exception) { /* the staging folder goes at the end anyway */ }
+            }
+        }
+
+        /// <summary>Catalogue images of families that are no longer in the manifest.</summary>
+        private static void PruneThumbs(string repo, Manifest manifest)
+        {
+            try
+            {
+                string folder = Path.Combine(repo, PathRules.ThumbFolder());
+                if (!Directory.Exists(folder)) return;
+                var keep = new HashSet<string>(manifest.Families.Select(f => PathRules.ThumbPathFor(f.Id)).Where(p => p != null).Select(Path.GetFileName),
+                                               StringComparer.OrdinalIgnoreCase);
+                int removed = 0;
+                foreach (string file in Directory.GetFiles(folder, "*.png"))
+                {
+                    if (keep.Contains(Path.GetFileName(file))) continue;
+                    FileOps.Delete(file);
+                    removed++;
+                }
+                if (removed > 0) FhvCore.Log("catalogue images removed (family gone): " + removed);
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("harvester.prune_thumbs", err);
+            }
         }
 
         /// <summary>Writes the manifest for what is actually on disk now (also after Stop).</summary>
@@ -416,6 +489,7 @@ namespace RevoBIM.Tools.FamilyHarvester
                 catch (Exception err) { FtCore.Swallowed("harvester.keep_catalogue", err); }
 
                 ManifestStore.Save(repo, manifest);
+                PruneThumbs(repo, manifest);
                 FileOps.RemoveEmptyFolders(repo);
 
                 string summary = Summary(stopped);

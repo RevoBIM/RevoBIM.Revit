@@ -43,6 +43,21 @@ namespace RevoBIM.Tools.FamilyHarvester
 
         public const string SystemFolder = "System Families";
 
+        /// <summary>
+        /// The Family Catalogue's own folder at the repository root. The mirror never touches it. It holds one image per
+        /// family, thumbs\&lt;family Id&gt;.png, sharper than the 128 px preview Revit stores inside the family file.
+        /// </summary>
+        public const string CatalogueFolder = "_catalogue";
+        public const int ThumbPixels = 256;
+
+        public static string ThumbFolder() { return Path.Combine(CatalogueFolder, "thumbs"); }
+
+        /// <summary>Relative path of a family's catalogue image; null for a record without an Id.</summary>
+        public static string ThumbPathFor(string id)
+        {
+            return string.IsNullOrEmpty(id) ? null : Path.Combine(ThumbFolder(), SafeName(id) + ".png");
+        }
+
         /// <summary>Revit's numbered backups: Family.0001.rfa</summary>
         public static bool IsRevitBackup(string fileName) { return BackupPattern.IsMatch(fileName ?? ""); }
 
@@ -52,6 +67,7 @@ namespace RevoBIM.Tools.FamilyHarvester
             string name = Path.GetFileName(relativePath);
             if (name.StartsWith("~$", StringComparison.Ordinal)) return true;
             if (name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) return true;
+            if (relativePath.StartsWith(CatalogueFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
 
             bool atRoot = relativePath.IndexOf(Path.DirectorySeparatorChar) < 0;
             return atRoot &&

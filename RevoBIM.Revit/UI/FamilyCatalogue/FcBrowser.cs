@@ -656,8 +656,19 @@ namespace RevoBIM.UI.FamilyCatalogue
                         if (!File.Exists(it.FullPath)) note = "File missing";
                         else
                         {
-                            byte[] png = RfaFile.CachedPreview(it.FullPath);
-                            if (png != null) image = Decode(png);
+                            // the Harvester's 256 px image when the family has one, else the 128 px preview inside the family
+                            string sharp = PathRules.ThumbPathFor(it.Record.Id);
+                            if (sharp != null) sharp = Path.Combine(root, sharp);
+                            if (sharp != null && File.Exists(sharp))
+                            {
+                                try { image = Decode(File.ReadAllBytes(sharp)); }
+                                catch (Exception err) { FcCore.Log("catalogue image '" + sharp + "': " + err.Message); }
+                            }
+                            if (image == null)
+                            {
+                                byte[] png = RfaFile.CachedPreview(it.FullPath);
+                                if (png != null) image = Decode(png);
+                            }
                         }
                     }
                     catch (Exception err)
