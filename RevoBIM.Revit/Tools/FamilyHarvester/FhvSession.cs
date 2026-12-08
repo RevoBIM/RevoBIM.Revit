@@ -155,12 +155,12 @@ namespace RevoBIM.Tools.FamilyHarvester
             foreach (SourceFamily s in sources)
             {
                 s.Excluded = Settings.IsExcluded(s.Name);
-                s.OffPrefix = !s.Excluded && Settings.IsOffPrefix(s.Name);
+                s.OffPrefix = !s.Excluded && FhvSettings.IsOffPrefix(thumb.CompanyPrefix, s.Name);
                 if (s.Excluded) { s.Checked = false; excluded++; }
                 if (s.OffPrefix) off++;
             }
             FhvCore.Log("naming: excluded prefix '" + Settings.ExcludePrefix + "' " + excluded + " family(ies) | company prefix '"
-                        + Settings.CompanyPrefix + "' " + off + " without it");
+                        + thumb.CompanyPrefix + "' " + off + " without it");
         }
 
         /// <summary>Run again after the repository or "republish all" changes; no rescan needed.</summary>
@@ -178,8 +178,85 @@ namespace RevoBIM.Tools.FamilyHarvester
 
         // ---- the run (one item per timer tick, called by the window) -----------------------------------
 
-        public void BeginRun()
+        // ---- Revit's own prompts during a run ----------------------------------------------------------
+
+        private RevoBIM.Helpers.DialogGuard dialogGuard;
+        private bool quietHooked;
+        private PlanItem current;
+        private int resolved;
+        private const int MaxResolvesPerFamily = 12;
+
+        /// <summary>
+        /// A family opened for publishing can raise Revit's own messages (remove references, delete constraints, warnings),
+        /// each of which stops the run until it is clicked. With the tick on they are answered the way their default button
+        /// would: warnings dismissed, errors resolved with Revit's default resolution, plain dialogs given OK. Each one is
+        /// logged and noted on the family's row. Only the published copy is affected; the container model is not changed.
+        /// </summary>
+        private void HookPrompts(bool quiet)
         {
+            if (!quiet) return;
+            dialogGuard = new RevoBIM.Helpers.DialogGuard(uiapp, FhvCore.Log);
+            try
+            {
+                uiapp.Application.FailuresProcessing += OnFailures;
+                quietHooked = true;
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("harvester.hook_failures", err);
+            }
+        }
+
+        private void UnhookPrompts()
+        {
+            if (dialogGuard != null) { dialogGuard.Dispose(); dialogGuard = null; }
+            if (!quietHooked) return;
+            quietHooked = false;
+            try { uiapp.Application.FailuresProcessing -= OnFailures; }
+            catch (Exception err) { FtCore.Swallowed("harvester.unhook_failures", err); }
+        }
+
+        private void OnFailures(object sender, Autodesk.Revit.DB.Events.FailuresProcessingEventArgs args)
+        {
+            try
+            {
+                FailuresAccessor accessor = args.GetFailuresAccessor();
+                bool resolvedAny = false;
+                foreach (FailureMessageAccessor failure in accessor.GetFailureMessages())
+                {
+                    string text = "";
+                    try { text = failure.GetDescriptionText(); } catch (Exception) { }
+                    if (failure.GetSeverity() == FailureSeverity.Warning)
+                    {
+                        accessor.DeleteWarning(failure);
+                        FhvCore.Log("Revit warning dismissed: " + text);
+                        continue;
+                    }
+                    if (resolved >= MaxResolvesPerFamily || !failure.HasResolutions())
+                    {
+                        FhvCore.Log("Revit error left to Revit: " + text);
+                        continue;
+                    }
+                    string how = "";
+                    try { how = failure.GetDefaultResolutionCaption(); } catch (Exception) { }
+                    accessor.ResolveFailure(failure);
+                    resolved++;
+                    resolvedAny = true;
+                    FhvCore.Log("Revit error answered with '" + how + "': " + text);
+                    if (current != null) current.Notes.Add("Revit prompt answered '" + how + "': " + text);
+                }
+                if (resolvedAny) args.SetProcessingResult(FailureProcessingResult.ProceedWithCommit);
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("harvester.on_failures", err);
+            }
+        }
+
+        public void BeginRun(bool quiet = true)
+        {
+            HookPrompts(quiet);
+            FhvCore.Log("Revit prompts: " + (quiet ? "suppressed" : "shown"));
             staging = Path.Combine(Path.GetTempPath(), "RevoBIM_FamilyHarvester", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(staging);
             ReloadThumbnailSettings();
@@ -213,6 +290,8 @@ namespace RevoBIM.Tools.FamilyHarvester
         public void Execute(PlanItem item)
         {
             string full = Path.Combine(Settings.RepositoryPath, item.RelativePath);
+            current = item;
+            resolved = 0;
             try
             {
                 switch (item.Action)
@@ -341,6 +420,8 @@ namespace RevoBIM.Tools.FamilyHarvester
             }
             finally
             {
+                current = null;
+                UnhookPrompts();
                 FileOps.TryDeleteFolder(staging);
             }
         }

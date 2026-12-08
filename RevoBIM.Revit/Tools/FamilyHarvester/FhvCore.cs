@@ -14,7 +14,7 @@ namespace RevoBIM.Tools.FamilyHarvester
     /// </summary>
     public static class FhvCore
     {
-        public const string Version = "1.4.0";
+        public const string Version = "1.5.0";
         public const string ToolName = "Family Harvester";
 
         public static string SettingsPath() { return Path.Combine(FtCore.DataDir(), "family_harvester.json"); }
@@ -57,17 +57,18 @@ namespace RevoBIM.Tools.FamilyHarvester
         [DataMember] public double LargeDeleteFraction { get; set; }   // warn above this share of files deleted
         /// <summary>Families whose name starts with this are listed but never harvested (work in progress, "X_"). Blank: none.</summary>
         [DataMember] public string ExcludePrefix { get; set; }
-        /// <summary>The company's family prefix ("BGL_"). A family without it is flagged and only exported when ticked in the review. Blank: no check.</summary>
-        [DataMember] public string CompanyPrefix { get; set; }
+        /// <summary>True: Revit's own prompts during a run are left to appear. Default (false): they are answered and logged.</summary>
+        [DataMember] public bool ShowRevitPrompts { get; set; }
 
         public bool IsExcluded(string familyName)
         {
             return !string.IsNullOrEmpty(ExcludePrefix) && (familyName ?? "").StartsWith(ExcludePrefix, StringComparison.OrdinalIgnoreCase);
         }
 
-        public bool IsOffPrefix(string familyName)
+        /// <summary>The company family prefix is Family Thumbnail's setting (the gear, General Settings), shared with this tool.</summary>
+        public static bool IsOffPrefix(string companyPrefix, string familyName)
         {
-            return !string.IsNullOrEmpty(CompanyPrefix) && !(familyName ?? "").StartsWith(CompanyPrefix, StringComparison.OrdinalIgnoreCase);
+            return !string.IsNullOrEmpty(companyPrefix) && !(familyName ?? "").StartsWith(companyPrefix, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>Not saved on purpose: a remembered "republish all" would bump every version every run.</summary>
@@ -88,7 +89,7 @@ namespace RevoBIM.Tools.FamilyHarvester
             if (s.LargeDeleteFraction <= 0 || s.LargeDeleteFraction > 1) s.LargeDeleteFraction = 0.25;
             if (s.ExcludePrefix == null) s.ExcludePrefix = "X_"; // never set: the default; saved blank means none
             s.ExcludePrefix = s.ExcludePrefix.Trim();
-            s.CompanyPrefix = (s.CompanyPrefix ?? "").Trim();
+
             return s;
         }
 

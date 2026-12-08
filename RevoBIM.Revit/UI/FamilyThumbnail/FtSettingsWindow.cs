@@ -157,6 +157,7 @@ namespace RevoBIM.UI.FamilyThumbnail
         private void LoadValues()
         {
             Get<TextBox>("tbViewName").Text = s.ViewName;
+            Get<TextBox>("tbCompanyPrefix").Text = s.CompanyPrefix;
             Get<TextBox>("tbFolder").Text = s.ExportFolder;
             Get<TextBox>("tbSize").Text = s.ImageSize.ToString();
             Get<TextBox>("tbCreator").Text = s.CreatorValue;
@@ -370,6 +371,7 @@ namespace RevoBIM.UI.FamilyThumbnail
             string name = Get<TextBox>("tbViewName").Text.Trim();
             if (name.Length == 0) problems.Add("Thumbnail View Name cannot be empty");
             else result.ViewName = name;
+            result.CompanyPrefix = Get<TextBox>("tbCompanyPrefix").Text.Trim();
             result.ExportFolder = Get<TextBox>("tbFolder").Text.Trim();
             int size;
             if (int.TryParse(Get<TextBox>("tbSize").Text.Trim(), out size) && size >= 128 && size <= 4096) result.ImageSize = size;

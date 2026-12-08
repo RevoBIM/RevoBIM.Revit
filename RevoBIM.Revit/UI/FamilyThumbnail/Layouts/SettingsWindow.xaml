@@ -145,7 +145,29 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
-                        <Border Grid.Row="0" Style="{DynamicResource CardBorder}" Margin="0,0,0,10">
+                        <StackPanel Grid.Row="0">
+                        <Border Style="{DynamicResource CardBorder}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="4" Height="16" CornerRadius="2" Background="{DynamicResource bGreen}" Margin="0,0,8,0"/>
+                                    <TextBlock Text="Company Family Prefix" FontWeight="SemiBold" FontSize="14"/>
+                                </StackPanel>
+                                <Grid Margin="0,10,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="170"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Company family prefix" VerticalAlignment="Center"/>
+                                    <TextBox x:Name="tbCompanyPrefix" Grid.Column="1" Width="120" HorizontalAlignment="Left"
+                                             ToolTip="For example BGL_   Blank: no check"/>
+                                    <TextBlock Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12"
+                                               Foreground="{DynamicResource bMuted}"
+                                               Text="Family Harvester lists a family whose name does not start with this under Review, in red, and leaves it out unless you tick it."/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{DynamicResource CardBorder}" Margin="0,0,0,10">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal">
                                     <Border Width="4" Height="16" CornerRadius="2" Background="{DynamicResource bBlue}" Margin="0,0,8,0"/>
@@ -185,6 +207,7 @@
                                 </Grid>
                             </StackPanel>
                         </Border>
+                        </StackPanel>
 
                         <Border Grid.Row="1" Style="{DynamicResource CardBorder}" Margin="0,0,0,10">
                             <StackPanel>

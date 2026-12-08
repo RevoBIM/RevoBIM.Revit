@@ -37,7 +37,7 @@ namespace RevoBIM.UI.FamilyHarvester
 
             Get<TextBox>("tbRepoPath").Text = settings.RepositoryPath ?? "";
             Get<TextBox>("tbDeletePercent").Text = Math.Round(settings.LargeDeleteFraction * 100).ToString(CultureInfo.InvariantCulture);
-            Get<TextBox>("tbCompanyPrefix").Text = settings.CompanyPrefix ?? "";
+            Get<TextBox>("tbCompanyPrefix").Text = thumb.CompanyPrefix ?? "";
             Get<TextBox>("tbExcludePrefix").Text = settings.ExcludePrefix ?? "";
             Get<TextBox>("tbCreator").Text = thumb.CreatorValue;
             Get<TextBox>("tbParamCreator").Text = thumb.ParamCreator;
@@ -136,13 +136,13 @@ namespace RevoBIM.UI.FamilyHarvester
 
             settings.RepositoryPath = repo;
             settings.LargeDeleteFraction = percent / 100.0;
-            settings.CompanyPrefix = companyPrefix;
             settings.ExcludePrefix = excludePrefix;
             settings.Save();
 
             try
             {
                 FtSettings thumb = FtSettings.Load(); // fresh, so only these fields change
+                thumb.CompanyPrefix = companyPrefix;
                 thumb.CreatorValue = Get<TextBox>("tbCreator").Text.Trim();
                 thumb.ParamCreator = creator;
                 thumb.ParamRevision = revision;

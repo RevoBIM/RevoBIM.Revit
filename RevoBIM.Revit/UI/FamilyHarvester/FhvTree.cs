@@ -90,6 +90,19 @@ namespace RevoBIM.UI.FamilyHarvester
             if (value) ExpandAll(true);
         }
 
+        /// <summary>The Review heading's text, e.g. "Review - no BGL_ prefix".</summary>
+        public string ReviewLabel { get; set; } = "Review";
+        /// <summary>Hide the Review group (families without the company prefix).</summary>
+        public bool HideReview { get; private set; }
+
+        public void SetHideReview(bool value, string search)
+        {
+            HideReview = value;
+            Rebuild(search);
+        }
+
+        public int ReviewCount { get { return families.Count(f => f.OffPrefix); } }
+
         private bool Match(SourceFamily f)
         {
             if (OnlyTicked && !tickedShown.Contains(f)) return false;
@@ -115,9 +128,19 @@ namespace RevoBIM.UI.FamilyHarvester
             {
                 tree.Items.Clear();
                 rows.Clear();
+                // Families without the company prefix: their own group, first and in red, never ticked by All.
+                List<SourceFamily> review = HideReview ? new List<SourceFamily>() : families.Where(f => f.OffPrefix && Match(f)).ToList();
+                if (review.Count > 0)
+                {
+                    TreeViewItem r = MakeReview(review);
+                    foreach (TreeViewItem category in Categories(review)) r.Items.Add(category);
+                    r.IsExpanded = term.Length > 0;
+                    tree.Items.Add(r);
+                    shown++;
+                }
                 foreach (string disc in TsCore.Disciplines)
                 {
-                    List<SourceFamily> mine = families.Where(f => f.Disciplines.Contains(disc) && Match(f)).ToList();
+                    List<SourceFamily> mine = families.Where(f => !f.OffPrefix && f.Disciplines.Contains(disc) && Match(f)).ToList();
                     if (mine.Count == 0) continue;
                     List<SourceFamily> normal = mine.Where(f => !f.IsSystem).ToList();
                     List<SourceFamily> system = mine.Where(f => f.IsSystem).ToList();
@@ -185,6 +208,21 @@ namespace RevoBIM.UI.FamilyHarvester
             return item;
         }
 
+        private TreeViewItem MakeReview(List<SourceFamily> review)
+        {
+            var item = new TreeViewItem { Margin = new Thickness(0, 4, 0, 2) };
+            var panel = new StackPanel { Orientation = Orientation.Horizontal };
+            panel.Children.Add(Symbol("M 8,1 L 15.5,14.5 L 0.5,14.5 Z M 7.2,6 L 8.8,6 L 8.5,10.5 L 7.5,10.5 Z M 7.3,11.5 L 8.7,11.5 L 8.7,13 L 7.3,13 Z", "bRed", 16));
+            var text = new TextBlock { Text = ReviewLabel, FontSize = 14.5, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
+            text.SetResourceReference(TextBlock.ForegroundProperty, "bRed");
+            panel.Children.Add(text);
+            var row = new Row { Items = review, All = review };
+            item.Header = MakeHeader(item, row, panel, review.Count + (review.Count == 1 ? " family" : " families") + " - not ticked by All", State(row), true,
+                "Families whose name does not start with the company family prefix (the gear, General Settings). Not harvested unless you tick them.",
+                "bRed");
+            return item;
+        }
+
         private TreeViewItem MakeSystemFolder(List<SourceFamily> system)
         {
             var item = new TreeViewItem { Margin = new Thickness(0, 2, 0, 0) };
@@ -213,10 +251,10 @@ namespace RevoBIM.UI.FamilyHarvester
             }
             else if (f.OffPrefix)
             {
-                extra = "no company prefix  |  " + extra;
-                tip = "Its name does not start with the company prefix (Setup). It is flagged in the review and only exported if you tick it there.\n" + f.RelativePath;
+                tip = "Its name does not start with the company family prefix. Review it; it is only exported if you tick it.\n" + f.RelativePath;
+                name.SetResourceReference(TextBlock.ForegroundProperty, "bRed");
             }
-            item.Header = MakeHeader(item, row, name, extra, f.Checked, false, tip, f.OffPrefix ? "bOrange" : "bMuted");
+            item.Header = MakeHeader(item, row, name, extra, f.Checked, false, tip, f.OffPrefix ? "bRed" : "bMuted");
             if (f.Excluded) row.Check.IsEnabled = false;
             return item;
         }
@@ -350,7 +388,7 @@ namespace RevoBIM.UI.FamilyHarvester
         {
             foreach (SourceFamily f in Shown())
             {
-                if (value && (f.IsSystem || f.Excluded)) continue;
+                if (value && (f.IsSystem || f.Excluded || f.OffPrefix)) continue;
                 f.Checked = value;
             }
             RefreshStates();

@@ -37,6 +37,8 @@ namespace RevoBIM.Tools.FamilyThumbnail
     public sealed class FtSettings
     {
         public string ViewName = "Thumbnail View";
+        /// <summary>The company's family name prefix. Family Harvester sets a family without it aside for review. Blank: no check.</summary>
+        public string CompanyPrefix = "BGL_";
         public bool ExportImages = true;
         public string FitMode = "resize";
         public string ExportFolder = "";
@@ -201,6 +203,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
                         case "fit_mode": if (InList(FtCore.FitModes, value)) s.FitMode = value; break;
                         case "theme_mode": if (value == "auto" || value == "dark" || value == "light") s.ThemeMode = value; break;
                         case "view_name": s.ViewName = value; break;
+                        case "company_prefix": s.CompanyPrefix = (value ?? "").Trim(); break;
                         case "export_folder": s.ExportFolder = value; break;
                         case "param_creator": s.ParamCreator = value; break;
                         case "param_revision": s.ParamRevision = value; break;
@@ -236,6 +239,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
             var lines = new List<string> { "settings_version=" + SettingsVersion };
             Action<string, object> add = (k, v) => lines.Add(k + "=" + Convert.ToString(v, CultureInfo.InvariantCulture));
             add("view_name", ViewName);
+            add("company_prefix", CompanyPrefix);
             add("fit_mode", FitMode);
             add("export_folder", ExportFolder);
             add("image_format", ImageFormat);

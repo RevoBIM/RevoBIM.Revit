@@ -93,6 +93,18 @@ namespace RevoBIM.UI.FamilyHarvester
             Get<Button>("btnNone").Click += (a, b) => tree.SetVisible(false);
             Get<Button>("btnExpand").Click += (a, b) => tree.ExpandAll(true);
             Get<Button>("btnCollapse").Click += (a, b) => tree.ExpandAll(false);
+            Get<Button>("btnReview").Click += (a, b) =>
+            {
+                tree.SetHideReview(!tree.HideReview, search.Text);
+                ShowReviewButton();
+            };
+            var quiet = Get<CheckBox>("cbQuiet");
+            quiet.IsChecked = !session.Settings.ShowRevitPrompts;
+            quiet.Click += (a, b) =>
+            {
+                session.Settings.ShowRevitPrompts = quiet.IsChecked != true;
+                session.Settings.Save();
+            };
             Get<Button>("btnTicked").Click += (a, b) =>
             {
                 tree.SetOnlyTicked(!tree.OnlyTicked, search.Text);
@@ -111,7 +123,9 @@ namespace RevoBIM.UI.FamilyHarvester
                 closeWhenStopped = true;
                 SetStatus("Stopping after the current family, then closing...", "bOrange");
             };
+            SetReviewLabel();
             tree.SetFamilies(session.Sources, "");
+            ShowReviewButton();
             ShowRepo();
             ShowPage(false);
         }
@@ -124,6 +138,34 @@ namespace RevoBIM.UI.FamilyHarvester
             bool dark = IsDark();
             Win.Resources["bPurple"] = FtUi.BrushFromHex(dark ? "#B48EF0" : "#7A4FC4");
             Win.Resources["bTeal"] = FtUi.BrushFromHex(dark ? "#3FC1C9" : "#17858C");
+        }
+
+        private void SetReviewLabel()
+        {
+            string prefix = session.Thumbnail.CompanyPrefix;
+            tree.ReviewLabel = string.IsNullOrEmpty(prefix) ? "Review" : "Review - no " + prefix + " prefix";
+        }
+
+        /// <summary>The Hide review button is only there when some family lacks the company prefix.</summary>
+        private void ShowReviewButton()
+        {
+            var button = Get<Button>("btnReview");
+            button.Visibility = tree.ReviewCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+            button.Content = tree.HideReview ? "Show review" : "Hide review";
+        }
+
+        /// <summary>After the company prefix or the never-harvest prefix may have changed: flags again, list again.</summary>
+        private void RefreshNaming()
+        {
+            session.ApplyNaming();
+            SetReviewLabel();
+            tree.SetFamilies(session.Sources, Get<System.Windows.Controls.TextBox>("tbSearch").Text);
+            ShowReviewButton();
+            if (onPlanPage)
+            {
+                if (tree.Ticked == 0 || !Rebuild()) ShowPage(false);
+            }
+            else OnTicksChanged();
         }
 
         private void ShowRepo()
@@ -151,7 +193,7 @@ namespace RevoBIM.UI.FamilyHarvester
             Get<TextBlock>("tbTicked").Text = ticked + " of " + tree.Total + " families ticked"
                 + (system > 0 ? "   |   " + system + " in System Families folders, left out by All" : "")
                 + (session.Sources.Any(s => s.Excluded) ? "   |   " + session.Sources.Count(s => s.Excluded) + " excluded (" + session.Settings.ExcludePrefix + ")" : "")
-                + (session.Sources.Any(s => s.OffPrefix) ? "   |   " + session.Sources.Count(s => s.OffPrefix) + " without " + session.Settings.CompanyPrefix : "");
+                + (session.Sources.Any(s => s.OffPrefix) ? "   |   " + session.Sources.Count(s => s.OffPrefix) + " without " + session.Thumbnail.CompanyPrefix : "");
             Get<Button>("btnCompare").IsEnabled = ticked > 0;
             if (onPlanPage) return;
             SetStatus(tree.Total == 0 ? "This model has no editable loadable families."
@@ -194,7 +236,8 @@ namespace RevoBIM.UI.FamilyHarvester
             // Every ticked family is listed, also the ones the repository already has unchanged (not ticked here, so tick one
             // to overwrite it), and every file that would be deleted. Families not ticked on the first page are not listed.
             foreach (PlanItem item in plan.Items.Where(i => i.Source == null || i.Source.Checked)
-                         .OrderBy(i => Rank(i.Action)).ThenBy(i => i.RelativePath, StringComparer.OrdinalIgnoreCase))
+                         .OrderBy(i => i.Source != null && i.Source.OffPrefix ? 0 : 1) // review rows first
+                         .ThenBy(i => Rank(i.Action)).ThenBy(i => i.RelativePath, StringComparer.OrdinalIgnoreCase))
                 AddRow(list, item);
 
             ShowRepo();
@@ -226,7 +269,7 @@ namespace RevoBIM.UI.FamilyHarvester
             int same = rows.Count(r => r.WasUnchanged && !r.OffPrefix && !r.Include);
             int flagged = rows.Count(r => r.OffPrefix && !r.Include);
             string held = (same > 0 ? " " + same + " already in the repository; tick to overwrite." : "")
-                          + (flagged > 0 ? " " + flagged + " without the " + session.Settings.CompanyPrefix + " prefix; tick to export." : "");
+                          + (flagged > 0 ? " " + flagged + " without the " + session.Thumbnail.CompanyPrefix + " prefix; tick to export." : "");
             SetStatus(work.Count == 0
                 ? "Nothing ticked to do." + (held.Length > 0 ? held : " Tick a family in the list to overwrite its file.")
                 : work.Count + " change(s) ticked." + held + " Review, then Synchronise.", flagged > 0 ? "bOrange" : "bMuted");
@@ -304,7 +347,7 @@ namespace RevoBIM.UI.FamilyHarvester
             {
                 IsChecked = row.Include,
                 VerticalAlignment = VerticalAlignment.Center,
-                ToolTip = offPrefix ? "This family's name does not start with the company prefix " + session.Settings.CompanyPrefix + ". Tick to export it anyway"
+                ToolTip = offPrefix ? "This family's name does not start with the company prefix " + session.Thumbnail.CompanyPrefix + ". Tick to export it anyway"
                     : unchanged ? "Already in the repository as it is in the model. Tick to overwrite it anyway"
                     : item.Action == PlanAction.Delete ? "Untick to keep this file" : "Untick to leave this family out of this run",
             };
@@ -378,7 +421,7 @@ namespace RevoBIM.UI.FamilyHarvester
                 default: action = "Same - tick to overwrite"; break;
             }
             if (!string.IsNullOrEmpty(item.Reason) && item.Reason != "Overwrite") action += ": " + item.Reason;
-            if (row.OffPrefix) action = row.Include ? action + " (no prefix)" : "No prefix - tick to export";
+            if (row.OffPrefix) action = row.Include ? "Review: " + action : "Review - tick to export";
             string[] texts =
             {
                 item.Source != null ? item.Source.Category : "", item.Source != null ? item.Source.Name : NotInModel,
@@ -391,7 +434,7 @@ namespace RevoBIM.UI.FamilyHarvester
                 row.Texts[i].ToolTip = string.IsNullOrEmpty(tips[i] ?? texts[i]) ? null : tips[i] ?? texts[i];
             }
             row.Glyph.Text = GlyphOf(item.Action);
-            row.Border.Opacity = row.Include || item.Status != ItemStatus.Pending ? 1.0 : 0.6;
+            row.Border.Opacity = row.Include || row.OffPrefix || item.Status != ItemStatus.Pending ? 1.0 : 0.6; // review rows stay full red
 
             string key = item.Status == ItemStatus.Working ? "bSelect" : item.Status == ItemStatus.Done ? "bGreen"
                 : item.Status == ItemStatus.Failed ? "bRed" : "bField";
@@ -401,7 +444,7 @@ namespace RevoBIM.UI.FamilyHarvester
             {
                 if (coloured) block.Foreground = Brushes.White;
                 else if (block.Text == NotThere || block.Text == NotInModel) block.SetResourceReference(TextBlock.ForegroundProperty, "bMuted");
-                else if (row.OffPrefix && ReferenceEquals(block, row.Texts[5])) block.SetResourceReference(TextBlock.ForegroundProperty, "bOrange");
+                else if (row.OffPrefix) block.SetResourceReference(TextBlock.ForegroundProperty, "bRed");
                 else block.ClearValue(TextBlock.ForegroundProperty);
                 block.FontWeight = item.Status == ItemStatus.Working || item.Status == ItemStatus.Done ? FontWeights.SemiBold : FontWeights.Normal;
             }
@@ -445,6 +488,7 @@ namespace RevoBIM.UI.FamilyHarvester
             FtFlow.OpenSettings(Uiapp, Win); // modal: returns when Family Thumbnail's Settings window closes
             session.ReloadThumbnailSettings();
             FhvCore.Log("thumbnail settings reloaded from the harvester window");
+            if (!finished) RefreshNaming(); // the company family prefix is on its General Settings tab
             if (!finished) SetStatus("Thumbnail settings reloaded", "bMuted");
         }
 
@@ -472,13 +516,8 @@ namespace RevoBIM.UI.FamilyHarvester
                 session.ReloadThumbnailSettings();
                 session.Scan();
                 foreach (SourceFamily s in session.Sources) s.Checked = !s.Excluded && ticked.Contains(s.Name);
-                tree.SetFamilies(session.Sources, Get<System.Windows.Controls.TextBox>("tbSearch").Text);
                 ShowRepo();
-                if (onPlanPage)
-                {
-                    if (tree.Ticked == 0 || !Rebuild()) ShowPage(false);
-                }
-                else OnTicksChanged();
+                RefreshNaming();
             }
             catch (Exception err)
             {
@@ -546,7 +585,7 @@ namespace RevoBIM.UI.FamilyHarvester
 
             try
             {
-                session.BeginRun();
+                session.BeginRun(Get<CheckBox>("cbQuiet").IsChecked == true);
             }
             catch (Exception err)
             {
@@ -558,6 +597,7 @@ namespace RevoBIM.UI.FamilyHarvester
             running = true;
             foreach (string name in new[] { "btnSync", "btnSetup", "btnSettings", "btnBack" }) Get<Button>(name).IsEnabled = false;
             Get<CheckBox>("cbForceAll").IsEnabled = false;
+            Get<CheckBox>("cbQuiet").IsEnabled = false;
             foreach (Row row in rows) row.Check.IsEnabled = false;
             Get<Button>("btnClose").Content = "Stop";
             SetProgress();

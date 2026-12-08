@@ -169,7 +169,10 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
+                    <Button x:Name="btnReview" Grid.Column="6" Content="Hide review" Width="112" Margin="6,0,0,0"
+                            ToolTip="Hide or show the Review group: families whose name does not start with the company family prefix"/>
                     <Button x:Name="btnTicked" Grid.Column="5" Content="Ticked" Width="92" Margin="6,0,0,0"
                             ToolTip="Show only the ticked families, in their groups. Press again to show them all"/>
                     <TextBox x:Name="tbSearch" Grid.Column="0" Margin="0,0,8,0" ToolTip="Search category or family"/>
@@ -201,6 +204,7 @@
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
@@ -236,6 +240,8 @@
                     </StackPanel>
                     <CheckBox x:Name="cbShowUnchanged" Grid.Column="1" Content="Show unchanged" VerticalAlignment="Center" Margin="0,0,18,0" IsChecked="True"
                               ToolTip="List the ticked families that are already in the repository as they are in the model. Tick one in the list to overwrite it anyway"/>
+                    <CheckBox x:Name="cbQuiet" Grid.Column="3" Content="Suppress Revit prompts" VerticalAlignment="Center" Margin="18,0,0,0" IsChecked="True"
+                              ToolTip="Answer Revit's own messages during the run (remove references, delete constraints, warnings) with their default, so the run does not stop at each one. Every one answered is written to the debug log and noted on the family's row"/>
                     <CheckBox x:Name="cbForceAll" Grid.Column="2" Content="Overwrite all" VerticalAlignment="Center"
                               ToolTip="Overwrite every ticked family (patch version bump). Use after geometry-only edits, which the comparison cannot see"/>
                 </Grid>
