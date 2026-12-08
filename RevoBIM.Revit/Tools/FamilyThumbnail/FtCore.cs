@@ -13,7 +13,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
     /// </summary>
     public static class FtCore
     {
-        public const string Version = "1.6.0";
+        public const string Version = "1.6.1";
         public const string ToolName = "Family Thumbnail";
 
         // ---- choices shown in the UI ------------------------------------------------------------------
@@ -66,9 +66,32 @@ namespace RevoBIM.Tools.FamilyThumbnail
             new KeyValuePair<string, string[]>("hide_ref_planes", new[] { "OST_CLines" }),
             new KeyValuePair<string, string[]>("hide_text_notes", new[] { "OST_TextNotes" }),
             new KeyValuePair<string, string[]>("hide_invisible_lines", new[] { "OST_InvisibleLines" }),
-            new KeyValuePair<string, string[]>("hide_flip_controls", new[] { "OST_Controls", "OST_FlipControls" }),
-            new KeyValuePair<string, string[]>("hide_room_calc_points", new[] { "OST_RoomCalculationPoint", "OST_RoomCalculationPoints" }),
+            new KeyValuePair<string, string[]>("hide_flip_controls", new[] { "OST_IOSFlipControl", "OST_Controls", "OST_FlipControls" }),
+            new KeyValuePair<string, string[]>("hide_room_calc_points", new[] { "OST_IOSRoomCalculationPoint", "OST_RoomCalculationPoint", "OST_RoomCalculationPoints" }),
             new KeyValuePair<string, string[]>("hide_connectors", new[] { "OST_ConnectorElem", "OST_ConnectorElements" }),
+        };
+
+        /// <summary>
+        /// More categories hidden with a setting, each its own category (not alternatives): the red, green and blue axis lines
+        /// a connector is drawn with are subcategories that the connector category alone does not switch off.
+        /// </summary>
+        public static readonly KeyValuePair<string, string[]>[] ExtraHideCategories =
+        {
+            new KeyValuePair<string, string[]>("hide_connectors",
+                new[] { "OST_ConnectorElemXAxis", "OST_ConnectorElemYAxis", "OST_ConnectorElemZAxis" }),
+            new KeyValuePair<string, string[]>("hide_ref_points",
+                new[] { "OST_ReferencePoints_Points", "OST_ReferencePoints_Planes", "OST_ReferencePoints_Lines" }),
+        };
+
+        /// <summary>Elements hidden one by one with a setting, by Revit API class name (looked up at call time): the category switch alone is not always enough.</summary>
+        public static readonly KeyValuePair<string, string>[] HideClasses =
+        {
+            new KeyValuePair<string, string>("hide_flip_controls", "Autodesk.Revit.DB.Control"),
+            new KeyValuePair<string, string>("hide_room_calc_points", "Autodesk.Revit.DB.SpatialElementCalculationLocation"),
+            new KeyValuePair<string, string>("hide_ref_planes", "Autodesk.Revit.DB.ReferencePlane"),
+            new KeyValuePair<string, string>("hide_ref_points", "Autodesk.Revit.DB.ReferencePoint"),
+            new KeyValuePair<string, string>("hide_dimensions", "Autodesk.Revit.DB.Dimension"),
+            new KeyValuePair<string, string>("hide_text_notes", "Autodesk.Revit.DB.TextNote"),
         };
 
         /// <summary>Host categories hidden element by element (the family's own host wall, floor, ceiling or roof).</summary>

@@ -433,6 +433,144 @@ namespace RevoBIM.Tools.FamilyThumbnail
             }
         }
 
+        /// <summary>Hides one category (the first member name this release has) and records what happened for the debug log.</summary>
+        private static void HideCategory(View view, string[] names, List<string> notes, List<string> log)
+        {
+            ElementId categoryId = BuiltInCategoryId(names);
+            if (categoryId == null)
+            {
+                log.Add(names[0] + " not in this release");
+                return;
+            }
+            string name = FtCore.EnumMember<BuiltInCategory>(names).ToString();
+            try
+            {
+                if (!view.CanCategoryBeHidden(categoryId)) log.Add(name + " cannot be hidden here");
+                else if (view.GetCategoryHidden(categoryId)) log.Add(name + " already hidden");
+                else
+                {
+                    view.SetCategoryHidden(categoryId, true);
+                    log.Add(name + " hidden");
+                }
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("hide category " + name, err);
+                log.Add(name + " failed");
+                notes.Add("could not hide " + name);
+            }
+        }
+
+        private static string ShortName(string className)
+        {
+            return className.Substring(className.LastIndexOf('.') + 1) + " elements";
+        }
+
+        /// <summary>Every element of a Revit API class given by name; none when this release has no such class.</summary>
+        private static List<ElementId> IdsOfClass(Document doc, string className)
+        {
+            var ids = new List<ElementId>();
+            try
+            {
+                Type type = typeof(Element).Assembly.GetType(className, false);
+                if (type == null || !typeof(Element).IsAssignableFrom(type)) return ids;
+                foreach (Element element in new FilteredElementCollector(doc).OfClass(type)) ids.Add(element.Id);
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("ids_of_class " + className, err);
+            }
+            return ids;
+        }
+
+        private static List<ElementId> ReferenceLineIds(Document doc)
+        {
+            var ids = new List<ElementId>();
+            try
+            {
+                foreach (Element element in new FilteredElementCollector(doc).OfClass(typeof(CurveElement)))
+                {
+                    var curve = element as ModelCurve;
+                    if (curve != null && curve.IsReferenceLine) ids.Add(element.Id);
+                }
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("reference_line_ids", err);
+            }
+            return ids;
+        }
+
+        /// <summary>What the view is showing, counted by class and category, for the debug log.</summary>
+        private static string Census(Document doc, View view)
+        {
+            var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (Element element in new FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType())
+            {
+                string category = "";
+                try { category = element.Category == null ? "no category" : element.Category.Name; }
+                catch (Exception) { category = "?"; }
+                string key = element.GetType().Name + " [" + category + "]";
+                int n;
+                counts.TryGetValue(key, out n);
+                counts[key] = n + 1;
+            }
+            var parts = new List<string>();
+            foreach (KeyValuePair<string, int> pair in counts) parts.Add(pair.Key + " x" + pair.Value);
+            return parts.Count == 0 ? "nothing" : string.Join(", ", parts.ToArray());
+        }
+
+        /// <summary>True for what never belongs in a thumbnail whatever its category says.</summary>
+        private static bool IsClutter(Element element)
+        {
+            if (element is ConnectorElement || element is ReferencePlane || element is ReferencePoint || element is Dimension
+                || element is TextNote || element is Level || element is Grid) return true;
+            string name = element.GetType().Name;
+            if (name == "Control" || name == "SpatialElementCalculationLocation" || name == "SpatialElementCalculationPoint"
+                || name == "SpatialElementFromToCalculationPoints") return true;
+            var curve = element as ModelCurve;
+            if (curve != null && curve.IsReferenceLine) return true;
+            Category category = element.Category;
+            if (category == null) return false; // unknown: listed in the log, left alone
+            return category.CategoryType != CategoryType.Model;
+        }
+
+        /// <summary>
+        /// The last pass, when every annotation switch in Settings is on: whatever the view still shows that is not model
+        /// geometry (anything in an annotation or internal category, connectors, controls, calculation points, reference
+        /// elements) is hidden one by one. The debug log gets what the view showed before and what it shows after, so a
+        /// thumbnail that is still cluttered can be traced to the element that is drawing.
+        /// </summary>
+        private static void SweepClutter(Document doc, View view, FtSettings s, List<string> notes)
+        {
+            try
+            {
+                doc.Regenerate();
+                FtCore.Log("view shows before the sweep: " + Census(doc, view));
+                if (!s.HidesAllAnnotation()) return;
+                var ids = new List<ElementId>();
+                foreach (Element element in new FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType())
+                {
+                    try
+                    {
+                        if (IsClutter(element)) ids.Add(element.Id);
+                    }
+                    catch (Exception err)
+                    {
+                        FtCore.Swallowed("sweep_clutter.item", err);
+                    }
+                }
+                if (ids.Count == 0) return;
+                HideElements(doc, view, ids, "leftover non-model elements", notes);
+                doc.Regenerate();
+                FtCore.Log("view shows after the sweep: " + Census(doc, view));
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("sweep_clutter", err);
+            }
+        }
+
         /// <summary>Everything here happens inside the caller's transaction: rolled back after the export, kept by BakePreview.</summary>
         public static void ApplyAppearance(Document doc, View view, FtSettings s, FtAppearance appearance, bool is3d, List<string> notes)
         {
@@ -454,25 +592,21 @@ namespace RevoBIM.Tools.FamilyThumbnail
             TryStep("view scale not applied", () => view.Scale = appearance.Scale, notes);
             TryStep("crop region not hidden", () => view.CropBoxVisible = false, notes);
 
+            var categoryLog = new List<string>();
             foreach (KeyValuePair<string, string[]> rule in FtCore.HideRules)
+                if (s.HideFlag(rule.Key)) HideCategory(view, rule.Value, notes, categoryLog);
+            foreach (KeyValuePair<string, string[]> rule in FtCore.ExtraHideCategories)
             {
                 if (!s.HideFlag(rule.Key)) continue;
-                ElementId categoryId = BuiltInCategoryId(rule.Value);
-                if (categoryId == null)
-                {
-                    FtCore.Log("category not in this release: " + rule.Value[0]);
-                    continue;
-                }
-                try
-                {
-                    if (view.CanCategoryBeHidden(categoryId) && !view.GetCategoryHidden(categoryId)) view.SetCategoryHidden(categoryId, true);
-                }
-                catch (Exception err)
-                {
-                    FtCore.Swallowed("hide category " + rule.Value[0], err);
-                    notes.Add("could not hide " + rule.Value[0]);
-                }
+                foreach (string name in rule.Value) HideCategory(view, new[] { name }, notes, categoryLog);
             }
+            FtCore.Log("categories: " + string.Join(", ", categoryLog.ToArray()));
+
+            // The same things again one by one: a category that cannot be switched off in a family view (flip controls, the
+            // room calculation point) still has elements that can be hidden.
+            foreach (KeyValuePair<string, string> rule in FtCore.HideClasses)
+                if (s.HideFlag(rule.Key)) HideElements(doc, view, IdsOfClass(doc, rule.Value), ShortName(rule.Value), notes);
+            if (s.HideRefLines) HideElements(doc, view, ReferenceLineIds(doc), "reference lines", notes);
 
             if (s.HideVoids) HideElements(doc, view, VoidIds(doc), "void elements", notes);
             if (s.HideHost) HideElements(doc, view, HostIds(doc), "host elements", notes);
@@ -482,6 +616,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
 
             var view3d = view as View3D;
             if (is3d && view3d != null) TidyView3D(view3d, s);
+            if (is3d && view3d != null) SweepClutter(doc, view, s, notes);
             if (s.Gradient && is3d && view3d != null)
             {
                 int sr, sg, sb, hr, hg, hb, gr, gg, gb;

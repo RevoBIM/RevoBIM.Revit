@@ -350,6 +350,11 @@
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
                         </Trigger>
+                        <!-- partly ticked (a heading with some of its rows ticked): the same tick in grey -->
+                        <Trigger Property="IsChecked" Value="{x:Null}">
+                            <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="Tick" Property="Stroke" Value="{DynamicResource bMuted}"/>
+                        </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource bBlue}"/>
                         </Trigger>

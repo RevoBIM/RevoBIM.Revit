@@ -48,7 +48,8 @@ namespace RevoBIM.UI.FamilyHarvester
         private sealed class Row
         {
             public SourceFamily Family;       // a family row
-            public List<SourceFamily> Items;  // what a heading shows a state for and ticks (a discipline: its non-system families)
+            public List<SourceFamily> Items;  // what a heading ticks (a discipline: its non-system families)
+            public List<SourceFamily> All;    // everything under the heading: one tick anywhere in it shows as a grey tick
             public bool Lazy;                 // a category whose family rows are made when it is opened
             public CheckBox Check;
         }
@@ -77,8 +78,21 @@ namespace RevoBIM.UI.FamilyHarvester
         public int Total { get { return families.Count; } }
         public int Ticked { get { return families.Count(f => f.Checked); } }
 
+        /// <summary>Show only the ticked families, in their groups. Taken when it is switched on: a row unticked after that stays until the next rebuild.</summary>
+        public bool OnlyTicked { get; private set; }
+        private HashSet<SourceFamily> tickedShown = new HashSet<SourceFamily>();
+
+        public void SetOnlyTicked(bool value, string search)
+        {
+            OnlyTicked = value;
+            tickedShown = new HashSet<SourceFamily>(families.Where(f => f.Checked));
+            Rebuild(search);
+            if (value) ExpandAll(true);
+        }
+
         private bool Match(SourceFamily f)
         {
+            if (OnlyTicked && !tickedShown.Contains(f)) return false;
             return term.Length == 0 || Has(f.Name) || Has(f.Category);
         }
 
@@ -117,7 +131,7 @@ namespace RevoBIM.UI.FamilyHarvester
                         folder.IsExpanded = term.Length > 0;
                         d.Items.Add(folder);
                     }
-                    d.IsExpanded = true; // the categories are in view from the start, as in the Transfer Single list
+                    d.IsExpanded = term.Length > 0; // closed to start with; a search opens what it found
                     tree.Items.Add(d);
                     shown++;
                 }
@@ -126,7 +140,9 @@ namespace RevoBIM.UI.FamilyHarvester
             {
                 updating = false;
             }
-            emptyLabel.Text = families.Count == 0 ? "This model has no editable loadable families." : "Nothing matches that search.";
+            emptyLabel.Text = families.Count == 0 ? "This model has no editable loadable families."
+                : OnlyTicked && tickedShown.Count == 0 ? "Nothing is ticked."
+                : "Nothing matches that search.";
             emptyLabel.Visibility = shown == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -137,9 +153,9 @@ namespace RevoBIM.UI.FamilyHarvester
             {
                 List<SourceFamily> items = group.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
                 var item = new TreeViewItem();
-                var row = new Row { Items = items };
+                var row = new Row { Items = items, All = items };
                 item.Header = MakeHeader(item, row, new TextBlock { Text = group.Key, TextTrimming = TextTrimming.CharacterEllipsis },
-                    items.Count.ToString(), State(items), true, group.Key);
+                    items.Count.ToString(), State(row), true, group.Key);
                 // a search that hit family names (not the category) opens the category on its matches
                 if (term.Length > 0 && !Has(group.Key))
                 {
@@ -163,7 +179,8 @@ namespace RevoBIM.UI.FamilyHarvester
             KeyValuePair<string, string> icon;
             if (DisciplineIcons.TryGetValue(disc, out icon)) panel.Children.Add(Symbol(icon.Key, icon.Value, 16));
             panel.Children.Add(new TextBlock { Text = disc, FontSize = 14.5, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
-            item.Header = MakeHeader(item, new Row { Items = ticks }, panel, all.Count + (all.Count == 1 ? " family" : " families"), State(ticks), true,
+            var row = new Row { Items = ticks, All = all };
+            item.Header = MakeHeader(item, row, panel, all.Count + (all.Count == 1 ? " family" : " families"), State(row), true,
                 disc + ": ticks its families, not the ones in its System Families folder");
             return item;
         }
@@ -174,7 +191,8 @@ namespace RevoBIM.UI.FamilyHarvester
             var panel = new StackPanel { Orientation = Orientation.Horizontal };
             panel.Children.Add(Symbol(FolderIcon, "bMuted", 14));
             panel.Children.Add(new TextBlock { Text = FhvGroups.SystemFolder, FontStyle = FontStyles.Italic, VerticalAlignment = VerticalAlignment.Center });
-            item.Header = MakeHeader(item, new Row { Items = system }, panel, system.Count + " - not ticked by All", State(system), true,
+            var row = new Row { Items = system, All = system };
+            item.Header = MakeHeader(item, row, panel, system.Count + " - not ticked by All", State(row), true,
                 "Families that belong to Revit's system families (fittings and the like). Not harvested unless you tick them here.");
             return item;
         }
@@ -264,11 +282,14 @@ namespace RevoBIM.UI.FamilyHarvester
 
         // ---- ticking -----------------------------------------------------------------------------------
 
-        private static bool? State(List<SourceFamily> items)
+        /// <summary>
+        /// A heading's box: empty with nothing ticked under it, a full tick when everything it ticks is ticked, otherwise the
+        /// grey tick, so a closed group still shows there is something ticked inside (a system family too).
+        /// </summary>
+        private static bool? State(Row row)
         {
-            int ticked = items.Count(f => f.Checked);
-            if (ticked == 0) return false;
-            return ticked == items.Count ? (bool?)true : null;
+            if (!row.All.Any(f => f.Checked)) return false;
+            return row.Items.Count > 0 && row.Items.TrueForAll(f => f.Checked) ? (bool?)true : null;
         }
 
         private void OnToggled(object sender, RoutedEventArgs args)
@@ -297,7 +318,7 @@ namespace RevoBIM.UI.FamilyHarvester
             try
             {
                 foreach (Row r in rows.Values)
-                    r.Check.IsChecked = r.Family != null ? r.Family.Checked : State(r.Items);
+                    r.Check.IsChecked = r.Family != null ? r.Family.Checked : State(r);
             }
             finally
             {
@@ -317,7 +338,7 @@ namespace RevoBIM.UI.FamilyHarvester
             if (onChange != null) onChange();
         }
 
-        /// <summary>Expand opens every heading and category; collapse closes the categories and folders, leaving the disciplines open.</summary>
+        /// <summary>Expand opens every heading and category; collapse closes them all, back to the discipline headings.</summary>
         public void ExpandAll(bool expand)
         {
             foreach (TreeViewItem item in Walk(tree.Items).ToList())
@@ -325,7 +346,7 @@ namespace RevoBIM.UI.FamilyHarvester
                 Row row;
                 if (!rows.TryGetValue(item, out row) || row.Family != null) continue;
                 if (expand) Realise(item);
-                item.IsExpanded = expand || tree.Items.Contains(item);
+                item.IsExpanded = expand;
             }
             RefreshStates();
         }

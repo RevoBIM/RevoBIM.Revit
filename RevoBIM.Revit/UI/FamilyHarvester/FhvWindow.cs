@@ -84,6 +84,11 @@ namespace RevoBIM.UI.FamilyHarvester
             Get<Button>("btnNone").Click += (a, b) => tree.SetVisible(false);
             Get<Button>("btnExpand").Click += (a, b) => tree.ExpandAll(true);
             Get<Button>("btnCollapse").Click += (a, b) => tree.ExpandAll(false);
+            Get<Button>("btnTicked").Click += (a, b) =>
+            {
+                tree.SetOnlyTicked(!tree.OnlyTicked, search.Text);
+                Get<Button>("btnTicked").Content = tree.OnlyTicked ? "Show all" : "Ticked";
+            };
             Get<CheckBox>("cbShowUnchanged").Click += (a, b) => ApplyFilter();
             Get<CheckBox>("cbForceAll").Click += (a, b) => OnForceAll();
             Get<Button>("btnSync").Click += (a, b) => OnSync();
@@ -524,6 +529,24 @@ namespace RevoBIM.UI.FamilyHarvester
             SetStatus(summary, !manifestOk ? "bRed" : stopped || failed > 0 ? "bOrange" : "bGreen");
             FhvCore.FlushLog();
             if (closeWhenStopped) Win.Close();
+            else if (!stopped && manifestOk) OpenRepoParent();
+        }
+
+        /// <summary>After a completed run: Explorer on the folder the repository sits in, the repository selected.</summary>
+        private void OpenRepoParent()
+        {
+            try
+            {
+                string repo = (session.Settings.RepositoryPath ?? "").TrimEnd('\\', '/');
+                if (!Directory.Exists(repo)) return;
+                string parent = Path.GetDirectoryName(repo);
+                Process.Start("explorer.exe", string.IsNullOrEmpty(parent) ? "\"" + repo + "\"" : "/select,\"" + repo + "\"");
+                FhvCore.Log("opened " + (string.IsNullOrEmpty(parent) ? repo : parent));
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("harvester.open_parent", err);
+            }
         }
 
         // ---- debug -------------------------------------------------------------------------------------

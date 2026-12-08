@@ -168,7 +168,10 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
+                    <Button x:Name="btnTicked" Grid.Column="5" Content="Ticked" Width="92" Margin="6,0,0,0"
+                            ToolTip="Show only the ticked families, in their groups. Press again to show them all"/>
                     <TextBox x:Name="tbSearch" Grid.Column="0" Margin="0,0,8,0" ToolTip="Search category or family"/>
                     <TextBlock x:Name="tbSearchHint" Grid.Column="0" Text="Search category or family..." Margin="10,0,0,0" VerticalAlignment="Center"
                                IsHitTestVisible="False" Foreground="{DynamicResource bMuted}"/>

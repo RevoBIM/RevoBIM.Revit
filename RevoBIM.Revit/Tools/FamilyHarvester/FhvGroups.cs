@@ -66,7 +66,11 @@ namespace RevoBIM.Tools.FamilyHarvester
                 }
                 isSystem = (bic.Length > 0 && SystemCategories.Contains(bic)) || SystemCategories.Contains(category.Name ?? "");
             }
-            return TsCore.DisciplinesOf(category);
+            // Transfer Single lists a category that serves two disciplines (Fire Protection) under both. A harvested family
+            // has one folder, so here Mechanical & Plumbing keeps it and Electrical does not show it.
+            var disciplines = new List<string>(TsCore.DisciplinesOf(category));
+            if (disciplines.Contains(TsCore.DiscMechanical)) disciplines.Remove(TsCore.DiscElectrical);
+            return disciplines;
         }
     }
 }
