@@ -26,7 +26,9 @@ namespace RevoBIM.Catalogue
     ///   --snapshot "image.png" --repo "folder"      draw the window to an image and exit; nothing is saved
     ///       [--light] [--list] [--search "text"] [--select n] [--size 170]
     ///       [--page all | "discipline"]  (the start page without it)  [--fold]  [--wheel -3]  [--width 1320] [--height 820]
-    ///       [--name "library name"] [--logo "picture"] [--repo2 "folder"]  (a second library)  [--settings]  (the Settings window)
+    ///       [--name "library name"] [--desc "home page words"] [--logo "picture"] [--repo2 "folder"]  (a second library)
+    ///       [--settings]  (the Settings window)
+    ///   --icons "image.png"                         every category's symbol on one sheet, to check them by eye
     /// </summary>
     public static class Program
     {
@@ -51,6 +53,9 @@ namespace RevoBIM.Catalogue
             {
                 string selftest = Value(args, "--selftest");
                 if (selftest != null) return SelfTest.Run(selftest, args.Length > 2 ? args[2] : null);
+
+                string icons = Value(args, "--icons");
+                if (icons != null) return IconSheet(icons);
 
                 string snapshot = Value(args, "--snapshot");
                 if (snapshot != null) return Snapshot(args, snapshot);
@@ -124,6 +129,34 @@ namespace RevoBIM.Catalogue
             return app.Run(browser.Win);
         }
 
+        /// <summary>Every category's symbol with its name, and a few tag categories, on one sheet.</summary>
+        private static int IconSheet(string png)
+        {
+            var names = FcIcons.KnownCategories.ToList();
+            names.AddRange(new[] { "Air Terminal Tags", "Duct Accessory Tags", "Data Device Tags", "Lighting Fixture Tags", "Door Tags", "Multi-Category Tags", "Some Unknown Category" });
+            var panel = new System.Windows.Controls.WrapPanel { Width = 1500, Background = new SolidColorBrush(Color.FromRgb(0x37, 0x40, 0x51)) };
+            foreach (string name in names)
+            {
+                var cell = new System.Windows.Controls.StackPanel { Width = 125, Margin = new Thickness(0, 8, 0, 6) };
+                cell.Children.Add(FcIcons.Flat(FcIcons.Category(name), new SolidColorBrush(Color.FromRgb(0x5A, 0xAE, 0xEB)), 44));
+                cell.Children.Add(FcIcons.Flat(FcIcons.Category(name), Brushes.White, 14));
+                cell.Children.Add(new System.Windows.Controls.TextBlock
+                {
+                    Text = name, Foreground = Brushes.White, FontSize = 10.5, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(3, 3, 3, 0),
+                });
+                panel.Children.Add(cell);
+            }
+            panel.Measure(new Size(1500, double.PositiveInfinity));
+            panel.Arrange(new Rect(panel.DesiredSize));
+            panel.UpdateLayout();
+            var target = new RenderTargetBitmap(1500, (int)Math.Ceiling(panel.DesiredSize.Height), 96, 96, PixelFormats.Pbgra32);
+            target.Render(panel);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(target));
+            using (FileStream fs = File.Create(png)) encoder.Save(fs);
+            return 0;
+        }
+
         /// <summary>The real window, off screen, drawn to a PNG once its thumbnails are in. Reads only; saves nothing.</summary>
         private static int Snapshot(string[] args, string png)
         {
@@ -142,6 +175,7 @@ namespace RevoBIM.Catalogue
             {
                 if (Value(args, "--name") != null) settings.Libraries[0].Name = Value(args, "--name");
                 settings.Libraries[0].Logo = Value(args, "--logo");
+                settings.Libraries[0].Description = Value(args, "--desc");
             }
             if (Value(args, "--repo2") != null) settings.Add("Client Library", Value(args, "--repo2"));
             bool revit = args.Contains("--revit");
@@ -319,6 +353,23 @@ namespace RevoBIM.Catalogue
             Check(FcCore.DisciplineOf(hanger) == FcCore.Hangers && FcCore.DisciplineOf(seed.Families[0]) == "Mechanical & Plumbing"
                   && FcTree.DisciplineRank(FcCore.Hangers) == FcTree.DisciplineRank("Electrical") + 1,
                   "MEP Ancillary Framing shows under Hangers, after Electrical");
+
+            FamilyRecord nurse = Family("BGL_NurseCall_Point", "Mechanical & Plumbing", FcCore.NurseCallCategory, "2024");
+            Check(FcCore.DisciplineOf(nurse) == FcCore.Electrical, "Nurse Call Devices shows under Electrical, whatever folder an earlier harvest filed it under");
+
+            // no two categories share a symbol, and a tag category takes the symbol of what it tags
+            List<string> known = FcIcons.KnownCategories.ToList();
+            List<string> shared = known.GroupBy(FcIcons.Category).Where(g => g.Count() > 1).Select(g => string.Join(" = ", g)).ToList();
+            Check(known.Count > 90 && shared.Count == 0, "every category has a symbol of its own (" + known.Count + " categories" + (shared.Count == 0 ? "" : "; shared: " + string.Join("; ", shared)) + ")");
+            bool drawn = true;
+            foreach (string name in known.Concat(new[] { "Air Terminal Tags", "Duct Accessory Tags", "Wall Tags" }))
+            {
+                try { if (FcIcons.Shape(FcIcons.Category(name)).Bounds.IsEmpty) drawn = false; }
+                catch (Exception) { drawn = false; Lines.Add("      symbol does not parse: " + name); }
+            }
+            Check(drawn, "every category symbol can be drawn");
+            Check(FcIcons.Category("Air Terminal Tags") != FcIcons.Category("Air Terminals") && FcIcons.Category("Air Terminal Tags") != FcIcons.Category("Duct Accessory Tags")
+                  && FcIcons.Category("Duct Accessory Tags") != FcIcons.Category("Multi-Category Tags"), "a tag category shows what it tags");
 
             // an old manifest has none of the catalogue's fields: it still loads, everything Ungrouped
             Manifest m = CatalogueStore.Load(root);

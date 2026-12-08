@@ -343,6 +343,9 @@ namespace RevoBIM.UI.FamilyCatalogue
                 when = "   ·   updated " + harvested.ToLocalTime().ToString("d MMM yyyy");
             // the library's own name and logo head its start page
             Get<TextBlock>("tbHomeTitle").Text = library?.Name ?? "Family Library";
+            var desc = Get<TextBlock>("tbHomeDesc");
+            desc.Text = library?.Description ?? "";
+            desc.Visibility = desc.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             var logo = Get<Image>("imgHomeLogo");
             logo.Source = LogoOf(library);
             logo.Visibility = logo.Source == null ? Visibility.Collapsed : Visibility.Visible;

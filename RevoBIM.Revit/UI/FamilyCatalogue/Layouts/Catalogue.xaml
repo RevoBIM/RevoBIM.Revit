@@ -785,6 +785,7 @@
                         <Image x:Name="imgHomeLogo" MaxHeight="96" MaxWidth="380" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,12" Visibility="Collapsed"
                                RenderOptions.BitmapScalingMode="HighQuality"/>
                         <TextBlock x:Name="tbHomeTitle" Text="Family Library" FontSize="32" FontWeight="Bold" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="tbHomeDesc" FontSize="16" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="820" Margin="0,8,0,2" Visibility="Collapsed"/>
                         <TextBlock x:Name="tbHomeSub" Foreground="{DynamicResource bMuted}" FontSize="14" HorizontalAlignment="Center" TextAlignment="Center"
                                    TextWrapping="Wrap" Margin="0,6,0,0"/>
                         <Border Width="64" Height="3" CornerRadius="1.5" Background="{DynamicResource bOrange}" Margin="0,14,0,0"/>

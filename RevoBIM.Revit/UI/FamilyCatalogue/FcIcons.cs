@@ -81,6 +81,167 @@ namespace RevoBIM.UI.FamilyCatalogue
             Pair("topo", Hills), Pair("equipment", Gear),
         };
 
+        // ---- one symbol for each family category ------------------------------------------------------
+        // Every category Transfer Single files under a discipline (TsCore) has a symbol of its own here, so no two
+        // categories look alike in any tool that draws them (the Family Catalogue, Family Harvester's list). They are
+        // put together from a few plain pieces on the 16 x 16 grid; where two pieces overlap the overlap is cut out.
+
+        private static string N(double v) { return v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture); }
+        /// <summary>A rectangle.</summary>
+        private static string R(double x, double y, double w, double h) { return "M " + N(x) + "," + N(y) + " H " + N(x + w) + " V " + N(y + h) + " H " + N(x) + " Z "; }
+        /// <summary>An ellipse; a circle with one radius.</summary>
+        private static string E(double cx, double cy, double rx, double ry)
+        {
+            return "M " + N(cx - rx) + "," + N(cy) + " A " + N(rx) + "," + N(ry) + " 0 1 0 " + N(cx + rx) + "," + N(cy) + " A " + N(rx) + "," + N(ry) + " 0 1 0 " + N(cx - rx) + "," + N(cy) + " Z ";
+        }
+        private static string C(double cx, double cy, double r) { return E(cx, cy, r, r); }
+        /// <summary>A closed shape through these points ("x,y x,y ...").</summary>
+        private static string P(string points) { return "M " + points.Trim().Replace(" ", " L ") + " Z "; }
+        /// <summary>A rectangle with a rectangular hole: a frame of this thickness.</summary>
+        private static string F(double x, double y, double w, double h, double t) { return R(x, y, w, h) + R(x + t, y + t, w - 2 * t, h - 2 * t); }
+
+        private static readonly Dictionary<string, string> Exact = Build();
+
+        private static Dictionary<string, string> Build()
+        {
+            var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            // Mechanical & Plumbing
+            d["Air Terminals"] = Grille;
+            d["Duct Accessories"] = F(1, 4, 14, 8, 1.5) + P("3.6,10.4 11.6,4.9 12.4,5.6 4.4,11.1");
+            d["Duct Fittings"] = P("1,2 15,2 15,15 9,15 9,8 1,8");
+            d["Duct Insulations"] = P("1,4.5 3,2 5,4.5 7,2 9,4.5 11,2 13,4.5 15,2 15,5.5 1,5.5") + R(1, 6.8, 14, 2.4)
+                                    + P("1,10.5 15,10.5 15,14 13,11.5 11,14 9,11.5 7,14 5,11.5 3,14 1,11.5");
+            d["Duct Linings"] = F(1, 3, 14, 10, 1) + F(3.5, 5.5, 9, 5, 1);
+            d["Duct Placeholders"] = R(1, 6, 3.5, 4) + R(6.25, 6, 3.5, 4) + R(11.5, 6, 3.5, 4);
+            d["Ducts"] = Duct;
+            d["Fire Protection"] = Flame;
+            d["Flex Ducts"] = R(1, 4, 2, 8) + R(4, 2.5, 2, 11) + R(7, 4, 2, 8) + R(10, 2.5, 2, 11) + R(13, 4, 2, 8);
+            d["Mechanical Control Devices"] = C(8, 8, 7) + C(8, 8, 5.3) + P("7.2,8.5 11.6,3.8 8.8,9.5") + R(7.3, 12, 1.4, 1.2);
+            d["Mechanical Equipment"] = Gear;
+            d["Medical Equipment"] = P("6,1 10,1 10,6 15,6 15,10 10,10 10,15 6,15 6,10 1,10 1,6 6,6");
+            d["MEP Fabrication Ductwork"] = R(1, 4, 4, 8) + R(6, 4, 4, 8) + R(11, 4, 4, 8);
+            d["MEP Fabrication Ductwork Stiffeners"] = F(2, 2, 12, 12, 1.5) + P("3.5,4.6 4.6,3.5 12.5,11.4 11.4,12.5") + P("11.4,3.5 12.5,4.6 4.6,12.5 3.5,11.4");
+            d["MEP Fabrication Hangers"] = R(4, 0.3, 8, 1) + R(7.2, 1.3, 1.6, 5.7) + P("3,7 13,7 13,15 11,15 11,9 5,9 5,15 3,15");
+            d["Plumbing Equipment"] = "M 4,3.5 A 4,2 0 0 1 12,3.5 V 13 A 4,2 0 0 1 4,13 Z " + R(4, 7.4, 8, 1) + R(7, 0, 2, 1.4);
+            d["Plumbing Fixtures"] = "M 2,6 H 10 A 3,3 0 0 1 13,9 V 11 H 11 V 9 A 1,1 0 0 0 10,8 H 2 Z " + R(4.5, 2, 4, 1.5) + R(5.8, 3.5, 1.4, 2.5) + C(12, 13.7, 1.3);
+            d["Flex Pipes"] = P("1,8 4,4 8,10 12,4 15,8 15,10.5 12,6.5 8,12.5 4,6.5 1,10.5");
+            d["MEP Fabrication Pipework"] = R(1, 6, 3.5, 4) + R(5, 4.5, 1.3, 7) + R(6.8, 6, 2.4, 4) + R(9.7, 4.5, 1.3, 7) + R(11.5, 6, 3.5, 4);
+            d["Pipe Accessories"] = P("1,5 8,9 1,13") + P("15,5 8,9 15,13") + R(7.3, 3.5, 1.4, 4.6) + R(5, 2, 6, 1.5);
+            d["Pipe Fittings"] = Elbow;
+            d["Pipe Insulations"] = C(8, 8, 7) + C(8, 8, 5.3) + C(8, 8, 3.7) + C(8, 8, 1.9);
+            d["Pipe Placeholders"] = R(1, 7.2, 4, 1.6) + R(6, 7.2, 4, 1.6) + R(11, 7.2, 4, 1.6);
+            d["Pipes"] = "M 3,5 H 12 A 2,3 0 0 1 12,11 H 3 A 2,3 0 0 1 3,5 Z " + E(12, 8, 1.1, 1.8);
+            d["Sprinklers"] = R(7, 1, 2, 4) + P("3,5.5 13,5.5 11.5,7.2 4.5,7.2") + C(4, 11, 1.3) + C(8, 12.5, 1.3) + C(12, 11, 1.3);
+
+            // Hangers
+            d["MEP Ancillary Framing"] = P("2,3 14,3 14,6 12,6 12,5 4,5 4,11 12,11 12,10 14,10 14,13 2,13");
+
+            // Electrical
+            d["Audio Visual Devices"] = P("1.5,6 4.5,6 8.5,2.5 8.5,13.5 4.5,10 1.5,10") + "M 10.5,4.5 A 4,4 0 0 1 10.5,11.5 V 10 A 2.5,2.5 0 0 0 10.5,6 Z "
+                                        + "M 12.6,2.6 A 6.6,6.6 0 0 1 12.6,13.4 V 11.9 A 5.2,5.2 0 0 0 12.6,4.1 Z ";
+            d["Cable Tray Fittings"] = P("1,5 15,5 15,8 10,8 10,15 6,15 6,8 1,8") + R(3, 6, 1.6, 1) + R(11.4, 6, 1.6, 1) + R(7.2, 10, 1.6, 1) + R(7.2, 12.5, 1.6, 1);
+            d["Cable Trays"] = Tray;
+            d["Communication Devices"] = C(8, 12.6, 1.6) + "M 3.2,9.2 A 6.8,6.8 0 0 1 12.8,9.2 L 11.6,10.4 A 5.1,5.1 0 0 0 4.4,10.4 Z "
+                                         + "M 0.8,6.8 A 10.2,10.2 0 0 1 15.2,6.8 L 14,8 A 8.5,8.5 0 0 0 2,8 Z ";
+            d["Conduit Fittings"] = C(8, 8, 4) + C(8, 8, 1.6) + R(7, 1, 2, 3) + R(7, 12, 2, 3) + R(1, 7, 3, 2) + R(12, 7, 3, 2);
+            d["Conduits"] = R(1, 7, 3, 2) + R(4, 5.8, 1.5, 4.4) + R(5.5, 7, 5, 2) + R(10.5, 5.8, 1.5, 4.4) + R(12, 7, 3, 2);
+            // a network outlet: the plate, and the socket a data plug goes into
+            d["Data Devices"] = "M 3.5,2 H 12.5 A 1.5,1.5 0 0 1 14,3.5 V 12.5 A 1.5,1.5 0 0 1 12.5,14 H 3.5 A 1.5,1.5 0 0 1 2,12.5 V 3.5 A 1.5,1.5 0 0 1 3.5,2 Z "
+                                + P("4.5,5 11.5,5 11.5,10 9.5,10 9.5,11.5 6.5,11.5 6.5,10 4.5,10") + R(5.7, 6, 0.9, 2) + R(7.55, 6, 0.9, 2) + R(9.4, 6, 0.9, 2);
+            d["Electrical Equipment"] = Panel;
+            d["Electrical Fixtures"] = Socket;
+            d["Fire Alarm Devices"] = "M 8,1.5 A 5,5 0 0 1 13,6.5 V 10.5 L 15,12.6 H 1 L 3,10.5 V 6.5 A 5,5 0 0 1 8,1.5 Z " + C(8, 14.3, 1.3);
+            d["Lighting Devices"] = Switch;
+            d["Lighting Fixtures"] = Bulb;
+            d["MEP Fabrication Containment"] = F(2, 5, 12, 9, 1.5) + R(1, 2.5, 14, 1.5);
+            // a nurse's cap with its cross
+            d["Nurse Call Devices"] = "M 2,12.6 L 3,6 Q 8,1.5 13,6 L 14,12.6 Z " + P("7.2,5.6 8.8,5.6 8.8,7.4 10.6,7.4 10.6,9 8.8,9 8.8,10.8 7.2,10.8 7.2,9 5.4,9 5.4,7.4 7.2,7.4") + R(1, 13.4, 14, 1.6);
+            // a security camera on its bracket
+            d["Security Devices"] = R(1, 4.5, 10, 5) + P("11,6 15,4 15,10 11,8") + C(4, 7, 1.2) + R(4.6, 9.5, 2, 3.5) + R(2.6, 13, 6, 1.6);
+            d["Telephone Devices"] = "M 3,2 H 6 L 7,6 L 5.2,7.2 A 8,8 0 0 0 8.8,10.8 L 10,9 L 14,10 V 13 A 1,1 0 0 1 13,14 A 11,11 0 0 1 2,3 A 1,1 0 0 1 3,2 Z ";
+            d["Wires"] = C(2.6, 12.6, 1.9) + C(13.4, 3.4, 1.9) + "M 3.6,10.6 C 6,3.5 10,12 12.3,5 L 13.6,5.6 C 10.8,14 6.6,5.6 4.8,11.4 Z ";
+
+            // Detail Symbols
+            d["Generic Annotations"] = Section;
+            d["Generic Models"] = Cube;
+            d["Detail Items"] = Hatch;
+
+            // Architecture
+            d["Areas"] = R(1, 1, 5, 1.5) + R(1, 2.5, 1.5, 3.5) + R(10, 1, 5, 1.5) + R(13.5, 2.5, 1.5, 3.5)
+                         + R(1, 13.5, 5, 1.5) + R(1, 10, 1.5, 3.5) + R(10, 13.5, 5, 1.5) + R(13.5, 10, 1.5, 3.5) + R(6.5, 6.5, 3, 3);
+            d["Casework"] = R(2, 2, 12, 12) + R(3.5, 3.5, 4, 9) + R(8.5, 3.5, 4, 9) + C(6.5, 8, 0.7) + C(9.5, 8, 0.7);
+            d["Ceilings"] = R(1, 2, 14, 1.6) + R(2, 5.5, 5.2, 4) + R(8.8, 5.5, 5.2, 4) + R(2, 11, 5.2, 3.5) + R(8.8, 11, 5.2, 3.5);
+            d["Columns"] = R(3, 1, 10, 2.5) + R(5.5, 3.5, 5, 9) + R(3, 12.5, 10, 2.5);
+            d["Curtain Panels"] = F(3, 1, 10, 14, 1.5) + P("5.5,8.5 9.6,4.4 10.5,4.4 10.5,5.3 5.5,10.3");
+            d["Curtain Systems"] = R(1, 1, 14, 14) + R(2.5, 2.5, 3, 3) + R(6.5, 2.5, 3, 3) + R(10.5, 2.5, 3, 3) + R(2.5, 6.5, 3, 3) + R(6.5, 6.5, 3, 3)
+                                   + R(10.5, 6.5, 3, 3) + R(2.5, 10.5, 3, 3) + R(6.5, 10.5, 3, 3) + R(10.5, 10.5, 3, 3);
+            d["Curtain Wall Mullions"] = R(7, 1, 2, 14) + R(1, 7, 6, 2) + R(9, 7, 6, 2);
+            d["Doors"] = Door;
+            d["Entourage"] = C(8, 3.6, 2.6) + "M 3.5,15 V 11.5 A 4.5,4.5 0 0 1 12.5,11.5 V 15 Z ";
+            d["Floors"] = P("1,8 8,4 15,8 8,12") + P("1,9.6 8,13.6 15,9.6 15,11.2 8,15.2 1,11.2");
+            d["Food Service Equipment"] = R(2.5, 1, 1, 5) + R(4.5, 1, 1, 5) + R(6.5, 1, 1, 5) + R(2.5, 6, 5, 1.5) + R(4.1, 7.5, 1.8, 7.5)
+                                          + "M 11,1 C 13.8,3 13.8,7 12.8,9 H 11 Z " + R(11, 9.6, 1.8, 5.4);
+            d["Furniture"] = Chair;
+            d["Furniture Systems"] = R(1, 4, 14, 2) + R(2, 6, 1.5, 8.5) + R(12.5, 6, 1.5, 8.5) + R(7.5, 7, 4, 4.5);
+            d["Mass"] = R(1, 7, 7, 8) + R(9, 2, 6, 13);
+            d["Railings"] = R(1, 3, 14, 1.5) + R(2, 4.5, 1.5, 10.5) + R(7.25, 4.5, 1.5, 10.5) + R(12.5, 4.5, 1.5, 10.5) + R(3.5, 9, 3.75, 1.2) + R(8.75, 9, 3.75, 1.2);
+            d["Ramps"] = P("1,14.5 15,14.5 15,4.5");
+            d["Roofs"] = P("8,2 15.5,9 13,9 8,4.6 3,9 0.5,9") + R(3.5, 10.5, 9, 1.6);
+            d["Rooms"] = F(1, 1, 14, 14, 1.5) + R(5, 6, 6, 1.3) + R(5, 8.7, 4, 1.3);
+            d["Shaft Openings"] = F(2, 2, 12, 12, 1.5) + P("7.2,4.8 8.8,4.8 8.8,8.2 10.8,8.2 8,11.4 5.2,8.2 7.2,8.2");
+            d["Signage"] = R(2, 2, 12, 7) + R(4, 4, 8, 1.2) + R(4, 6.2, 5, 1.2) + R(7.2, 9, 1.6, 6);
+            d["Specialty Equipment"] = P("8,1 9.9,5.9 15,6.2 11,9.5 12.4,14.6 8,11.7 3.6,14.6 5,9.5 1,6.2 6.1,5.9");
+            d["Stairs"] = P("1,15 1,12 4.5,12 4.5,9 8,9 8,6 11.5,6 11.5,3 15,3 15,5 13.5,5 13.5,8 10,8 10,11 6.5,11 6.5,14 3,14 3,15");
+            d["Temporary Structures"] = P("8,1 15,14 1,14") + P("8,7.5 10.5,14 5.5,14") + R(1, 14.5, 14, 1);
+            d["Vertical Circulation"] = F(2, 1, 12, 14, 1.5) + P("8,3.6 10.5,6.6 5.5,6.6") + P("8,12.4 10.5,9.4 5.5,9.4");
+            d["Walls"] = R(1, 2, 6, 3) + R(8, 2, 7, 3) + R(1, 6.5, 3, 3) + R(5, 6.5, 6, 3) + R(12, 6.5, 3, 3) + R(1, 11, 6, 3) + R(8, 11, 7, 3);
+            d["Windows"] = Window;
+
+            // Structure
+            d["Structural Columns"] = P("2,1 5,1 5,6.5 11,6.5 11,1 14,1 14,15 11,15 11,9.5 5,9.5 5,15 2,15");
+            d["Structural Framing"] = R(1, 4, 14, 3) + P("2,7.6 5.5,7.6 3.75,11") + P("10.5,7.6 14,7.6 12.25,11") + R(1, 11.6, 14, 1.4);
+            d["Structural Beam Systems"] = R(1, 1, 14, 2) + R(1, 13, 14, 2) + R(2.5, 3.6, 1.5, 8.8) + R(5.75, 3.6, 1.5, 8.8) + R(9, 3.6, 1.5, 8.8) + R(12, 3.6, 1.5, 8.8);
+            d["Structural Foundations"] = R(6, 1, 4, 7) + R(2, 8, 12, 3) + R(1, 12.6, 3, 1.3) + R(5, 12.6, 3, 1.3) + R(9, 12.6, 3, 1.3) + R(13, 12.6, 2, 1.3);
+            d["Structural Stiffeners"] = P("2,2 4,2 4,12 14,12 14,14 2,14") + P("5,11 5,5 11,11");
+            d["Structural Trusses"] = P("1,13.5 8,2 15,13.5") + P("3.8,12 7.3,6.2 7.3,12") + P("8.7,6.2 12.2,12 8.7,12");
+            d["Structural Tendons"] = R(1, 4.5, 2, 6) + R(13, 4.5, 2, 6) + "M 3,6.5 Q 8,12 13,6.5 V 8.2 Q 8,13.7 3,8.2 Z ";
+            d["Structural Rebar"] = "M 2,3 H 12 A 3,3 0 0 1 12,9 H 9 V 7.4 H 12 A 1.4,1.4 0 0 0 12,4.6 H 2 Z " + R(2, 12, 12, 1.6);
+            d["Structural Rebar Couplers"] = R(1, 7, 4, 2) + R(5, 5.5, 6, 5) + R(6.6, 5.5, 0.8, 5) + R(8.6, 5.5, 0.8, 5) + R(11, 7, 4, 2);
+            d["Structural Fabric Reinforcement"] = R(3, 1, 1.2, 14) + R(7.4, 1, 1.2, 14) + R(11.8, 1, 1.2, 14) + R(1, 3, 14, 1.2) + R(1, 7.4, 14, 1.2) + R(1, 11.8, 14, 1.2);
+            d["Structural Fabric Areas"] = F(1, 1, 14, 14, 1.5) + R(5.7, 4, 1, 8) + R(9.3, 4, 1, 8) + R(4, 5.7, 8, 1) + R(4, 9.3, 8, 1);
+            d["Structural Area Reinforcement"] = F(1, 1, 14, 14, 1.5) + C(5.5, 5.5, 1.2) + C(10.5, 5.5, 1.2) + C(5.5, 10.5, 1.2) + C(10.5, 10.5, 1.2);
+            d["Structural Path Reinforcement"] = R(1, 9, 14, 1.8) + R(3, 4, 1.5, 5) + R(7.25, 4, 1.5, 5) + R(11.5, 4, 1.5, 5);
+            d["Structural Connections"] = R(2, 2, 12, 12) + C(5.5, 5.5, 1.3) + C(10.5, 5.5, 1.3) + C(5.5, 10.5, 1.3) + C(10.5, 10.5, 1.3);
+
+            // Civil
+            d["Site"] = Hills;
+            d["Roads"] = P("5,1 11,1 15,15 1,15") + R(7.4, 2.5, 1.2, 2.5) + R(7.4, 6.5, 1.2, 2.5) + R(7.4, 10.5, 1.2, 2.5);
+            d["Parking"] = R(1, 1, 14, 14) + "M 5,3.5 H 9 A 3,3 0 0 1 9,9.5 H 7 V 12.5 H 5 Z M 7,5.3 V 7.7 H 9 A 1.2,1.2 0 0 0 9,5.3 Z ";
+            d["Planting"] = C(8, 6, 5) + R(7, 11.2, 2, 3.8);
+            d["Hardscape"] = R(1, 1, 6.5, 6.5) + R(8.5, 1, 6.5, 2.75) + R(8.5, 4.75, 6.5, 2.75) + R(1, 8.5, 2.75, 6.5) + R(4.75, 8.5, 2.75, 6.5) + R(8.5, 8.5, 6.5, 6.5);
+            d["Topography"] = E(8, 8.5, 7, 5.5) + E(8, 8.5, 5.7, 4.3) + E(7.5, 8.2, 3.8, 2.6) + E(7.5, 8.2, 2.5, 1.5);
+            d["Toposolid"] = P("1,8 5,4 8,7 11,3 15,7 15,15 1,15") + R(2.5, 11.5, 11, 1.2);
+            d["Expansion Joints"] = R(1, 3, 5, 10) + R(10, 3, 5, 10) + R(7.4, 1, 1.2, 14);
+            d["Vibration Management"] = R(2, 1, 12, 1.8) + R(2, 13.2, 12, 1.8) + P("4,3.4 12,5 12,6.4 4,4.8") + P("12,6.4 4,8 4,9.4 12,7.8") + P("4,9.4 12,11 12,12.4 4,10.8");
+            d["Abutments"] = P("2,15 2,5 6,5 6,1 9,1 9,15") + R(9.6, 5, 5.4, 2);
+            d["Piers"] = P("1,2 15,2 15,4 10,7 10,13 6,13 6,7 1,4") + R(3, 13.5, 10, 1.5);
+            d["Bearings"] = R(2, 3, 12, 2) + C(8, 8, 2.7) + R(2, 11, 12, 2);
+            d["Bridge Decks"] = R(1, 4, 14, 2.5) + R(3, 6.5, 1.6, 8) + R(11.4, 6.5, 1.6, 8) + R(1, 2, 14, 0.9);
+            d["Bridge Framing"] = R(1, 3, 14, 1.5) + R(1, 11.5, 14, 1.5) + P("2,4.5 3.5,4.5 6.5,11.5 5,11.5") + P("6.5,11.5 8,11.5 11,4.5 9.5,4.5") + P("11,4.5 12.5,4.5 14.5,11.5 13,11.5");
+            d["Bridge Cables"] = R(3, 2, 1.5, 12.5) + R(11.5, 2, 1.5, 12.5) + R(1, 11, 2, 1.5) + R(4.5, 11, 7, 1.5) + R(13, 11, 2, 1.5) + "M 4.5,3 Q 8,9.5 11.5,3 V 4.6 Q 8,11 4.5,4.6 Z ";
+            d["Bridge Arches"] = "M 1,13.5 A 7,7 0 0 1 15,13.5 H 12.5 A 4.5,4.5 0 0 0 3.5,13.5 Z " + R(1, 3, 14, 1.6);
+            d["Building Pads"] = P("1,9 8,5 15,9 8,13") + P("5,9 8,7.3 11,9 8,10.7");
+            return d;
+        }
+
+        /// <summary>The categories that have a symbol of their own.</summary>
+        public static IEnumerable<string> KnownCategories { get { return Exact.Keys; } }
+
+        // Shape() reads this in front of a symbol as "the same, small, with a tag in the corner"
+        private const string TagMark = "tag:";
+        private const string TagCorner = "M 8.2,10.8 H 12.6 L 16,13.4 L 12.6,16 H 8.2 Z M 12.3,12.7 A 0.7,0.7 0 1 0 12.3,14.1 A 0.7,0.7 0 1 0 12.3,12.7 Z";
+
         private static readonly Dictionary<string, Geometry> Parsed = new Dictionary<string, Geometry>();
 
         private static KeyValuePair<string, string> Pair(string a, string b) { return new KeyValuePair<string, string>(a, b); }
@@ -91,7 +252,17 @@ namespace RevoBIM.UI.FamilyCatalogue
             Geometry g;
             if (!Parsed.TryGetValue(data, out g))
             {
-                g = Geometry.Parse(data);
+                if (data.StartsWith(TagMark, StringComparison.Ordinal))
+                {
+                    // a tag category: the symbol of what it tags, drawn small, with a tag in the corner
+                    Geometry inner = Geometry.Parse(data.Substring(TagMark.Length)).Clone();
+                    inner.Transform = new ScaleTransform(0.66, 0.66);
+                    var both = new GeometryGroup { FillRule = FillRule.EvenOdd };
+                    both.Children.Add(inner);
+                    both.Children.Add(Geometry.Parse(TagCorner));
+                    g = both;
+                }
+                else g = Geometry.Parse(data);
                 g.Freeze();
                 Parsed[data] = g;
             }
@@ -105,15 +276,32 @@ namespace RevoBIM.UI.FamilyCatalogue
             return Disciplines.TryGetValue(name ?? "", out icon) ? icon : Pair(All, "bMuted");
         }
 
-        /// <summary>A category's symbol; a cube when its name says nothing we know.</summary>
+        /// <summary>
+        /// A category's symbol: its own when it is one Revit has, else one picked by a word in its name, else a cube.
+        /// A tag category ("Air Terminal Tags") gets the symbol of what it tags with a tag in the corner.
+        /// </summary>
         public static string Category(string name)
         {
-            string text = " " + (name ?? "").ToLowerInvariant();
+            string text = (name ?? "").Trim();
+            string own;
+            if (Exact.TryGetValue(text, out own)) return own;
+
+            foreach (string ending in new[] { " Tags", " Tag" })
+            {
+                if (!text.EndsWith(ending, StringComparison.OrdinalIgnoreCase)) continue;
+                string tagged = text.Substring(0, text.Length - ending.Length).Trim();
+                var tries = new List<string> { tagged, tagged + "s", tagged + "es" };
+                if (tagged.EndsWith("y", StringComparison.OrdinalIgnoreCase)) tries.Add(tagged.Substring(0, tagged.Length - 1) + "ies");
+                foreach (string t in tries)
+                    if (Exact.TryGetValue(t, out own)) return TagMark + own;
+                return Tag;
+            }
+
+            string lower = " " + text.ToLowerInvariant();
             foreach (KeyValuePair<string, string> pair in Categories)
-                if (text.Contains(pair.Key)) return pair.Value;
+                if (lower.Contains(pair.Key)) return pair.Value;
             return Cube;
         }
-
         /// <summary>A flat symbol of this size in this brush.</summary>
         public static Path Flat(string data, Brush brush, double size)
         {

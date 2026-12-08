@@ -195,7 +195,7 @@ namespace RevoBIM.Tools.TransferSingle
     /// <summary>Reading the open models: the documents, the settings tree and the families tree.</summary>
     public static class TsCore
     {
-        public const string Version = "1.6.1";
+        public const string Version = "1.6.2";
         public const string ViewsHeading = "Views";
 
         public const string PublishGroup = "Publish Settings";
@@ -902,13 +902,13 @@ namespace RevoBIM.Tools.TransferSingle
             "OST_DuctTerminal", "OST_DuctAccessory", "OST_DuctFitting", "OST_DuctInsulations", "OST_DuctLinings", "OST_PlaceHolderDucts",
             "OST_DuctCurves", "OST_FireProtection", "OST_FlexDuctCurves", "OST_MechanicalControlDevices", "OST_MechanicalEquipment",
             "OST_MedicalEquipment", "OST_FabricationDuctwork", "OST_FabricationDuctworkStiffeners",
-            "OST_FabricationHangers", "OST_NurseCallDevices", "OST_PlumbingEquipment", "OST_PlumbingFixtures", "OST_FlexPipeCurves",
+            "OST_FabricationHangers", "OST_PlumbingEquipment", "OST_PlumbingFixtures", "OST_FlexPipeCurves",
             "OST_FabricationPipework", "OST_PipeAccessory", "OST_PipeFitting", "OST_PipeInsulations", "OST_PlaceHolderPipes",
             "OST_PipeCurves", "OST_Sprinklers",
             "Air Terminals", "Duct Accessories", "Duct Fittings", "Duct Insulations", "Duct Linings", "Duct Placeholders", "Ducts",
             "Fire Protection", "Flex Ducts", "Mechanical Control Devices", "Mechanical Equipment", "Medical Equipment",
             "MEP Fabrication Ductwork", "MEP Fabrication Ductwork Stiffeners", "MEP Fabrication Hangers",
-            "Nurse Call Devices", "Plumbing Equipment", "Plumbing Fixtures", "Flex Pipes", "MEP Fabrication Pipework",
+            "Plumbing Equipment", "Plumbing Fixtures", "Flex Pipes", "MEP Fabrication Pipework",
             "Pipe Accessories", "Pipe Fittings", "Pipe Insulations", "Pipe Placeholders", "Pipes", "Sprinklers");
 
         private static readonly HashSet<string> Hangers = Names("OST_MEPAncillaryFraming", "MEP Ancillary Framing");
@@ -916,11 +916,11 @@ namespace RevoBIM.Tools.TransferSingle
         private static readonly HashSet<string> Electrical = Names(
             "OST_AudioVisualDevices", "OST_CableTrayFitting", "OST_CableTray", "OST_CommunicationDevices", "OST_ConduitFitting",
             "OST_Conduit", "OST_DataDevices", "OST_ElectricalEquipment", "OST_ElectricalFixtures", "OST_FireAlarmDevices",
-            "OST_FireProtection", "OST_LightingDevices", "OST_LightingFixtures", "OST_FabricationContainment", "OST_SecurityDevices",
+            "OST_FireProtection", "OST_LightingDevices", "OST_LightingFixtures", "OST_FabricationContainment", "OST_NurseCallDevices", "OST_SecurityDevices",
             "OST_TelephoneDevices", "OST_Wire",
             "Audio Visual Devices", "Cable Tray Fittings", "Cable Trays", "Communication Devices", "Conduit Fittings", "Conduits",
             "Data Devices", "Electrical Equipment", "Electrical Fixtures", "Fire Alarm Devices", "Fire Protection", "Lighting Devices",
-            "Lighting Fixtures", "MEP Fabrication Containment", "Security Devices", "Telephone Devices", "Wires");
+            "Lighting Fixtures", "MEP Fabrication Containment", "Nurse Call Devices", "Security Devices", "Telephone Devices", "Wires");
 
         private static readonly HashSet<string> Architecture = Names(
             "OST_Areas", "OST_Casework", "OST_Ceilings", "OST_Columns", "OST_CurtainWallPanels", "OST_CurtaSystem", "OST_CurtainWallMullions",

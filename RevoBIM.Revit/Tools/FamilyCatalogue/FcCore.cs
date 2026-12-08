@@ -17,13 +17,16 @@ namespace RevoBIM.Tools.FamilyCatalogue
     /// </summary>
     public static class FcCore
     {
-        public const string Version = "1.4.0";
+        public const string Version = "1.5.0";
         public const string ToolName = "Family Catalogue";
         public const string Ungrouped = "Ungrouped";
         public const string NoDiscipline = "Unassigned";
         /// <summary>The Harvester's Hangers discipline (TsCore.DiscHangers) and the category it holds.</summary>
         public const string Hangers = "Hangers";
         public const string HangerCategory = "MEP Ancillary Framing";
+        /// <summary>Nurse Call Devices is an Electrical category (TsCore); harvests before 1.6.5 filed it under Mechanical &amp; Plumbing.</summary>
+        public const string NurseCallCategory = "Nurse Call Devices";
+        public const string Electrical = "Electrical";
         /// <summary>The library is built in Revit 2024, so nothing older can load from it.</summary>
         public const int MinRevitYear = 2024;
 
@@ -75,6 +78,7 @@ namespace RevoBIM.Tools.FamilyCatalogue
         {
             // filed under Mechanical & Plumbing by a harvest from before Hangers was a discipline: shown where it now belongs
             if (string.Equals((r.Category ?? "").Trim(), HangerCategory, StringComparison.OrdinalIgnoreCase)) return Hangers;
+            if (string.Equals((r.Category ?? "").Trim(), NurseCallCategory, StringComparison.OrdinalIgnoreCase)) return Electrical;
             if (!string.IsNullOrWhiteSpace(r.Discipline)) return r.Discipline.Trim();
             string[] parts = (r.RelativePath ?? "").Split('\\', '/');
             return parts.Length >= 3 ? parts[0] : NoDiscipline;
@@ -221,6 +225,8 @@ namespace RevoBIM.Tools.FamilyCatalogue
         [DataMember] public string Name { get; set; }
         /// <summary>The repository: a Desktop Connector link (AccLink) or a folder path.</summary>
         [DataMember] public string Path { get; set; }
+        /// <summary>The words under the library's name on its Home page; nothing when the user wrote none.</summary>
+        [DataMember] public string Description { get; set; }
         /// <summary>The logo: a file name in FcCore.LogoDir() (a copy of the picture the user chose), or a full path.</summary>
         [DataMember] public string Logo { get; set; }
 
