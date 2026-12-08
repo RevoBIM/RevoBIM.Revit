@@ -122,6 +122,8 @@ namespace RevoBIM.UI.FamilyCatalogue
 
         private Manifest manifest = new Manifest();
         private string root = "";
+        /// <summary>The repository as a Desktop Connector link; null when it is an ordinary folder.</summary>
+        private string link;
         private string problem;                  // why there is nothing to show, when there is nothing
         private FcScope scope = new FcScope();
         private List<FcNode> nodes = new List<FcNode>();
@@ -226,7 +228,10 @@ namespace RevoBIM.UI.FamilyCatalogue
             // ---- repository ----
             Get<Button>("btnRepo").Click += (a, b) => PickRepository();
             Get<Button>("btnRefresh").Click += (a, b) => { Reload(); Status(problem ?? "Repository read again."); };
-            Get<TextBlock>("tbRepoPath").MouseLeftButtonUp += (a, b) => OpenFolder(root);
+            var repoPath = Get<TextBlock>("tbRepoPath");
+            repoPath.MouseLeftButtonUp += (a, b) => OpenFolder(root);
+            repoPath.ContextMenu = NewMenu();
+            repoPath.ContextMenuOpening += (a, e) => FillRepoMenu(repoPath.ContextMenu);
             if (host.OpenApp != null) Get<Button>("btnApp").Click += (a, b) => host.OpenApp();
             watchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
             watchTimer.Tick += (a, b) => { watchTimer.Stop(); CheckForChange(); };
@@ -332,13 +337,23 @@ namespace RevoBIM.UI.FamilyCatalogue
 
         public void OpenRepository(string path, bool save)
         {
-            root = (path ?? "").Trim().Trim('"');
-            if (save)
+            // A folder Desktop Connector syncs is kept and shown as its link ("Autodesk Forma://Account/Project/..."),
+            // the same for every user; the local folder behind it is worked out on each PC. A local path into a
+            // Desktop Connector workspace, picked or typed or saved by an earlier version, becomes the link here.
+            string given = (path ?? "").Trim().Trim('"').Trim();
+            root = AccLink.Resolve(given);
+            link = AccLink.ToLink(root);
+            string keep = link ?? root;
+            if (save || (link != null && !string.Equals(settings.RepositoryPath, keep, StringComparison.Ordinal)))
             {
-                settings.RepositoryPath = root;
+                settings.RepositoryPath = keep;
                 settings.Save();
             }
-            Get<TextBlock>("tbRepoPath").Text = root.Length == 0 ? "No repository chosen" : root;
+            var shown = Get<TextBlock>("tbRepoPath");
+            shown.Text = root.Length == 0 ? "No repository chosen" : keep;
+            shown.ToolTip = root.Length == 0 ? "Choose the repository folder with the Repository button"
+                : link != null ? "Desktop Connector link, the same for every user. On this PC: " + root + "\nClick to open the folder; right-click to copy or paste a link."
+                : "Click to open the folder; right-click to copy the path or paste a link.";
             scope = new FcScope();
             treeBuilt = false;
             images.Clear();
@@ -405,7 +420,9 @@ namespace RevoBIM.UI.FamilyCatalogue
                 else if (!Directory.Exists(root))
                 {
                     manifest = new Manifest();
-                    problem = "The repository folder was not found: " + root;
+                    problem = link != null
+                        ? "The repository is not on this PC yet. In Desktop Connector, select the project so it syncs, then press Refresh. Looked in: " + root
+                        : "The repository folder was not found: " + root;
                 }
                 else if (!CatalogueStore.HasManifest(root))
                 {
@@ -866,6 +883,31 @@ namespace RevoBIM.UI.FamilyCatalogue
             menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
             menu.MinWidth = button.ActualWidth;
             menu.IsOpen = true;
+        }
+
+        /// <summary>Right-click on the repository line: the link to send a colleague, and a box to paste one into.</summary>
+        private void FillRepoMenu(ContextMenu menu)
+        {
+            menu.Items.Clear();
+            Action<string, string> copy = (text, what) =>
+            {
+                try
+                {
+                    Clipboard.SetText(text);
+                    Status(what + " copied.");
+                }
+                catch (Exception) { /* the clipboard is busy */ }
+            };
+            if (link != null) menu.Items.Add(Entry("Copy link (the same for every user)", () => copy(link, "Link")));
+            menu.Items.Add(Entry("Copy local path", () => copy(root, "Local path"), root.Length > 0));
+            menu.Items.Add(Entry("Open folder", () => OpenFolder(root), root.Length > 0));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Entry("Paste a link or path...", () =>
+            {
+                string typed = FcDialogs.Prompt(Win, "Repository", "A Desktop Connector link (Autodesk Forma://Account/Project/Project Files/Folder) or a folder path:",
+                                                link ?? root);
+                if (!string.IsNullOrWhiteSpace(typed)) OpenRepository(typed, true);
+            }));
         }
 
         private void OpenSortMenu()

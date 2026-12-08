@@ -16,6 +16,9 @@
 #define ArcadeExe      "..\RevoBIM.Arcade\publish\RevoBIM.Arcade.exe"
 ; The RevoBIM Family Catalogue app (optional, the "catalogue" task): published by build-installer.ps1
 #define CatalogueDir   "..\RevoBIM.Catalogue\publish"
+; The Windows keyboard shortcut that opens the app (the "catalogue\hotkey" task): as [Icons] wants it, and as shown.
+#define CatalogueHotKey     "ctrl+alt+f"
+#define CatalogueHotKeyText "Ctrl+Alt+F"
 ; The keyboard shortcut list ("XS Pro Sheets Exporter, ..."), written from shortcuts.txt by make-assets.ps1
 #include "assets\shortcuts.inc"
 
@@ -77,7 +80,12 @@ Name: "r2027"; Description: "Revit 2027"; Types: full custom
 Name: "shortcuts"; Description: "Set the RevoBIM keyboard shortcuts in Revit (listed above)"; GroupDescription: "Keyboard shortcuts"
 ; Not ticked by default: the app is for whoever looks after the family library. A silent install adds it with
 ; /TASKS="shortcuts,catalogue". An upgrade remembers the last choice; unticking it removes the app.
-Name: "catalogue"; Description: "Install the RevoBIM Family Catalogue app (organise the family library outside Revit; Start menu shortcut)"; GroupDescription: "Family Catalogue app"; Flags: unchecked
+Name: "catalogue"; Description: "Install the RevoBIM Family Catalogue app (organise the family library outside Revit)"; GroupDescription: "Family Catalogue app"; Flags: unchecked
+; Its two shortcuts, both to the installed exe ({app}\CatalogueApp). Ticking the app ticks them; either can be unticked.
+; The keyboard shortcut is a Windows one and lives on the Start menu shortcut, so it makes that shortcut too.
+; Silent: /TASKS="shortcuts,catalogue,catalogue\startmenu,catalogue\hotkey".
+Name: "catalogue\startmenu"; Description: "Start menu shortcut: RevoBIM Family Catalogue"; Flags: unchecked
+Name: "catalogue\hotkey"; Description: "Keyboard shortcut: {#CatalogueHotKeyText} opens the app from anywhere in Windows"; Flags: unchecked
 
 [Files]
 ; Never ship RevitAPI*.dll - the Nice3point packages are reference only.
@@ -109,12 +117,18 @@ Source: "shortcuts.txt"; Flags: dontcopy
 Source: "assets\shortcuts.rtf"; Flags: dontcopy
 
 [Icons]
-Name: "{userprograms}\RevoBIM Family Catalogue"; Filename: "{app}\CatalogueApp\RevoBIM.Catalogue.exe"; Comment: "Organise the RevoBIM family library"; Tasks: catalogue
+; The Family Catalogue app's Start menu shortcut, to the installed exe: with the keyboard shortcut on it, or without.
+Name: "{userprograms}\RevoBIM Family Catalogue"; Filename: "{app}\CatalogueApp\RevoBIM.Catalogue.exe"; WorkingDir: "{app}\CatalogueApp"; Comment: "Organise the RevoBIM family library"; HotKey: "{#CatalogueHotKey}"; Tasks: catalogue\hotkey
+Name: "{userprograms}\RevoBIM Family Catalogue"; Filename: "{app}\CatalogueApp\RevoBIM.Catalogue.exe"; WorkingDir: "{app}\CatalogueApp"; Comment: "Organise the RevoBIM family library"; Tasks: catalogue\startmenu and not catalogue\hotkey
+; An upgrade (silent ones too) from a build that had the app but not these two tick boxes: keep the shortcut it made.
+Name: "{userprograms}\RevoBIM Family Catalogue"; Filename: "{app}\CatalogueApp\RevoBIM.Catalogue.exe"; WorkingDir: "{app}\CatalogueApp"; Comment: "Organise the RevoBIM family library"; Tasks: catalogue and not catalogue\startmenu and not catalogue\hotkey; Check: CatalogueChoicesUnknown
 
 [InstallDelete]
 ; The Family Catalogue app left unticked: an earlier copy goes, so no old build of it stays behind.
 Type: filesandordirs; Name: "{app}\CatalogueApp"; Tasks: not catalogue
 Type: files; Name: "{userprograms}\RevoBIM Family Catalogue.lnk"; Tasks: not catalogue
+; The app kept but both its shortcuts unticked: the Start menu shortcut (and the keyboard shortcut on it) goes.
+Type: files; Name: "{userprograms}\RevoBIM Family Catalogue.lnk"; Tasks: catalogue and not catalogue\startmenu and not catalogue\hotkey; Check: not CatalogueChoicesUnknown
 ; Remove the previous version's files before copying the new ones,
 ; including the DLL's name before the project was renamed (RevoBIM.Revit2024.dll).
 Type: files; Name: "{app}\2023\*.dll"; Components: r2023
@@ -159,8 +173,29 @@ var
   // Revit versions that hold an earlier RevoBIM build the user chose to remove rather than update
   // (comma separated, e.g. ',2023,'); cleared in ssPostInstall.
   RemoveYears: String;
+  // The earlier install knew nothing of the Family Catalogue app's two shortcut tick boxes (read in InitializeWizard).
+  CatalogueLegacy: Boolean;
+  CatalogueTicked: Boolean;
 
 // ---------------------------------------------------------------- helpers
+
+// True when the install being replaced saved no choice for the Family Catalogue app's shortcuts: a build from before
+// they were tick boxes, which always made the Start menu shortcut. That shortcut is then kept, not taken away.
+function CatalogueChoicesUnknown(): Boolean;
+begin
+  Result := CatalogueLegacy;
+end;
+
+procedure ReadCatalogueLegacy();
+var
+  Sel, Desel: String;
+begin
+  Sel := '';
+  Desel := '';
+  RegQueryStringValue(HKCU, UninstallKey, 'Inno Setup: Selected Tasks', Sel);
+  RegQueryStringValue(HKCU, UninstallKey, 'Inno Setup: Deselected Tasks', Desel);
+  CatalogueLegacy := (Pos('catalogue\', Sel) = 0) and (Pos('catalogue\', Desel) = 0);
+end;
 
 // True when Revit.exe is running. find exits 0 when it finds a match.
 function RevitRunning(): Boolean;
@@ -312,7 +347,7 @@ var
   Rtf: AnsiString;
   ListTop, ListH: Integer;
 begin
-  ListH := ScaleY(84);   // two tasks, each under its heading: keyboard shortcuts, Family Catalogue app
+  ListH := ScaleY(126);  // two headings and four rows: keyboard shortcuts; Family Catalogue app and its two shortcuts
   ListTop := WizardForm.TasksList.Top;
   Rich := TRichEditViewer.Create(WizardForm);
   Rich.Parent := WizardForm.TasksList.Parent;
@@ -341,6 +376,7 @@ begin
   CreateIncludedPage();
   CreateShortcutTable();
   RefreshRevitStatus();
+  ReadCatalogueLegacy();
 
   // Tell the user when this is an upgrade.
   if RegQueryStringValue(HKCU, UninstallKey, 'DisplayVersion', PrevVersion) then
@@ -421,8 +457,14 @@ begin
     Result := Result + NewLine + NewLine + 'Keyboard shortcuts to set:' + NewLine + Space + '{#ShortcutList}' +
       NewLine + Space + '(a shortcut already on another command is moved to the RevoBIM one; your old file is kept as a backup)';
   if WizardIsTaskSelected('catalogue') then
+  begin
     Result := Result + NewLine + NewLine + 'Also installed:' + NewLine + Space +
-      'RevoBIM Family Catalogue app (Start menu: RevoBIM Family Catalogue)';
+      'RevoBIM Family Catalogue app, in ' + ExpandConstant('{app}\CatalogueApp');
+    if WizardIsTaskSelected('catalogue\startmenu') or WizardIsTaskSelected('catalogue\hotkey') then
+      Result := Result + NewLine + Space + 'Start menu shortcut: RevoBIM Family Catalogue';
+    if WizardIsTaskSelected('catalogue\hotkey') then
+      Result := Result + NewLine + Space + 'Keyboard shortcut: {#CatalogueHotKeyText} opens the app';
+  end;
 end;
 
 // Keep Enter / Next as the default action: stop Re-check grabbing focus on its page.
@@ -432,6 +474,15 @@ begin
   begin
     RefreshRevitStatus();
     WizardForm.ActiveControl := WizardForm.NextButton;
+  end;
+  // An upgrade from a build without the two shortcut tick boxes comes back with the app ticked and both of them
+  // empty: tick them once, as that build's shortcut was always made. Later installs remember the user's own choice.
+  if (CurPageID = wpSelectTasks) and CatalogueLegacy and not CatalogueTicked then
+  begin
+    CatalogueTicked := True;
+    if WizardIsTaskSelected('catalogue') and not WizardIsTaskSelected('catalogue\startmenu')
+       and not WizardIsTaskSelected('catalogue\hotkey') then
+      WizardSelectTasks('catalogue\startmenu,catalogue\hotkey');
   end;
 end;
 

@@ -88,7 +88,7 @@ namespace RevoBIM.Catalogue
         {
             try
             {
-                using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("RevoBIM.Catalogue.revobim.ico"))
+                using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("RevoBIM.Catalogue.catalogue.ico"))
                     return stream == null ? null : BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
             }
             catch (Exception)
@@ -265,6 +265,25 @@ namespace RevoBIM.Catalogue
             Check(PathRules.IsReserved(PathRules.ThumbPathFor("abc123")) && PathRules.ThumbPathFor("") == null
                   && !PathRules.IsReserved(@"Electrical\_catalogue.rfa") && !PathRules.IsReserved(@"_catalogue.rfa"),
                   "catalogue images are kept out of the mirror");
+
+            // a Desktop Connector folder is kept as a link every user can open: the workspace is each user's own
+            string ws = Path.Combine(root, "_ws");
+            string synced = Path.Combine(ws, "ACCDocs", "Acme Hub", "Container", "Project Files", "90 Family Library");
+            Directory.CreateDirectory(synced);
+            string[] mine = { Path.Combine(root, "_elsewhere"), ws };
+            const string forma = "Autodesk Forma://Acme Hub/Container/Project Files/90 Family Library";
+            Check(AccLink.ToLink(synced, mine) == forma, "a Desktop Connector folder becomes its link");
+            Check(AccLink.ToLink(@"C:\Users\someone.else\DC\ACCDocs\Acme Hub\Container\Project Files\90 Family Library\", mine) == forma,
+                  "a colleague's local path becomes the same link");
+            Check(string.Equals(AccLink.ToLocal(forma, mine), synced, StringComparison.OrdinalIgnoreCase)
+                  && string.Equals(AccLink.ToLocal("autodesk docs://Acme Hub/Container/Project Files/90 Family Library/", mine), synced, StringComparison.OrdinalIgnoreCase),
+                  "a link opens the folder in the workspace that has it, Forma or Docs spelling");
+            Check(AccLink.ToLocal("Autodesk Forma://Acme Hub/Not Synced/Project Files", mine)
+                  == Path.Combine(root, "_elsewhere", "ACCDocs", "Acme Hub", "Not Synced", "Project Files"),
+                  "a link not synced yet points into the first workspace");
+            Check(AccLink.ToLink(@"D:\Library\Families", mine) == null && AccLink.ToLocal(@"D:\Library\Families", mine) == null
+                  && AccLink.Resolve(@"D:\Library\Families") == @"D:\Library\Families" && !AccLink.IsLink(@"\\server\share"),
+                  "an ordinary folder stays an ordinary path");
 
             // an old manifest has none of the catalogue's fields: it still loads, everything Ungrouped
             Manifest m = CatalogueStore.Load(root);

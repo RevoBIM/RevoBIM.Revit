@@ -21,12 +21,12 @@
     <AssemblyName>RevoBIM.Catalogue</AssemblyName>
     <StartupObject>RevoBIM.Catalogue.Program</StartupObject>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Resources\revobim.ico</ApplicationIcon>
+    <ApplicationIcon>Resources\catalogue.ico</ApplicationIcon>
     <PlatformTarget>x64</PlatformTarget>
     <DebugType>embedded</DebugType>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <!-- keep in step with FcCore.Version -->
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Product>RevoBIM Family Catalogue</Product>
     <Company>RevoBIM LTD</Company>
   </PropertyGroup>
@@ -45,7 +45,7 @@
     <Compile Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\FcBrowser.cs" Link="Shared\FcBrowser.cs" />
     <EmbeddedResource Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\Layouts\Catalogue.xaml"
                       Link="Shared\Catalogue.xaml" LogicalName="RevoBIM.UI.FamilyCatalogue.Layouts.Catalogue.xaml" />
-    <EmbeddedResource Include="Resources\revobim.ico" LogicalName="RevoBIM.Catalogue.revobim.ico" />
+    <EmbeddedResource Include="Resources\catalogue.ico" LogicalName="RevoBIM.Catalogue.catalogue.ico" />
   </ItemGroup>
 
 </Project>

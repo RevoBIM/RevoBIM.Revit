@@ -17,7 +17,7 @@ namespace RevoBIM.Tools.FamilyCatalogue
     /// </summary>
     public static class FcCore
     {
-        public const string Version = "1.1.0";
+        public const string Version = "1.2.0";
         public const string ToolName = "Family Catalogue";
         public const string Ungrouped = "Ungrouped";
         public const string NoDiscipline = "Unassigned";
@@ -85,6 +85,121 @@ namespace RevoBIM.Tools.FamilyCatalogue
         {
             DateTime when;
             return DateTime.TryParse(r.PublishedOn, null, System.Globalization.DateTimeStyles.RoundtripKind, out when) ? when : DateTime.MinValue;
+        }
+    }
+
+    /// <summary>
+    /// A folder Autodesk Desktop Connector syncs, written the way Revit writes a Desktop Connector link:
+    /// "Autodesk Forma://Account/Project/Project Files/Folder". The local folder behind it is
+    /// &lt;workspace&gt;\ACCDocs\Account\Project\Project Files\Folder, and the workspace is each user's own
+    /// (C:\Users\name\DC unless moved), so the link is the same for everyone and the local path is not.
+    /// Desktop Connector 2027 writes "Autodesk Forma://"; earlier ones wrote "Autodesk Docs://". Both are read.
+    /// </summary>
+    public static class AccLink
+    {
+        public const string Scheme = "Autodesk Forma://";
+        private static readonly string[] Schemes = { Scheme, "Autodesk Docs://", "BIM 360://" };
+        private const string Connector = "ACCDocs";
+
+        public static bool IsLink(string path)
+        {
+            return Strip(path) != null;
+        }
+
+        /// <summary>What follows the scheme, or null when the text is not a link.</summary>
+        private static string Strip(string path)
+        {
+            string text = (path ?? "").Trim().Trim('"').Trim();
+            foreach (string scheme in Schemes)
+                if (text.StartsWith(scheme, StringComparison.OrdinalIgnoreCase)) return text.Substring(scheme.Length);
+            return null;
+        }
+
+        /// <summary>
+        /// The Desktop Connector workspaces to look in, best first: the one set in the registry (by an admin for the
+        /// PC, or by the user), then the default in the user's profile.
+        /// </summary>
+        public static List<string> Workspaces()
+        {
+            var found = new List<string>();
+            Action<string> add = path =>
+            {
+                if (string.IsNullOrWhiteSpace(path)) return;
+                path = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"')).TrimEnd('\\', '/');
+                if (path.Length > 0 && !found.Contains(path, StringComparer.OrdinalIgnoreCase)) found.Add(path);
+            };
+            foreach (Microsoft.Win32.RegistryKey hive in new[] { Microsoft.Win32.Registry.LocalMachine, Microsoft.Win32.Registry.CurrentUser })
+            {
+                try
+                {
+                    using (Microsoft.Win32.RegistryKey key = hive.OpenSubKey(@"SOFTWARE\Autodesk\Desktop Connector Advanced Settings"))
+                        add(key?.GetValue("WorkspaceLocation") as string);
+                }
+                catch (Exception)
+                {
+                    // no such key, or not readable: the default below
+                }
+            }
+            add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "DC"));
+            return found;
+        }
+
+        /// <summary>
+        /// The link for a local folder inside a Desktop Connector workspace: this user's, or anyone's
+        /// (C:\Users\someone\DC\ACCDocs\...), so a path a colleague sent works too. Null for any other folder.
+        /// </summary>
+        public static string ToLink(string local, IEnumerable<string> workspaces = null)
+        {
+            string text = (local ?? "").Trim().Trim('"').Trim().Replace('/', '\\');
+            if (text.Length == 0 || Strip(text) != null) return null;
+            string rest = null;
+            foreach (string workspace in workspaces ?? Workspaces())
+            {
+                string prefix = workspace.TrimEnd('\\') + "\\" + Connector + "\\";
+                if (text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) { rest = text.Substring(prefix.Length); break; }
+            }
+            if (rest == null)
+            {
+                string marker = "\\DC\\" + Connector + "\\";
+                int at = text.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+                if (at >= 0) rest = text.Substring(at + marker.Length);
+            }
+            if (rest == null) return null;
+            rest = rest.Trim('\\');
+            return rest.Length == 0 ? null : Scheme + rest.Replace('\\', '/');
+        }
+
+        /// <summary>
+        /// The local folder for a link: in the first workspace that has it, or where it would be in this user's
+        /// workspace when none has (the project is not selected in Desktop Connector yet). Null when not a link.
+        /// </summary>
+        public static string ToLocal(string link, IEnumerable<string> workspaces = null)
+        {
+            string rest = Strip(link);
+            if (rest == null) return null;
+            rest = rest.Replace('/', '\\').Trim('\\');
+            string first = null;
+            foreach (string workspace in workspaces ?? Workspaces())
+            {
+                string candidate = Path.Combine(workspace, Connector, rest);
+                if (first == null) first = candidate;
+                try
+                {
+                    if (Directory.Exists(candidate)) return candidate;
+                }
+                catch (Exception)
+                {
+                    // an unreadable workspace: try the next
+                }
+            }
+            return first;
+        }
+
+        /// <summary>A path or a link, as the local folder to read.</summary>
+        public static string Resolve(string pathOrLink)
+        {
+            string text = (pathOrLink ?? "").Trim().Trim('"').Trim();
+            return ToLocal(text) ?? text;
         }
     }
 
