@@ -226,7 +226,8 @@
                                         <CheckBox x:Name="cbHideRefPts" Content="Hide Reference Points" Margin="0,0,0,7"/>
                                         <CheckBox x:Name="cbHideRefLines" Content="Hide Reference Lines" Margin="0,0,0,7"/>
                                         <CheckBox x:Name="cbHideRefPlanes" Content="Hide Reference Planes" Margin="0,0,0,7"/>
-                                        <CheckBox x:Name="cbHideText" Content="Hide Text Notes"/>
+                                        <CheckBox x:Name="cbHideText" Content="Hide Text Notes" Margin="0,0,0,7"/>
+                                        <CheckBox x:Name="cbHideLight" Content="Hide Light Source" ToolTip="The yellow light source shape of a lighting family"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1">
                                         <CheckBox x:Name="cbHideInvisible" Content="Hide Invisible Lines" Margin="0,0,0,7"/>

@@ -147,7 +147,7 @@
                     <StackPanel>
                         <TextBlock Text="Thumbnail" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource bBlue}"/>
                         <TextBlock TextWrapping="Wrap" FontSize="12" Margin="0,2,0,8" Foreground="{DynamicResource bMuted}"
-                                   Text="The picture stored in each family. Connectors, reference planes, dimensions and other annotation are always hidden. Shared with Family Thumbnail, whose Settings (the gear) hold the rest: category overrides, gradient background, voids and hosts."/>
+                                   Text="The picture stored in each family. Connectors, reference planes, dimensions and other annotation are always hidden. Shared with Family Thumbnail, whose Settings (the gear) hold the rest: category overrides, gradient background, voids, hosts and the light source of lighting families (Hide Light Source)."/>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="170"/>

@@ -466,6 +466,24 @@ namespace RevoBIM.Tools.FamilyThumbnail
             return ids;
         }
 
+        /// <summary>The light source of a lighting family: the element in the Light Source subcategory.</summary>
+        private static List<ElementId> LightSourceIds(Document doc)
+        {
+            var ids = new List<ElementId>();
+            try
+            {
+                BuiltInCategory? category = FtCore.EnumMember<BuiltInCategory>(FtCore.LightSourceCategoryNames);
+                if (!category.HasValue) return ids;
+                foreach (Element element in new FilteredElementCollector(doc).OfCategory(category.Value).WhereElementIsNotElementType())
+                    ids.Add(element.Id);
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("light_source_ids", err);
+            }
+            return ids;
+        }
+
         private static List<ElementId> ConnectorIds(Document doc)
         {
             var ids = new List<ElementId>();
@@ -704,6 +722,9 @@ namespace RevoBIM.Tools.FamilyThumbnail
             if (s.HideImported) HideElements(doc, view, ImportIds(doc), "imported elements", notes, pending);
             // Connectors have no category switch in a family view: element by element is the only way.
             if (s.HideConnectors) HideElements(doc, view, ConnectorIds(doc), "connectors", notes, pending);
+            // The light source is model geometry to Revit, so the sweep below leaves it: its subcategory is switched off
+            // above and the element itself is hidden here.
+            if (s.HideLightSource) HideElements(doc, view, LightSourceIds(doc), "light source", notes, pending);
 
             if (is3d && view3d != null) SweepClutter(doc, view, s, notes, pending);
             if (doc.IsFamilyDocument)

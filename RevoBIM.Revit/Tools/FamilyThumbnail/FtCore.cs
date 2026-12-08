@@ -13,7 +13,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
     /// </summary>
     public static class FtCore
     {
-        public const string Version = "1.6.3";
+        public const string Version = "1.6.4";
         public const string ToolName = "Family Thumbnail";
 
         // ---- choices shown in the UI ------------------------------------------------------------------
@@ -69,7 +69,11 @@ namespace RevoBIM.Tools.FamilyThumbnail
             new KeyValuePair<string, string[]>("hide_flip_controls", new[] { "OST_IOSFlipControl", "OST_Controls", "OST_FlipControls" }),
             new KeyValuePair<string, string[]>("hide_room_calc_points", new[] { "OST_IOSRoomCalculationPoint", "OST_RoomCalculationPoint", "OST_RoomCalculationPoints" }),
             new KeyValuePair<string, string[]>("hide_connectors", new[] { "OST_ConnectorElem", "OST_ConnectorElements" }),
+            new KeyValuePair<string, string[]>("hide_light_source", new[] { "OST_LightingFixtureSource" }),
         };
+
+        /// <summary>The Light Source subcategory of a lighting family (the yellow photometric shape), also hidden element by element.</summary>
+        public static readonly string[] LightSourceCategoryNames = { "OST_LightingFixtureSource" };
 
         /// <summary>
         /// More categories hidden with a setting, each its own category (not alternatives): the red, green and blue axis lines

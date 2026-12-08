@@ -48,6 +48,7 @@ namespace RevoBIM.UI.FamilyThumbnail
             C("cbHideRoomPts", s => s.HideRoomCalcPoints, (s, v) => s.HideRoomCalcPoints = v),
             C("cbHideHost", s => s.HideHost, (s, v) => s.HideHost = v),
             C("cbHideConn", s => s.HideConnectors, (s, v) => s.HideConnectors = v),
+            C("cbHideLight", s => s.HideLightSource, (s, v) => s.HideLightSource = v),
             C("cbHideVoid", s => s.HideVoids, (s, v) => s.HideVoids = v),
             C("cbHideImported", s => s.HideImported, (s, v) => s.HideImported = v),
             C("cbExport", s => s.ExportImages, (s, v) => s.ExportImages = v),

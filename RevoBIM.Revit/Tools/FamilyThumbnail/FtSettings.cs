@@ -65,6 +65,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
         public bool HideRoomCalcPoints = true;
         public bool HideHost = true;
         public bool HideConnectors = true;
+        public bool HideLightSource = true;
         public bool HideVoids = true;
         public bool HideImported;
         public bool Gradient;
@@ -98,6 +99,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
                 case "hide_flip_controls": return HideFlipControls;
                 case "hide_room_calc_points": return HideRoomCalcPoints;
                 case "hide_connectors": return HideConnectors;
+                case "hide_light_source": return HideLightSource;
                 default: return false;
             }
         }
@@ -137,6 +139,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
             B("hide_room_calc_points", s => s.HideRoomCalcPoints, (s, v) => s.HideRoomCalcPoints = v),
             B("hide_host", s => s.HideHost, (s, v) => s.HideHost = v),
             B("hide_connectors", s => s.HideConnectors, (s, v) => s.HideConnectors = v),
+            B("hide_light_source", s => s.HideLightSource, (s, v) => s.HideLightSource = v),
             B("hide_voids", s => s.HideVoids, (s, v) => s.HideVoids = v),
             B("hide_imported", s => s.HideImported, (s, v) => s.HideImported = v),
             B("gradient", s => s.Gradient, (s, v) => s.Gradient = v),
