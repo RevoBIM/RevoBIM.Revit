@@ -20,6 +20,19 @@ namespace RevoBIM.Tools.FamilyThumbnail
         public string ViewName = "";
         public string Message = "";
         public Dictionary<string, string> Applied = new Dictionary<string, string>();
+        /// <summary>The view to save the family's own preview image from (SaveWithPreview); null when there is none.</summary>
+        public ElementId PreviewViewId;
+    }
+
+    /// <summary>Deletes warnings raised while a family is being changed in the background, so no Revit dialog stops a batch.</summary>
+    internal sealed class FtQuietWarnings : IFailuresPreprocessor
+    {
+        public FailureProcessingResult PreprocessFailures(FailuresAccessor accessor)
+        {
+            foreach (FailureMessageAccessor failure in accessor.GetFailureMessages())
+                if (failure.GetSeverity() == FailureSeverity.Warning) accessor.DeleteWarning(failure);
+            return FailureProcessingResult.Continue;
+        }
     }
 
     /// <summary>
@@ -27,6 +40,11 @@ namespace RevoBIM.Tools.FamilyThumbnail
     /// orientation, lock) is created or updated in one committed transaction. The appearance (display style, detail level,
     /// scale, hidden categories, gradient background) is applied in a second transaction that is ROLLED BACK once the image
     /// has been exported, so the family is left exactly as it was apart from the thumbnail view. Port of ft_revit.py.
+    ///
+    /// Since 1.6.0 the same appearance is then kept on the tool's own 3D thumbnail view (BakePreview) and that view is made
+    /// the family's preview view, so the image Revit stores inside the .rfa (Windows Explorer, Load Family, Family Harvester)
+    /// is the clean one, connectors hidden. A 2D family's plan view is the user's working view: it becomes the preview view
+    /// but its appearance is still only temporary.
     /// </summary>
     public static class FtRevit
     {
@@ -359,7 +377,63 @@ namespace RevoBIM.Tools.FamilyThumbnail
             return ids;
         }
 
-        /// <summary>Everything here happens inside the transaction that is rolled back after the export.</summary>
+        private static List<ElementId> ConnectorIds(Document doc)
+        {
+            var ids = new List<ElementId>();
+            try
+            {
+                foreach (Element element in new FilteredElementCollector(doc).OfClass(typeof(ConnectorElement))) ids.Add(element.Id);
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("connector_ids", err);
+            }
+            return ids;
+        }
+
+        /// <summary>
+        /// What else can spoil a 3D thumbnail: a section box or crop cutting the family, a temporary hide / isolate left on,
+        /// and (when every annotation switch in Settings is on) any annotation category the switches do not name, such as levels.
+        /// Cosmetic: a refusal is logged, never reported.
+        /// </summary>
+        private static void TidyView3D(View3D view, FtSettings s)
+        {
+            try
+            {
+                if (view.IsSectionBoxActive) view.IsSectionBoxActive = false;
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("tidy_view.section_box", err);
+            }
+            try
+            {
+                if (view.CropBoxActive) view.CropBoxActive = false;
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("tidy_view.crop", err);
+            }
+            try
+            {
+                if (view.IsTemporaryHideIsolateActive()) view.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("tidy_view.temporary_hide", err);
+            }
+            if (!s.HidesAllAnnotation()) return;
+            try
+            {
+                if (!view.AreAnnotationCategoriesHidden) view.AreAnnotationCategoriesHidden = true;
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("tidy_view.annotation_categories", err);
+            }
+        }
+
+        /// <summary>Everything here happens inside the caller's transaction: rolled back after the export, kept by BakePreview.</summary>
         public static void ApplyAppearance(Document doc, View view, FtSettings s, FtAppearance appearance, bool is3d, List<string> notes)
         {
             try
@@ -403,8 +477,11 @@ namespace RevoBIM.Tools.FamilyThumbnail
             if (s.HideVoids) HideElements(doc, view, VoidIds(doc), "void elements", notes);
             if (s.HideHost) HideElements(doc, view, HostIds(doc), "host elements", notes);
             if (s.HideImported) HideElements(doc, view, ImportIds(doc), "imported elements", notes);
+            // Connectors are hidden one by one as well: the category switch alone has left them showing in some families.
+            if (s.HideConnectors) HideElements(doc, view, ConnectorIds(doc), "connectors", notes);
 
             var view3d = view as View3D;
+            if (is3d && view3d != null) TidyView3D(view3d, s);
             if (s.Gradient && is3d && view3d != null)
             {
                 int sr, sg, sb, hr, hg, hb, gr, gg, gb;
@@ -542,10 +619,85 @@ namespace RevoBIM.Tools.FamilyThumbnail
         }
 
         /// <summary>
-        /// Fills the parameters (if enabled), creates or updates the view, applies the appearance temporarily and exports.
-        /// uidoc is null for a family opened in the background by the batch run.
+        /// Keeps the appearance on the tool's own 3D thumbnail view and makes the view the family's preview view, so the image
+        /// stored in the .rfa on the next save is the clean thumbnail. A 2D family's plan view only becomes the preview view.
+        /// Returns the view id for SaveWithPreview. Never throws: a failure is a note.
         /// </summary>
-        public static FtResult UpdateDocument(Document doc, UIDocument uidoc, FtSettings s)
+        public static ElementId BakePreview(Document doc, View view, FtSettings s, FtAppearance appearance, bool is3d, List<string> notes)
+        {
+            if (view == null) return null;
+            using (var t = new Transaction(doc, "Family Thumbnail - preview view"))
+            {
+                try
+                {
+                    t.Start();
+                    FailureHandlingOptions failures = t.GetFailureHandlingOptions();
+                    failures.SetFailuresPreprocessor(new FtQuietWarnings());
+                    t.SetFailureHandlingOptions(failures);
+                    if (is3d && view is View3D) ApplyAppearance(doc, view, s, appearance, true, notes);
+                    try
+                    {
+                        DocumentPreviewSettings preview = doc.GetDocumentPreviewSettings();
+                        if (preview.IsViewIdValidForPreview(view.Id) && FtCore.Eid(preview.PreviewViewId) != FtCore.Eid(view.Id))
+                            preview.PreviewViewId = view.Id;
+                    }
+                    catch (Exception err)
+                    {
+                        FtCore.Swallowed("bake_preview.preview_view", err);
+                    }
+                    if (t.Commit() != TransactionStatus.Committed) notes.Add("thumbnail view appearance was not kept");
+                    else FtCore.Log("preview view '" + view.Name + "' " + (is3d ? "styled and set" : "set"));
+                }
+                catch (Exception err)
+                {
+                    FtCore.Swallowed("bake_preview", err);
+                    notes.Add("thumbnail view appearance was not kept");
+                    try
+                    {
+                        if (t.GetStatus() == TransactionStatus.Started) t.RollBack();
+                    }
+                    catch (Exception err2)
+                    {
+                        FtCore.Swallowed("bake_preview.rollback", err2);
+                    }
+                }
+            }
+            return view.Id;
+        }
+
+        /// <summary>
+        /// Saves a family with the given view as its stored preview image. The view of a family opened in the background has
+        /// never been drawn, so Revit is told to draw it for this save; without that the preview can be saved blank or stale.
+        /// </summary>
+        public static void SaveWithPreview(Document doc, string path, ElementId previewViewId, bool compact)
+        {
+            var options = new SaveAsOptions { OverwriteExistingFile = true, MaximumBackups = 1, Compact = compact };
+            if (previewViewId != null && FtCore.Eid(previewViewId) != FtCore.Eid(ElementId.InvalidElementId))
+            {
+                try
+                {
+                    DocumentPreviewSettings preview = doc.GetDocumentPreviewSettings();
+                    if (preview.IsViewIdValidForPreview(previewViewId))
+                    {
+                        options.PreviewViewId = previewViewId;
+                        preview.ForceViewUpdate(true); // applies to this one save
+                    }
+                }
+                catch (Exception err)
+                {
+                    FtCore.Swallowed("save_with_preview.settings", err);
+                }
+            }
+            doc.SaveAs(path, options);
+        }
+
+        /// <summary>
+        /// Fills the parameters (if enabled), creates or updates the view, applies the appearance temporarily and exports, then
+        /// keeps the appearance on the thumbnail view as the family's preview. uidoc is null for a family opened in the
+        /// background by the batch run or by Family Harvester. fixedRevision, when given, is written as the revision instead of
+        /// the next step up (Family Harvester keeps the version numbers in its manifest).
+        /// </summary>
+        public static FtResult UpdateDocument(Document doc, UIDocument uidoc, FtSettings s, string fixedRevision = null)
         {
             FamilyInfo info = InfoOf(doc);
             bool is3d = !info.Is2D;
@@ -557,7 +709,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
             {
                 try
                 {
-                    result.Applied = FillParameters(doc, s, notes);
+                    result.Applied = FillParameters(doc, s, notes, fixedRevision);
                 }
                 catch (Exception err)
                 {
@@ -585,6 +737,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
 
             if (!s.ExportImages)
             {
+                result.PreviewViewId = BakePreview(doc, view, s, appearance, is3d, notes);
                 result.Ok = true;
                 result.Message = "Thumbnail view updated.";
                 return result;
@@ -601,6 +754,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
             {
                 DeleteFolder(tempDir);
             }
+            result.PreviewViewId = BakePreview(doc, view, s, appearance, is3d, notes);
 
             if (uidoc != null && !s.LeaveOpen && previousView != null)
             {
@@ -755,7 +909,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
         /// BIM_Family_Parameters.txt unless Settings names another. Returns the values written, by parameter name, so the batch
         /// run can repeat them on the project's loaded types.
         /// </summary>
-        public static Dictionary<string, string> FillParameters(Document doc, FtSettings s, List<string> notes)
+        public static Dictionary<string, string> FillParameters(Document doc, FtSettings s, List<string> notes, string fixedRevision = null)
         {
             var applied = new Dictionary<string, string>();
             if (!doc.IsFamilyDocument) return applied;
@@ -820,7 +974,8 @@ namespace RevoBIM.Tools.FamilyThumbnail
                             FtCore.Swallowed("fill_parameters.check", err);
                         }
                         string value;
-                        if (item.Value == "revision") value = FtLogic.NextRevision(existing, s.RevisionStep);
+                        if (item.Value == "revision")
+                            value = string.IsNullOrEmpty(fixedRevision) ? FtLogic.NextRevision(existing, s.RevisionStep) : fixedRevision;
                         else if (item.Value == "date") value = FtLogic.DateText(today.Year, today.Month, today.Day);
                         else value = creator;
                         SetTextEverywhere(fm, parameter, value);

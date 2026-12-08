@@ -911,38 +911,59 @@ namespace RevoBIM
                 Image = Icon("AddinManager", 16),
             });
 
-            // --- Family Tools (pyRevit: Family Tools.panel): the Family Thumbnail pulldown
+            // --- Family Tools (pyRevit: Family Tools.panel): one "Family Tools" dropdown holding Family Harvester | the three
+            // Family Thumbnail buttons (Revit cannot nest a dropdown in a dropdown, so the old Family Thumbnail pulldown is
+            // flattened into it; the buttons keep their ids).
             RibbonPanel familyTools = app.CreateRibbonPanel(TabName, "Family Tools");
-            var familyThumbnail = new PulldownButtonData("RevoBIM_FamilyThumbnail", "Family\nThumbnail")
+            var familyThumbnail = new PulldownButtonData("RevoBIM_FamilyTools", "Family\nTools")
             {
-                ToolTip = "Family Thumbnail - thumbnails for families: Update Current (in a family), Update Batch (in a project) and Settings.",
-                LargeImage = Icon("FamilyThumbnail", 32),
-                Image = Icon("FamilyThumbnail", 16),
+                ToolTip = "Family tools: Family Harvester, and Family Thumbnail (Update Current in a family, Update Batch in a project, Settings).",
+                LargeImage = Icon("FamilyToolsFolder", 32),
+                Image = Icon("FamilyToolsFolder", 16),
             };
             var familyThumbnailButton = familyTools.AddItem(familyThumbnail) as PulldownButton;
             familyThumbnailButton?.AddPushButton(new PushButtonData(
-                "RevoBIM_FamilyThumbnailCurrent", "Update Current", dll, typeof(Commands.FamilyThumbnailCurrentCommand).FullName)
+                "RevoBIM_FamilyHarvester", "Family Harvester", dll, typeof(Commands.FamilyHarvesterCommand).FullName)
             {
-                ToolTip = "Family Thumbnail - in a family, creates or updates the 3D thumbnail view named in Settings, temporarily applies the " +
-                          "appearance settings, saves the image to the export folder, then offers to open it.\n\nGreyed out in a project: use Update Batch there.",
+                ToolTip = "Family Harvester - run it in the family container model. Mirrors every loadable family into the repository folder " +
+                          "(inside Desktop Connector) as Category\\Family.rfa, one file per family, and deletes anything else there: Revit backups, " +
+                          "copies, families no longer in the model, files in the wrong category folder.\n\n" +
+                          "A preview lists what will be added, updated and deleted before anything happens. Each published family is stamped with " +
+                          "its version, creator and date and saved with a clean thumbnail (connectors, reference planes and dimensions hidden), " +
+                          "using the look and the parameters set in Family Thumbnail's Settings. The container model itself is not changed. " +
+                          "manifest.json in the repository lists every family with its version.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("FamilyHarvester", 32),
+                Image = Icon("FamilyHarvester", 16),
+            });
+            familyThumbnailButton?.AddSeparator();
+            familyThumbnailButton?.AddPushButton(new PushButtonData(
+                "RevoBIM_FamilyThumbnailCurrent", "Thumbnail: Update Current", dll, typeof(Commands.FamilyThumbnailCurrentCommand).FullName)
+            {
+                ToolTip = "Family Thumbnail - in a family, creates or updates the 3D thumbnail view named in Settings, applies the " +
+                          "appearance settings, saves the image to the export folder, then offers to open it. The thumbnail view keeps that " +
+                          "appearance and becomes the family's preview view, so the image stored in the family when you save it is the clean one." +
+                          "\n\nGreyed out in a project: use Update Batch there.",
                 AvailabilityClassName = typeof(Commands.FamilyDocumentAvailability).FullName,
                 LargeImage = Icon("FamilyThumbnailCurrent", 32),
                 Image = Icon("FamilyThumbnailCurrent", 16),
             });
             familyThumbnailButton?.AddPushButton(new PushButtonData(
-                "RevoBIM_FamilyThumbnailBatch", "Update Batch", dll, typeof(Commands.FamilyThumbnailBatchCommand).FullName)
+                "RevoBIM_FamilyThumbnailBatch", "Thumbnail: Update Batch", dll, typeof(Commands.FamilyThumbnailBatchCommand).FullName)
             {
                 ToolTip = "Family Thumbnail - in a project, run this, then tick the families to update (families selected in a view or picked " +
                           "in the Project Browser are pre-ticked). Each ticked family is opened, given its thumbnail (and the BIM family parameters " +
-                          "if enabled in Settings), saved and loaded back into the project.\n\nGreyed out in the family editor: use Update Current there.",
+                          "if enabled in Settings), saved with the thumbnail view as its own preview image and loaded back into the project." +
+                          "\n\nGreyed out in the family editor: use Update Current there.",
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
                 LargeImage = Icon("FamilyThumbnailBatch", 32),
                 Image = Icon("FamilyThumbnailBatch", 16),
             });
             familyThumbnailButton?.AddPushButton(new PushButtonData(
-                "RevoBIM_FamilyThumbnailSettings", "Settings", dll, typeof(Commands.FamilyThumbnailSettingsCommand).FullName)
+                "RevoBIM_FamilyThumbnailSettings", "Thumbnail: Settings", dll, typeof(Commands.FamilyThumbnailSettingsCommand).FullName)
             {
-                ToolTip = "Family Thumbnail settings - appearance by family kind and category, view options, export folder and gradient background.",
+                ToolTip = "Family Thumbnail settings - appearance by family kind and category, view options, export folder and gradient background. " +
+                          "Family Harvester uses the same look and the same creator, revision and date parameters.",
                 AvailabilityClassName = typeof(Commands.AlwaysAvailable).FullName,
                 LargeImage = Icon("FamilyThumbnailSettings", 32),
                 Image = Icon("FamilyThumbnailSettings", 16),

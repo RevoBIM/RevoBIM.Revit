@@ -1,0 +1,367 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
+using RevoBIM.Tools.FamilyThumbnail;
+
+namespace RevoBIM.Tools.FamilyHarvester
+{
+    /// <summary>
+    /// Reads every editable loadable family in the container and fingerprints it from the project side (category, type
+    /// names, every type parameter value) without opening it.
+    ///
+    /// Limitation: a geometry-only edit with no type parameter change is NOT detected. Use "Republish all" after one.
+    /// </summary>
+    internal static class FhvScanner
+    {
+        public static List<SourceFamily> Scan(Document doc, FtSettings thumb, IDictionary<string, Family> byPath, List<string> skipped)
+        {
+            // The stamp parameters must not count as a change, or a Family Thumbnail batch run in the container would bump every version.
+            var stampNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                thumb.ParamCreator ?? "", thumb.ParamRevision ?? "", thumb.ParamDate ?? "",
+            };
+
+            var result = new List<SourceFamily>();
+            foreach (Family family in new FilteredElementCollector(doc).OfClass(typeof(Family)).Cast<Family>())
+            {
+                try
+                {
+                    if (family.IsInPlace) continue;
+                    if (!family.IsEditable) { skipped.Add(family.Name + " (not editable)"); continue; }
+
+                    string category = family.FamilyCategory != null ? family.FamilyCategory.Name : "Uncategorised";
+                    var lines = new List<string> { "category=" + category };
+                    var types = new List<string>();
+
+                    foreach (ElementId id in family.GetFamilySymbolIds())
+                    {
+                        var symbol = doc.GetElement(id) as FamilySymbol;
+                        if (symbol == null) continue;
+
+                        types.Add(symbol.Name);
+                        lines.Add("type=" + symbol.Name);
+
+                        foreach (Parameter p in symbol.Parameters)
+                        {
+                            string name = p.Definition?.Name;
+                            if (string.IsNullOrEmpty(name) || stampNames.Contains(name)) continue;
+                            lines.Add(symbol.Name + "|" + name + "=" + ValueOf(p));
+                        }
+                    }
+
+                    types.Sort(StringComparer.OrdinalIgnoreCase);
+                    var src = new SourceFamily
+                    {
+                        Name = family.Name,
+                        Category = category,
+                        RelativePath = PathRules.RelativePathFor(category, family.Name),
+                        Fingerprint = PathRules.Fingerprint(lines),
+                        Types = types,
+                    };
+                    result.Add(src);
+                    if (!byPath.ContainsKey(src.RelativePath)) byPath[src.RelativePath] = family;
+                }
+                catch (Exception err)
+                {
+                    FtCore.Swallowed("harvester.scan.item", err);
+                    skipped.Add("one family could not be read");
+                }
+            }
+            return result;
+        }
+
+        /// <summary>Raw internal values, so project unit settings do not change the fingerprint.</summary>
+        private static string ValueOf(Parameter p)
+        {
+            try
+            {
+                switch (p.StorageType)
+                {
+                    case StorageType.String: return p.AsString() ?? "";
+                    case StorageType.Integer: return p.AsInteger().ToString(CultureInfo.InvariantCulture);
+                    case StorageType.Double: return p.AsDouble().ToString("R", CultureInfo.InvariantCulture);
+                    case StorageType.ElementId: return p.AsValueString() ?? ""; // the name, not the id number
+                    default: return "";
+                }
+            }
+            catch (Exception)
+            {
+                return "";
+            }
+        }
+    }
+
+    /// <summary>
+    /// Holds one harvest: scan, plan, run each item, write the manifest. The container model is only read: a family is opened
+    /// with EditFamily, stamped, given its thumbnail view by the Family Thumbnail engine, saved to a temp folder (so Revit
+    /// leaves no backups in the repository) and copied in. Nothing is loaded back into the model.
+    /// </summary>
+    public sealed class FhvSession
+    {
+        private readonly UIApplication uiapp;
+        private readonly Dictionary<string, Family> families = new Dictionary<string, Family>(StringComparer.OrdinalIgnoreCase);
+        private List<SourceFamily> sources = new List<SourceFamily>();
+        private FtSettings thumb;
+        private string staging;
+
+        public FhvSession(UIApplication uiapp, Document doc, FhvSettings settings)
+        {
+            this.uiapp = uiapp;
+            Doc = doc;
+            Settings = settings;
+            thumb = FtSettings.Load();
+        }
+
+        public Document Doc { get; }
+        public FhvSettings Settings { get; }
+        public HarvestPlan Plan { get; private set; } = new HarvestPlan();
+        public List<string> Skipped { get; } = new List<string>();
+        public FtSettings Thumbnail { get { return thumb; } }
+
+        public string UserName { get { return uiapp.Application.Username; } }
+        public string RevitVersion { get { return uiapp.Application.VersionNumber; } }
+
+        /// <summary>Family Thumbnail's settings may have been changed from the gear button.</summary>
+        public void ReloadThumbnailSettings() { thumb = FtSettings.Load(); }
+
+        // ---- before the window -------------------------------------------------------------------------
+
+        public void Scan()
+        {
+            Skipped.Clear();
+            families.Clear();
+            sources = FhvScanner.Scan(Doc, thumb, families, Skipped);
+            FhvCore.Log("scan: " + sources.Count + " family(ies), " + Skipped.Count + " skipped");
+        }
+
+        /// <summary>Run again after the repository or "republish all" changes; no rescan needed.</summary>
+        public void BuildPlan()
+        {
+            Manifest previous = ManifestStore.Load(Settings.RepositoryPath);
+            Plan = MirrorPlanner.Build(sources, previous, Settings.RepositoryPath, Settings.ForceRepublishAll, Settings.LargeDeleteFraction);
+
+            if (Skipped.Count > 0)
+                Plan.Warnings.Add(Skipped.Count + (Skipped.Count == 1 ? " family" : " families") + " skipped: " +
+                                  string.Join(", ", Skipped.Take(8)) + (Skipped.Count > 8 ? ", ..." : ""));
+            FhvCore.Log("plan: repository '" + Settings.RepositoryPath + "' manifest families " + previous.Families.Count + " force=" + Settings.ForceRepublishAll
+                        + " | add " + Plan.Count(PlanAction.Add) + ", update " + Plan.Count(PlanAction.Update) + ", delete " + Plan.Count(PlanAction.Delete)
+                        + ", unchanged " + Plan.Count(PlanAction.Unchanged));
+            foreach (string warning in Plan.Warnings) FhvCore.Log("plan warning: " + warning);
+        }
+
+        // ---- the run (one item per timer tick, called by the window) -----------------------------------
+
+        public void BeginRun()
+        {
+            staging = Path.Combine(Path.GetTempPath(), "RevoBIM_FamilyHarvester", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(staging);
+            ReloadThumbnailSettings();
+            FtSettings s = HarvestSettings();
+            FhvCore.Log("--- run start: staging " + staging + " | thumbnail view '" + s.ViewName + "' 3D " + s.D3View + " / " + s.D3Style + " / " + s.D3Detail
+                        + " gradient=" + s.Gradient + " | parameters " + s.ParamCreator + ", " + s.ParamRevision + ", " + s.ParamDate);
+        }
+
+        /// <summary>
+        /// Family Thumbnail's settings as the harvest uses them: no image files, the stamp always written, and everything that
+        /// clutters a thumbnail hidden whatever Settings says (connectors first of all). Voids, host and imported elements
+        /// follow Settings.
+        /// </summary>
+        private FtSettings HarvestSettings()
+        {
+            FtSettings s = FtSettings.Parse(thumb.Serialise());
+            s.ExportImages = false;
+            s.FillParams = true;
+            s.HideConnectors = true;
+            s.HideDimensions = true;
+            s.HideRefPoints = true;
+            s.HideRefLines = true;
+            s.HideRefPlanes = true;
+            s.HideTextNotes = true;
+            s.HideInvisibleLines = true;
+            s.HideFlipControls = true;
+            s.HideRoomCalcPoints = true;
+            return s;
+        }
+
+        public void Execute(PlanItem item)
+        {
+            string full = Path.Combine(Settings.RepositoryPath, item.RelativePath);
+            try
+            {
+                switch (item.Action)
+                {
+                    case PlanAction.Add:
+                    case PlanAction.Update:
+                        Family family;
+                        if (!families.TryGetValue(item.RelativePath, out family) || !family.IsValidObject)
+                            throw new InvalidOperationException("The family is no longer in the model.");
+
+                        string staged = Publish(family, item);
+                        FileOps.CopyInto(staged, full);
+                        item.ExistingSizeBytes = new FileInfo(full).Length;
+                        item.Result = Record(item, full);
+                        try { File.Delete(staged); } catch (Exception) { /* the staging folder goes at the end anyway */ }
+                        break;
+
+                    case PlanAction.Delete:
+                        FileOps.Delete(full);
+                        break;
+                }
+                item.Status = ItemStatus.Done;
+            }
+            catch (Exception ex)
+            {
+                item.Status = ItemStatus.Failed;
+                item.Error = ex.Message;
+                FhvCore.Log("item error: " + ex);
+            }
+            FhvCore.Log(item.Action + " '" + item.RelativePath + "' " + (item.NewVersion ?? "") + ": " + item.Status
+                        + (item.Error == null ? "" : " " + item.Error) + (item.Notes.Count == 0 ? "" : " | " + string.Join("; ", item.Notes)));
+        }
+
+        /// <summary>Opens the family, stamps it, prepares the thumbnail view and saves it to the staging folder with that view as its preview.</summary>
+        private string Publish(Family family, PlanItem item)
+        {
+            string staged = Path.Combine(staging, item.RelativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(staged));
+            if (File.Exists(staged)) File.Delete(staged);
+
+            Document fd = null;
+            try
+            {
+                fd = Doc.EditFamily(family);
+                ElementId previewId = null;
+                try
+                {
+                    FtResult update = FtRevit.UpdateDocument(fd, null, HarvestSettings(), item.NewVersion);
+                    item.Notes.AddRange(update.Notes);
+                    if (!update.Ok && update.Message.Length > 0) item.Notes.Add(update.Message);
+                    previewId = update.PreviewViewId;
+                }
+                catch (Exception err)
+                {
+                    // a family that cannot take a thumbnail view is still published
+                    FtCore.Swallowed("harvester.thumbnail", err);
+                    item.Notes.Add("thumbnail not prepared: " + err.Message);
+                }
+                if (previewId == null) item.Notes.Add("no thumbnail view; Revit's default preview kept");
+                FtRevit.SaveWithPreview(fd, staged, previewId, true);
+            }
+            finally
+            {
+                if (fd != null)
+                {
+                    try { fd.Close(false); }
+                    catch (Exception err) { FtCore.Swallowed("harvester.close", err); }
+                }
+            }
+            return staged;
+        }
+
+        /// <summary>Writes the manifest for what is actually on disk now (also after Stop).</summary>
+        public string EndRun(bool stopped)
+        {
+            string repo = Settings.RepositoryPath;
+            try
+            {
+                var manifest = new Manifest
+                {
+                    SourceModel = Doc.Title,
+                    HarvestedBy = UserName,
+                    HarvestedOn = DateTime.UtcNow.ToString("o"),
+                    RevitVersion = RevitVersion,
+                };
+
+                foreach (PlanItem item in Plan.Items)
+                {
+                    string full = Path.Combine(repo, item.RelativePath);
+                    bool there = File.Exists(full);
+
+                    switch (item.Action)
+                    {
+                        case PlanAction.Unchanged:
+                            if (item.Previous != null && there) manifest.Families.Add(WithSize(item.Previous, full));
+                            break;
+
+                        case PlanAction.Add:
+                        case PlanAction.Update:
+                            if (item.Status == ItemStatus.Done && item.Result != null)
+                                manifest.Families.Add(item.Result);
+                            else if (there && item.Previous != null &&
+                                     string.Equals(item.Previous.RelativePath, item.RelativePath, StringComparison.OrdinalIgnoreCase))
+                                manifest.Families.Add(WithSize(item.Previous, full)); // the old file is still in place
+                            break;
+
+                        case PlanAction.Delete:
+                            if (there && item.Previous != null) manifest.Families.Add(item.Previous); // the delete failed or never ran
+                            break;
+                    }
+                }
+
+                manifest.Families.Sort((a, b) =>
+                {
+                    int c = string.Compare(a.Category, b.Category, StringComparison.OrdinalIgnoreCase);
+                    return c != 0 ? c : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+                });
+
+                ManifestStore.Save(repo, manifest);
+                FileOps.RemoveEmptyFolders(repo);
+
+                string summary = Summary(stopped);
+                ManifestStore.AppendLog(repo, DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "  " + UserName + "  " + Doc.Title + "  " + summary);
+                FhvCore.Log("run end: " + summary + " | manifest families " + manifest.Families.Count);
+                return summary;
+            }
+            finally
+            {
+                FileOps.TryDeleteFolder(staging);
+            }
+        }
+
+        // ---- helpers -----------------------------------------------------------------------------------
+
+        private FamilyRecord Record(PlanItem item, string full)
+        {
+            SourceFamily src = item.Source;
+            return new FamilyRecord
+            {
+                Id = item.Previous?.Id ?? Guid.NewGuid().ToString("N"),
+                Name = src.Name,
+                Category = src.Category,
+                RelativePath = item.RelativePath,
+                Version = item.NewVersion,
+                PublishedBy = UserName,
+                PublishedOn = DateTime.UtcNow.ToString("o"),
+                Fingerprint = src.Fingerprint,
+                RevitVersion = RevitVersion,
+                SourceModel = Doc.Title,
+                SizeBytes = new FileInfo(full).Length,
+                Types = new List<string>(src.Types),
+            };
+        }
+
+        private static FamilyRecord WithSize(FamilyRecord r, string full)
+        {
+            try { r.SizeBytes = new FileInfo(full).Length; }
+            catch (Exception) { /* keep the old size */ }
+            return r;
+        }
+
+        private string Summary(bool stopped)
+        {
+            Func<PlanAction, int> done = a => Plan.Items.Count(i => i.Action == a && i.Status == ItemStatus.Done);
+            int failed = Plan.Items.Count(i => i.Status == ItemStatus.Failed);
+            int notRun = Plan.Items.Count(i => i.Action != PlanAction.Unchanged && i.Status == ItemStatus.Pending);
+
+            string s = "Added " + done(PlanAction.Add) + ", updated " + done(PlanAction.Update) + ", deleted " + done(PlanAction.Delete)
+                       + ", unchanged " + Plan.Count(PlanAction.Unchanged);
+            if (failed > 0) s += ", failed " + failed;
+            if (stopped && notRun > 0) s += ". Stopped with " + notRun + " not run";
+            return s + ".";
+        }
+    }
+}

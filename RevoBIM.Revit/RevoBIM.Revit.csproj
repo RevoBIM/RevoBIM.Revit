@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.83.1</Version>
+    <Version>0.84.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -74,6 +74,8 @@
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Printing" />
+    <!-- Family Harvester's manifest.json (DataContractJsonSerializer) -->
+    <Reference Include="System.Runtime.Serialization" />
     <Reference Include="UIAutomationClient" />
     <Reference Include="UIAutomationTypes" />
   </ItemGroup>
@@ -302,6 +304,11 @@
     <Page Remove="UI\FamilyThumbnail\Layouts\**" />
     <None Remove="UI\FamilyThumbnail\Layouts\**" />
     <EmbeddedResource Include="UI\FamilyThumbnail\Layouts\*.xaml" LogicalName="RevoBIM.UI.FamilyThumbnail.Layouts.%(Filename)%(Extension)" />
+    <!-- Family Harvester layout: its window sits on Family Thumbnail's chrome (UI\FamilyThumbnail\FtUi.cs merges that tool's Theme.xaml
+         in), loaded at runtime by UI\FamilyHarvester\FhvWindow.cs. Embedded as RevoBIM.UI.FamilyHarvester.Layouts.<file>. -->
+    <Page Remove="UI\FamilyHarvester\Layouts\**" />
+    <None Remove="UI\FamilyHarvester\Layouts\**" />
+    <EmbeddedResource Include="UI\FamilyHarvester\Layouts\*.xaml" LogicalName="RevoBIM.UI.FamilyHarvester.Layouts.%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- Circuit Manager layouts: the pyRevit XAML verbatim, loaded at runtime by Helpers\RevoChrome.cs.
        Embedded as RevoBIM.UI.CircuitManager.Layouts.<file>. -->

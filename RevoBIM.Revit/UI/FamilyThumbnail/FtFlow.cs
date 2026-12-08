@@ -136,7 +136,8 @@ namespace RevoBIM.UI.FamilyThumbnail
             FtCore.FlushLog();
         }
 
-        private static void OpenSettings(UIApplication uiapp, Window owner)
+        /// <summary>Also the gear button of Family Harvester, which takes its thumbnail look and stamp parameters from here.</summary>
+        internal static void OpenSettings(UIApplication uiapp, Window owner)
         {
             var categories = new List<string>();
             UIDocument uidoc = uiapp.ActiveUIDocument;

@@ -26,11 +26,13 @@ namespace RevoBIM.UI.FamilyThumbnail
         private const string LayoutPrefix = "RevoBIM.UI.FamilyThumbnail.Layouts.";
         private const string IconName = "RevoBIM.Resources.FamilyThumbnailHeader.icon.png";
 
+        /// <summary>A bare file name is one of Family Thumbnail's own layouts; a full resource name (Family Harvester's window) is read as given.</summary>
         public static string ReadLayout(string file)
         {
-            using (Stream stream = typeof(FtXaml).Assembly.GetManifestResourceStream(LayoutPrefix + file))
+            string name = file.StartsWith("RevoBIM.", StringComparison.Ordinal) ? file : LayoutPrefix + file;
+            using (Stream stream = typeof(FtXaml).Assembly.GetManifestResourceStream(name))
             {
-                if (stream == null) throw new FileNotFoundException("embedded layout " + LayoutPrefix + file + " was not found");
+                if (stream == null) throw new FileNotFoundException("embedded layout " + name + " was not found");
                 using (var reader = new StreamReader(stream, System.Text.Encoding.UTF8)) return reader.ReadToEnd();
             }
         }
@@ -138,7 +140,8 @@ namespace RevoBIM.UI.FamilyThumbnail
         protected readonly FtDrawer Drawer;
         protected readonly Image HeaderIcon;
 
-        protected FtChromeWindow(UIApplication uiapp, string layout, string mode, bool armEgg)
+        /// <summary>version: the tool version shown in the header; Family Thumbnail's own unless another tool on this chrome gives its own.</summary>
+        protected FtChromeWindow(UIApplication uiapp, string layout, string mode, bool armEgg, string version = null)
         {
             Uiapp = uiapp;
             Mode = ThemeLabels.ContainsKey(mode ?? "") ? mode : "auto";
@@ -147,7 +150,7 @@ namespace RevoBIM.UI.FamilyThumbnail
             RootPanel = (Panel)Find("Root");
             ThemeText = (TextBlock)Find("tbTheme");
             ShrinkButton = (Button)Find("btnShrink");
-            ((TextBlock)Find("tbVersion")).Text = "v" + FtCore.Version;
+            ((TextBlock)Find("tbVersion")).Text = "v" + (version ?? FtCore.Version);
             HeaderIcon = (Image)Find("HeaderIcon");
             FtXaml.LoadIcon(HeaderIcon);
 

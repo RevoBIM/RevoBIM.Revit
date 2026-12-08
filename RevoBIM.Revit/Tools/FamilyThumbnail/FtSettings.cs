@@ -100,6 +100,13 @@ namespace RevoBIM.Tools.FamilyThumbnail
             }
         }
 
+        /// <summary>Every annotation switch is on: the whole annotation side of a 3D thumbnail view can go.</summary>
+        public bool HidesAllAnnotation()
+        {
+            return HideDimensions && HideRefPoints && HideRefLines && HideRefPlanes && HideTextNotes && HideInvisibleLines
+                   && HideFlipControls && HideRoomCalcPoints && HideConnectors;
+        }
+
         // ---- the file ---------------------------------------------------------------------------------
 
         private sealed class BoolField

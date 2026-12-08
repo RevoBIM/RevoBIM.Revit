@@ -144,14 +144,15 @@ namespace RevoBIM.Tools.FamilyThumbnail
         }
 
         /// <summary>Saves the updated family as export folder [\Category] \ family.rfa. A failure is a note, not a stop: the family still loads back.</summary>
-        private static string SaveFamily(Document famDoc, FtSettings s, string category, string familyName, List<string> notes)
+        private static string SaveFamily(Document famDoc, FtSettings s, string category, string familyName, ElementId previewViewId, List<string> notes)
         {
             try
             {
                 string folder = FtCore.OutputFolder(s, category);
                 Directory.CreateDirectory(folder);
                 string path = Path.Combine(folder, familyName + ".rfa");
-                famDoc.SaveAs(path, new SaveAsOptions { OverwriteExistingFile = true });
+                // the thumbnail view is the saved family's own preview image; one backup copy at most beside it
+                FtRevit.SaveWithPreview(famDoc, path, previewViewId, false);
                 return path;
             }
             catch (Exception err)
@@ -180,7 +181,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
                     result.Message = update.Message.Length > 0 ? update.Message : "The thumbnail was not made.";
                     return result;
                 }
-                result.Rfa = SaveFamily(famDoc, s, update.Category, update.Family, result.Notes);
+                result.Rfa = SaveFamily(famDoc, s, update.Category, update.Family, update.PreviewViewId, result.Notes);
                 Family loaded = famDoc.LoadFamily(doc, new FtLoadOptions());
                 if (loaded == null) loaded = FindFamily(doc, family.Name);
                 FtRevit.ApplyToLoadedFamily(doc, loaded, update.Applied, result.Notes);
