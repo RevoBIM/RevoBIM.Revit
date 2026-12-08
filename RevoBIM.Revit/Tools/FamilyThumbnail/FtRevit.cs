@@ -313,23 +313,112 @@ namespace RevoBIM.Tools.FamilyThumbnail
 
         // ---- temporary appearance ----------------------------------------------------------------------
 
-        private static void HideElements(Document doc, View view, IEnumerable<ElementId> ids, string label, List<string> notes)
+        /// <summary>
+        /// View.HideElements does nothing in a family document (Revit API reference: "elements cannot be hidden in Revit
+        /// family documents", and it raises no error), which is why thumbnails kept their connectors. So in a family the
+        /// elements are only gathered here, into pending, and HideInFamilyView hides them all in one go.
+        /// </summary>
+        private static void HideElements(Document doc, View view, IEnumerable<ElementId> ids, string label, List<string> notes,
+            List<ElementId> pending)
         {
             var hideable = new List<ElementId>();
+            int refused = 0;
             foreach (ElementId id in ids)
             {
                 try
                 {
                     Element element = doc.GetElement(id);
-                    if (element != null && element.CanBeHidden(view)) hideable.Add(id);
+                    if (element == null) continue;
+                    if (element.CanBeHidden(view)) hideable.Add(id);
+                    else refused++;
                 }
                 catch (Exception err)
                 {
                     FtCore.Swallowed("hide_elements.item", err);
                 }
             }
+            string tail = refused > 0 ? " (" + refused + " cannot be hidden)" : "";
+            if (doc.IsFamilyDocument && pending != null)
+            {
+                foreach (ElementId id in hideable)
+                    if (!pending.Exists(p => FtCore.Eid(p) == FtCore.Eid(id))) pending.Add(id);
+                FtCore.Log("to hide: " + hideable.Count + " " + label + tail);
+                return;
+            }
             if (hideable.Count > 0) TryStep("could not hide " + label, () => view.HideElements(hideable), notes);
-            FtCore.Log("hid " + hideable.Count + " " + label);
+            FtCore.Log("hid " + hideable.Count + " " + label + tail);
+        }
+
+        private static int CountHidden(Document doc, View view, List<ElementId> ids)
+        {
+            int hidden = 0;
+            foreach (ElementId id in ids)
+            {
+                try
+                {
+                    Element element = doc.GetElement(id);
+                    if (element != null && element.IsHidden(view)) hidden++;
+                }
+                catch (Exception err)
+                {
+                    FtCore.Swallowed("count_hidden.item", err);
+                }
+            }
+            return hidden;
+        }
+
+        /// <summary>
+        /// The family editor's own "Hide in View", done through the only door the API leaves open in a family: hide the
+        /// elements temporarily, then apply the temporary hide to the view (Apply Hide/Isolate to View), which makes it
+        /// permanent and so saved with the family and used for its preview image. If Revit will not make it permanent the
+        /// temporary hide is left on, which the image export and the preview drawn at the save can still use. Every step is
+        /// logged with what Revit reports afterwards.
+        /// </summary>
+        private static void HideInFamilyView(Document doc, View view, List<ElementId> ids, List<string> notes)
+        {
+            if (ids.Count == 0)
+            {
+                FtCore.Log("hide in view: nothing to hide");
+                return;
+            }
+            try
+            {
+                view.HideElementsTemporary(ids);
+                doc.Regenerate();
+                bool temporary = view.IsTemporaryHideIsolateActive();
+                bool applied = false;
+                try
+                {
+                    view.ConvertTemporaryHideIsolateToPermanent();
+                    doc.Regenerate();
+                    applied = true;
+                }
+                catch (Exception err)
+                {
+                    FtCore.Swallowed("hide_in_family_view.apply", err);
+                }
+                int hidden = CountHidden(doc, view, ids);
+                FtCore.Log("hide in view: " + ids.Count + " element(s) hidden temporarily (mode on: " + temporary + "), applied to the view: "
+                           + applied + ", Revit now reports " + hidden + " of " + ids.Count + " hidden");
+                if (hidden >= ids.Count) return;
+
+                // not (all) permanent: keep them out of the picture with the temporary hide
+                var left = new List<ElementId>();
+                foreach (ElementId id in ids)
+                {
+                    Element element = doc.GetElement(id);
+                    if (element != null && !element.IsHidden(view)) left.Add(id);
+                }
+                if (left.Count == 0) return;
+                view.HideElementsTemporary(left);
+                doc.Regenerate();
+                FtCore.Log("hide in view: " + left.Count + " element(s) left temporarily hidden (mode on: " + view.IsTemporaryHideIsolateActive() + ")");
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("hide_in_family_view", err);
+                notes.Add("could not hide connectors and other clutter in the thumbnail view");
+            }
         }
 
         private static List<ElementId> VoidIds(Document doc)
@@ -541,12 +630,12 @@ namespace RevoBIM.Tools.FamilyThumbnail
         /// elements) is hidden one by one. The debug log gets what the view showed before and what it shows after, so a
         /// thumbnail that is still cluttered can be traced to the element that is drawing.
         /// </summary>
-        private static void SweepClutter(Document doc, View view, FtSettings s, List<string> notes)
+        private static void SweepClutter(Document doc, View view, FtSettings s, List<string> notes, List<ElementId> pending)
         {
             try
             {
                 doc.Regenerate();
-                FtCore.Log("view shows before the sweep: " + Census(doc, view));
+                FtCore.Log("view shows: " + Census(doc, view));
                 if (!s.HidesAllAnnotation()) return;
                 var ids = new List<ElementId>();
                 foreach (Element element in new FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType())
@@ -560,10 +649,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
                         FtCore.Swallowed("sweep_clutter.item", err);
                     }
                 }
-                if (ids.Count == 0) return;
-                HideElements(doc, view, ids, "leftover non-model elements", notes);
-                doc.Regenerate();
-                FtCore.Log("view shows after the sweep: " + Census(doc, view));
+                if (ids.Count > 0) HideElements(doc, view, ids, "non-model elements the view shows", notes, pending);
             }
             catch (Exception err)
             {
@@ -592,6 +678,11 @@ namespace RevoBIM.Tools.FamilyThumbnail
             TryStep("view scale not applied", () => view.Scale = appearance.Scale, notes);
             TryStep("crop region not hidden", () => view.CropBoxVisible = false, notes);
 
+            // first, so a temporary hide left on by someone is cleared before this run sets its own
+            var view3d = view as View3D;
+            if (is3d && view3d != null) TidyView3D(view3d, s);
+
+            var pending = new List<ElementId>();
             var categoryLog = new List<string>();
             foreach (KeyValuePair<string, string[]> rule in FtCore.HideRules)
                 if (s.HideFlag(rule.Key)) HideCategory(view, rule.Value, notes, categoryLog);
@@ -605,18 +696,25 @@ namespace RevoBIM.Tools.FamilyThumbnail
             // The same things again one by one: a category that cannot be switched off in a family view (flip controls, the
             // room calculation point) still has elements that can be hidden.
             foreach (KeyValuePair<string, string> rule in FtCore.HideClasses)
-                if (s.HideFlag(rule.Key)) HideElements(doc, view, IdsOfClass(doc, rule.Value), ShortName(rule.Value), notes);
-            if (s.HideRefLines) HideElements(doc, view, ReferenceLineIds(doc), "reference lines", notes);
+                if (s.HideFlag(rule.Key)) HideElements(doc, view, IdsOfClass(doc, rule.Value), ShortName(rule.Value), notes, pending);
+            if (s.HideRefLines) HideElements(doc, view, ReferenceLineIds(doc), "reference lines", notes, pending);
 
-            if (s.HideVoids) HideElements(doc, view, VoidIds(doc), "void elements", notes);
-            if (s.HideHost) HideElements(doc, view, HostIds(doc), "host elements", notes);
-            if (s.HideImported) HideElements(doc, view, ImportIds(doc), "imported elements", notes);
-            // Connectors are hidden one by one as well: the category switch alone has left them showing in some families.
-            if (s.HideConnectors) HideElements(doc, view, ConnectorIds(doc), "connectors", notes);
+            if (s.HideVoids) HideElements(doc, view, VoidIds(doc), "void elements", notes, pending);
+            if (s.HideHost) HideElements(doc, view, HostIds(doc), "host elements", notes, pending);
+            if (s.HideImported) HideElements(doc, view, ImportIds(doc), "imported elements", notes, pending);
+            // Connectors have no category switch in a family view: element by element is the only way.
+            if (s.HideConnectors) HideElements(doc, view, ConnectorIds(doc), "connectors", notes, pending);
 
-            var view3d = view as View3D;
-            if (is3d && view3d != null) TidyView3D(view3d, s);
-            if (is3d && view3d != null) SweepClutter(doc, view, s, notes);
+            if (is3d && view3d != null) SweepClutter(doc, view, s, notes, pending);
+            if (doc.IsFamilyDocument)
+            {
+                HideInFamilyView(doc, view, pending, notes);
+                if (is3d && view3d != null)
+                {
+                    try { FtCore.Log("view shows after the hide: " + Census(doc, view)); }
+                    catch (Exception err) { FtCore.Swallowed("apply_appearance.census", err); }
+                }
+            }
             if (s.Gradient && is3d && view3d != null)
             {
                 int sr, sg, sb, hr, hg, hb, gr, gg, gb;

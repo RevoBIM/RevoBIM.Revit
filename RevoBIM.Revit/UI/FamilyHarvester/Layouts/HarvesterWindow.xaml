@@ -234,9 +234,10 @@
                             </StackPanel>
                         </Border>
                     </StackPanel>
-                    <CheckBox x:Name="cbShowUnchanged" Grid.Column="1" Content="Show unchanged" VerticalAlignment="Center" Margin="0,0,18,0"/>
-                    <CheckBox x:Name="cbForceAll" Grid.Column="2" Content="Republish all" VerticalAlignment="Center"
-                              ToolTip="Save every family again (patch version bump). Use after geometry-only edits, which the comparison cannot see"/>
+                    <CheckBox x:Name="cbShowUnchanged" Grid.Column="1" Content="Show unchanged" VerticalAlignment="Center" Margin="0,0,18,0" IsChecked="True"
+                              ToolTip="List the ticked families that are already in the repository as they are in the model. Tick one in the list to overwrite it anyway"/>
+                    <CheckBox x:Name="cbForceAll" Grid.Column="2" Content="Overwrite all" VerticalAlignment="Center"
+                              ToolTip="Overwrite every ticked family (patch version bump). Use after geometry-only edits, which the comparison cannot see"/>
                 </Grid>
                 <Border x:Name="WarningPanel" Margin="0,10,0,0" Padding="10,8" CornerRadius="4" BorderThickness="1"
                         Background="{DynamicResource bField}" BorderBrush="{DynamicResource bOrange}" Visibility="Collapsed">
@@ -253,22 +254,24 @@
                     </Grid.RowDefinitions>
                     <Grid Grid.Row="0" Margin="10,2,27,6">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="26"/>
-                            <ColumnDefinition Width="88"/>
-                            <ColumnDefinition Width="180"/>
-                            <ColumnDefinition Width="*"/>
+                            <!-- model on the left, a tick and the action in the middle, the repository on the right -->
                             <ColumnDefinition Width="120"/>
-                            <ColumnDefinition Width="72"/>
-                            <ColumnDefinition Width="190"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="30"/>
+                            <ColumnDefinition Width="34"/>
+                            <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="110"/>
+                            <ColumnDefinition Width="66"/>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="90"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="1" Text="Action" FontSize="12" Foreground="{DynamicResource bMuted}"/>
-                        <TextBlock Grid.Column="2" Text="Category" FontSize="12" Foreground="{DynamicResource bMuted}"/>
-                        <TextBlock Grid.Column="3" Text="Family" FontSize="12" Foreground="{DynamicResource bMuted}"/>
-                        <TextBlock Grid.Column="4" Text="Version" FontSize="12" Foreground="{DynamicResource bMuted}"/>
-                        <TextBlock Grid.Column="5" Text="Size" FontSize="12" Foreground="{DynamicResource bMuted}"/>
-                        <TextBlock Grid.Column="6" Text="Reason" FontSize="12" Foreground="{DynamicResource bMuted}"/>
-                        <TextBlock Grid.Column="7" Text="Status" FontSize="12" Foreground="{DynamicResource bMuted}"/>
+                        <TextBlock Grid.Column="0" Text="Category" FontSize="12" Foreground="{DynamicResource bMuted}"/>
+                        <TextBlock Grid.Column="1" Text="Family in the model" FontSize="12" Foreground="{DynamicResource bMuted}"/>
+                        <TextBlock Grid.Column="4" Text="File in the repository" FontSize="12" Foreground="{DynamicResource bMuted}"/>
+                        <TextBlock Grid.Column="5" Text="Version" FontSize="12" Foreground="{DynamicResource bMuted}"/>
+                        <TextBlock Grid.Column="6" Text="Size" FontSize="12" Foreground="{DynamicResource bMuted}"/>
+                        <TextBlock Grid.Column="7" Text="Action" FontSize="12" Foreground="{DynamicResource bMuted}"/>
+                        <TextBlock Grid.Column="8" Text="Status" FontSize="12" Foreground="{DynamicResource bMuted}"/>
                     </Grid>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Visible">
                         <StackPanel x:Name="PlanList"/>

@@ -143,6 +143,8 @@ namespace RevoBIM.Tools.FamilyHarvester
             families.Clear();
             sources = FhvScanner.Scan(Doc, thumb, families, Skipped);
             FhvCore.Log("scan: " + sources.Count + " family(ies), " + Skipped.Count + " skipped");
+            // Revit's built-in families (curtain mullions, system panels) cannot be opened or saved: left out, not a warning.
+            if (Skipped.Count > 0) FhvCore.Log("left out: " + string.Join(", ", Skipped));
         }
 
         /// <summary>Run again after the repository or "republish all" changes; no rescan needed.</summary>
@@ -151,9 +153,7 @@ namespace RevoBIM.Tools.FamilyHarvester
             Manifest previous = ManifestStore.Load(Settings.RepositoryPath);
             Plan = MirrorPlanner.Build(sources, previous, Settings.RepositoryPath, Settings.ForceRepublishAll, Settings.LargeDeleteFraction);
 
-            if (Skipped.Count > 0)
-                Plan.Warnings.Add(Skipped.Count + (Skipped.Count == 1 ? " family" : " families") + " skipped: " +
-                                  string.Join(", ", Skipped.Take(8)) + (Skipped.Count > 8 ? ", ..." : ""));
+
             FhvCore.Log("plan: ticked " + sources.Count(s => s.Checked) + " of " + sources.Count + " | repository '" + Settings.RepositoryPath + "' manifest families " + previous.Families.Count + " force=" + Settings.ForceRepublishAll
                         + " | add " + Plan.Count(PlanAction.Add) + ", update " + Plan.Count(PlanAction.Update) + ", delete " + Plan.Count(PlanAction.Delete)
                         + ", unchanged " + Plan.Count(PlanAction.Unchanged));

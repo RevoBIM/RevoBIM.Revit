@@ -31,14 +31,22 @@ namespace RevoBIM.UI.FamilyHarvester
     {
         private const string Layout = "RevoBIM.UI.FamilyHarvester.Layouts.HarvesterWindow.xaml";
         private const int TickMs = 40;
-        private static readonly double[] Widths = { 26, 88, 180, -1, 120, 72, 190, 110 };
+                // category | family in the model | tick | action glyph | file in the repository | version | size | action | status
+        private static readonly double[] Widths = { 120, -1, 30, 34, -1, 110, 66, 150, 90 };
+        private const int TickColumn = 2;
+        private const int GlyphColumn = 3;
+        private const string NotThere = "<not in the repository>";
+        private const string NotInModel = "<not in the model>";
 
         private sealed class Row
         {
             public PlanItem Item;
             public Border Border;
             public TextBlock Glyph;
-            public TextBlock[] Texts; // action, category, family, version, size, reason, status
+            public TextBlock[] Texts; // category, family, repository file, version, size, action, status
+            public CheckBox Check;
+            public bool Include;      // ticked: this row is carried out
+            public bool WasUnchanged; // already in the repository as it is in the model; ticking it overwrites it
         }
 
         private readonly FhvSession session;
@@ -180,14 +188,13 @@ namespace RevoBIM.UI.FamilyHarvester
             var list = Get<StackPanel>("PlanList");
             list.Children.Clear();
             rows.Clear();
-            foreach (PlanItem item in plan.Items.OrderBy(i => Rank(i.Action)).ThenBy(i => i.RelativePath, StringComparer.OrdinalIgnoreCase))
+            // Every ticked family is listed, also the ones the repository already has unchanged (not ticked here, so tick one
+            // to overwrite it), and every file that would be deleted. Families not ticked on the first page are not listed.
+            foreach (PlanItem item in plan.Items.Where(i => i.Source == null || i.Source.Checked)
+                         .OrderBy(i => Rank(i.Action)).ThenBy(i => i.RelativePath, StringComparer.OrdinalIgnoreCase))
                 AddRow(list, item);
 
             ShowRepo();
-            Get<TextBlock>("tbAdd").Text = plan.Count(PlanAction.Add).ToString();
-            Get<TextBlock>("tbUpdate").Text = plan.Count(PlanAction.Update).ToString();
-            Get<TextBlock>("tbDelete").Text = plan.Count(PlanAction.Delete).ToString();
-            Get<TextBlock>("tbSame").Text = plan.Count(PlanAction.Unchanged).ToString();
 
             var panel = Get<Border>("WarningPanel");
             if (plan.Warnings.Count > 0)
@@ -197,16 +204,55 @@ namespace RevoBIM.UI.FamilyHarvester
             }
             else panel.Visibility = Visibility.Collapsed;
 
-            int work = Work().Count;
-            Get<Button>("btnSync").IsEnabled = work > 0;
-            SetStatus(work == 0
-                ? "The repository already holds the ticked families as they are in the model. Nothing to do."
-                : work + " change(s) ready. Review them, then Synchronise.", "bMuted");
             ApplyFilter();
+            OnRowsChanged();
+        }
+
+        /// <summary>The rows that will be carried out: ticked, and with something to do.</summary>
+        private List<Row> Work() { return rows.Where(r => r.Include && r.Item.Action != PlanAction.Unchanged).ToList(); }
+
+        /// <summary>Counts, the Synchronise button and the status line, after the plan is loaded or a row is ticked.</summary>
+        private void OnRowsChanged()
+        {
+            List<Row> work = Work();
+            Get<TextBlock>("tbAdd").Text = work.Count(r => r.Item.Action == PlanAction.Add).ToString();
+            Get<TextBlock>("tbUpdate").Text = work.Count(r => r.Item.Action == PlanAction.Update).ToString();
+            Get<TextBlock>("tbDelete").Text = work.Count(r => r.Item.Action == PlanAction.Delete).ToString();
+            Get<TextBlock>("tbSame").Text = (rows.Count - work.Count).ToString();
+            Get<Button>("btnSync").IsEnabled = work.Count > 0;
+            int same = rows.Count(r => r.WasUnchanged && !r.Include);
+            SetStatus(work.Count == 0
+                ? "Nothing ticked to do. Tick a family in the list to overwrite its file."
+                : work.Count + " change(s) ticked." + (same > 0 ? " " + same + " already in the repository; tick to overwrite." : "")
+                  + " Review, then Synchronise.", "bMuted");
             SetProgress();
         }
 
-        private List<Row> Work() { return rows.Where(r => r.Item.Action != PlanAction.Unchanged).ToList(); }
+        /// <summary>A row's tick. An unchanged family ticked becomes an overwrite (patch version up); unticked it goes back.</summary>
+        private void OnRowTicked(Row row)
+        {
+            if (running || finished) { row.Check.IsChecked = row.Include; return; }
+            row.Include = row.Check.IsChecked == true;
+            if (row.WasUnchanged && !session.Settings.ForceRepublishAll)
+            {
+                PlanItem item = row.Item;
+                string old = item.Previous == null ? null : item.Previous.Version;
+                if (row.Include)
+                {
+                    item.Action = PlanAction.Update;
+                    item.NewVersion = old == null ? PathRules.FirstVersion : PathRules.NextVersion(old, false);
+                    item.Reason = "Overwrite";
+                }
+                else
+                {
+                    item.Action = PlanAction.Unchanged;
+                    item.NewVersion = old;
+                    item.Reason = "";
+                }
+            }
+            Refresh(row);
+            OnRowsChanged();
+        }
 
         private void AddRow(StackPanel list, PlanItem item)
         {
@@ -217,30 +263,47 @@ namespace RevoBIM.UI.FamilyHarvester
 
             var glyph = new TextBlock
             {
-                Text = GlyphOf(item.Action),
                 FontWeight = FontWeights.Bold,
+                FontSize = 15,
                 FontFamily = new FontFamily("Segoe UI Symbol"),
                 VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
             };
-            Grid.SetColumn(glyph, 0);
+            Grid.SetColumn(glyph, GlyphColumn);
             grid.Children.Add(glyph);
 
             var blocks = new TextBlock[7];
+            int column = 0;
             for (int i = 0; i < blocks.Length; i++)
             {
+                while (column == TickColumn || column == GlyphColumn) column++;
                 var block = new TextBlock
                 {
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     Margin = new Thickness(0, 0, 8, 0),
                     VerticalAlignment = VerticalAlignment.Center,
                 };
-                Grid.SetColumn(block, i + 1);
+                Grid.SetColumn(block, column++);
                 grid.Children.Add(block);
                 blocks[i] = block;
             }
+
+            bool unchanged = item.Action == PlanAction.Unchanged;
+            var row = new Row { Item = item, Border = border, Glyph = glyph, Texts = blocks, WasUnchanged = unchanged, Include = !unchanged };
+            var check = new CheckBox
+            {
+                IsChecked = row.Include,
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = unchanged ? "Already in the repository as it is in the model. Tick to overwrite it anyway"
+                    : item.Action == PlanAction.Delete ? "Untick to keep this file" : "Untick to leave this family out of this run",
+            };
+            check.Click += (a, b) => OnRowTicked(row);
+            Grid.SetColumn(check, TickColumn);
+            grid.Children.Add(check);
+            row.Check = check;
+
             border.Child = grid;
             list.Children.Add(border);
-            var row = new Row { Item = item, Border = border, Glyph = glyph, Texts = blocks };
             rows.Add(row);
             Refresh(row);
         }
@@ -249,7 +312,7 @@ namespace RevoBIM.UI.FamilyHarvester
         {
             switch (action)
             {
-                case PlanAction.Add: return "+";
+                case PlanAction.Add: return "➜";
                 case PlanAction.Update: return "↻";
                 case PlanAction.Delete: return "✕";
                 default: return "=";
@@ -294,18 +357,29 @@ namespace RevoBIM.UI.FamilyHarvester
                 default: status = ""; break;
             }
             string statusTip = item.Error ?? (item.Notes.Count > 0 ? string.Join("\n", item.Notes) : status);
-            string family = item.Source != null ? item.Source.Name : Path.GetFileNameWithoutExtension(item.RelativePath);
+            bool inRepo = item.ExistingSizeBytes >= 0;
+            string action;
+            switch (item.Action)
+            {
+                case PlanAction.Add: action = "Add"; break;
+                case PlanAction.Update: action = "Overwrite"; break;
+                case PlanAction.Delete: action = "Delete"; break;
+                default: action = "Same - tick to overwrite"; break;
+            }
+            if (!string.IsNullOrEmpty(item.Reason) && item.Reason != "Overwrite") action += ": " + item.Reason;
             string[] texts =
             {
-                item.Action.ToString(), item.Source != null ? item.Source.Category : Path.GetDirectoryName(item.RelativePath) ?? "", family,
-                VersionText(item), SizeText(item.ExistingSizeBytes), item.Reason ?? "", status,
+                item.Source != null ? item.Source.Category : "", item.Source != null ? item.Source.Name : NotInModel,
+                inRepo ? Path.GetFileName(item.RelativePath) : NotThere, VersionText(item), SizeText(item.ExistingSizeBytes), action, status,
             };
-            string[] tips = { null, Path.GetDirectoryName(item.RelativePath), item.RelativePath, null, null, null, statusTip };
+            string[] tips = { null, null, item.RelativePath, null, null, null, statusTip };
             for (int i = 0; i < texts.Length; i++)
             {
                 row.Texts[i].Text = texts[i];
                 row.Texts[i].ToolTip = string.IsNullOrEmpty(tips[i] ?? texts[i]) ? null : tips[i] ?? texts[i];
             }
+            row.Glyph.Text = GlyphOf(item.Action);
+            row.Border.Opacity = row.Include || item.Status != ItemStatus.Pending ? 1.0 : 0.6;
 
             string key = item.Status == ItemStatus.Working ? "bSelect" : item.Status == ItemStatus.Done ? "bGreen"
                 : item.Status == ItemStatus.Failed ? "bRed" : "bField";
@@ -314,6 +388,7 @@ namespace RevoBIM.UI.FamilyHarvester
             foreach (TextBlock block in row.Texts)
             {
                 if (coloured) block.Foreground = Brushes.White;
+                else if (block.Text == NotThere || block.Text == NotInModel) block.SetResourceReference(TextBlock.ForegroundProperty, "bMuted");
                 else block.ClearValue(TextBlock.ForegroundProperty);
                 block.FontWeight = item.Status == ItemStatus.Working || item.Status == ItemStatus.Done ? FontWeights.SemiBold : FontWeights.Normal;
             }
@@ -330,7 +405,7 @@ namespace RevoBIM.UI.FamilyHarvester
         {
             bool all = Get<CheckBox>("cbShowUnchanged").IsChecked == true;
             foreach (Row row in rows)
-                row.Border.Visibility = all || row.Item.Action != PlanAction.Unchanged ? Visibility.Visible : Visibility.Collapsed;
+                row.Border.Visibility = all || row.Include || row.Item.Action != PlanAction.Unchanged ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private bool Rebuild()
@@ -470,6 +545,7 @@ namespace RevoBIM.UI.FamilyHarvester
             running = true;
             foreach (string name in new[] { "btnSync", "btnSetup", "btnSettings", "btnBack" }) Get<Button>(name).IsEnabled = false;
             Get<CheckBox>("cbForceAll").IsEnabled = false;
+            foreach (Row row in rows) row.Check.IsEnabled = false;
             Get<Button>("btnClose").Content = "Stop";
             SetProgress();
             SetStatus("Synchronising...", "bOrange");
@@ -489,7 +565,7 @@ namespace RevoBIM.UI.FamilyHarvester
             {
                 row.Item.Status = ItemStatus.Working;
                 Refresh(row);
-                SetStatus((row.Item.Action == PlanAction.Delete ? "Deleting " : "Publishing ") + row.Texts[2].Text + "...", "bOrange");
+                SetStatus((row.Item.Action == PlanAction.Delete ? "Deleting " : "Publishing ") + Path.GetFileNameWithoutExtension(row.Item.RelativePath) + "...", "bOrange");
                 phase = 1; // let the window paint "Working..." before the family is opened
                 timer.Start();
                 return;
@@ -529,24 +605,7 @@ namespace RevoBIM.UI.FamilyHarvester
             SetStatus(summary, !manifestOk ? "bRed" : stopped || failed > 0 ? "bOrange" : "bGreen");
             FhvCore.FlushLog();
             if (closeWhenStopped) Win.Close();
-            else if (!stopped && manifestOk) OpenRepoParent();
-        }
-
-        /// <summary>After a completed run: Explorer on the folder the repository sits in, the repository selected.</summary>
-        private void OpenRepoParent()
-        {
-            try
-            {
-                string repo = (session.Settings.RepositoryPath ?? "").TrimEnd('\\', '/');
-                if (!Directory.Exists(repo)) return;
-                string parent = Path.GetDirectoryName(repo);
-                Process.Start("explorer.exe", string.IsNullOrEmpty(parent) ? "\"" + repo + "\"" : "/select,\"" + repo + "\"");
-                FhvCore.Log("opened " + (string.IsNullOrEmpty(parent) ? repo : parent));
-            }
-            catch (Exception err)
-            {
-                FtCore.Swallowed("harvester.open_parent", err);
-            }
+            else if (!stopped && manifestOk) OnOpenRepo(); // the repository folder itself
         }
 
         // ---- debug -------------------------------------------------------------------------------------
