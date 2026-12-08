@@ -47,15 +47,18 @@ try {
         $p = $t.Split('|')
         if ($p.Count -lt 4) { throw "shortcuts.txt: expected Keys|Panel|Button|Name, got: $t" }
         $panel = $p[1].Trim(); $button = $p[2].Trim()
+        $builtIn = $panel -ieq '@Revit'
         $wanted += [pscustomobject]@{
             Keys  = $p[0].Trim().ToUpperInvariant()
             Panel = $panel
-            # Revit puts one CustomCtrl_% per level: two for a panel button, one more for each pulldown it
-            # sits in (Coordination%RevoBIM_ModelTools -> three). Lines an older script wrote with only two
-            # are not ours any more, so the loop below takes the shortcut off them.
-            Id    = ('CustomCtrl_%' * (2 + ($panel.Split('%').Count - 1))) + "RevoBIM%$panel%$button"
+            # One of Revit's own commands (Panel = @Revit): Button is its command id as it stands, e.g. ID_LINKED_DWG.
+            # A RevoBIM button: Revit puts one CustomCtrl_% per level, two for a panel button, one more for each
+            # pulldown it sits in (Coordination%RevoBIM_ModelTools -> three). Lines an older script wrote with only
+            # two are not ours any more, so the loop below takes the shortcut off them.
+            Id    = if ($builtIn) { $button } else { ('CustomCtrl_%' * (2 + ($panel.Split('%').Count - 1))) + "RevoBIM%$panel%$button" }
             Name  = ($p[3..($p.Count - 1)] -join '|').Trim().Replace('\n', "`n")
             Path  = "RevoBIM>" + ($panel -split '%')[0]   # a button inside a pulldown has Panel = <panel>%<pulldown id>
+            BuiltIn = $builtIn
         }
     }
     $ourIds = @($wanted | ForEach-Object { $_.Id })
@@ -118,6 +121,10 @@ try {
                         $lines[$mine] = $lines[$mine].Insert($at, ' Shortcuts="' + $joined + '" ')
                     }
                     $changes.Add("set $key on ""$($w.Name -replace "`n", ' ')""")
+                } elseif ($w.BuiltIn) {
+                    # Revit lists every command of its own, so a missing one is a command this version does not
+                    # have: a line made up for it would be wrong, so the shortcut is left unset here.
+                    $changes.Add("$key not set: this Revit has no command $($w.Id) (""$($w.Name -replace "`n", ' ')"")")
                 } else {
                     # Revit has not written this command yet (it lists add-in buttons after it has run with
                     # them): add the line, in the form Revit writes.

@@ -78,14 +78,14 @@ Name: "r2027"; Description: "Revit 2027"; Types: full custom
 [Tasks]
 ; Ticked by default. A silent install can leave it off with /TASKS="!shortcuts".
 Name: "shortcuts"; Description: "Set the RevoBIM keyboard shortcuts in Revit (listed above)"; GroupDescription: "Keyboard shortcuts"
-; Not ticked by default: the app is for whoever looks after the family library. A silent install adds it with
-; /TASKS="shortcuts,catalogue". An upgrade remembers the last choice; unticking it removes the app.
-Name: "catalogue"; Description: "Install the RevoBIM Family Catalogue app (organise the family library outside Revit)"; GroupDescription: "Family Catalogue app"; Flags: unchecked
+; Ticked by default, with its two shortcuts. A silent install leaves it out with /TASKS="shortcuts,!catalogue".
+; An upgrade remembers the last choice; unticking it removes the app.
+Name: "catalogue"; Description: "Install the RevoBIM Family Catalogue app (organise the family library outside Revit)"; GroupDescription: "Family Catalogue app"
 ; Its two shortcuts, both to the installed exe ({app}\CatalogueApp). Ticking the app ticks them; either can be unticked.
 ; The keyboard shortcut is a Windows one and lives on the Start menu shortcut, so it makes that shortcut too.
 ; Silent: /TASKS="shortcuts,catalogue,catalogue\startmenu,catalogue\hotkey".
-Name: "catalogue\startmenu"; Description: "Start menu shortcut: RevoBIM Family Catalogue"; Flags: unchecked
-Name: "catalogue\hotkey"; Description: "Keyboard shortcut: {#CatalogueHotKeyText} opens the app from anywhere in Windows"; Flags: unchecked
+Name: "catalogue\startmenu"; Description: "Start menu shortcut: RevoBIM Family Catalogue"
+Name: "catalogue\hotkey"; Description: "Keyboard shortcut: {#CatalogueHotKeyText} opens the app from anywhere in Windows"
 
 [Files]
 ; Never ship RevitAPI*.dll - the Nice3point packages are reference only.
@@ -347,7 +347,7 @@ var
   Rtf: AnsiString;
   ListTop, ListH: Integer;
 begin
-  ListH := ScaleY(126);  // two headings and four rows: keyboard shortcuts; Family Catalogue app and its two shortcuts
+  ListH := ScaleY(150);  // two headings and four rows: keyboard shortcuts; Family Catalogue app and its two shortcuts
   ListTop := WizardForm.TasksList.Top;
   Rich := TRichEditViewer.Create(WizardForm);
   Rich.Parent := WizardForm.TasksList.Parent;
