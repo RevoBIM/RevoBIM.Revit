@@ -1,0 +1,497 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.Serialization;
+using System.Text;
+using RevoBIM.Tools.FamilyHarvester;
+
+// Nothing in this file or RfaFile.cs touches the Revit API: the RevoBIM Family Catalogue app (RevoBIM.Catalogue\) compiles
+// the same source, so the app and the Revit window read and write the repository the same way.
+namespace RevoBIM.Tools.FamilyCatalogue
+{
+    /// <summary>
+    /// Family Catalogue: the library the Family Harvester publishes, browsed by group, discipline and category. The app
+    /// organises it (groups, tags, descriptions, hidden families) and writes that into the repository's manifest.json; the
+    /// Revit window reads the same file and loads families from it.
+    /// </summary>
+    public static class FcCore
+    {
+        public const string Version = "1.0.0";
+        public const string ToolName = "Family Catalogue";
+        public const string Ungrouped = "Ungrouped";
+        public const string NoDiscipline = "Unassigned";
+        /// <summary>The library is built in Revit 2024, so nothing older can load from it.</summary>
+        public const int MinRevitYear = 2024;
+
+        public static string DataDir()
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevoBIM");
+        }
+
+        public static string SettingsPath() { return Path.Combine(DataDir(), "family_catalogue.json"); }
+        public static string LogPath() { return Path.Combine(DataDir(), "family_catalogue_debug.txt"); }
+
+        /// <summary>Thumbnails read out of the family files, kept per user so a synced repository is read once.</summary>
+        public static string ThumbDir()
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevoBIM", "catalogue_thumbs");
+        }
+
+        private static readonly object LogLock = new object();
+
+        /// <summary>family_catalogue_debug.txt, started again once it passes 1 MB. Never throws.</summary>
+        public static void Log(string message)
+        {
+            try
+            {
+                lock (LogLock)
+                {
+                    Directory.CreateDirectory(DataDir());
+                    string path = LogPath();
+                    if (File.Exists(path) && new FileInfo(path).Length > 1024 * 1024) File.Delete(path);
+                    File.AppendAllText(path, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + message + Environment.NewLine, new UTF8Encoding(false));
+                }
+            }
+            catch (Exception)
+            {
+                // the log is a convenience only
+            }
+        }
+
+        /// <summary>The key a family is edited by: its Id, or its path for a record written before Ids.</summary>
+        public static string Key(FamilyRecord r) { return string.IsNullOrEmpty(r.Id) ? (r.RelativePath ?? "") : r.Id; }
+
+        public static string GroupOf(FamilyRecord r) { return string.IsNullOrWhiteSpace(r.Group) ? Ungrouped : r.Group.Trim(); }
+
+        /// <summary>The Harvester's discipline; for a record without one, the first folder of its path.</summary>
+        public static string DisciplineOf(FamilyRecord r)
+        {
+            if (!string.IsNullOrWhiteSpace(r.Discipline)) return r.Discipline.Trim();
+            string[] parts = (r.RelativePath ?? "").Split('\\', '/');
+            return parts.Length >= 3 ? parts[0] : NoDiscipline;
+        }
+
+        public static string CategoryOf(FamilyRecord r) { return string.IsNullOrWhiteSpace(r.Category) ? "Uncategorised" : r.Category.Trim(); }
+
+        /// <summary>The Revit version the family file was saved in ("2024"), as a number; 0 when unknown.</summary>
+        public static int YearOf(FamilyRecord r)
+        {
+            int year;
+            return int.TryParse((r.RevitVersion ?? "").Trim(), out year) ? year : 0;
+        }
+
+        public static DateTime PublishedOf(FamilyRecord r)
+        {
+            DateTime when;
+            return DateTime.TryParse(r.PublishedOn, null, System.Globalization.DateTimeStyles.RoundtripKind, out when) ? when : DateTime.MinValue;
+        }
+    }
+
+    /// <summary>%APPDATA%\RevoBIM\family_catalogue.json: shared by the app and the Revit window, so both open the same repository.</summary>
+    [DataContract]
+    public sealed class FcSettings
+    {
+        [DataMember] public string RepositoryPath { get; set; }
+        [DataMember] public string Theme { get; set; }        // dark | light
+        [DataMember] public double CardSize { get; set; }
+        [DataMember] public string Sort { get; set; }
+        [DataMember] public bool ListView { get; set; }
+        [DataMember] public double Width { get; set; }
+        [DataMember] public double Height { get; set; }
+
+        [DataContract]
+        private sealed class HarvesterPointer
+        {
+            [DataMember] public string RepositoryPath { get; set; }
+        }
+
+        public static FcSettings Load()
+        {
+            FcSettings s = null;
+            try
+            {
+                if (File.Exists(FcCore.SettingsPath())) s = JsonFile.Read<FcSettings>(FcCore.SettingsPath());
+            }
+            catch (Exception err)
+            {
+                FcCore.Log("settings unreadable, defaults used: " + err.Message);
+            }
+            s = s ?? new FcSettings();
+            if (s.Theme != "light") s.Theme = "dark";
+            if (s.CardSize < 110 || s.CardSize > 320) s.CardSize = 170;
+            if (string.IsNullOrEmpty(s.Sort)) s.Sort = FcQuery.SortNameAz;
+
+            // never set: start on the repository the Family Harvester publishes to
+            if (string.IsNullOrWhiteSpace(s.RepositoryPath))
+            {
+                try
+                {
+                    string harvester = Path.Combine(FcCore.DataDir(), "family_harvester.json");
+                    if (File.Exists(harvester)) s.RepositoryPath = JsonFile.Read<HarvesterPointer>(harvester)?.RepositoryPath;
+                }
+                catch (Exception err)
+                {
+                    FcCore.Log("harvester settings unreadable: " + err.Message);
+                }
+            }
+            return s;
+        }
+
+        /// <summary>Not saved, and stops Save: the app's own checks (--snapshot) must not become the user's settings.</summary>
+        public bool Transient { get; set; }
+
+        public void Save()
+        {
+            if (Transient) return;
+            try { JsonFile.Write(FcCore.SettingsPath(), this); }
+            catch (Exception err) { FcCore.Log("settings not saved: " + err.Message); }
+        }
+    }
+
+    /// <summary>manifest.json as the catalogue reads and edits it.</summary>
+    public static class CatalogueStore
+    {
+        public static bool HasManifest(string root) { return ManifestStore.Exists(root); }
+
+        public static DateTime ManifestStamp(string root)
+        {
+            try { return File.GetLastWriteTimeUtc(Path.Combine(root, ManifestStore.FileName)); }
+            catch (Exception) { return DateTime.MinValue; }
+        }
+
+        /// <summary>The manifest with the catalogue's lists never null and every family's group one of the defined groups.</summary>
+        public static Manifest Load(string root)
+        {
+            Manifest m = ManifestStore.Load(root);
+            Normalise(m);
+            return m;
+        }
+
+        private static void Normalise(Manifest m)
+        {
+            if (m.Groups == null) m.Groups = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            m.Groups = m.Groups.Where(g => !string.IsNullOrWhiteSpace(g)).Select(g => g.Trim()).Where(g => seen.Add(g)).ToList();
+            foreach (FamilyRecord r in m.Families)
+            {
+                if (r.Tags == null) r.Tags = new List<string>();
+                if (r.Types == null) r.Types = new List<string>();
+                r.Group = string.IsNullOrWhiteSpace(r.Group) ? "" : r.Group.Trim();
+                // a group typed straight into the file is still a group
+                if (r.Group.Length > 0 && seen.Add(r.Group)) m.Groups.Add(r.Group);
+            }
+        }
+
+        /// <summary>
+        /// One edit: the file is read again first, so a harvest (or another PC's edit) made since this app last read it is
+        /// kept, then the change is applied and the file written. Returns the manifest as saved.
+        /// </summary>
+        public static Manifest Edit(string root, string user, Action<Manifest> change)
+        {
+            Manifest m = Load(root);
+            change(m);
+            Normalise(m);
+            m.CatalogueEditedBy = user;
+            m.CatalogueEditedOn = DateTime.UtcNow.ToString("o");
+            ManifestStore.Save(root, m);
+            return m;
+        }
+
+        public static IEnumerable<FamilyRecord> Pick(Manifest m, ICollection<string> keys)
+        {
+            var set = new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase);
+            return m.Families.Where(f => set.Contains(FcCore.Key(f)));
+        }
+
+        // ---- the edits the app makes ---------------------------------------------------------------
+
+        public static Manifest AddGroup(string root, string user, string name)
+        {
+            return Edit(root, user, m =>
+            {
+                if (!m.Groups.Contains(name, StringComparer.OrdinalIgnoreCase)) m.Groups.Add(name.Trim());
+            });
+        }
+
+        public static Manifest RenameGroup(string root, string user, string from, string to)
+        {
+            return Edit(root, user, m =>
+            {
+                int at = m.Groups.FindIndex(g => string.Equals(g, from, StringComparison.OrdinalIgnoreCase));
+                if (at >= 0) m.Groups[at] = to.Trim();
+                foreach (FamilyRecord r in m.Families)
+                    if (string.Equals(r.Group, from, StringComparison.OrdinalIgnoreCase)) r.Group = to.Trim();
+            });
+        }
+
+        /// <summary>The group goes; its families go back to Ungrouped. No file is touched.</summary>
+        public static Manifest DeleteGroup(string root, string user, string name)
+        {
+            return Edit(root, user, m =>
+            {
+                foreach (FamilyRecord r in m.Families)
+                    if (string.Equals(r.Group, name, StringComparison.OrdinalIgnoreCase)) r.Group = "";
+                m.Groups.RemoveAll(g => string.Equals(g, name, StringComparison.OrdinalIgnoreCase));
+            });
+        }
+
+        public static Manifest MoveGroup(string root, string user, string name, int by)
+        {
+            return Edit(root, user, m =>
+            {
+                int at = m.Groups.FindIndex(g => string.Equals(g, name, StringComparison.OrdinalIgnoreCase));
+                int to = at + by;
+                if (at < 0 || to < 0 || to >= m.Groups.Count) return;
+                string g0 = m.Groups[at];
+                m.Groups.RemoveAt(at);
+                m.Groups.Insert(to, g0);
+            });
+        }
+
+        /// <summary>group "" or Ungrouped clears it.</summary>
+        public static Manifest SetGroup(string root, string user, ICollection<string> keys, string group)
+        {
+            string g = string.IsNullOrWhiteSpace(group) || group == FcCore.Ungrouped ? "" : group.Trim();
+            return Edit(root, user, m =>
+            {
+                if (g.Length > 0 && !m.Groups.Contains(g, StringComparer.OrdinalIgnoreCase)) m.Groups.Add(g);
+                foreach (FamilyRecord r in Pick(m, keys)) r.Group = g;
+            });
+        }
+
+        public static Manifest SetHidden(string root, string user, ICollection<string> keys, bool hidden)
+        {
+            return Edit(root, user, m => { foreach (FamilyRecord r in Pick(m, keys)) r.Hidden = hidden; });
+        }
+
+        public static Manifest SetDescription(string root, string user, ICollection<string> keys, string text)
+        {
+            return Edit(root, user, m => { foreach (FamilyRecord r in Pick(m, keys)) r.Description = (text ?? "").Trim(); });
+        }
+
+        /// <summary>replace: the families get exactly these tags. Otherwise the tags are added to what each already has.</summary>
+        public static Manifest SetTags(string root, string user, ICollection<string> keys, IList<string> tags, bool replace)
+        {
+            return Edit(root, user, m =>
+            {
+                foreach (FamilyRecord r in Pick(m, keys))
+                {
+                    var next = replace ? new List<string>() : new List<string>(r.Tags ?? new List<string>());
+                    foreach (string t in tags)
+                        if (!next.Contains(t, StringComparer.OrdinalIgnoreCase)) next.Add(t);
+                    r.Tags = next;
+                }
+            });
+        }
+
+        /// <summary>"pump, LTHW; plant" -> pump | LTHW | plant</summary>
+        public static List<string> ParseTags(string text)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            return (text ?? "").Split(',', ';').Select(t => t.Trim()).Where(t => t.Length > 0 && seen.Add(t)).ToList();
+        }
+    }
+
+    /// <summary>Keyword search and the sort orders.</summary>
+    public static class FcQuery
+    {
+        public const string SortNameAz = "Name A to Z";
+        public const string SortNameZa = "Name Z to A";
+        public const string SortNewest = "Newest first";
+        public const string SortOldest = "Oldest first";
+        public const string SortCategory = "Category";
+        public const string SortYear = "Revit version";
+        public static readonly string[] Sorts = { SortNameAz, SortNameZa, SortNewest, SortOldest, SortCategory, SortYear };
+
+        /// <summary>Everything a keyword can hit, lower case.</summary>
+        public static string Haystack(FamilyRecord r)
+        {
+            var sb = new StringBuilder();
+            sb.Append(r.Name).Append('\n').Append(FcCore.CategoryOf(r)).Append('\n').Append(FcCore.DisciplineOf(r)).Append('\n')
+              .Append(FcCore.GroupOf(r)).Append('\n').Append(r.Description).Append('\n').Append(r.RevitVersion).Append('\n')
+              .Append(r.Version).Append('\n').Append(r.PublishedBy).Append('\n');
+            foreach (string t in r.Tags ?? new List<string>()) sb.Append(t).Append('\n');
+            foreach (string t in r.Types ?? new List<string>()) sb.Append(t).Append('\n');
+            return sb.ToString().ToLowerInvariant();
+        }
+
+        private sealed class Term
+        {
+            public string Text;
+            public bool Not;
+        }
+
+        /// <summary>
+        /// The search box, read the way Content Catalog reads it: words together must all match (pump lthw), OR between
+        /// words matches either (couch OR sofa), ! in front leaves a word out (cabinet !upper), quotes keep a phrase
+        /// together ("3 drawer"). Returns a test for a haystack; null for an empty box.
+        /// </summary>
+        public static Func<string, bool> Parse(string query)
+        {
+            var groups = new List<List<Term>> { new List<Term>() };
+            string q = (query ?? "").Trim();
+            int i = 0;
+            while (i < q.Length)
+            {
+                if (char.IsWhiteSpace(q[i])) { i++; continue; }
+                bool not = false;
+                if (q[i] == '!' || (q[i] == '-' && i + 1 < q.Length && !char.IsWhiteSpace(q[i + 1]))) { not = true; i++; }
+                string word;
+                if (i < q.Length && q[i] == '"')
+                {
+                    int end = q.IndexOf('"', i + 1);
+                    if (end < 0) end = q.Length;
+                    word = q.Substring(i + 1, end - i - 1);
+                    i = Math.Min(q.Length, end + 1);
+                }
+                else
+                {
+                    int start = i;
+                    while (i < q.Length && !char.IsWhiteSpace(q[i])) i++;
+                    word = q.Substring(start, i - start);
+                    if (!not && word == "OR")
+                    {
+                        if (groups[groups.Count - 1].Count > 0) groups.Add(new List<Term>());
+                        continue;
+                    }
+                }
+                word = word.Trim().ToLowerInvariant();
+                if (word.Length > 0) groups[groups.Count - 1].Add(new Term { Text = word, Not = not });
+            }
+            groups.RemoveAll(g => g.Count == 0);
+            if (groups.Count == 0) return null;
+            return hay => groups.Any(g => g.All(t => hay.Contains(t.Text) != t.Not));
+        }
+
+        public static IEnumerable<FamilyRecord> Sort(IEnumerable<FamilyRecord> families, string sort)
+        {
+            StringComparer cmp = StringComparer.OrdinalIgnoreCase;
+            switch (sort)
+            {
+                case SortNameZa: return families.OrderByDescending(f => f.Name, cmp);
+                case SortNewest: return families.OrderByDescending(f => FcCore.PublishedOf(f)).ThenBy(f => f.Name, cmp);
+                case SortOldest: return families.OrderBy(f => FcCore.PublishedOf(f)).ThenBy(f => f.Name, cmp);
+                case SortCategory: return families.OrderBy(f => FcCore.CategoryOf(f), cmp).ThenBy(f => f.Name, cmp);
+                case SortYear: return families.OrderBy(f => FcCore.YearOf(f)).ThenBy(f => f.Name, cmp);
+                default: return families.OrderBy(f => f.Name, cmp);
+            }
+        }
+    }
+
+    /// <summary>Where the browse tree is filtered to. A null field does not filter.</summary>
+    public sealed class FcScope
+    {
+        public string Group;
+        public string Discipline;
+        public bool? System;
+        public string Category;
+
+        public bool Holds(FamilyRecord r)
+        {
+            StringComparison c = StringComparison.OrdinalIgnoreCase;
+            if (Group != null && !string.Equals(FcCore.GroupOf(r), Group, c)) return false;
+            if (Discipline != null && !string.Equals(FcCore.DisciplineOf(r), Discipline, c)) return false;
+            if (System != null && r.SystemFamily != System.Value) return false;
+            if (Category != null && !string.Equals(FcCore.CategoryOf(r), Category, c)) return false;
+            return true;
+        }
+
+        public string Path()
+        {
+            var parts = new List<string>();
+            if (Group != null) parts.Add(Group);
+            if (Discipline != null) parts.Add(Discipline);
+            if (System == true) parts.Add(PathRules.SystemFolder);
+            if (Category != null) parts.Add(Category);
+            return parts.Count == 0 ? "All families" : string.Join("  /  ", parts);
+        }
+
+        public string Id() { return (Group ?? "*") + "|" + (Discipline ?? "*") + "|" + (System == null ? "*" : System.Value ? "s" : "l") + "|" + (Category ?? "*"); }
+    }
+
+    /// <summary>One line of the browse tree, before it is drawn: Group, then Discipline, then (System Families, then) Category.</summary>
+    public sealed class FcBranch
+    {
+        public string Label;
+        public int Count;
+        public FcScope Scope;
+        /// <summary>A catalogue group the app can rename, reorder and delete (not All, not Ungrouped).</summary>
+        public bool IsGroup;
+        public List<FcBranch> Children = new List<FcBranch>();
+    }
+
+    public static class FcTree
+    {
+        /// <summary>
+        /// The groups in the manifest's order (empty ones too when showEmpty: the app has to show a group before anything
+        /// is in it), Ungrouped last. Disciplines in the order the Harvester lists them.
+        /// </summary>
+        public static List<FcBranch> Build(IList<FamilyRecord> families, IList<string> groups, bool showEmpty)
+        {
+            StringComparer cmp = StringComparer.OrdinalIgnoreCase;
+            var result = new List<FcBranch>
+            {
+                new FcBranch { Label = "All families", Count = families.Count, Scope = new FcScope() },
+            };
+
+            var names = new List<string>(groups ?? new List<string>());
+            bool anyUngrouped = families.Any(f => FcCore.GroupOf(f) == FcCore.Ungrouped);
+            if (anyUngrouped || names.Count == 0) names.Add(FcCore.Ungrouped);
+
+            foreach (string g in names)
+            {
+                List<FamilyRecord> inGroup = families.Where(f => cmp.Equals(FcCore.GroupOf(f), g)).ToList();
+                bool real = g != FcCore.Ungrouped;
+                if (inGroup.Count == 0 && !(real && showEmpty)) continue;
+
+                var gb = new FcBranch { Label = g, Count = inGroup.Count, Scope = new FcScope { Group = g }, IsGroup = real };
+                foreach (IGrouping<string, FamilyRecord> d in inGroup.GroupBy(f => FcCore.DisciplineOf(f), cmp).OrderBy(x => DisciplineRank(x.Key)).ThenBy(x => x.Key, cmp))
+                {
+                    var db = new FcBranch { Label = d.Key, Count = d.Count(), Scope = new FcScope { Group = g, Discipline = d.Key } };
+                    AddCategories(db, d.Where(f => !f.SystemFamily), g, d.Key, false);
+
+                    List<FamilyRecord> system = d.Where(f => f.SystemFamily).ToList();
+                    if (system.Count > 0)
+                    {
+                        var sb = new FcBranch
+                        {
+                            Label = PathRules.SystemFolder,
+                            Count = system.Count,
+                            Scope = new FcScope { Group = g, Discipline = d.Key, System = true },
+                        };
+                        AddCategories(sb, system, g, d.Key, true);
+                        db.Children.Add(sb);
+                    }
+                    gb.Children.Add(db);
+                }
+                result.Add(gb);
+            }
+            return result;
+        }
+
+        private static void AddCategories(FcBranch parent, IEnumerable<FamilyRecord> families, string group, string discipline, bool system)
+        {
+            StringComparer cmp = StringComparer.OrdinalIgnoreCase;
+            foreach (IGrouping<string, FamilyRecord> c in families.GroupBy(f => FcCore.CategoryOf(f), cmp).OrderBy(x => x.Key, cmp))
+                parent.Children.Add(new FcBranch
+                {
+                    Label = c.Key,
+                    Count = c.Count(),
+                    Scope = new FcScope { Group = group, Discipline = discipline, System = system, Category = c.Key },
+                });
+        }
+
+        // Transfer Single's order of headings (TsCore), which the Harvester files families under.
+        private static readonly string[] DisciplineOrder =
+        {
+            "Tags", "Mechanical & Plumbing", "Electrical", "Architecture", "Structure", "Civil", "Detail Symbols", "Misc",
+        };
+
+        private static int DisciplineRank(string discipline)
+        {
+            int at = Array.FindIndex(DisciplineOrder, d => string.Equals(d, discipline, StringComparison.OrdinalIgnoreCase));
+            return at < 0 ? DisciplineOrder.Length : at;
+        }
+    }
+}

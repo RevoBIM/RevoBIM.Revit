@@ -14,6 +14,8 @@
 #define Res            "..\RevoBIM.Revit\Resources"
 ; The RevoBIM Arcade: one self-contained exe for every Revit version, published by build-installer.ps1
 #define ArcadeExe      "..\RevoBIM.Arcade\publish\RevoBIM.Arcade.exe"
+; The RevoBIM Family Catalogue app (optional, the "catalogue" task): published by build-installer.ps1
+#define CatalogueDir   "..\RevoBIM.Catalogue\publish"
 ; The keyboard shortcut list ("XS Pro Sheets Exporter, ..."), written from shortcuts.txt by make-assets.ps1
 #include "assets\shortcuts.inc"
 
@@ -73,6 +75,9 @@ Name: "r2027"; Description: "Revit 2027"; Types: full custom
 [Tasks]
 ; Ticked by default. A silent install can leave it off with /TASKS="!shortcuts".
 Name: "shortcuts"; Description: "Set the RevoBIM keyboard shortcuts in Revit (listed above)"; GroupDescription: "Keyboard shortcuts"
+; Not ticked by default: the app is for whoever looks after the family library. A silent install adds it with
+; /TASKS="shortcuts,catalogue". An upgrade remembers the last choice; unticking it removes the app.
+Name: "catalogue"; Description: "Install the RevoBIM Family Catalogue app (organise the family library outside Revit; Start menu shortcut)"; GroupDescription: "Family Catalogue app"; Flags: unchecked
 
 [Files]
 ; Never ship RevitAPI*.dll - the Nice3point packages are reference only.
@@ -91,6 +96,10 @@ Source: "{#Build2027}\RevoBIM.Revit.pdb"; DestDir: "{app}\2027"; Flags: ignoreve
 ; dropdown, or three slow clicks on a tool's logo). Its scores and settings live in
 ; %AppData%\RevoBIM\arcade\ and are never touched by an install or uninstall.
 Source: "{#ArcadeExe}"; DestDir: "{app}\ArcadeApp"; Flags: ignoreversion
+; The RevoBIM Family Catalogue app, only when its task is ticked: one small .NET Framework 4.8 exe (and its .config).
+; Its settings (%AppData%\RevoBIM\family_catalogue.json) are shared with the Revit tool and never touched here.
+Source: "{#CatalogueDir}\RevoBIM.Catalogue.exe"; DestDir: "{app}\CatalogueApp"; Flags: ignoreversion; Tasks: catalogue
+Source: "{#CatalogueDir}\RevoBIM.Catalogue.exe.config"; DestDir: "{app}\CatalogueApp"; Flags: ignoreversion skipifsourcedoesntexist; Tasks: catalogue
 ; Tool icons for the "What is included" page (wizard only, not installed). The list is generated from
 ; installer\tools.txt by make-assets.ps1.
 #include "assets\tools_files.inc"
@@ -99,7 +108,13 @@ Source: "SetShortcuts.ps1"; Flags: dontcopy
 Source: "shortcuts.txt"; Flags: dontcopy
 Source: "assets\shortcuts.rtf"; Flags: dontcopy
 
+[Icons]
+Name: "{userprograms}\RevoBIM Family Catalogue"; Filename: "{app}\CatalogueApp\RevoBIM.Catalogue.exe"; Comment: "Organise the RevoBIM family library"; Tasks: catalogue
+
 [InstallDelete]
+; The Family Catalogue app left unticked: an earlier copy goes, so no old build of it stays behind.
+Type: filesandordirs; Name: "{app}\CatalogueApp"; Tasks: not catalogue
+Type: files; Name: "{userprograms}\RevoBIM Family Catalogue.lnk"; Tasks: not catalogue
 ; Remove the previous version's files before copying the new ones,
 ; including the DLL's name before the project was renamed (RevoBIM.Revit2024.dll).
 Type: files; Name: "{app}\2023\*.dll"; Components: r2023
@@ -120,6 +135,7 @@ Type: filesandordirs; Name: "{app}\2025"
 Type: filesandordirs; Name: "{app}\2026"
 Type: filesandordirs; Name: "{app}\2027"
 Type: filesandordirs; Name: "{app}\ArcadeApp"
+Type: filesandordirs; Name: "{app}\CatalogueApp"
 Type: files; Name: "{userappdata}\Autodesk\Revit\Addins\2023\RevoBIM.addin"
 Type: files; Name: "{userappdata}\Autodesk\Revit\Addins\2024\RevoBIM.addin"
 Type: files; Name: "{userappdata}\Autodesk\Revit\Addins\2025\RevoBIM.addin"
@@ -296,7 +312,7 @@ var
   Rtf: AnsiString;
   ListTop, ListH: Integer;
 begin
-  ListH := ScaleY(48);
+  ListH := ScaleY(84);   // two tasks, each under its heading: keyboard shortcuts, Family Catalogue app
   ListTop := WizardForm.TasksList.Top;
   Rich := TRichEditViewer.Create(WizardForm);
   Rich.Parent := WizardForm.TasksList.Parent;
@@ -404,6 +420,9 @@ begin
   if WizardIsTaskSelected('shortcuts') then
     Result := Result + NewLine + NewLine + 'Keyboard shortcuts to set:' + NewLine + Space + '{#ShortcutList}' +
       NewLine + Space + '(a shortcut already on another command is moved to the RevoBIM one; your old file is kept as a backup)';
+  if WizardIsTaskSelected('catalogue') then
+    Result := Result + NewLine + NewLine + 'Also installed:' + NewLine + Space +
+      'RevoBIM Family Catalogue app (Start menu: RevoBIM Family Catalogue)';
 end;
 
 // Keep Enter / Next as the default action: stop Re-check grabbing focus on its page.

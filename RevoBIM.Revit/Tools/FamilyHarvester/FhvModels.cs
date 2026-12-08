@@ -24,6 +24,12 @@ namespace RevoBIM.Tools.FamilyHarvester
         [DataMember(Order = 11)] public List<string> Types { get; set; }
         [DataMember(Order = 12)] public string Discipline { get; set; }   // the first folder: Mechanical & Plumbing, Electrical ...
         [DataMember(Order = 13)] public bool SystemFamily { get; set; }   // filed under <Discipline>\System Families
+
+        // ---- set by the Family Catalogue app, kept by the Harvester (FhvSession.EndRun carries them over) ----
+        [DataMember(Order = 14)] public string Group { get; set; }        // the catalogue group; blank = Ungrouped
+        [DataMember(Order = 15)] public List<string> Tags { get; set; }
+        [DataMember(Order = 16)] public string Description { get; set; }
+        [DataMember(Order = 17)] public bool Hidden { get; set; }         // kept in the repository, not offered in Revit
     }
 
     /// <summary>manifest.json at the repository root.</summary>
@@ -38,6 +44,38 @@ namespace RevoBIM.Tools.FamilyHarvester
         [DataMember(Order = 3)] public string HarvestedOn { get; set; }
         [DataMember(Order = 4)] public string RevitVersion { get; set; }
         [DataMember(Order = 5)] public List<FamilyRecord> Families { get; set; } = new List<FamilyRecord>();
+
+        // ---- the Family Catalogue's own part of the file ----
+        /// <summary>The catalogue groups, in the order the app shows them (a group may be empty).</summary>
+        [DataMember(Order = 6)] public List<string> Groups { get; set; } = new List<string>();
+        [DataMember(Order = 7)] public string CatalogueEditedBy { get; set; }
+        [DataMember(Order = 8)] public string CatalogueEditedOn { get; set; }   // ISO 8601, UTC
+
+        /// <summary>
+        /// Copies what the Family Catalogue app owns (the groups, and each family's group, tags, description and hidden flag)
+        /// from another reading of the same manifest, matching families by Id. The Harvester calls it before it writes, so a
+        /// harvest never undoes the library's organisation.
+        /// </summary>
+        public void TakeCatalogueFrom(Manifest other)
+        {
+            if (other == null) return;
+            Groups = new List<string>(other.Groups ?? new List<string>());
+            CatalogueEditedBy = other.CatalogueEditedBy;
+            CatalogueEditedOn = other.CatalogueEditedOn;
+
+            var byId = new Dictionary<string, FamilyRecord>(System.StringComparer.OrdinalIgnoreCase);
+            foreach (FamilyRecord r in other.Families ?? new List<FamilyRecord>())
+                if (!string.IsNullOrEmpty(r.Id) && !byId.ContainsKey(r.Id)) byId[r.Id] = r;
+
+            foreach (FamilyRecord r in Families)
+            {
+                if (string.IsNullOrEmpty(r.Id) || !byId.TryGetValue(r.Id, out FamilyRecord from)) continue;
+                r.Group = from.Group;
+                r.Tags = from.Tags == null ? null : new List<string>(from.Tags);
+                r.Description = from.Description;
+                r.Hidden = from.Hidden;
+            }
+        }
     }
 
     /// <summary>A loadable family found in the container model (a Revit-free copy of what matters).</summary>

@@ -1,0 +1,677 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="RevoBIM Family Catalogue"
+        Width="1320" Height="820" MinWidth="940" MinHeight="560"
+        Background="{DynamicResource bWindow}" Foreground="{DynamicResource bText}"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True" SnapsToDevicePixels="True">
+
+    <!-- One layout for both hosts: the RevoBIM Family Catalogue app (organise the library) and the Revit window (load from it).
+         UI\FamilyCatalogue\FcBrowser.cs loads it, puts the palette in (FcTheme: every brush here is a DynamicResource) and
+         hides the half the host does not use. No handlers are named here; all wiring is in code. -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="46" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <!-- buttons -->
+        <Style x:Key="Btn" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource bText}"/>
+            <Setter Property="Background" Value="{DynamicResource bChip}"/>
+            <Setter Property="Padding" Value="11,5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource bEdge}" BorderThickness="1"
+                                CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource bHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource bSelect}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="BtnPrimary" TargetType="Button" BasedOn="{StaticResource Btn}">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{DynamicResource bGreen}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource bGreenHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- icon buttons of the header: Segoe MDL2 glyphs -->
+        <Style x:Key="BtnIcon" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource bMuted}"/>
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Width" Value="44"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource bHover}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource bText}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="BtnClose" TargetType="Button" BasedOn="{StaticResource BtnIcon}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource bRed}"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="TextBox">
+            <Setter Property="Foreground" Value="{DynamicResource bText}"/>
+            <Setter Property="Background" Value="{DynamicResource bField}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource bText}"/>
+            <Setter Property="SelectionBrush" Value="{DynamicResource bBlue}"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource bEdge}" BorderThickness="1" CornerRadius="4">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource bBlue}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource bText}"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <!-- scroll bars: a thin thumb on a clear track -->
+        <Style x:Key="ScrollThumb" TargetType="Thumb">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border Background="{DynamicResource bEdge}" CornerRadius="4" Margin="2"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ScrollBar">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Width" Value="12"/>
+            <Setter Property="MinWidth" Value="12"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.Thumb>
+                                    <Thumb Style="{StaticResource ScrollThumb}"/>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Width" Value="Auto"/>
+                    <Setter Property="MinWidth" Value="0"/>
+                    <Setter Property="Height" Value="12"/>
+                    <Setter Property="MinHeight" Value="12"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ScrollBar">
+                                <Grid Background="Transparent">
+                                    <Track x:Name="PART_Track">
+                                        <Track.Thumb>
+                                            <Thumb Style="{StaticResource ScrollThumb}"/>
+                                        </Track.Thumb>
+                                    </Track>
+                                </Grid>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- menus (sort, group, right click) -->
+        <Style TargetType="ContextMenu">
+            <Setter Property="Foreground" Value="{DynamicResource bText}"/>
+            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{DynamicResource bBar}" BorderBrush="{DynamicResource bEdge}" BorderThickness="1" CornerRadius="5" Padding="3">
+                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="Separator">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border Height="1" Margin="6,4" Background="{DynamicResource bEdge}"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{DynamicResource bText}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Grid>
+                            <Border x:Name="bd" Background="Transparent" CornerRadius="3" Padding="8,5" MinWidth="180">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="18"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Path x:Name="tick" Data="M 0,4 L 3,7 L 9,0" Stroke="{DynamicResource bBlue}" StrokeThickness="1.8"
+                                          VerticalAlignment="Center" Visibility="Collapsed"/>
+                                    <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="False" VerticalAlignment="Center"/>
+                                    <Path x:Name="arrow" Grid.Column="2" Data="M 0,0 L 4,4 L 0,8" Stroke="{DynamicResource bMuted}" StrokeThickness="1.5"
+                                          Margin="14,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                </Grid>
+                            </Border>
+                            <Popup x:Name="PART_Popup" Placement="Right" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
+                                   IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
+                                <Border Background="{DynamicResource bBar}" BorderBrush="{DynamicResource bEdge}" BorderThickness="1" CornerRadius="5" Padding="3">
+                                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource bHover}"/>
+                            </Trigger>
+                            <Trigger Property="HasItems" Value="True">
+                                <Setter TargetName="arrow" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="tick" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- the browse tree: Group, Discipline, Category -->
+        <Style x:Key="ExpandToggle" TargetType="ToggleButton">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border Background="Transparent" Width="16" Height="16">
+                            <Path x:Name="arrow" Data="M 0,0 L 4,4 L 0,8" Stroke="{DynamicResource bMuted}" StrokeThickness="1.5"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="arrow" Property="Data" Value="M 0,0 L 4,4 L 8,0"/>
+                                <Setter TargetName="arrow" Property="Stroke" Value="{DynamicResource bBlue}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="TreeView">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource bText}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+        </Style>
+        <Style TargetType="TreeViewItem">
+            <Setter Property="Foreground" Value="{DynamicResource bText}"/>
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+            <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}"/>
+            <Setter Property="AllowDrop" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TreeViewItem">
+                        <StackPanel>
+                            <Border x:Name="bd" Background="Transparent" CornerRadius="4" Padding="2,4,6,4" Margin="0,1">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="18"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ToggleButton x:Name="expander" Style="{StaticResource ExpandToggle}"
+                                                  IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                    <ContentPresenter x:Name="PART_Header" Grid.Column="1" ContentSource="Header"/>
+                                </Grid>
+                            </Border>
+                            <ItemsPresenter x:Name="items" Margin="13,0,0,0" Visibility="Collapsed"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True">
+                                <Setter TargetName="items" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="HasItems" Value="False">
+                                <Setter TargetName="expander" Property="Visibility" Value="Hidden"/>
+                            </Trigger>
+                            <Trigger SourceName="bd" Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource bHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource bSelect}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <HierarchicalDataTemplate x:Key="NodeTemplate" ItemsSource="{Binding Children}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Label}" FontWeight="{Binding Weight}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding Count}" Foreground="{DynamicResource bMuted}" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"/>
+            </Grid>
+        </HierarchicalDataTemplate>
+
+        <!-- the families: cards, or rows in list view -->
+        <Style TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Foreground" Value="{DynamicResource bText}"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="ScrollViewer.CanContentScroll" Value="False"/>
+        </Style>
+        <Style x:Key="CardItem" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="bd" Background="{DynamicResource bCard}" BorderBrush="{DynamicResource bEdge}" BorderThickness="1.5"
+                                CornerRadius="7" Margin="5" Padding="7">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource bHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource bBlue}"/>
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource bSelect}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="RowItem" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="bd" Background="Transparent" CornerRadius="4" Margin="4,1" Padding="5,3">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource bHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource bSelect}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <ItemsPanelTemplate x:Key="CardPanel">
+            <WrapPanel/>
+        </ItemsPanelTemplate>
+        <ItemsPanelTemplate x:Key="RowPanel">
+            <StackPanel/>
+        </ItemsPanelTemplate>
+
+        <!-- a card: the family's image, its name below, then the Revit version it is built in -->
+        <DataTemplate x:Key="CardTemplate">
+            <StackPanel Width="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Opacity="{Binding Opacity}" ToolTip="{Binding Tip}">
+                <Grid Height="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}">
+                    <Border Background="{DynamicResource bThumb}" CornerRadius="5"/>
+                    <TextBlock Text="{Binding Placeholder}" Foreground="#8A93A0" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Image Source="{Binding Image}" Stretch="Uniform" Margin="5" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="5" Background="{Binding BadgeBrush}" CornerRadius="3" Padding="6,2"
+                            Visibility="{Binding BadgeVisibility}">
+                        <TextBlock Text="{Binding Badge}" Foreground="White" FontSize="10.5" FontWeight="SemiBold"/>
+                    </Border>
+                </Grid>
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Height="35" Margin="2,7,2,0"/>
+                <StackPanel Orientation="Horizontal" Margin="2,4,2,1">
+                    <Border Background="{DynamicResource bChip}" BorderBrush="{DynamicResource bEdge}" BorderThickness="1" CornerRadius="3" Padding="6,1">
+                        <TextBlock Text="{Binding YearLabel}" Foreground="{DynamicResource bBlue}" FontSize="11" FontWeight="SemiBold"/>
+                    </Border>
+                    <TextBlock Text="{Binding VersionLabel}" Foreground="{DynamicResource bMuted}" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="RowTemplate">
+            <Grid Opacity="{Binding Opacity}" ToolTip="{Binding Tip}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="46"/>
+                    <ColumnDefinition Width="6*" MinWidth="160"/>
+                    <ColumnDefinition Width="2*"/>
+                    <ColumnDefinition Width="2*"/>
+                    <ColumnDefinition Width="92"/>
+                    <ColumnDefinition Width="64"/>
+                    <ColumnDefinition Width="96"/>
+                </Grid.ColumnDefinitions>
+                <Border Width="38" Height="38" Background="{DynamicResource bThumb}" CornerRadius="4" HorizontalAlignment="Left">
+                    <Image Source="{Binding Image}" Stretch="Uniform" Margin="2" RenderOptions.BitmapScalingMode="HighQuality"/>
+                </Border>
+                <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="2" Text="{Binding Category}" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="8,0"/>
+                <TextBlock Grid.Column="3" Text="{Binding GroupLabel}" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="8,0"/>
+                <TextBlock Grid.Column="4" Text="{Binding YearLabel}" Foreground="{DynamicResource bBlue}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="5" Text="{Binding VersionLabel}" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center"/>
+                <Border Grid.Column="6" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{Binding BadgeBrush}" CornerRadius="3" Padding="6,2"
+                        Visibility="{Binding BadgeVisibility}">
+                    <TextBlock Text="{Binding Badge}" Foreground="White" FontSize="10.5" FontWeight="SemiBold"/>
+                </Border>
+            </Grid>
+        </DataTemplate>
+
+        <Style x:Key="Caption" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource bMuted}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,12,0,4"/>
+        </Style>
+        <Style x:Key="FieldName" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource bMuted}"/>
+            <Setter Property="Margin" Value="0,3,10,3"/>
+        </Style>
+        <Style x:Key="FieldValue" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,3"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid x:Name="root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="46"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="28"/>
+        </Grid.RowDefinitions>
+
+        <!-- header: logo, search, window buttons. The bar itself drags the window. -->
+        <Border Grid.Row="0" Background="{DynamicResource bBar}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,18,0">
+                    <!-- three slow clicks on the logo open the RevoBIM Arcade (Revit window only) -->
+                    <Border x:Name="logo" Width="26" Height="26" CornerRadius="6" Background="{DynamicResource bBlue}" WindowChrome.IsHitTestVisibleInChrome="True">
+                        <TextBlock Text="R" Foreground="White" FontWeight="Bold" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="RevoBIM" FontWeight="Bold" FontSize="15" Margin="9,0,0,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="Family Catalogue" Foreground="{DynamicResource bOrange}" FontWeight="SemiBold" FontSize="15" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="tbVersion" Foreground="{DynamicResource bMuted}" FontSize="11" Margin="9,3,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Grid Grid.Column="1" MaxWidth="620" Height="30" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <TextBox x:Name="tbSearch" Padding="30,4,28,4" VerticalContentAlignment="Center"
+                             ToolTip="Words together must all match (pump lthw). OR between words matches either (grille OR louvre). ! leaves a word out (damper !fire). Quotes keep a phrase together (&quot;door transfer&quot;). Searches name, category, discipline, group, tags, description and type names."/>
+                    <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource bMuted}" Margin="10,0,0,0"
+                               HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    <TextBlock x:Name="tbSearchHint" Text="Search families: name, category, tag, type..." Foreground="{DynamicResource bMuted}" Margin="32,0,0,0"
+                               VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    <Button x:Name="btnClearSearch" Style="{StaticResource BtnIcon}" Content="&#xE8BB;" FontSize="9" Width="26" HorizontalAlignment="Right"
+                            Margin="0,2,2,2" Visibility="Collapsed" ToolTip="Clear the search"/>
+                </Grid>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="18,0,0,0">
+                    <Button x:Name="btnTheme" Style="{StaticResource BtnIcon}" Content="&#xE793;" FontSize="14" ToolTip="Dark or light"/>
+                    <Button x:Name="btnMin" Style="{StaticResource BtnIcon}" Content="&#xE921;" FontSize="10"/>
+                    <Button x:Name="btnMax" Style="{StaticResource BtnIcon}" Content="&#xE922;" FontSize="10"/>
+                    <Button x:Name="btnClose" Style="{StaticResource BtnClose}" Content="&#xE8BB;" FontSize="10"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- toolbar: repository on the left, how the list is shown on the right -->
+        <Border Grid.Row="1" Padding="12,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="btnRepo" Style="{StaticResource Btn}" ToolTip="Choose the repository folder (the one Family Harvester publishes into)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,1,7,0"/>
+                            <TextBlock Text="Repository"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="btnRefresh" Style="{StaticResource Btn}" Margin="6,0,0,0" ToolTip="Read the repository again (F5)">
+                        <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" Margin="0,2,0,1"/>
+                    </Button>
+                </StackPanel>
+                <TextBlock x:Name="tbRepoPath" Grid.Column="1" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center" Margin="12,0"
+                           TextTrimming="CharacterEllipsis" Cursor="Hand" ToolTip="Open the repository folder"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <Button x:Name="btnApp" Style="{StaticResource Btn}" Margin="0,0,14,0" Visibility="Collapsed"
+                            ToolTip="Open the RevoBIM Family Catalogue app, where the library is organised: groups, tags, descriptions and hidden families"
+                            Content="Organise library..."/>
+                    <TextBlock Text="Sort" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                    <Button x:Name="btnSort" Style="{StaticResource Btn}" MinWidth="128" HorizontalContentAlignment="Left"/>
+                    <TextBlock Text="Size" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center" Margin="16,0,7,0"/>
+                    <Slider x:Name="slSize" Width="110" Minimum="110" Maximum="320" VerticalAlignment="Center" IsMoveToPointEnabled="True" Focusable="False"/>
+                    <Button x:Name="btnView" Style="{StaticResource Btn}" Margin="14,0,0,0" MinWidth="64" ToolTip="Cards or a list"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="2" Margin="12,0,12,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="280" MinWidth="190" MaxWidth="520"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="*" MinWidth="260"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="320"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- browse: Group, Discipline, Category -->
+            <Border Background="{DynamicResource bCard}" CornerRadius="7">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Grid Margin="12,10,8,6">
+                        <TextBlock Text="LIBRARY" Foreground="{DynamicResource bMuted}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <Button x:Name="btnNewGroup" Style="{StaticResource Btn}" HorizontalAlignment="Right" Padding="8,3" FontSize="12"
+                                ToolTip="Make a group, then drag families onto it or use Move to group" Content="+ Group"/>
+                    </Grid>
+                    <TreeView x:Name="tree" Grid.Row="1" Margin="6,0,2,6" ItemTemplate="{StaticResource NodeTemplate}"/>
+                    <TextBlock x:Name="tbTreeHint" Grid.Row="2" Foreground="{DynamicResource bMuted}" FontSize="11" TextWrapping="Wrap" Margin="12,0,12,10"
+                               Text="Right click a group to rename, reorder or delete it. Drag families onto a group to file them."/>
+                </Grid>
+            </Border>
+            <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch" Background="Transparent" Focusable="False"/>
+
+            <!-- the families -->
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Grid Margin="6,2,6,6">
+                    <TextBlock x:Name="tbPath" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" Margin="0,0,120,0"/>
+                    <TextBlock x:Name="tbCount" Foreground="{DynamicResource bMuted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
+                <ListBox x:Name="list" Grid.Row="1" SelectionMode="Extended"/>
+                <TextBlock x:Name="tbEmpty" Grid.Row="1" Foreground="{DynamicResource bMuted}" FontSize="14" TextWrapping="Wrap" TextAlignment="Center"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Visibility="Collapsed"/>
+            </Grid>
+            <GridSplitter Grid.Column="3" Width="8" HorizontalAlignment="Stretch" Background="Transparent" Focusable="False" IsEnabled="False"/>
+
+            <!-- the selected family -->
+            <Border Grid.Column="4" Background="{DynamicResource bCard}" CornerRadius="7">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="14,14,12,14">
+                        <Grid Height="220">
+                            <Border Background="{DynamicResource bThumb}" CornerRadius="6"/>
+                            <Image x:Name="imgDetail" Stretch="Uniform" Margin="8" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        </Grid>
+                        <TextBlock x:Name="tbDName" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,12,0,2"/>
+                        <TextBlock x:Name="tbDSub" Foreground="{DynamicResource bMuted}" TextWrapping="Wrap"/>
+
+                        <!-- Revit window: bring it in -->
+                        <StackPanel x:Name="pnlPull" Margin="0,12,0,0" Visibility="Collapsed">
+                            <Button x:Name="btnPlace" Style="{StaticResource BtnPrimary}" Padding="11,8" Content="Load and place"
+                                    ToolTip="Load the family into this project and start placing it (double click a family does the same)"/>
+                            <Button x:Name="btnLoad" Style="{StaticResource Btn}" Padding="11,7" Margin="0,6,0,0" Content="Load into project"
+                                    ToolTip="Load every selected family into this project. A family already in the project is reloaded; its parameter values in the project are kept."/>
+                            <TextBlock x:Name="tbPullNote" Foreground="{DynamicResource bOrange}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+                        </StackPanel>
+
+                        <!-- the app: organise it -->
+                        <StackPanel x:Name="pnlManage" Visibility="Collapsed">
+                            <TextBlock Text="GROUP" Style="{StaticResource Caption}"/>
+                            <Button x:Name="btnGroup" Style="{StaticResource Btn}" HorizontalContentAlignment="Left" Padding="9,6"/>
+                            <TextBlock x:Name="tbTagsCaption" Text="TAGS" Style="{StaticResource Caption}"/>
+                            <TextBox x:Name="tbTags" ToolTip="Separate tags with commas. Enter saves. Tags are searched with everything else."/>
+                            <TextBlock Text="DESCRIPTION" Style="{StaticResource Caption}"/>
+                            <TextBox x:Name="tbDescription" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="56" MaxHeight="140"
+                                     VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" ToolTip="Saved when you click away"/>
+                            <CheckBox x:Name="cbHidden" Margin="0,12,0,0" Content="Hide from the Revit window"
+                                      ToolTip="The family stays in the repository and in this app, but is not offered for loading in Revit"/>
+                        </StackPanel>
+
+                        <StackPanel x:Name="pnlFacts">
+                            <TextBlock Text="DETAILS" Style="{StaticResource Caption}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition/>
+                                    <RowDefinition/>
+                                    <RowDefinition/>
+                                    <RowDefinition/>
+                                    <RowDefinition/>
+                                    <RowDefinition/>
+                                    <RowDefinition/>
+                                    <RowDefinition/>
+                                    <RowDefinition/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Text="Built in" Style="{StaticResource FieldName}"/>
+                                <TextBlock Grid.Row="0" Grid.Column="1" x:Name="tbDYear" Style="{StaticResource FieldValue}"/>
+                                <TextBlock Grid.Row="1" Text="Version" Style="{StaticResource FieldName}"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="tbDVersion" Style="{StaticResource FieldValue}"/>
+                                <TextBlock Grid.Row="2" Text="Group" Style="{StaticResource FieldName}"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" x:Name="tbDGroup" Style="{StaticResource FieldValue}"/>
+                                <TextBlock Grid.Row="3" Text="Discipline" Style="{StaticResource FieldName}"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" x:Name="tbDDiscipline" Style="{StaticResource FieldValue}"/>
+                                <TextBlock Grid.Row="4" Text="Category" Style="{StaticResource FieldName}"/>
+                                <TextBlock Grid.Row="4" Grid.Column="1" x:Name="tbDCategory" Style="{StaticResource FieldValue}"/>
+                                <TextBlock Grid.Row="5" Text="Published" Style="{StaticResource FieldName}"/>
+                                <TextBlock Grid.Row="5" Grid.Column="1" x:Name="tbDPublished" Style="{StaticResource FieldValue}"/>
+                                <TextBlock Grid.Row="6" Text="From" Style="{StaticResource FieldName}"/>
+                                <TextBlock Grid.Row="6" Grid.Column="1" x:Name="tbDSource" Style="{StaticResource FieldValue}"/>
+                                <TextBlock Grid.Row="7" Text="Size" Style="{StaticResource FieldName}"/>
+                                <TextBlock Grid.Row="7" Grid.Column="1" x:Name="tbDSize" Style="{StaticResource FieldValue}"/>
+                                <TextBlock Grid.Row="8" Text="Tags" Style="{StaticResource FieldName}"/>
+                                <TextBlock Grid.Row="8" Grid.Column="1" x:Name="tbDTags" Style="{StaticResource FieldValue}"/>
+                            </Grid>
+                            <TextBlock x:Name="tbDDescription" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+                            <TextBlock x:Name="tbTypesCaption" Text="TYPES" Style="{StaticResource Caption}"/>
+                            <ItemsControl x:Name="lstTypes">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" Margin="0,2"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button x:Name="btnOpenFolder" Style="{StaticResource Btn}" Margin="0,14,0,0" Content="Show the file in its folder"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="3" Background="{DynamicResource bBar}" Padding="12,0">
+            <Grid>
+                <TextBlock x:Name="tbStatus" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,330,0"/>
+                <TextBlock x:Name="tbManifest" Foreground="{DynamicResource bMuted}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

@@ -410,6 +410,11 @@ namespace RevoBIM.Tools.FamilyHarvester
                     return c != 0 ? c : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
                 });
 
+                // The Family Catalogue app writes groups, tags and hidden flags into the same file, perhaps while this run was
+                // going: read it again now and keep that part.
+                try { manifest.TakeCatalogueFrom(ManifestStore.Load(repo)); }
+                catch (Exception err) { FtCore.Swallowed("harvester.keep_catalogue", err); }
+
                 ManifestStore.Save(repo, manifest);
                 FileOps.RemoveEmptyFolders(repo);
 

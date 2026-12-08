@@ -1,0 +1,375 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using RevoBIM.Tools.FamilyCatalogue;
+using RevoBIM.Tools.FamilyHarvester;
+using RevoBIM.UI.FamilyCatalogue;
+
+namespace RevoBIM.Catalogue
+{
+    /// <summary>
+    /// RevoBIM Family Catalogue, the app. The window is the add-in's own (UI\FamilyCatalogue\FcBrowser.cs) in its organise
+    /// mode: groups, tags, descriptions and hidden families, written into the repository's manifest.json.
+    ///
+    ///   RevoBIM.Catalogue.exe                       the app (one at a time: a second start brings the first to the front)
+    ///   --repo "folder"                             open on this repository (and remember it)
+    ///   --selftest "report.txt" ["folder"]          logic checks on a scratch copy; exit code 0 = all passed
+    ///   --snapshot "image.png" --repo "folder"      draw the window to an image and exit; nothing is saved
+    ///       [--light] [--list] [--search "text"] [--select n] [--size 170]
+    /// </summary>
+    public static class Program
+    {
+        private const string WindowTitle = "RevoBIM Family Catalogue";
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr FindWindow(string className, string windowName);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr window);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr window, int command);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr window);
+
+        [STAThread]
+        public static int Main(string[] args)
+        {
+            try
+            {
+                string selftest = Value(args, "--selftest");
+                if (selftest != null) return SelfTest.Run(selftest, args.Length > 2 ? args[2] : null);
+
+                string snapshot = Value(args, "--snapshot");
+                if (snapshot != null) return Snapshot(args, snapshot);
+
+                bool first;
+                using (var mutex = new Mutex(true, "RevoBIM.Catalogue.SingleInstance", out first))
+                {
+                    if (!first)
+                    {
+                        IntPtr other = FindWindow(null, WindowTitle);
+                        if (other != IntPtr.Zero)
+                        {
+                            if (IsIconic(other)) ShowWindow(other, 9); // SW_RESTORE
+                            SetForegroundWindow(other);
+                        }
+                        return 0;
+                    }
+                    return RunApp(args);
+                }
+            }
+            catch (Exception err)
+            {
+                FcCore.Log("app failed: " + err);
+                MessageBox.Show("RevoBIM Family Catalogue stopped.\n\n" + err.Message + "\n\nDetails are in " + FcCore.LogPath(),
+                                WindowTitle, MessageBoxButton.OK, MessageBoxImage.Error);
+                return 1;
+            }
+        }
+
+        private static string Value(string[] args, string name)
+        {
+            int at = Array.IndexOf(args, name);
+            return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+        }
+
+        private static ImageSource AppIcon()
+        {
+            try
+            {
+                using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("RevoBIM.Catalogue.revobim.ico"))
+                    return stream == null ? null : BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        private static int RunApp(string[] args)
+        {
+            FcCore.Log("===== Family Catalogue app " + FcCore.Version + " | " + Assembly.GetExecutingAssembly().Location
+                       + " | built " + File.GetLastWriteTime(Assembly.GetExecutingAssembly().Location).ToString("yyyy-MM-dd HH:mm") + " =====");
+            var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+            app.DispatcherUnhandledException += (a, e) =>
+            {
+                FcCore.Log("unhandled: " + e.Exception);
+                MessageBox.Show(e.Exception.Message + "\n\nDetails are in " + FcCore.LogPath(), WindowTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
+                e.Handled = true;
+            };
+
+            FcSettings settings = FcSettings.Load();
+            string repo = Value(args, "--repo");
+            if (!string.IsNullOrWhiteSpace(repo))
+            {
+                settings.RepositoryPath = repo;
+                settings.Save();
+            }
+
+            var browser = new FcBrowser(new FcHost { Manage = true, User = Environment.UserName }, settings);
+            browser.Win.Icon = AppIcon();
+            return app.Run(browser.Win);
+        }
+
+        /// <summary>The real window, off screen, drawn to a PNG once its thumbnails are in. Reads only; saves nothing.</summary>
+        private static int Snapshot(string[] args, string png)
+        {
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var settings = new FcSettings
+            {
+                Transient = true,
+                RepositoryPath = Value(args, "--repo"),
+                Theme = args.Contains("--light") ? "light" : "dark",
+                ListView = args.Contains("--list"),
+                Sort = FcQuery.SortNameAz,
+                CardSize = double.TryParse(Value(args, "--size"), out double size) ? size : 170,
+            };
+            bool revit = args.Contains("--revit");
+            var host = new FcHost { Manage = !revit, User = "snapshot", RevitYear = revit ? 2024 : 0 };
+            if (revit) host.Load = (families, place) => { };
+
+            var browser = new FcBrowser(host, settings);
+            Window win = browser.Win;
+            win.WindowStartupLocation = WindowStartupLocation.Manual;
+            win.Left = -6000;
+            win.Top = 0;
+            win.ShowInTaskbar = false;
+            win.ShowActivated = false;
+            win.Show();
+
+            string search = Value(args, "--search");
+            if (search != null) ((System.Windows.Controls.TextBox)win.FindName("tbSearch")).Text = search;
+
+            int ticks = 0;
+            int exit = 0;
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            timer.Tick += (a, b) =>
+            {
+                ticks++;
+                if (ticks < 3 || (browser.PendingThumbnails > 0 && ticks < 120)) return;
+                if (ticks == 3 || timer.Tag == null)
+                {
+                    // one more pass after the thumbnails land: select, then let the layout settle
+                    timer.Tag = "selected";
+                    var list = (System.Windows.Controls.ListBox)win.FindName("list");
+                    int pick;
+                    if (int.TryParse(Value(args, "--select"), out pick) && pick >= 0 && pick < list.Items.Count) list.SelectedIndex = pick;
+                    return;
+                }
+                timer.Stop();
+                try
+                {
+                    win.UpdateLayout();
+                    var content = (FrameworkElement)win.Content;
+                    var target = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                    var background = new DrawingVisual();
+                    using (DrawingContext dc = background.RenderOpen())
+                        dc.DrawRectangle(win.Background, null, new Rect(0, 0, content.ActualWidth, content.ActualHeight));
+                    target.Render(background);
+                    target.Render(content);
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(target));
+                    using (FileStream fs = File.Create(png)) encoder.Save(fs);
+                }
+                catch (Exception err)
+                {
+                    File.WriteAllText(png + ".error.txt", err.ToString());
+                    exit = 1;
+                }
+                app.Shutdown(exit);
+            };
+            timer.Start();
+            app.Run();
+            return exit;
+        }
+    }
+
+    /// <summary>
+    /// The catalogue's logic, checked without a window: search, sorting, the tree, every manifest edit and what a harvest
+    /// keeps of them, and the thumbnail reader. Works on a scratch copy of the manifest; the repository given is only read.
+    /// </summary>
+    internal static class SelfTest
+    {
+        private static readonly List<string> Lines = new List<string>();
+        private static int failed;
+
+        private static void Check(bool ok, string what)
+        {
+            if (!ok) failed++;
+            Lines.Add((ok ? "ok    " : "FAIL  ") + what);
+        }
+
+        public static int Run(string report, string repository)
+        {
+            string scratch = Path.Combine(Path.GetTempPath(), "RevoBIM_CatalogueSelfTest_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(scratch);
+                Logic(scratch);
+                if (!string.IsNullOrWhiteSpace(repository)) Repository(repository);
+            }
+            catch (Exception err)
+            {
+                failed++;
+                Lines.Add("FAIL  exception: " + err);
+            }
+            finally
+            {
+                try { Directory.Delete(scratch, true); } catch (Exception) { /* temp folder */ }
+            }
+            Lines.Add("");
+            Lines.Add(failed == 0 ? "ALL PASSED" : failed + " FAILED");
+            File.WriteAllLines(report, Lines, new UTF8Encoding(false));
+            return failed == 0 ? 0 : 1;
+        }
+
+        private static FamilyRecord Family(string name, string discipline, string category, string year, bool system = false)
+        {
+            return new FamilyRecord
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Name = name,
+                Category = category,
+                Discipline = discipline,
+                SystemFamily = system,
+                RevitVersion = year,
+                Version = "1.0.0",
+                RelativePath = PathRules.RelativePathFor(discipline, system, category, name),
+                PublishedOn = DateTime.UtcNow.ToString("o"),
+                Types = new List<string> { "Standard", "600x600" },
+            };
+        }
+
+        private static void Logic(string root)
+        {
+            var seed = new Manifest { SourceModel = "Test" };
+            seed.Families.Add(Family("BGL_Pump_Inline", "Mechanical & Plumbing", "Mechanical Equipment", "2024"));
+            seed.Families.Add(Family("BGL_Grille_Door Transfer", "Mechanical & Plumbing", "Air Terminals", "2024"));
+            seed.Families.Add(Family("BGL_Louvre_Beehive", "Mechanical & Plumbing", "Air Terminals", "2025"));
+            seed.Families.Add(Family("BGL_Socket_Twin", "Electrical", "Electrical Fixtures", "2024"));
+            seed.Families.Add(Family("BGL_Bend_Tray", "Electrical", "Cable Tray Fittings", "2024", true));
+            ManifestStore.Save(root, seed);
+
+            // an old manifest has none of the catalogue's fields: it still loads, everything Ungrouped
+            Manifest m = CatalogueStore.Load(root);
+            Check(m.Families.Count == 5 && m.Groups.Count == 0 && m.Families.All(f => f.Tags != null && f.Group == ""), "manifest without catalogue fields loads");
+
+            // search
+            Func<string, bool> q = FcQuery.Parse("air terminals");
+            Check(m.Families.Count(f => q(FcQuery.Haystack(f))) == 2, "words together must all match");
+            q = FcQuery.Parse("pump OR socket");
+            Check(m.Families.Count(f => q(FcQuery.Haystack(f))) == 2, "OR matches either");
+            q = FcQuery.Parse("air !louvre");
+            Check(m.Families.Count(f => q(FcQuery.Haystack(f))) == 1, "! leaves a word out");
+            q = FcQuery.Parse("\"door transfer\"");
+            Check(m.Families.Count(f => q(FcQuery.Haystack(f))) == 1, "quotes keep a phrase");
+            q = FcQuery.Parse("600x600 2025");
+            Check(m.Families.Count(f => q(FcQuery.Haystack(f))) == 1, "type names and the Revit version are searched");
+            Check(FcQuery.Parse("   ") == null, "an empty box is no filter");
+
+            // sort
+            Check(FcQuery.Sort(m.Families, FcQuery.SortNameAz).First().Name == "BGL_Bend_Tray", "sort name A to Z");
+            Check(FcQuery.Sort(m.Families, FcQuery.SortNameZa).First().Name == "BGL_Socket_Twin", "sort name Z to A");
+            Check(FcQuery.Sort(m.Families, FcQuery.SortYear).Last().Name == "BGL_Louvre_Beehive", "sort by Revit version");
+
+            // edits
+            List<string> air = m.Families.Where(f => f.Category == "Air Terminals").Select(FcCore.Key).ToList();
+            m = CatalogueStore.AddGroup(root, "tester", "Standard");
+            m = CatalogueStore.AddGroup(root, "tester", "Client A");
+            m = CatalogueStore.SetGroup(root, "tester", air, "Client A");
+            Check(m.Groups.SequenceEqual(new[] { "Standard", "Client A" }) && m.Families.Count(f => f.Group == "Client A") == 2, "groups made and families filed");
+            m = CatalogueStore.MoveGroup(root, "tester", "Client A", -1);
+            Check(m.Groups[0] == "Client A", "group order");
+            m = CatalogueStore.RenameGroup(root, "tester", "Client A", "Client B");
+            Check(m.Groups.Contains("Client B") && !m.Groups.Contains("Client A") && m.Families.Count(f => f.Group == "Client B") == 2, "rename carries the families");
+            m = CatalogueStore.SetTags(root, "tester", air, new List<string> { "ventilation" }, false);
+            m = CatalogueStore.SetTags(root, "tester", air.Take(1).ToList(), CatalogueStore.ParseTags("grille, Ventilation ; door"), false);
+            FamilyRecord first = m.Families.First(f => FcCore.Key(f) == air[0]);
+            Check(first.Tags.SequenceEqual(new[] { "ventilation", "grille", "door" }), "tags added once, whatever the case");
+            m = CatalogueStore.SetHidden(root, "tester", air.Take(1).ToList(), true);
+            m = CatalogueStore.SetDescription(root, "tester", air.Take(1).ToList(), "  For door undercuts.  ");
+            first = m.Families.First(f => FcCore.Key(f) == air[0]);
+            Check(first.Hidden && first.Description == "For door undercuts." && m.CatalogueEditedBy == "tester", "hidden, description and who edited");
+
+            // tree: Group, Discipline, (System Families,) Category
+            List<FcBranch> tree = FcTree.Build(m.Families, m.Groups, true);
+            Check(tree[0].Label == "All families" && tree[0].Count == 5, "tree starts with All families");
+            Check(tree.Select(b => b.Label).SequenceEqual(new[] { "All families", "Client B", "Standard", FcCore.Ungrouped }), "groups in order, empty one shown, Ungrouped last");
+            FcBranch ungrouped = tree.Last();
+            Check(ungrouped.Children.Select(b => b.Label).SequenceEqual(new[] { "Mechanical & Plumbing", "Electrical" }), "disciplines in the Harvester's order");
+            FcBranch electrical = ungrouped.Children[1];
+            Check(electrical.Children.Select(b => b.Label).SequenceEqual(new[] { "Electrical Fixtures", PathRules.SystemFolder }), "system families in their own folder");
+            Check(FcTree.Build(m.Families, m.Groups, false).All(b => b.Label != "Standard"), "the Revit window leaves empty groups out");
+            Check(m.Families.Count(electrical.Children[1].Scope.Holds) == 1 && m.Families.Count(ungrouped.Scope.Holds) == 3, "a tree line filters to its families");
+
+            // a harvest rewrites the manifest from the model: the catalogue's part must come through
+            var harvested = new Manifest { SourceModel = "Test", HarvestedBy = "harvester" };
+            foreach (FamilyRecord f in m.Families.Take(4))
+                harvested.Families.Add(new FamilyRecord { Id = f.Id, Name = f.Name, Category = f.Category, Discipline = f.Discipline, RelativePath = f.RelativePath, Version = "1.1.0", RevitVersion = f.RevitVersion });
+            harvested.Families.Add(Family("BGL_New", "Electrical", "Lighting Fixtures", "2024"));
+            harvested.TakeCatalogueFrom(ManifestStore.Load(root));
+            ManifestStore.Save(root, harvested);
+            m = CatalogueStore.Load(root);
+            first = m.Families.First(f => FcCore.Key(f) == air[0]);
+            Check(m.Groups.SequenceEqual(new[] { "Client B", "Standard" }) && first.Group == "Client B" && first.Hidden && first.Tags.Count == 3
+                  && first.Version == "1.1.0" && m.Families.First(f => f.Name == "BGL_New").Group == "", "a harvest keeps groups, tags and hidden flags");
+
+            // an edit is applied to the file as it is now, not as the app last read it
+            Manifest other = ManifestStore.Load(root);
+            other.Families.RemoveAll(f => f.Name == "BGL_New");
+            ManifestStore.Save(root, other);
+            m = CatalogueStore.DeleteGroup(root, "tester", "Client B");
+            Check(m.Families.Count == 4 && m.Families.All(f => f.Group == "") && !m.Groups.Contains("Client B"), "edits start from the file on disk; deleting a group ungroups its families");
+        }
+
+        /// <summary>The real repository, read only: every family file gives up its preview and its Revit version.</summary>
+        private static void Repository(string root)
+        {
+            Manifest m = CatalogueStore.Load(root);
+            Lines.Add("");
+            Lines.Add("repository " + root + ": " + m.Families.Count + " families, groups " + m.Groups.Count);
+            int previews = 0, years = 0, missing = 0;
+            foreach (FamilyRecord f in m.Families)
+            {
+                string path = Path.Combine(root, f.RelativePath ?? "");
+                if (!File.Exists(path)) { missing++; Lines.Add("      missing file: " + f.RelativePath); continue; }
+                byte[] png = RfaFile.ReadPreviewPng(path);
+                int year = RfaFile.ReadRevitYear(path);
+                string size = "";
+                if (png != null)
+                {
+                    previews++;
+                    try
+                    {
+                        using (var ms = new MemoryStream(png))
+                        {
+                            BitmapFrame frame = BitmapFrame.Create(ms, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                            size = frame.PixelWidth + "x" + frame.PixelHeight;
+                        }
+                    }
+                    catch (Exception err)
+                    {
+                        previews--;
+                        size = "undecodable: " + err.Message;
+                    }
+                }
+                if (year > 0 && year.ToString() == (f.RevitVersion ?? "").Trim()) years++;
+                Lines.Add("      " + f.Name + " | preview " + (png == null ? "none" : png.Length + " bytes " + size) + " | file says Revit " + year + ", manifest " + f.RevitVersion);
+            }
+            int there = m.Families.Count - missing;
+            Check(there > 0 && previews == there, "every family file present has a readable preview (" + previews + " of " + there + ", " + missing + " missing)");
+            Check(years == there, "the Revit version read from each file matches the manifest (" + years + " of " + there + ")");
+        }
+    }
+}

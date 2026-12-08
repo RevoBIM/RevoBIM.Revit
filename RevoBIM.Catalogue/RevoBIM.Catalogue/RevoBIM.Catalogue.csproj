@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    RevoBIM Family Catalogue: the standalone app that organises the family library Family Harvester publishes.
+    No Revit: it reads and writes the repository's manifest.json and reads the thumbnails out of the family files.
+
+    .NET Framework 4.8, which every Windows 10 and 11 PC already has, so the app is one small exe with nothing to
+    install beside it. The catalogue itself (model, search, tree, window) is the add-in's own source, linked in from
+    RevoBIM.Revit\Tools\FamilyCatalogue\ and RevoBIM.Revit\UI\FamilyCatalogue\: one implementation, two hosts.
+    Publish with tools\publish.ps1.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>RevoBIM.Catalogue</RootNamespace>
+    <AssemblyName>RevoBIM.Catalogue</AssemblyName>
+    <StartupObject>RevoBIM.Catalogue.Program</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Resources\revobim.ico</ApplicationIcon>
+    <PlatformTarget>x64</PlatformTarget>
+    <DebugType>embedded</DebugType>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <!-- keep in step with FcCore.Version -->
+    <Version>1.0.0</Version>
+    <Product>RevoBIM Family Catalogue</Product>
+    <Company>RevoBIM LTD</Company>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Runtime.Serialization" />
+  </ItemGroup>
+
+  <!-- The add-in's Revit-free source. Anything added here must stay free of the Revit API. -->
+  <ItemGroup>
+    <Compile Include="..\..\RevoBIM.Revit\Tools\FamilyHarvester\FhvModels.cs" Link="Shared\FhvModels.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\Tools\FamilyHarvester\FhvFiles.cs" Link="Shared\FhvFiles.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\Tools\FamilyCatalogue\FcCore.cs" Link="Shared\FcCore.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\Tools\FamilyCatalogue\RfaFile.cs" Link="Shared\RfaFile.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\FcTheme.cs" Link="Shared\FcTheme.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\FcBrowser.cs" Link="Shared\FcBrowser.cs" />
+    <EmbeddedResource Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\Layouts\Catalogue.xaml"
+                      Link="Shared\Catalogue.xaml" LogicalName="RevoBIM.UI.FamilyCatalogue.Layouts.Catalogue.xaml" />
+    <EmbeddedResource Include="Resources\revobim.ico" LogicalName="RevoBIM.Catalogue.revobim.ico" />
+  </ItemGroup>
+
+</Project>

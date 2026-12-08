@@ -917,11 +917,30 @@ namespace RevoBIM
             RibbonPanel familyTools = app.CreateRibbonPanel(TabName, "Family Tools");
             var familyThumbnail = new PulldownButtonData("RevoBIM_FamilyTools", "Family\nTools")
             {
-                ToolTip = "Family tools: Family Harvester, and Family Thumbnail (Update Current in a family, Update Batch in a project, Settings).",
+                ToolTip = "Family tools: Family Catalogue (Revit 2024 and later), Family Harvester, and Family Thumbnail (Update Current in a family, " +
+                          "Update Batch in a project, Settings).",
                 LargeImage = Icon("FamilyToolsFolder", 32),
                 Image = Icon("FamilyToolsFolder", 16),
             };
             var familyThumbnailButton = familyTools.AddItem(familyThumbnail) as PulldownButton;
+#if !REVIT2023
+            // Family Catalogue: Revit 2024 and later only, because the library is built in Revit 2024.
+            familyThumbnailButton?.AddPushButton(new PushButtonData(
+                "RevoBIM_FamilyCatalogue", "Family Catalogue", dll, typeof(Commands.FamilyCatalogueCommand).FullName)
+            {
+                ToolTip = "Family Catalogue - the company family library, ready to pull into the project. It lists the families Family Harvester " +
+                          "published to the repository, by group, then discipline, then category, each with its image, its name and the Revit " +
+                          "version it is built in.\n\n" +
+                          "Search by keyword (name, category, tag, type name), sort the list, switch between cards and a list. Load and place " +
+                          "loads a family and starts placing it; Load into project loads every selected family. A family already in the project " +
+                          "is marked and is reloaded from the repository; one built in a later Revit than this one is greyed out.\n\n" +
+                          "The window stays open beside the model. The library is organised (groups, tags, descriptions, hidden families) in the " +
+                          "RevoBIM Family Catalogue app, which the Organise library button opens. Revit 2024 and later.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("FamilyCatalogue", 32),
+                Image = Icon("FamilyCatalogue", 16),
+            });
+#endif
             familyThumbnailButton?.AddPushButton(new PushButtonData(
                 "RevoBIM_FamilyHarvester", "Family Harvester", dll, typeof(Commands.FamilyHarvesterCommand).FullName)
             {

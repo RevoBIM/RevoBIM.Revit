@@ -48,6 +48,16 @@ if (-not $SkipBuild) {
 }
 if (-not (Test-Path $arcadeExe)) { throw "RevoBIM Arcade exe not found: $arcadeExe (run without -SkipBuild)" }
 
+# The RevoBIM Family Catalogue app (standalone exe, an optional task in the wizard). Its publish script
+# builds it and refuses to hand it over if the app's own logic checks fail.
+$catalogueExe = Join-Path $root 'RevoBIM.Catalogue\publish\RevoBIM.Catalogue.exe'
+if (-not $SkipBuild) {
+    Write-Host 'Publishing RevoBIM Family Catalogue'
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'RevoBIM.Catalogue\tools\publish.ps1')
+    if ($LASTEXITCODE -ne 0) { throw 'RevoBIM Family Catalogue publish failed' }
+}
+if (-not (Test-Path $catalogueExe)) { throw "RevoBIM Family Catalogue exe not found: $catalogueExe (run without -SkipBuild)" }
+
 # Installer artwork (icon + wizard images) from installer\make-assets.ps1
 & (Join-Path $PSScriptRoot 'make-assets.ps1')
 if ($LASTEXITCODE -ne 0 -and $null -ne $LASTEXITCODE) { throw 'make-assets.ps1 failed' }
