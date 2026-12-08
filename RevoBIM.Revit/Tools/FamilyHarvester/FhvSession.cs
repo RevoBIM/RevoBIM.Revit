@@ -263,6 +263,73 @@ namespace RevoBIM.Tools.FamilyHarvester
             FtSettings s = HarvestSettings();
             FhvCore.Log("--- run start: staging " + staging + " | thumbnail view '" + s.ViewName + "' 3D " + s.D3View + " / " + s.D3Style + " / " + s.D3Detail
                         + " gradient=" + s.Gradient + " | parameters " + s.ParamCreator + ", " + s.ParamRevision + ", " + s.ParamDate);
+            WhiteCanvas(); // last: nothing after it can throw and leave the canvas changed
+        }
+
+        // ---- a white canvas for the run -----------------------------------------------------------------
+        // The stored preview and the catalogue image are drawn on Revit's canvas: with the dark canvas theme they come out
+        // dark, and black lines are drawn white. For the run the canvas goes to the light theme with a white background;
+        // EndRun puts back what the user had.
+
+        private bool canvasChanged;
+        private Autodesk.Revit.UI.UITheme? canvasTheme;
+        private Color canvasColour;
+
+        private void WhiteCanvas()
+        {
+            canvasChanged = true;
+            canvasTheme = null;
+            canvasColour = null;
+            try
+            {
+                Autodesk.Revit.UI.UITheme theme = RevoBIM.Helpers.RevitCompat.CanvasTheme();
+                if (theme != Autodesk.Revit.UI.UITheme.Light && RevoBIM.Helpers.RevitCompat.SetCanvasTheme(Autodesk.Revit.UI.UITheme.Light))
+                    canvasTheme = theme;
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("harvester.canvas_theme", err);
+            }
+            try
+            {
+                Color now = uiapp.Application.BackgroundColor;
+                if (now.Red != 255 || now.Green != 255 || now.Blue != 255)
+                {
+                    uiapp.Application.BackgroundColor = new Color(255, 255, 255);
+                    canvasColour = now;
+                }
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("harvester.canvas_colour", err);
+            }
+            FhvCore.Log("canvas for the run: white" + (canvasTheme.HasValue ? " (theme was " + canvasTheme.Value + ")" : "")
+                        + (canvasColour != null ? " (background was " + canvasColour.Red + "," + canvasColour.Green + "," + canvasColour.Blue + ")" : "")
+                        + (!canvasTheme.HasValue && canvasColour == null ? " already" : ""));
+        }
+
+        private void RestoreCanvas()
+        {
+            if (!canvasChanged) return;
+            canvasChanged = false;
+            try
+            {
+                if (canvasTheme.HasValue) RevoBIM.Helpers.RevitCompat.SetCanvasTheme(canvasTheme.Value);
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("harvester.canvas_theme_restore", err);
+            }
+            try
+            {
+                // after the theme: changing the theme can reset the colour, and a colour the user chose comes back last
+                if (canvasColour != null) uiapp.Application.BackgroundColor = canvasColour;
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("harvester.canvas_colour_restore", err);
+            }
+            FhvCore.Log("canvas put back");
         }
 
         /// <summary>
@@ -284,6 +351,7 @@ namespace RevoBIM.Tools.FamilyHarvester
             s.HideInvisibleLines = true;
             s.HideFlipControls = true;
             s.HideRoomCalcPoints = true;
+            s.WhiteBackground = true; // a white canvas behind the family unless Settings asks for a gradient
             return s;
         }
 
@@ -501,6 +569,7 @@ namespace RevoBIM.Tools.FamilyHarvester
             {
                 current = null;
                 UnhookPrompts();
+                RestoreCanvas();
                 FileOps.TryDeleteFolder(staging);
             }
         }

@@ -749,6 +749,15 @@ namespace RevoBIM.Tools.FamilyThumbnail
                     view3d.SetBackground(background);
                 }, notes);
             }
+            else if (s.WhiteBackground && is3d && view3d != null)
+            {
+                // The view's own background, so the image does not depend on the colour of Revit's canvas (dark theme).
+                TryStep("white background not applied", () =>
+                {
+                    var white = new Color(255, 255, 255);
+                    view3d.SetBackground(ViewDisplayBackground.CreateGradient(white, white, white));
+                }, notes);
+            }
             doc.Regenerate();
         }
 

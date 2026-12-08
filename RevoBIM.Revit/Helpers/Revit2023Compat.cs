@@ -31,6 +31,17 @@ namespace RevoBIM.Helpers
             return UIThemeManager.CurrentCanvasTheme;
 #endif
         }
+
+        /// <summary>Sets the canvas (drawing area) theme. Revit 2023 has no canvas theme: nothing happens and false comes back.</summary>
+        public static bool SetCanvasTheme(UITheme theme)
+        {
+#if REVIT2023
+            return false;
+#else
+            UIThemeManager.CurrentCanvasTheme = theme;
+            return true;
+#endif
+        }
     }
 }
 

@@ -69,6 +69,8 @@ namespace RevoBIM.Tools.FamilyThumbnail
         public bool HideVoids = true;
         public bool HideImported;
         public bool Gradient;
+        /// <summary>Not saved: a caller (Family Harvester) asks for a plain white background on the 3D thumbnail view when Gradient is off.</summary>
+        public bool WhiteBackground;
         public string GradSky = "#FFFFFF";
         public string GradHorizon = "#F4F5F7";
         public string GradGround = "#BFC5CE";
