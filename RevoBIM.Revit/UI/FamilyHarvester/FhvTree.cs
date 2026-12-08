@@ -30,6 +30,7 @@ namespace RevoBIM.UI.FamilyHarvester
             { TsCore.DiscTags, Pair("M 1,4 L 10,4 L 15,8 L 10,12 L 1,12 Z M 10.5,7 A 1,1 0 1 0 10.5,9 A 1,1 0 1 0 10.5,7 Z", "bText") },
             { TsCore.DiscMechanical, Pair("M 8,0.5 C 8,0.5 2.5,7 2.5,10.2 A 5.5,5.5 0 0 0 13.5,10.2 C 13.5,7 8,0.5 8,0.5 Z", "bBlue") },
             { TsCore.DiscElectrical, Pair("M 9.5,0.5 L 2.5,9 L 7,9 L 5.5,15.5 L 13.5,6.5 L 9,6.5 Z", "bOrange") },
+            { TsCore.DiscHangers, Pair("M 2,0.5 L 14,0.5 L 14,2.2 L 8.8,2.2 L 8.8,6.6 A 4.5,4.5 0 1 1 7.2,6.6 L 7.2,2.2 L 2,2.2 Z M 8,8.4 A 2.6,2.6 0 1 0 8,13.6 A 2.6,2.6 0 1 0 8,8.4 Z", "bOrange") },
             { TsCore.DiscArchitecture, Pair("M 8,0.5 L 15.5,7 L 13,7 L 13,15 L 9.5,15 L 9.5,10.5 L 6.5,10.5 L 6.5,15 L 3,15 L 3,7 L 0.5,7 Z", "bPurple") },
             { TsCore.DiscStructure, Pair("M 1.5,1.5 L 14.5,1.5 L 14.5,4.5 L 9.5,4.5 L 9.5,11.5 L 14.5,11.5 L 14.5,14.5 L 1.5,14.5 L 1.5,11.5 L 6.5,11.5 L 6.5,4.5 L 1.5,4.5 Z", "bRed") },
             { TsCore.DiscCivil, Pair("M 0.5,14 L 5,6 L 8,10.5 L 11,4 L 15.5,14 Z", "bGreen") },

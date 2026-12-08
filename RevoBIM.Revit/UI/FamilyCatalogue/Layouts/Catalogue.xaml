@@ -329,11 +329,14 @@
         <HierarchicalDataTemplate x:Key="NodeTemplate" ItemsSource="{Binding Children}">
             <Grid>
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding Label}" FontWeight="{Binding Weight}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="{Binding Count}" Foreground="{DynamicResource bMuted}" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                <Path Data="{Binding Icon}" Fill="{Binding IconBrush}" Width="{Binding IconSize}" Height="{Binding IconSize}" Stretch="Uniform"
+                      Margin="0,0,7,0" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding Label}" FontWeight="{Binding Weight}" FontSize="{Binding FontSize}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{Binding CountLabel}" Foreground="{DynamicResource bMuted}" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"/>
             </Grid>
         </HierarchicalDataTemplate>
 
@@ -350,13 +353,22 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="bd" Background="{DynamicResource bCard}" BorderBrush="{DynamicResource bEdge}" BorderThickness="1.5"
-                                CornerRadius="7" Margin="5" Padding="7">
-                            <ContentPresenter/>
-                        </Border>
+                        <Grid Margin="7">
+                            <!-- the shadow is drawn, not an effect: two soft plates a little below the card. A library has
+                                 hundreds of cards, and a blur on each would be redrawn every time the size changes. -->
+                            <Border x:Name="shade2" Background="#000000" Opacity="0.10" CornerRadius="10" Margin="-2,0,-2,-4"/>
+                            <Border x:Name="shade" Background="#000000" Opacity="0.16" CornerRadius="8" Margin="-0.5,1,-0.5,-2"/>
+                            <Border x:Name="bd" Background="{DynamicResource bCard}" BorderBrush="{DynamicResource bEdge}" BorderThickness="1.5"
+                                    CornerRadius="7" Padding="7">
+                                <ContentPresenter/>
+                            </Border>
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="bd" Property="Background" Value="{DynamicResource bHover}"/>
+                                <Setter TargetName="shade" Property="Opacity" Value="0.26"/>
+                                <Setter TargetName="shade2" Property="Opacity" Value="0.18"/>
+                                <Setter TargetName="shade2" Property="Margin" Value="-3,0,-3,-6"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource bBlue}"/>
@@ -419,7 +431,7 @@
         <DataTemplate x:Key="RowTemplate">
             <Grid Opacity="{Binding Opacity}" ToolTip="{Binding Tip}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="46"/>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="6*" MinWidth="160"/>
                     <ColumnDefinition Width="2*"/>
                     <ColumnDefinition Width="2*"/>
@@ -427,7 +439,8 @@
                     <ColumnDefinition Width="64"/>
                     <ColumnDefinition Width="96"/>
                 </Grid.ColumnDefinitions>
-                <Border Width="38" Height="38" Background="{DynamicResource bThumb}" CornerRadius="4" HorizontalAlignment="Left">
+                <Border Width="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Height="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                        Background="{DynamicResource bThumb}" CornerRadius="4" HorizontalAlignment="Left" Margin="0,0,9,0">
                     <Image Source="{Binding Image}" Stretch="Uniform" Margin="2" RenderOptions.BitmapScalingMode="HighQuality"/>
                 </Border>
                 <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -441,6 +454,154 @@
                 </Border>
             </Grid>
         </DataTemplate>
+
+        <!-- a category (or All Families) on a discipline's page: a tile in grid view, a line in list view -->
+        <Style x:Key="TileItem" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Grid Margin="8">
+                            <Border x:Name="shade" Background="{DynamicResource bTile}" CornerRadius="10">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="10" ShadowDepth="2" Direction="270" Opacity="0.30" Color="#000000"/>
+                                </Border.Effect>
+                            </Border>
+                            <Border x:Name="bd" Background="{DynamicResource bTile}" BorderBrush="{DynamicResource bEdge}" BorderThickness="1" CornerRadius="10" Padding="10">
+                                <ContentPresenter/>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource bHover}"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource bBlue}"/>
+                                <Setter TargetName="shade" Property="Effect">
+                                    <Setter.Value>
+                                        <DropShadowEffect BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.45" Color="#000000"/>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="TileRowItem" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="bd" Background="{DynamicResource bTile}" BorderBrush="{DynamicResource bEdge}" BorderThickness="1" CornerRadius="6" Margin="6,3" Padding="10,6">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource bHover}"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource bBlue}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="TileTemplate">
+            <StackPanel Width="{Binding Size}">
+                <Path Data="{Binding Icon}" Fill="{Binding IconBrush}" Width="{Binding IconSize}" Height="{Binding IconSize}" Stretch="Uniform"
+                      HorizontalAlignment="Center" Margin="0,10,0,10"/>
+                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="13.5" TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Height="38"/>
+                <TextBlock Text="{Binding CountLabel}" Foreground="{DynamicResource bMuted}" FontSize="11.5" HorizontalAlignment="Center" Margin="0,2,0,2"/>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="TileRowTemplate">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Path Data="{Binding Icon}" Fill="{Binding IconBrush}" Width="{Binding IconSize}" Height="{Binding IconSize}" Stretch="Uniform" Margin="2,0,12,0" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding Label}" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="2" Text="{Binding CountLabel}" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center" Margin="12,0,4,0"/>
+            </Grid>
+        </DataTemplate>
+
+        <!-- a discipline on the start page: the whole button lifts under the mouse -->
+        <Style x:Key="HomeTile" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{DynamicResource bText}"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <!-- each button is given its own TranslateTransform in code: one shared by the style could not be animated -->
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="shade" Background="{DynamicResource bTile}" CornerRadius="18">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="22" ShadowDepth="6" Direction="270" Opacity="0.38" Color="#000000"/>
+                                </Border.Effect>
+                            </Border>
+                            <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource bEdge}" BorderThickness="1" CornerRadius="18">
+                                <ContentPresenter/>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{Binding BorderBrush, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                <Setter TargetName="shade" Property="Effect">
+                                    <Setter.Value>
+                                        <DropShadowEffect BlurRadius="34" ShadowDepth="12" Direction="270" Opacity="0.5" Color="#000000"/>
+                                    </Setter.Value>
+                                </Setter>
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetProperty="RenderTransform.Y" To="-6" Duration="0:0:0.12"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetProperty="RenderTransform.Y" To="0" Duration="0:0:0.16"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.85"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- a square symbol button of the folded library bar -->
+        <Style x:Key="RailBtn" TargetType="Button">
+            <Setter Property="Width" Value="38"/>
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Margin" Value="0,3"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Background" Value="{DynamicResource bChip}"/>
+            <Setter Property="Foreground" Value="{DynamicResource bText}"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1.5" CornerRadius="7">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource bHover}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <Style x:Key="Caption" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource bMuted}"/>
@@ -530,40 +691,57 @@
                     <TextBlock Text="Sort" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center" Margin="0,0,7,0"/>
                     <Button x:Name="btnSort" Style="{StaticResource Btn}" MinWidth="128" HorizontalContentAlignment="Left"/>
                     <TextBlock Text="Size" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center" Margin="16,0,7,0"/>
-                    <Slider x:Name="slSize" Width="110" Minimum="110" Maximum="320" VerticalAlignment="Center" IsMoveToPointEnabled="True" Focusable="False"/>
-                    <Button x:Name="btnView" Style="{StaticResource Btn}" Margin="14,0,0,0" MinWidth="64" ToolTip="Cards or a list"/>
+                    <Slider x:Name="slSize" Width="110" Minimum="110" Maximum="320" VerticalAlignment="Center" IsMoveToPointEnabled="True" Focusable="False" ToolTip="Size of the pictures. Ctrl + mouse wheel over the families does the same, and goes on into the list when the cards are at their smallest."/>
+                    <Button x:Name="btnView" Style="{StaticResource Btn}" Margin="14,0,0,0" MinWidth="64" ToolTip="A grid of cards, or a list"/>
                 </StackPanel>
             </Grid>
         </Border>
 
         <Grid Grid.Row="2" Margin="12,0,12,8">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="280" MinWidth="190" MaxWidth="520"/>
+                <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="8"/>
                 <ColumnDefinition Width="*" MinWidth="260"/>
-                <ColumnDefinition Width="8"/>
-                <ColumnDefinition Width="320"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <!-- browse: Group, Discipline, Category -->
-            <Border Background="{DynamicResource bCard}" CornerRadius="7">
+            <!-- browse: Home, then Group, Discipline, Category. The bar folds to the left into a rail of discipline symbols;
+                 its width is set (and animated) in code. -->
+            <Border x:Name="leftBar" Width="280" Background="{DynamicResource bCard}" CornerRadius="7" ClipToBounds="True">
                 <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-                    <Grid Margin="12,10,8,6">
-                        <TextBlock Text="LIBRARY" Foreground="{DynamicResource bMuted}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        <Button x:Name="btnNewGroup" Style="{StaticResource Btn}" HorizontalAlignment="Right" Padding="8,3" FontSize="12"
-                                ToolTip="Make a group, then drag families onto it or use Move to group" Content="+ Group"/>
+                    <Grid x:Name="pnlLeftFull" MinWidth="190">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid Margin="12,10,8,6">
+                            <TextBlock Text="LIBRARY" Foreground="{DynamicResource bMuted}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button x:Name="btnNewGroup" Style="{StaticResource Btn}" Padding="8,3" FontSize="12"
+                                        ToolTip="Make a group, then drag families onto it or use Move to group" Content="+ Group"/>
+                                <Button x:Name="btnCollapse" Style="{StaticResource Btn}" Padding="7,3" Margin="6,0,0,0" ToolTip="Fold the library bar away">
+                                    <TextBlock Text="&#xE76B;" FontFamily="Segoe MDL2 Assets" FontSize="11" Margin="0,2,0,1"/>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                        <TreeView x:Name="tree" Grid.Row="1" Margin="6,0,2,6" ItemTemplate="{StaticResource NodeTemplate}"/>
+                        <TextBlock x:Name="tbTreeHint" Grid.Row="2" Foreground="{DynamicResource bMuted}" FontSize="11" TextWrapping="Wrap" Margin="12,0,12,10"
+                                   Text="Right click a group to rename, reorder or delete it. Drag families onto a group to file them."/>
                     </Grid>
-                    <TreeView x:Name="tree" Grid.Row="1" Margin="6,0,2,6" ItemTemplate="{StaticResource NodeTemplate}"/>
-                    <TextBlock x:Name="tbTreeHint" Grid.Row="2" Foreground="{DynamicResource bMuted}" FontSize="11" TextWrapping="Wrap" Margin="12,0,12,10"
-                               Text="Right click a group to rename, reorder or delete it. Drag families onto a group to file them."/>
+                    <ScrollViewer x:Name="pnlRail" Width="52" HorizontalAlignment="Left" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
+                                  Visibility="Collapsed">
+                        <StackPanel x:Name="railItems" Margin="0,8,0,8" HorizontalAlignment="Center"/>
+                    </ScrollViewer>
                 </Grid>
             </Border>
-            <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch" Background="Transparent" Focusable="False"/>
+            <Thumb x:Name="leftGrip" Grid.Column="1" Cursor="SizeWE" Focusable="False" ToolTip="Drag to make the library bar wider or narrower">
+                <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border Background="Transparent"/>
+                    </ControlTemplate>
+                </Thumb.Template>
+            </Thumb>
 
             <!-- the families -->
             <Grid Grid.Column="2">
@@ -571,18 +749,52 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-                <Grid Margin="6,2,6,6">
-                    <TextBlock x:Name="tbPath" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" Margin="0,0,120,0"/>
-                    <TextBlock x:Name="tbCount" Foreground="{DynamicResource bMuted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                <Grid x:Name="pnlCrumb" Margin="6,0,6,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="btnBack" Style="{StaticResource Btn}" Padding="8,4" Margin="0,0,10,0" ToolTip="Back one level (Alt+Left)">
+                        <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="12" Margin="0,2,0,1"/>
+                    </Button>
+                    <Path x:Name="icoPath" Grid.Column="1" Width="20" Height="20" Stretch="Uniform" Margin="0,0,9,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="tbPath" Grid.Column="2" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="tbCount" Grid.Column="3" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center" Margin="12,0,0,0"/>
                 </Grid>
                 <ListBox x:Name="list" Grid.Row="1" SelectionMode="Extended"/>
+                <!-- a discipline's page: All Families, then its categories -->
+                <ListBox x:Name="lstTiles" Grid.Row="1" SelectionMode="Single" Visibility="Collapsed"/>
+                <!-- the start page: every discipline as one large button, side by side whatever the width -->
+                <Grid x:Name="pnlHome" Grid.RowSpan="2" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel HorizontalAlignment="Center" Margin="20,26,20,0">
+                        <TextBlock x:Name="tbHomeTitle" Text="Family Library" FontSize="32" FontWeight="Bold" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="tbHomeSub" Foreground="{DynamicResource bMuted}" FontSize="14" HorizontalAlignment="Center" TextAlignment="Center"
+                                   TextWrapping="Wrap" Margin="0,6,0,0"/>
+                        <Border Width="64" Height="3" CornerRadius="1.5" Background="{DynamicResource bOrange}" Margin="0,14,0,0"/>
+                    </StackPanel>
+                    <UniformGrid x:Name="homeTiles" Grid.Row="1" Rows="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="10,6,10,6"/>
+                    <Button x:Name="btnHomeAll" Grid.Row="2" Style="{StaticResource Btn}" HorizontalAlignment="Center" Padding="20,9" Margin="0,4,0,30" FontSize="13.5">
+                        <StackPanel Orientation="Horizontal">
+                            <Path x:Name="icoHomeAll" Width="15" Height="15" Stretch="Uniform" Fill="{DynamicResource bBlue}" Margin="0,0,9,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="tbHomeAll" Text="Browse all families" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
                 <TextBlock x:Name="tbEmpty" Grid.Row="1" Foreground="{DynamicResource bMuted}" FontSize="14" TextWrapping="Wrap" TextAlignment="Center"
                            HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Visibility="Collapsed"/>
             </Grid>
-            <GridSplitter Grid.Column="3" Width="8" HorizontalAlignment="Stretch" Background="Transparent" Focusable="False" IsEnabled="False"/>
 
-            <!-- the selected family -->
-            <Border Grid.Column="4" Background="{DynamicResource bCard}" CornerRadius="7">
+            <!-- the selected family: a drawer, shut while nothing is selected. Its width is animated in code; the panel
+                 inside keeps its own width, so it slides rather than squeezes. -->
+            <Border x:Name="drawer" Grid.Column="3" Width="0" ClipToBounds="True">
+            <Border Width="320" Margin="8,0,0,0" HorizontalAlignment="Left" Background="{DynamicResource bCard}" CornerRadius="7">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="14,14,12,14">
                         <Grid Height="220">
@@ -664,6 +876,7 @@
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
+            </Border>
             </Border>
         </Grid>
 

@@ -26,7 +26,7 @@
     <DebugType>embedded</DebugType>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <!-- keep in step with FcCore.Version -->
-    <Version>1.2.1</Version>
+    <Version>1.3.0</Version>
     <Product>RevoBIM Family Catalogue</Product>
     <Company>RevoBIM LTD</Company>
   </PropertyGroup>
@@ -43,6 +43,8 @@
     <Compile Include="..\..\RevoBIM.Revit\Tools\FamilyCatalogue\RfaFile.cs" Link="Shared\RfaFile.cs" />
     <Compile Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\FcTheme.cs" Link="Shared\FcTheme.cs" />
     <Compile Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\FcBrowser.cs" Link="Shared\FcBrowser.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\FcPages.cs" Link="Shared\FcPages.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\FcIcons.cs" Link="Shared\FcIcons.cs" />
     <EmbeddedResource Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\Layouts\Catalogue.xaml"
                       Link="Shared\Catalogue.xaml" LogicalName="RevoBIM.UI.FamilyCatalogue.Layouts.Catalogue.xaml" />
     <EmbeddedResource Include="Resources\catalogue.ico" LogicalName="RevoBIM.Catalogue.catalogue.ico" />

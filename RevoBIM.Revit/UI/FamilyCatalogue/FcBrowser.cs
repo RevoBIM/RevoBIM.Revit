@@ -84,6 +84,13 @@ namespace RevoBIM.UI.FamilyCatalogue
         public string Label { get { return Branch.Label; } }
         public int Count { get { return Branch.Count; } }
         public FontWeight Weight { get; set; } = FontWeights.Normal;
+        public double FontSize { get; set; } = 13;
+        /// <summary>The start page's line, above All families: it filters nothing and shows the disciplines.</summary>
+        public bool IsHome { get; set; }
+        public string CountLabel { get { return IsHome ? "" : Branch.Count.ToString(); } }
+        public Geometry Icon { get; set; }
+        public Brush IconBrush { get; set; }
+        public double IconSize { get; set; } = 13;
         public ObservableCollection<FcNode> Children { get; } = new ObservableCollection<FcNode>();
 
         public bool IsExpanded
@@ -108,7 +115,7 @@ namespace RevoBIM.UI.FamilyCatalogue
     /// version it is built in). In the app the library is organised here and every change is written straight into the
     /// manifest; in Revit the families are loaded from it.
     /// </summary>
-    public sealed class FcBrowser
+    public sealed partial class FcBrowser
     {
         private const string DragFormat = "revobim-family-catalogue-keys";
 
@@ -204,7 +211,8 @@ namespace RevoBIM.UI.FamilyCatalogue
                 settings.Theme = settings.Theme == "light" ? "dark" : "light";
                 FcTheme.Apply(Win.Resources, settings.Theme);
                 settings.Save();
-                ApplyFilter(); // the badges carry their own brushes
+                RebuildTree(); // the symbols and the badges carry their own brushes
+                ApplyFilter();
             };
             EventHandler stateChanged = (a, b) =>
             {
@@ -232,14 +240,8 @@ namespace RevoBIM.UI.FamilyCatalogue
             Get<Button>("btnClearSearch").Click += (a, b) => { tbSearch.Text = ""; tbSearch.Focus(); };
 
             Get<Button>("btnSort").Click += (a, b) => OpenSortMenu();
-            var slider = Get<Slider>("slSize");
-            slider.Value = settings.CardSize;
-            slider.ValueChanged += (a, b) =>
-            {
-                settings.CardSize = Math.Round(slider.Value);
-                if (!settings.ListView) list.Tag = settings.CardSize;
-            };
             Get<Button>("btnView").Click += (a, b) => { settings.ListView = !settings.ListView; ApplyView(); };
+            WirePages();
             ApplyView();
 
             // ---- repository ----
@@ -257,9 +259,18 @@ namespace RevoBIM.UI.FamilyCatalogue
             tree.SelectedItemChanged += (a, b) =>
             {
                 var node = tree.SelectedItem as FcNode;
-                if (rebuilding || node == null) return;
+                if (rebuilding || syncing || node == null || IsHere(node)) return;
+                home = node.IsHome;
+                wholeDiscipline = false;
                 scope = node.Branch.Scope;
                 ApplyFilter();
+            };
+            // a click on the line already selected: back to that line's own page (from All Families of a discipline, say)
+            tree.PreviewMouseLeftButtonUp += (a, e) =>
+            {
+                FcNode node = NodeAt(e.OriginalSource);
+                if (node == null || !node.IsSelected) return;
+                if (wholeDiscipline || home != node.IsHome || scope.Id() != node.Branch.Scope.Id()) Go(node.Branch.Scope, node.IsHome, false);
             };
             Get<Button>("btnNewGroup").Click += (a, b) => NewGroup(null);
             if (host.Manage)
@@ -372,6 +383,8 @@ namespace RevoBIM.UI.FamilyCatalogue
                 : link != null ? "Desktop Connector link, the same for every user. On this PC: " + root + "\nClick to open the folder; right-click to copy or paste a link."
                 : "Click to open the folder; right-click to copy the path or paste a link.";
             scope = new FcScope();
+            home = true;
+            wholeDiscipline = false;
             treeBuilt = false;
             images.Clear();
             Watch();
@@ -507,23 +520,31 @@ namespace RevoBIM.UI.FamilyCatalogue
             Walk(nodes, n => { if (n.IsExpanded) open.Add(n.Branch.Scope.Id()); });
 
             List<FamilyRecord> families = Visible().ToList();
-            var built = new List<FcNode>();
+            var built = new List<FcNode>
+            {
+                new FcNode
+                {
+                    Branch = new FcBranch { Label = "Home", Scope = new FcScope() }, IsHome = true, Weight = FontWeights.Bold, FontSize = 14,
+                    Icon = FcIcons.Shape(FcIcons.Home), IconBrush = FcTheme.Brush(Win, "bOrange"), IconSize = 15,
+                },
+            };
             foreach (FcBranch branch in FcTree.Build(families, manifest.Groups, host.Manage)) built.Add(MakeNode(branch, null, 0));
 
+            // somewhere that no longer holds anything (its group was deleted, its last family moved): back to the start page
+            if (!home && (scope.Group != null || scope.Discipline != null) && !families.Any(scope.Holds))
+            {
+                scope = new FcScope();
+                home = true;
+                wholeDiscipline = false;
+            }
             FcNode pick = null;
-            string want = scope.Id();
             Walk(built, n =>
             {
                 string id = n.Branch.Scope.Id();
                 // the first time, each group is open on its disciplines
                 n.IsExpanded = treeBuilt ? open.Contains(id) : n.Parent == null;
-                if (id == want) pick = n;
+                if (pick == null && IsHere(n)) pick = n;
             });
-            if (pick == null)
-            {
-                pick = built.FirstOrDefault();
-                scope = new FcScope();
-            }
             for (FcNode up = pick?.Parent; up != null; up = up.Parent) up.IsExpanded = true;
             if (pick != null) pick.IsSelected = true;
 
@@ -534,9 +555,35 @@ namespace RevoBIM.UI.FamilyCatalogue
             treeBuilt = true;
         }
 
-        private static FcNode MakeNode(FcBranch branch, FcNode parent, int depth)
+        private FcNode MakeNode(FcBranch branch, FcNode parent, int depth)
         {
             var node = new FcNode { Branch = branch, Parent = parent, Weight = depth == 0 ? FontWeights.SemiBold : FontWeights.Normal };
+            FcScope s = branch.Scope;
+            if (s.Category != null)
+            {
+                node.Icon = FcIcons.Shape(FcIcons.Category(s.Category));
+                node.IconBrush = FcTheme.Brush(Win, "bMuted");
+            }
+            else if (s.System == true)
+            {
+                node.Icon = FcIcons.Shape(FcIcons.Folder);
+                node.IconBrush = FcTheme.Brush(Win, "bMuted");
+            }
+            else if (s.Discipline != null)
+            {
+                // a discipline reads as it does in Transfer Single: its symbol, in bold
+                KeyValuePair<string, string> icon = FcIcons.Discipline(s.Discipline);
+                node.Icon = FcIcons.Shape(icon.Key);
+                node.IconBrush = FcTheme.Brush(Win, icon.Value);
+                node.IconSize = 15;
+                node.Weight = FontWeights.Bold;
+                node.FontSize = 14;
+            }
+            else
+            {
+                node.Icon = FcIcons.Shape(s.Group != null ? FcIcons.Group : FcIcons.All);
+                node.IconBrush = FcTheme.Brush(Win, s.Group != null ? "bMuted" : "bBlue");
+            }
             foreach (FcBranch child in branch.Children) node.Children.Add(MakeNode(child, node, depth + 1));
             return node;
         }
@@ -578,10 +625,13 @@ namespace RevoBIM.UI.FamilyCatalogue
             list.ItemTemplate = (DataTemplate)Win.FindResource(rows ? "RowTemplate" : "CardTemplate");
             list.ItemsPanel = (ItemsPanelTemplate)Win.FindResource(rows ? "RowPanel" : "CardPanel");
             list.ItemContainerStyle = (Style)Win.FindResource(rows ? "RowItem" : "CardItem");
-            list.Tag = settings.CardSize;
-            Get<Slider>("slSize").IsEnabled = !rows;
-            Get<Button>("btnView").Content = rows ? "Cards" : "List";
+            var tiles = Get<ListBox>("lstTiles");
+            tiles.ItemTemplate = (DataTemplate)Win.FindResource(rows ? "TileRowTemplate" : "TileTemplate");
+            tiles.ItemsPanel = (ItemsPanelTemplate)Win.FindResource(rows ? "RowPanel" : "CardPanel");
+            tiles.ItemContainerStyle = (Style)Win.FindResource(rows ? "TileRowItem" : "TileItem");
+            Get<Button>("btnView").Content = rows ? "Grid" : "List";
             Get<Button>("btnSort").Content = settings.Sort + "  ▾";
+            ApplySize();
         }
 
         private void ApplyFilter()
@@ -589,21 +639,25 @@ namespace RevoBIM.UI.FamilyCatalogue
             List<string> keep = SelectedKeys();
             Func<string, bool> test = FcQuery.Parse(tbSearch.Text);
 
-            List<FamilyRecord> inScope = Visible().Where(scope.Holds).ToList();
+            // a search always lists families: from the start page it looks through everything, elsewhere through what is open
+            FcPage page = test != null ? FcPage.Families : PageNow();
+            FcScope look = home ? new FcScope() : scope;
+            List<FamilyRecord> inScope = Visible().Where(look.Holds).ToList();
             IEnumerable<FamilyRecord> found = test == null ? inScope : inScope.Where(f => test(haystacks[f]));
-            List<FcItem> items = FcQuery.Sort(found, settings.Sort).Select(MakeItem).ToList();
+            List<FcItem> items = page == FcPage.Families ? FcQuery.Sort(found, settings.Sort).Select(MakeItem).ToList() : new List<FcItem>();
 
             list.ItemsSource = items;
             foreach (FcItem item in items)
                 if (keep.Contains(item.Key)) list.SelectedItems.Add(item);
 
-            Get<TextBlock>("tbPath").Text = scope.Path();
-            Get<TextBlock>("tbCount").Text = test == null
-                ? items.Count + (items.Count == 1 ? " family" : " families")
-                : items.Count + " of " + inScope.Count + " match";
+            ShowPage(page, look, inScope);
+            if (page == FcPage.Families)
+                Get<TextBlock>("tbCount").Text = test == null
+                    ? items.Count + (items.Count == 1 ? " family" : " families")
+                    : items.Count + " of " + inScope.Count + " match";
 
             var empty = Get<TextBlock>("tbEmpty");
-            empty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            empty.Visibility = page == FcPage.Families && items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             if (items.Count == 0)
                 empty.Text = problem ?? (test != null ? "Nothing here matches \"" + tbSearch.Text.Trim() + "\"."
                     : host.Manage ? "No families here yet. Drag families onto this group, or select them and use Move to group."
@@ -835,6 +889,8 @@ namespace RevoBIM.UI.FamilyCatalogue
             {
                 filling = false;
             }
+            // the drawer is shut while nothing is selected and slides out with the first family picked
+            SetDrawer(list.SelectedItems.Count > 0);
         }
 
         private void SaveTags()
@@ -1146,6 +1202,12 @@ namespace RevoBIM.UI.FamilyCatalogue
                 tbSearch.SelectAll();
                 e.Handled = true;
             }
+            else if (((e.Key == Key.System ? e.SystemKey : e.Key) == Key.Left && Keyboard.Modifiers == ModifierKeys.Alt)
+                     || (e.Key == Key.Back && !(Keyboard.FocusedElement is TextBox)))
+            {
+                Back();
+                e.Handled = true;
+            }
             else if (e.Key == Key.F5)
             {
                 Reload();
@@ -1183,6 +1245,8 @@ namespace RevoBIM.UI.FamilyCatalogue
                 fresh.CardSize = settings.CardSize;
                 fresh.Sort = settings.Sort;
                 fresh.ListView = settings.ListView;
+                fresh.RowSize = settings.RowSize;
+                fresh.LeftCollapsed = settings.LeftCollapsed;
                 fresh.Width = settings.Width;
                 fresh.Height = settings.Height;
                 fresh.AppWindowed = settings.AppWindowed;

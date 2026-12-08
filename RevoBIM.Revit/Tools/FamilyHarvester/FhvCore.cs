@@ -14,7 +14,7 @@ namespace RevoBIM.Tools.FamilyHarvester
     /// </summary>
     public static class FhvCore
     {
-        public const string Version = "1.6.1";
+        public const string Version = "1.6.2";
         public const string ToolName = "Family Harvester";
 
         public static string SettingsPath() { return Path.Combine(FtCore.DataDir(), "family_harvester.json"); }

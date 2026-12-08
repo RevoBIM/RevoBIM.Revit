@@ -7,7 +7,7 @@ namespace RevoBIM.Tools.FamilyHarvester
 {
     /// <summary>
     /// Where a family sits in the Family Harvester list. The discipline headings are Transfer Single's (TsCore.DisciplinesOf:
-    /// Tags, Mechanical &amp; Plumbing, Electrical, Architecture, Structure, Civil, Detail Symbols, Misc), so both tools group
+    /// Tags, Mechanical &amp; Plumbing, Electrical, Hangers, Architecture, Structure, Civil, Detail Symbols, Misc), so both tools group
     /// families the same way. On top of that each discipline has a "System Families" folder: the categories that belong to
     /// Revit's system families (pipes, ducts, cable trays, conduits, walls, floors, stairs, railings ...) and the loadable
     /// families that only exist to serve them (fittings, curtain panels, mullions, balusters, profiles). Those are not

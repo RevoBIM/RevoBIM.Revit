@@ -19,6 +19,7 @@ namespace RevoBIM.UI.FamilyCatalogue
             new[] { "bChip", "#323C48" }, new[] { "bHover", "#444E5E" }, new[] { "bSelect", "#3A7392" }, new[] { "bEdge", "#515C6B" },
             new[] { "bText", "#EEF0F4" }, new[] { "bMuted", "#A4AAB1" }, new[] { "bBlue", "#5AAEEB" }, new[] { "bOrange", "#E8912D" },
             new[] { "bGreen", "#3FA75A" }, new[] { "bGreenHover", "#4EC06D" }, new[] { "bRed", "#D9534F" }, new[] { "bThumb", "#F3F5F8" },
+            new[] { "bPurple", "#A78BFA" }, new[] { "bTeal", "#2CC5B5" }, new[] { "bYellow", "#E3B341" }, new[] { "bTile", "#414B5D" },
         };
 
         private static readonly string[][] Light =
@@ -27,6 +28,7 @@ namespace RevoBIM.UI.FamilyCatalogue
             new[] { "bChip", "#E9EDF2" }, new[] { "bHover", "#E0E6EE" }, new[] { "bSelect", "#CFE4F6" }, new[] { "bEdge", "#C3CAD4" },
             new[] { "bText", "#1E2530" }, new[] { "bMuted", "#66707D" }, new[] { "bBlue", "#1F7FC9" }, new[] { "bOrange", "#C9740F" },
             new[] { "bGreen", "#2F8F4A" }, new[] { "bGreenHover", "#37A556" }, new[] { "bRed", "#C9403C" }, new[] { "bThumb", "#F3F5F8" },
+            new[] { "bPurple", "#7C5CD6" }, new[] { "bTeal", "#0F9C8E" }, new[] { "bYellow", "#B8860B" }, new[] { "bTile", "#FFFFFF" },
         };
 
         /// <summary>Puts the brushes of "dark" or "light" into a resource dictionary; everything drawn with DynamicResource follows.</summary>

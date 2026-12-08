@@ -17,10 +17,13 @@ namespace RevoBIM.Tools.FamilyCatalogue
     /// </summary>
     public static class FcCore
     {
-        public const string Version = "1.2.1";
+        public const string Version = "1.3.0";
         public const string ToolName = "Family Catalogue";
         public const string Ungrouped = "Ungrouped";
         public const string NoDiscipline = "Unassigned";
+        /// <summary>The Harvester's Hangers discipline (TsCore.DiscHangers) and the category it holds.</summary>
+        public const string Hangers = "Hangers";
+        public const string HangerCategory = "MEP Ancillary Framing";
         /// <summary>The library is built in Revit 2024, so nothing older can load from it.</summary>
         public const int MinRevitYear = 2024;
 
@@ -67,6 +70,8 @@ namespace RevoBIM.Tools.FamilyCatalogue
         /// <summary>The Harvester's discipline; for a record without one, the first folder of its path.</summary>
         public static string DisciplineOf(FamilyRecord r)
         {
+            // filed under Mechanical & Plumbing by a harvest from before Hangers was a discipline: shown where it now belongs
+            if (string.Equals((r.Category ?? "").Trim(), HangerCategory, StringComparison.OrdinalIgnoreCase)) return Hangers;
             if (!string.IsNullOrWhiteSpace(r.Discipline)) return r.Discipline.Trim();
             string[] parts = (r.RelativePath ?? "").Split('\\', '/');
             return parts.Length >= 3 ? parts[0] : NoDiscipline;
@@ -212,6 +217,10 @@ namespace RevoBIM.Tools.FamilyCatalogue
         [DataMember] public double CardSize { get; set; }
         [DataMember] public string Sort { get; set; }
         [DataMember] public bool ListView { get; set; }
+        /// <summary>The picture size of a row in list view.</summary>
+        [DataMember] public double RowSize { get; set; }
+        /// <summary>The library bar on the left is folded down to its icons.</summary>
+        [DataMember] public bool LeftCollapsed { get; set; }
         [DataMember] public double Width { get; set; }
         [DataMember] public double Height { get; set; }
         /// <summary>The app was last left as a window smaller than the screen. Not set: the app opens filling the primary screen.</summary>
@@ -222,6 +231,9 @@ namespace RevoBIM.Tools.FamilyCatalogue
         {
             [DataMember] public string RepositoryPath { get; set; }
         }
+
+        public const double CardMin = 110, CardMax = 320, CardStep = 20;
+        public const double RowMin = 24, RowMax = 88, RowStep = 8;
 
         public static FcSettings Load()
         {
@@ -236,7 +248,8 @@ namespace RevoBIM.Tools.FamilyCatalogue
             }
             s = s ?? new FcSettings();
             if (s.Theme != "light") s.Theme = "dark";
-            if (s.CardSize < 110 || s.CardSize > 320) s.CardSize = 170;
+            if (s.CardSize < CardMin || s.CardSize > CardMax) s.CardSize = 170;
+            if (s.RowSize < RowMin || s.RowSize > RowMax) s.RowSize = 38;
             if (string.IsNullOrEmpty(s.Sort)) s.Sort = FcQuery.SortNameAz;
 
             // never set: start on the repository the Family Harvester publishes to
@@ -600,12 +613,12 @@ namespace RevoBIM.Tools.FamilyCatalogue
         }
 
         // Transfer Single's order of headings (TsCore), which the Harvester files families under.
-        private static readonly string[] DisciplineOrder =
+        public static readonly string[] DisciplineOrder =
         {
-            "Tags", "Mechanical & Plumbing", "Electrical", "Architecture", "Structure", "Civil", "Detail Symbols", "Misc",
+            "Tags", "Mechanical & Plumbing", "Electrical", FcCore.Hangers, "Architecture", "Structure", "Civil", "Detail Symbols", "Misc",
         };
 
-        private static int DisciplineRank(string discipline)
+        public static int DisciplineRank(string discipline)
         {
             int at = Array.FindIndex(DisciplineOrder, d => string.Equals(d, discipline, StringComparison.OrdinalIgnoreCase));
             return at < 0 ? DisciplineOrder.Length : at;

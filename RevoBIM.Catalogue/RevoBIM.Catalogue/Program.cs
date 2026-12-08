@@ -25,6 +25,7 @@ namespace RevoBIM.Catalogue
     ///   --selftest "report.txt" ["folder"]          logic checks on a scratch copy; exit code 0 = all passed
     ///   --snapshot "image.png" --repo "folder"      draw the window to an image and exit; nothing is saved
     ///       [--light] [--list] [--search "text"] [--select n] [--size 170]
+    ///       [--page all | "discipline"]  (the start page without it)  [--fold]  [--wheel -3]  [--width 1320] [--height 820]
     /// </summary>
     public static class Program
     {
@@ -146,7 +147,17 @@ namespace RevoBIM.Catalogue
             win.Top = 0;
             win.ShowInTaskbar = false;
             win.ShowActivated = false;
+            double wide, high;
+            if (double.TryParse(Value(args, "--width"), out wide)) win.Width = wide;
+            if (double.TryParse(Value(args, "--height"), out high)) win.Height = high;
             win.Show();
+
+            string page = Value(args, "--page");
+            if (page == "all") browser.ShowAllFamilies();
+            else if (page != null) browser.ShowDiscipline(page);
+            if (args.Contains("--fold")) browser.FoldLibraryBar(true);
+            int wheel;
+            if (int.TryParse(Value(args, "--wheel"), out wheel)) browser.WheelSteps(wheel);
 
             string search = Value(args, "--search");
             if (search != null) ((System.Windows.Controls.TextBox)win.FindName("tbSearch")).Text = search;
@@ -284,6 +295,12 @@ namespace RevoBIM.Catalogue
             Check(AccLink.ToLink(@"D:\Library\Families", mine) == null && AccLink.ToLocal(@"D:\Library\Families", mine) == null
                   && AccLink.Resolve(@"D:\Library\Families") == @"D:\Library\Families" && !AccLink.IsLink(@"\\server\share"),
                   "an ordinary folder stays an ordinary path");
+
+            // MEP Ancillary Framing is the Hangers discipline, whatever folder an earlier harvest filed it under
+            FamilyRecord hanger = Family("BGL_Hanger_Trapeze", "Mechanical & Plumbing", FcCore.HangerCategory, "2024");
+            Check(FcCore.DisciplineOf(hanger) == FcCore.Hangers && FcCore.DisciplineOf(seed.Families[0]) == "Mechanical & Plumbing"
+                  && FcTree.DisciplineRank(FcCore.Hangers) == FcTree.DisciplineRank("Electrical") + 1,
+                  "MEP Ancillary Framing shows under Hangers, after Electrical");
 
             // an old manifest has none of the catalogue's fields: it still loads, everything Ungrouped
             Manifest m = CatalogueStore.Load(root);

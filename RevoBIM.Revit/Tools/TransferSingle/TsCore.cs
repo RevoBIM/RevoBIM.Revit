@@ -195,7 +195,7 @@ namespace RevoBIM.Tools.TransferSingle
     /// <summary>Reading the open models: the documents, the settings tree and the families tree.</summary>
     public static class TsCore
     {
-        public const string Version = "1.6.0";
+        public const string Version = "1.6.1";
         public const string ViewsHeading = "Views";
 
         public const string PublishGroup = "Publish Settings";
@@ -872,6 +872,8 @@ namespace RevoBIM.Tools.TransferSingle
         public const string DiscTags = "Tags";
         public const string DiscMechanical = "Mechanical & Plumbing";
         public const string DiscElectrical = "Electrical";
+        /// <summary>Supports and brackets: MEP Ancillary Framing, lifted out of Mechanical &amp; Plumbing.</summary>
+        public const string DiscHangers = "Hangers";
         public const string DiscArchitecture = "Architecture";
         public const string DiscStructure = "Structure";
         public const string DiscCivil = "Civil";
@@ -879,7 +881,7 @@ namespace RevoBIM.Tools.TransferSingle
         public const string DiscMisc = "Misc";
 
         /// <summary>The headings in the order shown.</summary>
-        public static readonly string[] Disciplines = { DiscTags, DiscMechanical, DiscElectrical, DiscArchitecture, DiscStructure, DiscCivil, DiscDetail, DiscMisc };
+        public static readonly string[] Disciplines = { DiscTags, DiscMechanical, DiscElectrical, DiscHangers, DiscArchitecture, DiscStructure, DiscCivil, DiscDetail, DiscMisc };
 
         /// <summary>
         /// Each list holds a category both by its BuiltInCategory name and by the English name Revit shows, so a category
@@ -899,15 +901,17 @@ namespace RevoBIM.Tools.TransferSingle
         private static readonly HashSet<string> Mechanical = Names(
             "OST_DuctTerminal", "OST_DuctAccessory", "OST_DuctFitting", "OST_DuctInsulations", "OST_DuctLinings", "OST_PlaceHolderDucts",
             "OST_DuctCurves", "OST_FireProtection", "OST_FlexDuctCurves", "OST_MechanicalControlDevices", "OST_MechanicalEquipment",
-            "OST_MedicalEquipment", "OST_MEPAncillaryFraming", "OST_FabricationDuctwork", "OST_FabricationDuctworkStiffeners",
+            "OST_MedicalEquipment", "OST_FabricationDuctwork", "OST_FabricationDuctworkStiffeners",
             "OST_FabricationHangers", "OST_NurseCallDevices", "OST_PlumbingEquipment", "OST_PlumbingFixtures", "OST_FlexPipeCurves",
             "OST_FabricationPipework", "OST_PipeAccessory", "OST_PipeFitting", "OST_PipeInsulations", "OST_PlaceHolderPipes",
             "OST_PipeCurves", "OST_Sprinklers",
             "Air Terminals", "Duct Accessories", "Duct Fittings", "Duct Insulations", "Duct Linings", "Duct Placeholders", "Ducts",
             "Fire Protection", "Flex Ducts", "Mechanical Control Devices", "Mechanical Equipment", "Medical Equipment",
-            "MEP Ancillary Framing", "MEP Fabrication Ductwork", "MEP Fabrication Ductwork Stiffeners", "MEP Fabrication Hangers",
+            "MEP Fabrication Ductwork", "MEP Fabrication Ductwork Stiffeners", "MEP Fabrication Hangers",
             "Nurse Call Devices", "Plumbing Equipment", "Plumbing Fixtures", "Flex Pipes", "MEP Fabrication Pipework",
             "Pipe Accessories", "Pipe Fittings", "Pipe Insulations", "Pipe Placeholders", "Pipes", "Sprinklers");
+
+        private static readonly HashSet<string> Hangers = Names("OST_MEPAncillaryFraming", "MEP Ancillary Framing");
 
         private static readonly HashSet<string> Electrical = Names(
             "OST_AudioVisualDevices", "OST_CableTrayFitting", "OST_CableTray", "OST_CommunicationDevices", "OST_ConduitFitting",
@@ -947,7 +951,7 @@ namespace RevoBIM.Tools.TransferSingle
 
         /// <summary>
         /// The discipline headings a family category goes under. Every tag goes under Tags whatever its discipline; Detail
-        /// Symbols, Mechanical &amp; Plumbing and Electrical come next (Fire Protection is in both of the last two, so it
+        /// Symbols, Hangers (MEP Ancillary Framing), Mechanical &amp; Plumbing and Electrical come next (Fire Protection is in both of the last two, so it
         /// shows under both, ticked as one); then Architecture, Structure and Civil for what is left; everything else is Misc.
         /// </summary>
         public static List<string> DisciplinesOf(Category cat)
@@ -978,6 +982,11 @@ namespace RevoBIM.Tools.TransferSingle
             if (isIn(DetailSymbols))
             {
                 list.Add(DiscDetail);
+                return list;
+            }
+            if (isIn(Hangers))
+            {
+                list.Add(DiscHangers);
                 return list;
             }
             if (isIn(Mechanical)) list.Add(DiscMechanical);
