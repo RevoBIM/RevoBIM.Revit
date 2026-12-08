@@ -119,7 +119,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="TextBox">
                         <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource bEdge}" BorderThickness="1" CornerRadius="4">
-                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocused" Value="True">
@@ -334,7 +334,9 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <Path Data="{Binding Icon}" Fill="{Binding IconBrush}" Width="{Binding IconSize}" Height="{Binding IconSize}" Stretch="Uniform"
-                      Margin="0,0,7,0" VerticalAlignment="Center"/>
+                      Margin="0,0,7,0" VerticalAlignment="Center" Visibility="{Binding IconVisibility}"/>
+                <Image Source="{Binding Logo}" Height="20" MaxWidth="48" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center"
+                       Visibility="{Binding LogoVisibility}" RenderOptions.BitmapScalingMode="HighQuality"/>
                 <TextBlock Grid.Column="1" Text="{Binding Label}" FontWeight="{Binding Weight}" FontSize="{Binding FontSize}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                 <TextBlock Grid.Column="2" Text="{Binding CountLabel}" Foreground="{DynamicResource bMuted}" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"/>
             </Grid>
@@ -426,6 +428,8 @@
                     </Border>
                     <TextBlock Text="{Binding VersionLabel}" Foreground="{DynamicResource bMuted}" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
+                <TextBlock Text="{Binding Match}" Foreground="{DynamicResource bOrange}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="2,4,2,0"
+                           Visibility="{Binding MatchVisibility}"/>
             </StackPanel>
         </DataTemplate>
         <DataTemplate x:Key="RowTemplate">
@@ -443,7 +447,10 @@
                         Background="{DynamicResource bThumb}" CornerRadius="4" HorizontalAlignment="Left" Margin="0,0,9,0">
                     <Image Source="{Binding Image}" Stretch="Uniform" Margin="2" RenderOptions.BitmapScalingMode="HighQuality"/>
                 </Border>
-                <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Match}" Foreground="{DynamicResource bOrange}" FontSize="11" TextTrimming="CharacterEllipsis" Visibility="{Binding MatchVisibility}"/>
+                </StackPanel>
                 <TextBlock Grid.Column="2" Text="{Binding Category}" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="8,0"/>
                 <TextBlock Grid.Column="3" Text="{Binding GroupLabel}" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="8,0"/>
                 <TextBlock Grid.Column="4" Text="{Binding YearLabel}" Foreground="{DynamicResource bBlue}" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -646,7 +653,7 @@
                 </StackPanel>
                 <Grid Grid.Column="1" MaxWidth="620" Height="30" WindowChrome.IsHitTestVisibleInChrome="True">
                     <TextBox x:Name="tbSearch" Padding="30,4,28,4" VerticalContentAlignment="Center"
-                             ToolTip="Words together must all match (pump lthw). OR between words matches either (grille OR louvre). ! leaves a word out (damper !fire). Quotes keep a phrase together (&quot;door transfer&quot;). Searches name, category, discipline, group, tags, description and type names."/>
+                             ToolTip="Words together must all match (pump lthw). OR between words matches either (grille OR louvre). ! leaves a word out (damper !fire). Quotes keep a phrase together (&quot;door transfer&quot;). Searches name, category, discipline, group, tags, description and the names of the family's types; a family found by a type shows that type."/>
                     <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource bMuted}" Margin="10,0,0,0"
                                HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
                     <TextBlock x:Name="tbSearchHint" Text="Search families: name, category, tag, type..." Foreground="{DynamicResource bMuted}" Margin="32,0,0,0"
@@ -663,7 +670,7 @@
             </Grid>
         </Border>
 
-        <!-- toolbar: repository on the left, how the list is shown on the right -->
+        <!-- toolbar: back, forward, refresh and settings on the left, how the list is shown on the right -->
         <Border Grid.Row="1" Padding="12,8">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -672,18 +679,22 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal">
-                    <Button x:Name="btnRepo" Style="{StaticResource Btn}" ToolTip="Choose the repository folder (the one Family Harvester publishes into)">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,1,7,0"/>
-                            <TextBlock Text="Repository"/>
-                        </StackPanel>
+                    <Button x:Name="btnNavBack" Style="{StaticResource Btn}" Padding="9,5" ToolTip="Back to the page before (Alt+Left, Backspace, or the mouse's back button)">
+                        <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="12" Margin="0,2,0,1"/>
                     </Button>
-                    <Button x:Name="btnRefresh" Style="{StaticResource Btn}" Margin="6,0,0,0" ToolTip="Read the repository again (F5)">
+                    <Button x:Name="btnNavForward" Style="{StaticResource Btn}" Padding="9,5" Margin="4,0,0,0" ToolTip="Forward again (Alt+Right, or the mouse's forward button)">
+                        <TextBlock Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="12" Margin="0,2,0,1"/>
+                    </Button>
+                    <Button x:Name="btnRefresh" Style="{StaticResource Btn}" Margin="10,0,0,0" ToolTip="Read the library again (F5)">
                         <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" Margin="0,2,0,1"/>
                     </Button>
+                    <Button x:Name="btnSettings" Style="{StaticResource Btn}" Margin="6,0,0,0" ToolTip="Libraries: add a repository, name it, give it a logo, choose the default and the order">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,1,7,0"/>
+                            <TextBlock Text="Settings"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
-                <TextBlock x:Name="tbRepoPath" Grid.Column="1" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center" Margin="12,0"
-                           TextTrimming="CharacterEllipsis" Cursor="Hand" ToolTip="Open the repository folder"/>
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <Button x:Name="btnApp" Style="{StaticResource Btn}" Margin="0,0,14,0" Visibility="Collapsed"
                             ToolTip="Open the RevoBIM Family Catalogue app, where the library is organised: groups, tags, descriptions and hidden families"
@@ -756,9 +767,6 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <Button x:Name="btnBack" Style="{StaticResource Btn}" Padding="8,4" Margin="0,0,10,0" ToolTip="Back one level (Alt+Left)">
-                        <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="12" Margin="0,2,0,1"/>
-                    </Button>
                     <Path x:Name="icoPath" Grid.Column="1" Width="20" Height="20" Stretch="Uniform" Margin="0,0,9,0" VerticalAlignment="Center"/>
                     <TextBlock x:Name="tbPath" Grid.Column="2" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                     <TextBlock x:Name="tbCount" Grid.Column="3" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center" Margin="12,0,0,0"/>
@@ -774,7 +782,9 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <StackPanel HorizontalAlignment="Center" Margin="20,26,20,0">
-                        <TextBlock x:Name="tbHomeTitle" Text="Family Library" FontSize="32" FontWeight="Bold" HorizontalAlignment="Center"/>
+                        <Image x:Name="imgHomeLogo" MaxHeight="96" MaxWidth="380" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,12" Visibility="Collapsed"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <TextBlock x:Name="tbHomeTitle" Text="Family Library" FontSize="32" FontWeight="Bold" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
                         <TextBlock x:Name="tbHomeSub" Foreground="{DynamicResource bMuted}" FontSize="14" HorizontalAlignment="Center" TextAlignment="Center"
                                    TextWrapping="Wrap" Margin="0,6,0,0"/>
                         <Border Width="64" Height="3" CornerRadius="1.5" Background="{DynamicResource bOrange}" Margin="0,14,0,0"/>

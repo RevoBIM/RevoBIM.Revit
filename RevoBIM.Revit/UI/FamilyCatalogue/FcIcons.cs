@@ -19,6 +19,8 @@ namespace RevoBIM.UI.FamilyCatalogue
         public const string Home = "M 8,1 L 15.5,7.6 L 13.4,7.6 L 13.4,15 L 9.6,15 L 9.6,10.4 L 6.4,10.4 L 6.4,15 L 2.6,15 L 2.6,7.6 L 0.5,7.6 Z M 11.2,2 L 13,2 L 13,4.4 L 11.2,2.9 Z";
         public const string All = "M 1.5,1.5 L 7,1.5 L 7,7 L 1.5,7 Z M 9,1.5 L 14.5,1.5 L 14.5,7 L 9,7 Z M 1.5,9 L 7,9 L 7,14.5 L 1.5,14.5 Z M 9,9 L 14.5,9 L 14.5,14.5 L 9,14.5 Z";
         public const string Folder = "M 1,3 L 6,3 L 7.5,5 L 15,5 L 15,13.5 L 1,13.5 Z";
+        /// <summary>A library: books on a shelf.</summary>
+        public const string Library = "M 1.5,2 H 4.6 V 13 H 1.5 Z M 5.9,2 H 9 V 13 H 5.9 Z M 10.3,3.3 L 13.2,2.5 L 15.5,12.2 L 12.6,13 Z M 0.5,14 H 15.5 V 15.5 H 0.5 Z";
         public const string Group = "M 1,2.5 H 6.2 L 7.6,4.3 H 15 V 6 H 1 Z M 1,7 H 15 V 14 H 1 Z";
 
         private const string Tag = "M 1,4 L 10,4 L 15,8 L 10,12 L 1,12 Z M 10.5,7 A 1,1 0 1 0 10.5,9 A 1,1 0 1 0 10.5,7 Z";
@@ -36,6 +38,8 @@ namespace RevoBIM.UI.FamilyCatalogue
         private const string Flame = "M 8,0.5 C 9,4 13,6 13,10 A 5,5 0 0 1 3,10 C 3,8 4,6.5 5.5,5.5 C 5.5,7 6.5,8 7.5,8 C 7,5.5 7,3 8,0.5 Z";
         private const string Gear = "M 6.5,0.5 H 9.5 V 2.6 L 11.3,3.3 L 12.8,1.8 L 14.2,3.2 L 12.7,4.7 L 13.4,6.5 H 15.5 V 9.5 H 13.4 L 12.7,11.3 L 14.2,12.8 L 12.8,14.2 L 11.3,12.7 L 9.5,13.4 V 15.5 H 6.5 V 13.4 L 4.7,12.7 L 3.2,14.2 L 1.8,12.8 L 3.3,11.3 L 2.6,9.5 H 0.5 V 6.5 H 2.6 L 3.3,4.7 L 1.8,3.2 L 3.2,1.8 L 4.7,3.3 L 6.5,2.6 Z M 8,5.5 A 2.5,2.5 0 1 0 8,10.5 A 2.5,2.5 0 1 0 8,5.5 Z";
         private const string Bulb = "M 8,0.5 A 5,5 0 0 0 5,9.5 V 11.5 H 11 V 9.5 A 5,5 0 0 0 8,0.5 Z M 5.5,12.5 H 10.5 V 14 H 5.5 Z M 6.5,14.7 H 9.5 V 15.7 H 6.5 Z";
+        // a light switch: its plate, and the rocker pressed in at the top
+        private const string Switch = "M 3,1 H 13 A 1.5,1.5 0 0 1 14.5,2.5 V 13.5 A 1.5,1.5 0 0 1 13,15 H 3 A 1.5,1.5 0 0 1 1.5,13.5 V 2.5 A 1.5,1.5 0 0 1 3,1 Z M 5.5,3.5 V 12.5 H 10.5 V 3.5 Z M 6.6,4.6 H 9.4 V 8 H 6.6 Z";
         private const string Panel = "M 2.5,1 H 13.5 V 15 H 2.5 Z M 8.8,3.5 L 5.5,8.6 H 7.6 L 6.9,12.5 L 10.5,7.2 H 8.3 Z";
         private const string Socket = "M 3,1.5 H 13 A 1.5,1.5 0 0 1 14.5,3 V 13 A 1.5,1.5 0 0 1 13,14.5 H 3 A 1.5,1.5 0 0 1 1.5,13 V 3 A 1.5,1.5 0 0 1 3,1.5 Z M 5,5.5 H 6.5 V 9 H 5 Z M 9.5,5.5 H 11 V 9 H 9.5 Z M 7.25,10 H 8.75 V 12.5 H 7.25 Z";
         private const string Tray = "M 1,4 H 3 V 11 H 13 V 4 H 15 V 13 H 1 Z M 4.5,6 H 11.5 V 7.3 H 4.5 Z M 4.5,8.3 H 11.5 V 9.6 H 4.5 Z";
@@ -67,7 +71,7 @@ namespace RevoBIM.UI.FamilyCatalogue
         {
             Pair(" tag", Tag), Pair("air terminal", Grille), Pair("duct", Duct), Pair("sprinkler", Flame), Pair("fire", Flame),
             Pair("plumbing", Drop), Pair("pipe", Elbow), Pair("mechanical", Gear), Pair("medical", Gear),
-            Pair("lighting", Bulb), Pair("electrical equipment", Panel), Pair("electrical", Socket),
+            Pair("lighting device", Switch), Pair("lighting", Bulb), Pair("electrical equipment", Panel), Pair("electrical", Socket),
             Pair("cable tray", Tray), Pair("conduit", Tray), Pair("wire", Tray), Pair("containment", Tray),
             Pair("device", Chip), Pair("framing", Hanger), Pair("hanger", Hanger),
             Pair("annotation", Section), Pair("symbol", Section), Pair("detail", Hatch),

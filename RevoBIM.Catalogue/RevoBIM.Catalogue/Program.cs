@@ -21,11 +21,12 @@ namespace RevoBIM.Catalogue
     /// mode: groups, tags, descriptions and hidden families, written into the repository's manifest.json.
     ///
     ///   RevoBIM.Catalogue.exe                       the app (one at a time: a second start brings the first to the front)
-    ///   --repo "folder"                             open on this repository (and remember it)
+    ///   --repo "folder"                             open on this repository's library (added under its folder's name when new)
     ///   --selftest "report.txt" ["folder"]          logic checks on a scratch copy; exit code 0 = all passed
     ///   --snapshot "image.png" --repo "folder"      draw the window to an image and exit; nothing is saved
     ///       [--light] [--list] [--search "text"] [--select n] [--size 170]
     ///       [--page all | "discipline"]  (the start page without it)  [--fold]  [--wheel -3]  [--width 1320] [--height 820]
+    ///       [--name "library name"] [--logo "picture"] [--repo2 "folder"]  (a second library)  [--settings]  (the Settings window)
     /// </summary>
     public static class Program
     {
@@ -114,7 +115,7 @@ namespace RevoBIM.Catalogue
             string repo = Value(args, "--repo");
             if (!string.IsNullOrWhiteSpace(repo))
             {
-                settings.RepositoryPath = repo;
+                settings.StartLibrary = settings.Ensure(repo);
                 settings.Save();
             }
 
@@ -136,6 +137,13 @@ namespace RevoBIM.Catalogue
                 Sort = FcQuery.SortNameAz,
                 CardSize = double.TryParse(Value(args, "--size"), out double size) ? size : 170,
             };
+            settings.Migrate();
+            if (settings.Libraries.Count > 0)
+            {
+                if (Value(args, "--name") != null) settings.Libraries[0].Name = Value(args, "--name");
+                settings.Libraries[0].Logo = Value(args, "--logo");
+            }
+            if (Value(args, "--repo2") != null) settings.Add("Client Library", Value(args, "--repo2"));
             bool revit = args.Contains("--revit");
             var host = new FcHost { Manage = !revit, User = "snapshot", RevitYear = revit ? 2024 : 0 };
             if (revit) host.Load = (families, place) => { };
@@ -151,6 +159,16 @@ namespace RevoBIM.Catalogue
             if (double.TryParse(Value(args, "--width"), out wide)) win.Width = wide;
             if (double.TryParse(Value(args, "--height"), out high)) win.Height = high;
             win.Show();
+            Window drawn = win;
+            if (args.Contains("--settings"))
+            {
+                drawn = browser.SettingsWindow();
+                drawn.WindowStartupLocation = WindowStartupLocation.Manual;
+                drawn.Left = -6000;
+                drawn.Top = 900;
+                drawn.ShowActivated = false;
+                drawn.Show();
+            }
 
             string page = Value(args, "--page");
             if (page == "all") browser.ShowAllFamilies();
@@ -181,12 +199,12 @@ namespace RevoBIM.Catalogue
                 timer.Stop();
                 try
                 {
-                    win.UpdateLayout();
-                    var content = (FrameworkElement)win.Content;
-                    var target = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                    drawn.UpdateLayout();
+                    var content = (FrameworkElement)drawn.Content;
+                    var target = new RenderTargetBitmap((int)(content.ActualWidth + content.Margin.Left + content.Margin.Right), (int)(content.ActualHeight + content.Margin.Top + content.Margin.Bottom), 96, 96, PixelFormats.Pbgra32);
                     var background = new DrawingVisual();
                     using (DrawingContext dc = background.RenderOpen())
-                        dc.DrawRectangle(win.Background, null, new Rect(0, 0, content.ActualWidth, content.ActualHeight));
+                        dc.DrawRectangle(drawn.Background, null, new Rect(0, 0, target.PixelWidth, target.PixelHeight));
                     target.Render(background);
                     target.Render(content);
                     var encoder = new PngBitmapEncoder();
@@ -318,6 +336,25 @@ namespace RevoBIM.Catalogue
             q = FcQuery.Parse("600x600 2025");
             Check(m.Families.Count(f => q(FcQuery.Haystack(f))) == 1, "type names and the Revit version are searched");
             Check(FcQuery.Parse("   ") == null, "an empty box is no filter");
+            List<string> words = FcQuery.Words("pump 600X !louvre OR \"door transfer\"");
+            Check(words.SequenceEqual(new[] { "pump", "600x", "door transfer" }) && FcQuery.TypeHit(m.Families[0], words) == "Type: 600x600"
+                  && FcQuery.TypeHit(m.Families[0], FcQuery.Words("pump")) == null && FcQuery.TypeHit(m.Families[0], FcQuery.Words("0 standard")) == "Type: Standard  (+1 more)",
+                  "a family found by a type name says which type");
+
+            // libraries: a repository under a name, in the user's order
+            var prefs = new FcSettings { Transient = true, RepositoryPath = synced };
+            prefs.Migrate();
+            Check(prefs.Libraries.Count == 1 && prefs.Libraries[0].Name == "90 Family Library" && prefs.Default() == prefs.Libraries[0],
+                  "a repository from before libraries becomes the first library, named after its folder");
+            FcLibrary second = prefs.Add("90 Family Library", @"D:\Other\Families");
+            Check(second.Name == "90 Family Library 2" && prefs.NameTaken("90 family library", second) && !prefs.NameTaken("90 Family Library 2", second)
+                  && prefs.Find(@"D:\Other\Families\") == second && prefs.Ensure(@"D:\Other\Families") == second && prefs.Libraries.Count == 2,
+                  "a library's name is its own, and a repository is one library");
+            prefs.DefaultLibrary = second.Name;
+            Check(prefs.Default() == second, "the default library is the one set");
+            prefs.DefaultLibrary = "gone";
+            Check(prefs.Default() == prefs.Libraries[0] && FcSettings.NameFor("Autodesk Forma://Acme Hub/Container/Project Files/Lib/") == "Lib"
+                  && FcSettings.NameFor(@"C:\") == "Family Library", "no default set: the first library; a library is named after its last folder");
 
             // sort
             Check(FcQuery.Sort(m.Families, FcQuery.SortNameAz).First().Name == "BGL_Bend_Tray", "sort name A to Z");
@@ -346,10 +383,10 @@ namespace RevoBIM.Catalogue
             // tree: Group, Discipline, (System Families,) Category
             List<FcBranch> tree = FcTree.Build(m.Families, m.Groups, true);
             Check(tree[0].Label == "All families" && tree[0].Count == 5, "tree starts with All families");
-            Check(tree.Select(b => b.Label).SequenceEqual(new[] { "All families", "Client B", "Standard", FcCore.Ungrouped }), "groups in order, empty one shown, Ungrouped last");
-            FcBranch ungrouped = tree.Last();
-            Check(ungrouped.Children.Select(b => b.Label).SequenceEqual(new[] { "Mechanical & Plumbing", "Electrical" }), "disciplines in the Harvester's order");
-            FcBranch electrical = ungrouped.Children[1];
+            Check(tree.Select(b => b.Label).SequenceEqual(new[] { "All families", "Client B", "Standard", "Mechanical & Plumbing", "Electrical" }),
+                  "groups in order, empty one shown, then the disciplines of the families in no group, with no Ungrouped heading");
+            FcBranch electrical = tree.Last();
+            var ungrouped = new FcBranch { Scope = new FcScope { Group = FcCore.Ungrouped } };
             Check(electrical.Children.Select(b => b.Label).SequenceEqual(new[] { "Electrical Fixtures", PathRules.SystemFolder }), "system families in their own folder");
             Check(FcTree.Build(m.Families, m.Groups, false).All(b => b.Label != "Standard"), "the Revit window leaves empty groups out");
             Check(m.Families.Count(electrical.Children[1].Scope.Holds) == 1 && m.Families.Count(ungrouped.Scope.Holds) == 3, "a tree line filters to its families");

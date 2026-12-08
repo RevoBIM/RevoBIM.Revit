@@ -83,8 +83,19 @@ namespace RevoBIM.UI.FamilyCatalogue
                 if (tile != null) Go(tile.Scope, false, tile.Whole);
             };
 
-            Get<Button>("btnBack").Click += (a, b) => Back();
-            Get<Button>("btnHomeAll").Click += (a, b) => Go(new FcScope(), false, false);
+            Get<Button>("btnNavBack").Click += (a, b) => Back();
+            Get<Button>("btnNavForward").Click += (a, b) => Forward();
+            // the back and forward buttons on the side of a mouse, as in a browser
+            Win.PreviewMouseDown += (a, e) =>
+            {
+                if (e.ChangedButton == MouseButton.XButton1) { Back(); e.Handled = true; }
+                else if (e.ChangedButton == MouseButton.XButton2) { Forward(); e.Handled = true; }
+            };
+            Get<Button>("btnHomeAll").Click += (a, b) =>
+            {
+                if (library == null) OpenSettings();
+                else Go(new FcScope(), false, false);
+            };
             Get<Shape>("icoHomeAll").Data = FcIcons.Shape(FcIcons.All);
 
             Get<Button>("btnCollapse").Click += (a, b) => SetLeftCollapsed(true, true);
@@ -109,36 +120,144 @@ namespace RevoBIM.UI.FamilyCatalogue
             return scope.Discipline != null && scope.Category == null && scope.System == null && !wholeDiscipline ? FcPage.Tiles : FcPage.Families;
         }
 
-        /// <summary>The tree line that stands for where the window is, when there is one.</summary>
+        private bool IsDefault(FcLibrary lib) { return ReferenceEquals(lib, settings.Default()); }
+
+        /// <summary>
+        /// The tree line that stands for where the window is, when there is one. A start page is the Home line for the
+        /// default library and the library's own heading for any other.
+        /// </summary>
         private bool IsHere(FcNode n)
         {
-            return home ? n.IsHome : !n.IsHome && n.Branch.Scope.Id() == scope.Id();
+            if (home) return n.IsHome && (n.IsTop ? IsDefault(library) : ReferenceEquals(n.Library, library) && !IsDefault(library));
+            return !n.IsHome && n.Branch.Scope.Id() == scope.Id();
         }
 
         private void Go(FcScope to, bool toHome, bool whole)
         {
-            home = toHome;
-            wholeDiscipline = whole && !toHome;
-            scope = toHome || to == null ? new FcScope() : to;
-            list.UnselectAll();
-            SyncTree();
-            ApplyFilter();
+            Travel(() =>
+            {
+                home = toHome;
+                wholeDiscipline = whole && !toHome;
+                scope = toHome || to == null ? new FcScope() : to;
+                list.UnselectAll();
+                SyncTree();
+                ApplyFilter();
+            });
         }
 
-        /// <summary>One level up: a category to its discipline, a discipline to the start page. A search is cleared first.</summary>
-        private void Back()
+        /// <summary>Home: the start page of the default library, from wherever the window is.</summary>
+        private void GoHome()
         {
-            if (tbSearch.Text.Length > 0)
-            {
-                tbSearch.Text = "";
-                return;
-            }
-            if (home) return;
-            bool inDiscipline = scope.Discipline != null && (scope.Category != null || scope.System != null || wholeDiscipline);
-            if (inDiscipline) Go(new FcScope { Group = scope.Group, Discipline = scope.Discipline }, false, false);
+            FcLibrary first = settings.Default();
+            if (first != null && !ReferenceEquals(first, library)) Travel(() => OpenLibrary(first));
             else Go(null, true, false);
         }
 
+        // ---- back and forward, as in a browser ----------------------------------------------------------
+
+        /// <summary>A page the window was on: which library, where in it, and what was being searched for.</summary>
+        private sealed class FcPlace
+        {
+            public FcLibrary Library;
+            public bool Home;
+            public bool Whole;
+            public FcScope Scope;
+            public string Search;
+
+            public bool Same(FcPlace o)
+            {
+                return ReferenceEquals(Library, o.Library) && Home == o.Home && Whole == o.Whole && Scope.Id() == o.Scope.Id() && Search == o.Search;
+            }
+        }
+
+        private readonly List<FcPlace> past = new List<FcPlace>();
+        private readonly List<FcPlace> ahead = new List<FcPlace>();
+        private bool restoring;
+        private bool searching;
+
+        private FcPlace Here(string search = null)
+        {
+            return new FcPlace
+            {
+                Library = library, Home = home, Whole = wholeDiscipline, Search = search ?? tbSearch.Text,
+                Scope = new FcScope { Group = scope.Group, Discipline = scope.Discipline, System = scope.System, Category = scope.Category },
+            };
+        }
+
+        /// <summary>A move to another page: where the window was is kept for Back, and what was ahead is dropped.</summary>
+        private void Travel(Action move)
+        {
+            FcPlace from = Here();
+            move();
+            if (!restoring && !Here().Same(from))
+            {
+                past.Add(from);
+                if (past.Count > 200) past.RemoveAt(0);
+                ahead.Clear();
+            }
+            UpdateNav();
+        }
+
+        /// <summary>A search is a page too: Back from its results returns to the page it was typed on.</summary>
+        private void SearchChanged(bool any)
+        {
+            if (!restoring && any && !searching)
+            {
+                past.Add(Here(""));
+                ahead.Clear();
+                UpdateNav();
+            }
+            searching = any;
+        }
+
+        private void UpdateNav()
+        {
+            FcPlace now = Here();
+            past.RemoveAll(p => !settings.Libraries.Contains(p.Library) && p.Library != null);
+            ahead.RemoveAll(p => !settings.Libraries.Contains(p.Library) && p.Library != null);
+            Get<Button>("btnNavBack").IsEnabled = past.Any(p => !p.Same(now));
+            Get<Button>("btnNavForward").IsEnabled = ahead.Any(p => !p.Same(now));
+        }
+
+        /// <summary>The page before this one, as a browser's back button.</summary>
+        private void Back() { Step(past, ahead); }
+
+        private void Forward() { Step(ahead, past); }
+
+        private void Step(List<FcPlace> from, List<FcPlace> onto)
+        {
+            FcPlace now = Here();
+            FcPlace to = null;
+            while (from.Count > 0 && to == null)
+            {
+                FcPlace last = from[from.Count - 1];
+                from.RemoveAt(from.Count - 1);
+                // a page that is where the window already is (a search typed and cleared again) is no step back
+                if (!last.Same(now) && (last.Library == null || settings.Libraries.Contains(last.Library))) to = last;
+            }
+            if (to != null)
+            {
+                onto.Add(now);
+                restoring = true;
+                try
+                {
+                    if (!ReferenceEquals(to.Library, library)) OpenLibrary(to.Library);
+                    home = to.Home;
+                    wholeDiscipline = to.Whole;
+                    scope = to.Scope;
+                    if (tbSearch.Text != to.Search) tbSearch.Text = to.Search;
+                    searchTimer.Stop();
+                    list.UnselectAll();
+                    SyncTree();
+                    ApplyFilter();
+                }
+                finally
+                {
+                    restoring = false;
+                }
+            }
+            UpdateNav();
+        }
         private void SyncTree()
         {
             syncing = true;
@@ -204,10 +323,10 @@ namespace RevoBIM.UI.FamilyCatalogue
                 var ico = Get<Shape>("icoPath");
                 ico.Data = FcIcons.Shape(data);
                 ico.Fill = FcTheme.Brush(Win, brush);
-                // with no groups in the repository, "Ungrouped" in front of every path says nothing
+                // families in no group have no heading in the tree, so "Ungrouped" does not lead their path either
                 string path = look.Path();
                 string lead = FcCore.Ungrouped + "  /  ";
-                if (manifest.Groups.Count == 0 && path.StartsWith(lead, StringComparison.Ordinal)) path = path.Substring(lead.Length);
+                if (path.StartsWith(lead, StringComparison.Ordinal)) path = path.Substring(lead.Length);
                 Get<TextBlock>("tbPath").Text = path + (wholeDiscipline && page == FcPage.Families ? "  /  All Families" : "");
                 if (page == FcPage.Tiles) BuildTiles(inScope);
             }
@@ -222,12 +341,17 @@ namespace RevoBIM.UI.FamilyCatalogue
             DateTime harvested;
             if (DateTime.TryParse(manifest.HarvestedOn, null, System.Globalization.DateTimeStyles.RoundtripKind, out harvested))
                 when = "   ·   updated " + harvested.ToLocalTime().ToString("d MMM yyyy");
-            Get<TextBlock>("tbHomeSub").Text = problem ?? (total == 0 ? "Nothing has been published into this repository yet."
+            // the library's own name and logo head its start page
+            Get<TextBlock>("tbHomeTitle").Text = library?.Name ?? "Family Library";
+            var logo = Get<Image>("imgHomeLogo");
+            logo.Source = LogoOf(library);
+            logo.Visibility = logo.Source == null ? Visibility.Collapsed : Visibility.Visible;
+            Get<TextBlock>("tbHomeSub").Text = problem ?? (total == 0 ? "Nothing has been published into this library yet."
                 : Families(total) + "   ·   " + disciplines.Count + (disciplines.Count == 1 ? " discipline" : " disciplines") + when
                   + (host.Manage ? "" : "\nPick a discipline, or search for a family by name, category or tag."));
             var all = Get<Button>("btnHomeAll");
-            all.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;
-            Get<TextBlock>("tbHomeAll").Text = "Browse all " + Families(total);
+            all.Visibility = total > 0 || library == null ? Visibility.Visible : Visibility.Collapsed;
+            Get<TextBlock>("tbHomeAll").Text = library == null ? "Add a library..." : "Browse all " + Families(total);
 
             var panel = Get<UniformGrid>("homeTiles");
             panel.Children.Clear();
@@ -341,7 +465,7 @@ namespace RevoBIM.UI.FamilyCatalogue
                 rail.Children.Add(b);
             };
             bool everything = !home && scope.Group == null && scope.Discipline == null;
-            add(FcIcons.Home, "bOrange", "Home", home, () => Go(null, true, false));
+            add(FcIcons.Home, "bOrange", "Home", home && IsDefault(library), GoHome);
             add(FcIcons.All, "bBlue", "All families", everything, () => Go(new FcScope(), false, false));
             string group = OnlyGroup();
             foreach (KeyValuePair<string, int> d in DisciplinesShown())
@@ -350,6 +474,23 @@ namespace RevoBIM.UI.FamilyCatalogue
                 KeyValuePair<string, string> icon = FcIcons.Discipline(disc);
                 bool current = !home && string.Equals(scope.Discipline, disc, StringComparison.OrdinalIgnoreCase);
                 add(icon.Key, icon.Value, disc + ": " + Families(d.Value), current, () => Go(new FcScope { Group = group, Discipline = disc }, false, false));
+            }
+
+            // the other libraries, each by its logo
+            List<FcLibrary> others = settings.Libraries.Where(l => !ReferenceEquals(l, library)).ToList();
+            if (others.Count > 0) rail.Children.Add(new Border { Height = 1, Margin = new Thickness(4, 5, 4, 5), Background = FcTheme.Brush(Win, "bEdge") });
+            foreach (FcLibrary lib in others)
+            {
+                FcLibrary other = lib;
+                ImageSource picture = LogoOf(other);
+                var b = new Button
+                {
+                    Style = (Style)Win.FindResource("RailBtn"), BorderBrush = none, ToolTip = "Open the library " + other.Name,
+                    Content = picture != null ? (object)new Image { Source = picture, Width = 24, Height = 24, Stretch = Stretch.Uniform }
+                                              : FcIcons.Flat(FcIcons.Library, FcTheme.Brush(Win, "bMuted"), 19),
+                };
+                b.Click += (x, y) => Travel(() => OpenLibrary(other));
+                rail.Children.Add(b);
             }
         }
 
@@ -442,10 +583,10 @@ namespace RevoBIM.UI.FamilyCatalogue
         {
             if (Keyboard.Modifiers != ModifierKeys.Control) return;
             e.Handled = true;
-            Step(e.Delta > 0 ? 1 : -1);
+            Resize(e.Delta > 0 ? 1 : -1);
         }
 
-        private void Step(int by)
+        private void Resize(int by)
         {
             if (!settings.ListView)
             {
@@ -480,6 +621,6 @@ namespace RevoBIM.UI.FamilyCatalogue
         public void ShowAllFamilies() { Go(new FcScope(), false, false); }
         public void ShowDiscipline(string discipline) { Go(new FcScope { Group = OnlyGroup(), Discipline = discipline }, false, false); }
         public void FoldLibraryBar(bool folded) { SetLeftCollapsed(folded, false); }
-        public void WheelSteps(int by) { for (int i = 0; i < Math.Abs(by); i++) Step(Math.Sign(by)); }
+        public void WheelSteps(int by) { for (int i = 0; i < Math.Abs(by); i++) Resize(Math.Sign(by)); }
     }
 }

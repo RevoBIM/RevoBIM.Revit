@@ -56,6 +56,9 @@ namespace RevoBIM.UI.FamilyCatalogue
         public Brush BadgeBrush { get; set; }
         public Visibility BadgeVisibility { get; set; } = Visibility.Collapsed;
         public bool Loadable { get; set; } = true;
+        /// <summary>The type name a search found the family by ("Type: Exhaust"); nothing when it was found another way.</summary>
+        public string Match { get; set; }
+        public Visibility MatchVisibility { get { return string.IsNullOrEmpty(Match) ? Visibility.Collapsed : Visibility.Visible; } }
 
         public ImageSource Image
         {
@@ -85,9 +88,20 @@ namespace RevoBIM.UI.FamilyCatalogue
         public int Count { get { return Branch.Count; } }
         public FontWeight Weight { get; set; } = FontWeights.Normal;
         public double FontSize { get; set; } = 13;
-        /// <summary>The start page's line, above All families: it filters nothing and shows the disciplines.</summary>
+        /// <summary>A line that opens a start page: Home at the top, and each library's heading.</summary>
         public bool IsHome { get; set; }
-        public string CountLabel { get { return IsHome ? "" : Branch.Count.ToString(); } }
+        /// <summary>The Home line at the top of the tree: the start page of the default library.</summary>
+        public bool IsTop { get; set; }
+        /// <summary>The library a Home line or a heading opens; null on the lines inside the open library.</summary>
+        public FcLibrary Library { get; set; }
+        /// <summary>What the line is told apart by when the tree is rebuilt (which lines were open).</summary>
+        public string Key { get; set; }
+        public bool HideCount { get; set; }
+        public string CountLabel { get { return HideCount ? "" : Branch.Count.ToString(); } }
+        /// <summary>A library's logo, drawn in place of the symbol.</summary>
+        public ImageSource Logo { get; set; }
+        public Visibility LogoVisibility { get { return Logo == null ? Visibility.Collapsed : Visibility.Visible; } }
+        public Visibility IconVisibility { get { return Logo == null ? Visibility.Visible : Visibility.Collapsed; } }
         public Geometry Icon { get; set; }
         public Brush IconBrush { get; set; }
         public double IconSize { get; set; } = 13;
@@ -110,10 +124,10 @@ namespace RevoBIM.UI.FamilyCatalogue
     }
 
     /// <summary>
-    /// The Family Catalogue window, the same in the app and in Revit: the repository's manifest.json browsed by group,
-    /// discipline and category, with keyword search, sorting and a card for each family (its image, its name, the Revit
-    /// version it is built in). In the app the library is organised here and every change is written straight into the
-    /// manifest; in Revit the families are loaded from it.
+    /// The Family Catalogue window, the same in the app and in Revit: the user's libraries (each a repository under a
+    /// name, FcLibraries.cs), the open one's manifest.json browsed by group, discipline and category, with keyword search,
+    /// sorting and a card for each family (its image, its name, the Revit version it is built in). In the app the library
+    /// is organised here and every change is written straight into the manifest; in Revit the families are loaded from it.
     /// </summary>
     public sealed partial class FcBrowser
     {
@@ -128,6 +142,8 @@ namespace RevoBIM.UI.FamilyCatalogue
         private readonly DispatcherTimer watchTimer;
 
         private Manifest manifest = new Manifest();
+        /// <summary>The library that is open; null when the user has none yet.</summary>
+        private FcLibrary library;
         private string root = "";
         /// <summary>The repository as a Desktop Connector link; null when it is an ordinary folder.</summary>
         private string link;
@@ -153,7 +169,7 @@ namespace RevoBIM.UI.FamilyCatalogue
         /// <summary>Thumbnails still being read; the app's snapshot test waits for none.</summary>
         public int PendingThumbnails { get { return pending; } }
         public string Theme { get { return settings.Theme; } }
-        /// <summary>The repository folder the window is on.</summary>
+        /// <summary>The repository folder of the library the window is on.</summary>
         public string Root { get { return root; } }
         public UIElement Logo { get { return Get<UIElement>("logo"); } }
 
@@ -234,6 +250,7 @@ namespace RevoBIM.UI.FamilyCatalogue
                 bool any = tbSearch.Text.Length > 0;
                 Get<FrameworkElement>("tbSearchHint").Visibility = any ? Visibility.Collapsed : Visibility.Visible;
                 Get<FrameworkElement>("btnClearSearch").Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+                SearchChanged(any);
                 searchTimer.Stop();
                 searchTimer.Start();
             };
@@ -244,13 +261,9 @@ namespace RevoBIM.UI.FamilyCatalogue
             WirePages();
             ApplyView();
 
-            // ---- repository ----
-            Get<Button>("btnRepo").Click += (a, b) => PickRepository();
-            Get<Button>("btnRefresh").Click += (a, b) => { Reload(); Status(problem ?? "Repository read again."); };
-            var repoPath = Get<TextBlock>("tbRepoPath");
-            repoPath.MouseLeftButtonUp += (a, b) => OpenFolder(root);
-            repoPath.ContextMenu = NewMenu();
-            repoPath.ContextMenuOpening += (a, e) => FillRepoMenu(repoPath.ContextMenu);
+            // ---- libraries ----
+            Get<Button>("btnSettings").Click += (a, b) => OpenSettings();
+            Get<Button>("btnRefresh").Click += (a, b) => { Reload(); Status(problem ?? "Library read again."); };
             if (host.OpenApp != null) Get<Button>("btnApp").Click += (a, b) => host.OpenApp();
             watchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
             watchTimer.Tick += (a, b) => { watchTimer.Stop(); CheckForChange(); };
@@ -259,17 +272,28 @@ namespace RevoBIM.UI.FamilyCatalogue
             tree.SelectedItemChanged += (a, b) =>
             {
                 var node = tree.SelectedItem as FcNode;
-                if (rebuilding || syncing || node == null || IsHere(node)) return;
-                home = node.IsHome;
-                wholeDiscipline = false;
-                scope = node.Branch.Scope;
-                ApplyFilter();
+                if (rebuilding || syncing || node == null) return;
+                if (node.Library != null && !ReferenceEquals(node.Library, library))
+                {
+                    // another library: opening it rebuilds the tree, which cannot be done from inside its own event
+                    FcLibrary other = node.Library;
+                    Win.Dispatcher.BeginInvoke(new Action(() => Travel(() => OpenLibrary(other))));
+                    return;
+                }
+                if (IsHere(node)) return;
+                Travel(() =>
+                {
+                    home = node.IsHome;
+                    wholeDiscipline = false;
+                    scope = node.Branch.Scope;
+                    ApplyFilter();
+                });
             };
             // a click on the line already selected: back to that line's own page (from All Families of a discipline, say)
             tree.PreviewMouseLeftButtonUp += (a, e) =>
             {
                 FcNode node = NodeAt(e.OriginalSource);
-                if (node == null || !node.IsSelected) return;
+                if (node == null || !node.IsSelected || (node.Library != null && !ReferenceEquals(node.Library, library))) return;
                 if (wholeDiscipline || home != node.IsHome || scope.Id() != node.Branch.Scope.Id()) Go(node.Branch.Scope, node.IsHome, false);
             };
             Get<Button>("btnNewGroup").Click += (a, b) => NewGroup(null);
@@ -289,6 +313,14 @@ namespace RevoBIM.UI.FamilyCatalogue
 
             // ---- list ----
             list.SelectionChanged += (a, b) => ShowDetail();
+            // a click on the empty space between or below the families lets go of the selection, and the drawer shuts
+            list.PreviewMouseLeftButtonDown += (a, e) =>
+            {
+                if (list.SelectedItems.Count == 0 || ItemAt(e.OriginalSource) != null) return;
+                for (var d = e.OriginalSource as DependencyObject; d != null; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+                    if (d is System.Windows.Controls.Primitives.ScrollBar) return;
+                list.UnselectAll();
+            };
             list.MouseDoubleClick += (a, e) =>
             {
                 if (ItemAt(e.OriginalSource) == null) return;
@@ -337,7 +369,9 @@ namespace RevoBIM.UI.FamilyCatalogue
                 };
             }
 
-            OpenRepository(settings.RepositoryPath, false);
+            settings.Migrate();
+            OpenLibrary(settings.StartLibrary ?? settings.Default());
+            UpdateNav();
         }
 
         private T Get<T>(string name) where T : class
@@ -349,51 +383,32 @@ namespace RevoBIM.UI.FamilyCatalogue
 
         // ---- repository and manifest -------------------------------------------------------------------
 
-        private void PickRepository()
+        /// <summary>Opens a library on its start page: its repository is found, watched and read.</summary>
+        private void OpenLibrary(FcLibrary lib)
         {
-            using (var dialog = new System.Windows.Forms.FolderBrowserDialog
-            {
-                Description = "Choose the family repository: the folder Family Harvester publishes into (it holds manifest.json).",
-                ShowNewFolderButton = false,
-            })
-            {
-                if (!string.IsNullOrWhiteSpace(root) && Directory.Exists(root)) dialog.SelectedPath = root;
-                if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
-                OpenRepository(dialog.SelectedPath, true);
-            }
-        }
-
-        public void OpenRepository(string path, bool save)
-        {
-            // A folder Desktop Connector syncs is kept and shown as its link ("Autodesk Forma://Account/Project/..."),
-            // the same for every user; the local folder behind it is worked out on each PC. A local path into a
-            // Desktop Connector workspace, picked or typed or saved by an earlier version, becomes the link here.
-            string given = (path ?? "").Trim().Trim('"').Trim();
-            root = AccLink.Resolve(given);
+            // A folder Desktop Connector syncs is kept as its link ("Autodesk Forma://Account/Project/..."), the same for
+            // every user; the local folder behind it is worked out on each PC. A local path into a Desktop Connector
+            // workspace, picked or typed or saved by an earlier version, becomes the link here.
+            library = lib;
+            root = AccLink.Resolve(lib?.Path);
             link = AccLink.ToLink(root);
             string keep = link ?? root;
-            if (save || (link != null && !string.Equals(settings.RepositoryPath, keep, StringComparison.Ordinal)))
+            if (lib != null && link != null && !string.Equals(lib.Path, keep, StringComparison.Ordinal))
             {
-                settings.RepositoryPath = keep;
+                lib.Path = keep;
                 settings.Save();
             }
-            var shown = Get<TextBlock>("tbRepoPath");
-            shown.Text = root.Length == 0 ? "No repository chosen" : keep;
-            shown.ToolTip = root.Length == 0 ? "Choose the repository folder with the Repository button"
-                : link != null ? "Desktop Connector link, the same for every user. On this PC: " + root + "\nClick to open the folder; right-click to copy or paste a link."
-                : "Click to open the folder; right-click to copy the path or paste a link.";
             scope = new FcScope();
             home = true;
             wholeDiscipline = false;
             treeBuilt = false;
-            images.Clear();
+            list.UnselectAll();
             Watch();
             Reload();
-            FcCore.Log("repository '" + root + "' | families " + manifest.Families.Count + " | groups " + manifest.Groups.Count
+            FcCore.Log("library '" + (lib?.Name ?? "") + "' | repository '" + root + "' | families " + manifest.Families.Count + " | groups " + manifest.Groups.Count
                        + (problem == null ? "" : " | " + problem) + " | host " + (host.Manage ? "app" : "Revit " + host.RevitYear));
             Status(problem ?? Summary());
         }
-
         private string Summary()
         {
             List<FamilyRecord> shown = Visible().ToList();
@@ -445,13 +460,14 @@ namespace RevoBIM.UI.FamilyCatalogue
                 if (root.Length == 0)
                 {
                     manifest = new Manifest();
-                    problem = "Choose the repository folder with the Repository button.";
+                    problem = library == null ? "No library yet. Open Settings (top left) and add your family repository."
+                                              : "The library " + library.Name + " has no repository folder. Open Settings (top left) and choose one.";
                 }
                 else if (!Directory.Exists(root))
                 {
                     manifest = new Manifest();
                     problem = link != null
-                        ? "The repository is not on this PC yet. In Desktop Connector, select the project so it syncs, then press Refresh. Looked in: " + root
+                        ? "The repository of " + library.Name + " is not on this PC yet. In Desktop Connector, select the project so it syncs, then press Refresh. Looked in: " + root
                         : "The repository folder was not found: " + root;
                 }
                 else if (!CatalogueStore.HasManifest(root))
@@ -517,18 +533,33 @@ namespace RevoBIM.UI.FamilyCatalogue
         private void RebuildTree()
         {
             var open = new HashSet<string>();
-            Walk(nodes, n => { if (n.IsExpanded) open.Add(n.Branch.Scope.Id()); });
+            Walk(nodes, n => { if (n.IsExpanded) open.Add(n.Key); });
 
+            // Home, then every library under its own heading. The open library's heading holds its groups and
+            // disciplines; another library's heading opens that library.
             List<FamilyRecord> families = Visible().ToList();
             var built = new List<FcNode>
             {
                 new FcNode
                 {
-                    Branch = new FcBranch { Label = "Home", Scope = new FcScope() }, IsHome = true, Weight = FontWeights.Bold, FontSize = 14,
+                    Branch = new FcBranch { Label = "Home", Scope = new FcScope() }, IsHome = true, IsTop = true, Library = settings.Default(), Key = "home",
+                    HideCount = true, Weight = FontWeights.Bold, FontSize = 14,
                     Icon = FcIcons.Shape(FcIcons.Home), IconBrush = FcTheme.Brush(Win, "bOrange"), IconSize = 15,
                 },
             };
-            foreach (FcBranch branch in FcTree.Build(families, manifest.Groups, host.Manage)) built.Add(MakeNode(branch, null, 0));
+            foreach (FcLibrary lib in settings.Libraries)
+            {
+                bool active = ReferenceEquals(lib, library);
+                var head = new FcNode
+                {
+                    Branch = new FcBranch { Label = lib.Name, Count = active ? families.Count : 0, Scope = new FcScope() },
+                    IsHome = true, Library = lib, Key = "library|" + lib.Name, HideCount = !active, Weight = FontWeights.Bold, FontSize = 14,
+                    Icon = FcIcons.Shape(FcIcons.Library), IconBrush = FcTheme.Brush(Win, active ? "bBlue" : "bMuted"), IconSize = 15, Logo = LogoOf(lib),
+                };
+                if (active)
+                    foreach (FcBranch branch in FcTree.Build(families, manifest.Groups, host.Manage)) head.Children.Add(MakeNode(branch, head, 0));
+                built.Add(head);
+            }
 
             // somewhere that no longer holds anything (its group was deleted, its last family moved): back to the start page
             if (!home && (scope.Group != null || scope.Discipline != null) && !families.Any(scope.Holds))
@@ -540,9 +571,9 @@ namespace RevoBIM.UI.FamilyCatalogue
             FcNode pick = null;
             Walk(built, n =>
             {
-                string id = n.Branch.Scope.Id();
-                // the first time, each group is open on its disciplines
-                n.IsExpanded = treeBuilt ? open.Contains(id) : n.Parent == null;
+                // the open library shows what is in it; inside it, each group is open on its disciplines the first time
+                if (n.Library != null) n.IsExpanded = !n.IsTop && ReferenceEquals(n.Library, library);
+                else n.IsExpanded = treeBuilt ? open.Contains(n.Key) : n.Branch.IsGroup;
                 if (pick == null && IsHere(n)) pick = n;
             });
             for (FcNode up = pick?.Parent; up != null; up = up.Parent) up.IsExpanded = true;
@@ -557,7 +588,7 @@ namespace RevoBIM.UI.FamilyCatalogue
 
         private FcNode MakeNode(FcBranch branch, FcNode parent, int depth)
         {
-            var node = new FcNode { Branch = branch, Parent = parent, Weight = depth == 0 ? FontWeights.SemiBold : FontWeights.Normal };
+            var node = new FcNode { Branch = branch, Parent = parent, Key = branch.Scope.Id(), Weight = depth == 0 ? FontWeights.SemiBold : FontWeights.Normal };
             FcScope s = branch.Scope;
             if (s.Category != null)
             {
@@ -587,7 +618,6 @@ namespace RevoBIM.UI.FamilyCatalogue
             foreach (FcBranch child in branch.Children) node.Children.Add(MakeNode(child, node, depth + 1));
             return node;
         }
-
         private static void Walk(IEnumerable<FcNode> from, Action<FcNode> visit)
         {
             foreach (FcNode n in from)
@@ -645,6 +675,11 @@ namespace RevoBIM.UI.FamilyCatalogue
             List<FamilyRecord> inScope = Visible().Where(look.Holds).ToList();
             IEnumerable<FamilyRecord> found = test == null ? inScope : inScope.Where(f => test(haystacks[f]));
             List<FcItem> items = page == FcPage.Families ? FcQuery.Sort(found, settings.Sort).Select(MakeItem).ToList() : new List<FcItem>();
+            if (test != null)
+            {
+                List<string> words = FcQuery.Words(tbSearch.Text);
+                foreach (FcItem item in items) item.Match = FcQuery.TypeHit(item.Record, words);
+            }
 
             list.ItemsSource = items;
             foreach (FcItem item in items)
@@ -958,31 +993,6 @@ namespace RevoBIM.UI.FamilyCatalogue
             menu.IsOpen = true;
         }
 
-        /// <summary>Right-click on the repository line: the link to send a colleague, and a box to paste one into.</summary>
-        private void FillRepoMenu(ContextMenu menu)
-        {
-            menu.Items.Clear();
-            Action<string, string> copy = (text, what) =>
-            {
-                try
-                {
-                    Clipboard.SetText(text);
-                    Status(what + " copied.");
-                }
-                catch (Exception) { /* the clipboard is busy */ }
-            };
-            if (link != null) menu.Items.Add(Entry("Copy link (the same for every user)", () => copy(link, "Link")));
-            menu.Items.Add(Entry("Copy local path", () => copy(root, "Local path"), root.Length > 0));
-            menu.Items.Add(Entry("Open folder", () => OpenFolder(root), root.Length > 0));
-            menu.Items.Add(new Separator());
-            menu.Items.Add(Entry("Paste a link or path...", () =>
-            {
-                string typed = FcDialogs.Prompt(Win, "Repository", "A Desktop Connector link (Autodesk Forma://Account/Project/Project Files/Folder) or a folder path:",
-                                                link ?? root);
-                if (!string.IsNullOrWhiteSpace(typed)) OpenRepository(typed, true);
-            }));
-        }
-
         private void OpenSortMenu()
         {
             ContextMenu menu = NewMenu();
@@ -1061,6 +1071,11 @@ namespace RevoBIM.UI.FamilyCatalogue
             menu.Items.Clear();
             var node = tree.SelectedItem as FcNode;
             string group = node != null && node.Branch.IsGroup ? node.Branch.Label : null;
+            if (node != null && node.Library != null && !node.IsTop)
+            {
+                menu.Items.Add(Entry("Library settings...", OpenSettings));
+                menu.Items.Add(new Separator());
+            }
             if (group != null)
             {
                 int at = manifest.Groups.FindIndex(g => string.Equals(g, group, StringComparison.OrdinalIgnoreCase));
@@ -1208,10 +1223,20 @@ namespace RevoBIM.UI.FamilyCatalogue
                 Back();
                 e.Handled = true;
             }
+            else if ((e.Key == Key.System ? e.SystemKey : e.Key) == Key.Right && Keyboard.Modifiers == ModifierKeys.Alt)
+            {
+                Forward();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape && list.SelectedItems.Count > 0 && !(Keyboard.FocusedElement is TextBox))
+            {
+                list.UnselectAll();
+                e.Handled = true;
+            }
             else if (e.Key == Key.F5)
             {
                 Reload();
-                Status(problem ?? "Repository read again.");
+                Status(problem ?? "Library read again.");
                 e.Handled = true;
             }
             else if (e.Key == Key.Escape && tbSearch.IsKeyboardFocused && tbSearch.Text.Length > 0)
@@ -1240,6 +1265,7 @@ namespace RevoBIM.UI.FamilyCatalogue
                 if (host.Manage && Win.WindowState != WindowState.Minimized) settings.AppWindowed = Win.WindowState == WindowState.Normal;
                 if (settings.Transient) return;
                 // what the other host saved meanwhile stays: only this window's own choices are written over it
+                // (the libraries are saved as they are changed, in Settings, so they are not written here)
                 FcSettings fresh = FcSettings.Load();
                 fresh.Theme = settings.Theme;
                 fresh.CardSize = settings.CardSize;
@@ -1250,7 +1276,7 @@ namespace RevoBIM.UI.FamilyCatalogue
                 fresh.Width = settings.Width;
                 fresh.Height = settings.Height;
                 fresh.AppWindowed = settings.AppWindowed;
-                fresh.RepositoryPath = settings.RepositoryPath;
+
                 fresh.Save();
             }
             catch (Exception err)

@@ -17,7 +17,7 @@ namespace RevoBIM.Tools.FamilyCatalogue
     /// </summary>
     public static class FcCore
     {
-        public const string Version = "1.3.0";
+        public const string Version = "1.4.0";
         public const string ToolName = "Family Catalogue";
         public const string Ungrouped = "Ungrouped";
         public const string NoDiscipline = "Unassigned";
@@ -40,6 +40,9 @@ namespace RevoBIM.Tools.FamilyCatalogue
         {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevoBIM", "catalogue_thumbs");
         }
+
+        /// <summary>The logos the user attached to their libraries: a copy of each picture, kept with the settings.</summary>
+        public static string LogoDir() { return Path.Combine(DataDir(), "catalogue_logos"); }
 
         private static readonly object LogLock = new object();
 
@@ -208,11 +211,111 @@ namespace RevoBIM.Tools.FamilyCatalogue
         }
     }
 
-    /// <summary>%APPDATA%\RevoBIM\family_catalogue.json: shared by the app and the Revit window, so both open the same repository.</summary>
+    /// <summary>
+    /// A library: a repository folder under the name the user gave it, with the logo they attached. Kept in the user's
+    /// settings, in the order they are listed.
+    /// </summary>
+    [DataContract]
+    public sealed class FcLibrary
+    {
+        [DataMember] public string Name { get; set; }
+        /// <summary>The repository: a Desktop Connector link (AccLink) or a folder path.</summary>
+        [DataMember] public string Path { get; set; }
+        /// <summary>The logo: a file name in FcCore.LogoDir() (a copy of the picture the user chose), or a full path.</summary>
+        [DataMember] public string Logo { get; set; }
+
+        /// <summary>The logo's file, or null when the library has none.</summary>
+        public string LogoFile()
+        {
+            if (string.IsNullOrWhiteSpace(Logo)) return null;
+            return System.IO.Path.IsPathRooted(Logo) ? Logo : System.IO.Path.Combine(FcCore.LogoDir(), Logo);
+        }
+    }
+
+    /// <summary>%APPDATA%\RevoBIM\family_catalogue.json: shared by the app and the Revit window, so both open the same libraries.</summary>
     [DataContract]
     public sealed class FcSettings
     {
+        private List<FcLibrary> libraries;
+
+        /// <summary>
+        /// The default library's repository. Written for builds from before libraries had names; read only to turn
+        /// such a setting into the first library.
+        /// </summary>
         [DataMember] public string RepositoryPath { get; set; }
+        /// <summary>The libraries, in the user's order.</summary>
+        [DataMember]
+        public List<FcLibrary> Libraries
+        {
+            get { return libraries ?? (libraries = new List<FcLibrary>()); }
+            set { libraries = value; }
+        }
+        /// <summary>The name of the library opened at Home; the first in the list when not set or no longer there.</summary>
+        [DataMember] public string DefaultLibrary { get; set; }
+        /// <summary>Not saved: the library this run was asked to open on (--repo).</summary>
+        public FcLibrary StartLibrary { get; set; }
+
+        public FcLibrary Default()
+        {
+            return Libraries.FirstOrDefault(l => string.Equals(l.Name, DefaultLibrary, StringComparison.OrdinalIgnoreCase)) ?? Libraries.FirstOrDefault();
+        }
+
+        /// <summary>The name a repository gets until the user gives it one: its last folder.</summary>
+        public static string NameFor(string pathOrLink)
+        {
+            string text = (pathOrLink ?? "").Trim().Trim('"').Trim().TrimEnd('\\', '/');
+            int at = text.LastIndexOfAny(new[] { '\\', '/' });
+            string name = at >= 0 ? text.Substring(at + 1) : text;
+            return name.Trim().Length == 0 || name.EndsWith(":", StringComparison.Ordinal) ? "Family Library" : name.Trim();
+        }
+
+        public bool NameTaken(string name, FcLibrary except)
+        {
+            return Libraries.Any(l => !ReferenceEquals(l, except) && string.Equals(l.Name, (name ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
+        }
+
+        public string UniqueName(string wanted, FcLibrary except)
+        {
+            string name = string.IsNullOrWhiteSpace(wanted) ? "Family Library" : wanted.Trim();
+            string tried = name;
+            for (int n = 2; NameTaken(tried, except); n++) tried = name + " " + n;
+            return tried;
+        }
+
+        /// <summary>The library on this repository, whether it is kept as a link or as a path.</summary>
+        public FcLibrary Find(string pathOrLink)
+        {
+            string local = AccLink.Resolve(pathOrLink).TrimEnd('\\', '/');
+            if (local.Length == 0) return null;
+            return Libraries.FirstOrDefault(l => string.Equals(AccLink.Resolve(l.Path).TrimEnd('\\', '/'), local, StringComparison.OrdinalIgnoreCase));
+        }
+
+        public FcLibrary Add(string name, string pathOrLink)
+        {
+            string local = AccLink.Resolve(pathOrLink);
+            var library = new FcLibrary { Name = UniqueName(name, null), Path = AccLink.ToLink(local) ?? local };
+            Libraries.Add(library);
+            return library;
+        }
+
+        /// <summary>The library on this repository, added under its folder's name when it is not one yet.</summary>
+        public FcLibrary Ensure(string pathOrLink)
+        {
+            if (string.IsNullOrWhiteSpace(pathOrLink)) return null;
+            return Find(pathOrLink) ?? Add(NameFor(AccLink.ToLink(AccLink.Resolve(pathOrLink)) ?? pathOrLink), pathOrLink);
+        }
+
+        /// <summary>
+        /// Settings from before libraries had names hold one repository: it becomes the first library. Entries with
+        /// nothing in them go, and every library ends with a name of its own.
+        /// </summary>
+        public void Migrate()
+        {
+            Libraries.RemoveAll(l => l == null || string.IsNullOrWhiteSpace(l.Path));
+            if (Libraries.Count == 0 && !string.IsNullOrWhiteSpace(RepositoryPath)) Ensure(RepositoryPath);
+            foreach (FcLibrary l in Libraries) l.Name = UniqueName(string.IsNullOrWhiteSpace(l.Name) ? NameFor(l.Path) : l.Name, l);
+        }
+
         [DataMember] public string Theme { get; set; }        // dark | light
         [DataMember] public double CardSize { get; set; }
         [DataMember] public string Sort { get; set; }
@@ -253,7 +356,7 @@ namespace RevoBIM.Tools.FamilyCatalogue
             if (string.IsNullOrEmpty(s.Sort)) s.Sort = FcQuery.SortNameAz;
 
             // never set: start on the repository the Family Harvester publishes to
-            if (string.IsNullOrWhiteSpace(s.RepositoryPath))
+            if (s.Libraries.Count == 0 && string.IsNullOrWhiteSpace(s.RepositoryPath))
             {
                 try
                 {
@@ -265,6 +368,7 @@ namespace RevoBIM.Tools.FamilyCatalogue
                     FcCore.Log("harvester settings unreadable: " + err.Message);
                 }
             }
+            s.Migrate();
             return s;
         }
 
@@ -274,6 +378,7 @@ namespace RevoBIM.Tools.FamilyCatalogue
         public void Save()
         {
             if (Transient) return;
+            RepositoryPath = Default()?.Path ?? "";
             try { JsonFile.Write(FcCore.SettingsPath(), this); }
             catch (Exception err) { FcCore.Log("settings not saved: " + err.Message); }
         }
@@ -459,6 +564,28 @@ namespace RevoBIM.Tools.FamilyCatalogue
         /// </summary>
         public static Func<string, bool> Parse(string query)
         {
+            List<List<Term>> groups = Read(query);
+            if (groups.Count == 0) return null;
+            return hay => groups.Any(g => g.All(t => hay.Contains(t.Text) != t.Not));
+        }
+
+        /// <summary>The words a search asks for (lower case), without the ones it leaves out.</summary>
+        public static List<string> Words(string query)
+        {
+            return Read(query).SelectMany(g => g).Where(t => !t.Not).Select(t => t.Text).Distinct().ToList();
+        }
+
+        /// <summary>The first type name a search hits, with how many more do; null when no type is why the family was found.</summary>
+        public static string TypeHit(FamilyRecord r, IList<string> words)
+        {
+            if (words == null || words.Count == 0 || r.Types == null) return null;
+            List<string> hits = r.Types.Where(t => !string.IsNullOrEmpty(t) && words.Any(w => t.ToLowerInvariant().Contains(w))).ToList();
+            if (hits.Count == 0) return null;
+            return "Type: " + hits[0] + (hits.Count > 1 ? "  (+" + (hits.Count - 1) + " more)" : "");
+        }
+
+        private static List<List<Term>> Read(string query)
+        {
             var groups = new List<List<Term>> { new List<Term>() };
             string q = (query ?? "").Trim();
             int i = 0;
@@ -490,8 +617,7 @@ namespace RevoBIM.Tools.FamilyCatalogue
                 if (word.Length > 0) groups[groups.Count - 1].Add(new Term { Text = word, Not = not });
             }
             groups.RemoveAll(g => g.Count == 0);
-            if (groups.Count == 0) return null;
-            return hay => groups.Any(g => g.All(t => hay.Contains(t.Text) != t.Not));
+            return groups;
         }
 
         public static IEnumerable<FamilyRecord> Sort(IEnumerable<FamilyRecord> families, string sort)
@@ -555,7 +681,8 @@ namespace RevoBIM.Tools.FamilyCatalogue
     {
         /// <summary>
         /// The groups in the manifest's order (empty ones too when showEmpty: the app has to show a group before anything
-        /// is in it), Ungrouped last. Disciplines in the order the Harvester lists them.
+        /// is in it), then the disciplines of the families in no group, with no heading over them. Disciplines in the
+        /// order the Harvester lists them.
         /// </summary>
         public static List<FcBranch> Build(IList<FamilyRecord> families, IList<string> groups, bool showEmpty)
         {
@@ -595,7 +722,9 @@ namespace RevoBIM.Tools.FamilyCatalogue
                     }
                     gb.Children.Add(db);
                 }
-                result.Add(gb);
+                // families in no group need no heading of their own: their disciplines stand beside the groups
+                if (real) result.Add(gb);
+                else result.AddRange(gb.Children);
             }
             return result;
         }
