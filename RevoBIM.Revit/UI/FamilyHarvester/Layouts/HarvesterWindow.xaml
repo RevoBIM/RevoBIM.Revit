@@ -11,6 +11,7 @@
         <!-- two discipline colours Family Thumbnail's palette lacks; FhvWindow swaps them with the theme -->
         <SolidColorBrush x:Key="bPurple" Color="#B48EF0"/>
         <SolidColorBrush x:Key="bTeal" Color="#3FC1C9"/>
+        <SolidColorBrush x:Key="bYellow" Color="#E3B341"/>
 
         <!-- the discipline / category / family tree, as in Transfer Single -->
         <Style x:Key="ExpandToggle" TargetType="ToggleButton">

@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using RevoBIM.Tools.FamilyHarvester;
 using RevoBIM.Tools.TransferSingle;
+using RevoBIM.UI.FamilyCatalogue;
 
 using CheckBox = System.Windows.Controls.CheckBox;
 using Grid = System.Windows.Controls.Grid;
@@ -16,35 +17,13 @@ namespace RevoBIM.UI.FamilyHarvester
 {
     /// <summary>
     /// The tick tree on Family Harvester's first page, laid out like Transfer Single's families tab: discipline headings with
-    /// their symbols, family categories under them, the families under those. Each discipline also has a "System Families"
+    /// their symbols, family categories under them (each with the Family Catalogue's symbol for it, FcIcons), the families under those. Each discipline also has a "System Families"
     /// folder (FhvGroups) whose families are not ticked by All or by the discipline's own box: only by the folder, a category
     /// in it, or the family itself. Families are realised when a category is first opened. Colours are resource references.
     /// </summary>
     internal sealed class FhvTree
     {
         private const string Dummy = "__dummy__";
-
-        /// <summary>Transfer Single's discipline symbols (filled, 16 x 16) and the palette brush each is drawn in.</summary>
-        private static readonly Dictionary<string, KeyValuePair<string, string>> DisciplineIcons = new Dictionary<string, KeyValuePair<string, string>>
-        {
-            { TsCore.DiscTags, Pair("M 1,4 L 10,4 L 15,8 L 10,12 L 1,12 Z M 10.5,7 A 1,1 0 1 0 10.5,9 A 1,1 0 1 0 10.5,7 Z", "bText") },
-            { TsCore.DiscMechanical, Pair("M 8,0.5 C 8,0.5 2.5,7 2.5,10.2 A 5.5,5.5 0 0 0 13.5,10.2 C 13.5,7 8,0.5 8,0.5 Z", "bBlue") },
-            { TsCore.DiscElectrical, Pair("M 9.5,0.5 L 2.5,9 L 7,9 L 5.5,15.5 L 13.5,6.5 L 9,6.5 Z", "bOrange") },
-            { TsCore.DiscHangers, Pair("M 2,0.5 L 14,0.5 L 14,2.2 L 8.8,2.2 L 8.8,6.6 A 4.5,4.5 0 1 1 7.2,6.6 L 7.2,2.2 L 2,2.2 Z M 8,8.4 A 2.6,2.6 0 1 0 8,13.6 A 2.6,2.6 0 1 0 8,8.4 Z", "bOrange") },
-            { TsCore.DiscArchitecture, Pair("M 8,0.5 L 15.5,7 L 13,7 L 13,15 L 9.5,15 L 9.5,10.5 L 6.5,10.5 L 6.5,15 L 3,15 L 3,7 L 0.5,7 Z", "bPurple") },
-            { TsCore.DiscStructure, Pair("M 1.5,1.5 L 14.5,1.5 L 14.5,4.5 L 9.5,4.5 L 9.5,11.5 L 14.5,11.5 L 14.5,14.5 L 1.5,14.5 L 1.5,11.5 L 6.5,11.5 L 6.5,4.5 L 1.5,4.5 Z", "bRed") },
-            { TsCore.DiscCivil, Pair("M 0.5,14 L 5,6 L 8,10.5 L 11,4 L 15.5,14 Z", "bGreen") },
-            { TsCore.DiscDetail, Pair("M 7,2 A 6,6 0 1 0 7,14 A 6,6 0 1 0 7,2 Z M 7,4.5 A 3.5,3.5 0 1 1 7,11.5 A 3.5,3.5 0 1 1 7,4.5 Z M 12,4 L 16,8 L 12,12 Z", "bTeal") },
-            { TsCore.DiscMisc, Pair("M 1.5,1.5 L 7,1.5 L 7,7 L 1.5,7 Z M 9,1.5 L 14.5,1.5 L 14.5,7 L 9,7 Z M 1.5,9 L 7,9 L 7,14.5 L 1.5,14.5 Z M 9,9 L 14.5,9 L 14.5,14.5 L 9,14.5 Z", "bMuted") },
-        };
-
-        /// <summary>A folder, for the System Families heading.</summary>
-        private const string FolderIcon = "M 1,3 L 6,3 L 7.5,5 L 15,5 L 15,13.5 L 1,13.5 Z";
-
-        private static KeyValuePair<string, string> Pair(string a, string b)
-        {
-            return new KeyValuePair<string, string>(a, b);
-        }
 
         private sealed class Row
         {
@@ -178,8 +157,11 @@ namespace RevoBIM.UI.FamilyHarvester
                 List<SourceFamily> items = group.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
                 var item = new TreeViewItem();
                 var row = new Row { Items = items, All = items };
-                item.Header = MakeHeader(item, row, new TextBlock { Text = group.Key, TextTrimming = TextTrimming.CharacterEllipsis },
-                    items.Count.ToString(), State(row), true, group.Key);
+                // the category's symbol, the one the Family Catalogue draws for it
+                var panel = new StackPanel { Orientation = Orientation.Horizontal };
+                panel.Children.Add(Symbol(FcIcons.Category(group.Key), "bMuted", 13));
+                panel.Children.Add(new TextBlock { Text = group.Key, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+                item.Header = MakeHeader(item, row, panel, items.Count.ToString(), State(row), true, group.Key);
                 // a search that hit family names (not the category) opens the category on its matches
                 if (term.Length > 0 && !Has(group.Key))
                 {
@@ -200,8 +182,8 @@ namespace RevoBIM.UI.FamilyHarvester
         {
             var item = new TreeViewItem { Margin = new Thickness(0, 4, 0, 2) };
             var panel = new StackPanel { Orientation = Orientation.Horizontal };
-            KeyValuePair<string, string> icon;
-            if (DisciplineIcons.TryGetValue(disc, out icon)) panel.Children.Add(Symbol(icon.Key, icon.Value, 16));
+            KeyValuePair<string, string> icon = FcIcons.Discipline(disc); // the same symbol and colour as the Family Catalogue
+            panel.Children.Add(Symbol(icon.Key, icon.Value, 16));
             panel.Children.Add(new TextBlock { Text = disc, FontSize = 14.5, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
             var row = new Row { Items = ticks, All = all };
             item.Header = MakeHeader(item, row, panel, all.Count + (all.Count == 1 ? " family" : " families"), State(row), true,
@@ -228,7 +210,7 @@ namespace RevoBIM.UI.FamilyHarvester
         {
             var item = new TreeViewItem { Margin = new Thickness(0, 2, 0, 0) };
             var panel = new StackPanel { Orientation = Orientation.Horizontal };
-            panel.Children.Add(Symbol(FolderIcon, "bMuted", 14));
+            panel.Children.Add(Symbol(FcIcons.Folder, "bMuted", 14));
             panel.Children.Add(new TextBlock { Text = FhvGroups.SystemFolder, FontStyle = FontStyles.Italic, VerticalAlignment = VerticalAlignment.Center });
             var row = new Row { Items = system, All = system };
             item.Header = MakeHeader(item, row, panel, system.Count + " - not ticked by All", State(row), true,
@@ -264,7 +246,7 @@ namespace RevoBIM.UI.FamilyHarvester
         {
             var path = new Path
             {
-                Data = Geometry.Parse(data),
+                Data = FcIcons.Shape(data),
                 Width = size,
                 Height = size,
                 Stretch = Stretch.Uniform,

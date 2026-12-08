@@ -132,12 +132,13 @@ namespace RevoBIM.UI.FamilyHarvester
 
         // ---- the family list (page 1) ------------------------------------------------------------------
 
-        /// <summary>The two discipline colours Family Thumbnail's palette lacks (Transfer Single's purple and teal).</summary>
+        /// <summary>The discipline colours Family Thumbnail's palette lacks (Transfer Single's purple and teal, the Family Catalogue's yellow).</summary>
         private void ApplyExtraBrushes()
         {
             bool dark = IsDark();
             Win.Resources["bPurple"] = FtUi.BrushFromHex(dark ? "#B48EF0" : "#7A4FC4");
             Win.Resources["bTeal"] = FtUi.BrushFromHex(dark ? "#3FC1C9" : "#17858C");
+            Win.Resources["bYellow"] = FtUi.BrushFromHex(dark ? "#E3B341" : "#B8860B"); // Hangers, as in the Family Catalogue
         }
 
         private void SetReviewLabel()
