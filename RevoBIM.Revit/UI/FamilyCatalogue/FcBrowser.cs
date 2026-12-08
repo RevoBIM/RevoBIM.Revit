@@ -157,10 +157,25 @@ namespace RevoBIM.UI.FamilyCatalogue
 
             Win = FcTheme.Load<Window>("Catalogue.xaml");
             FcTheme.Apply(Win.Resources, settings.Theme);
+            // The window never opens larger than the primary screen's work area (the screen less the taskbar), whatever
+            // size was saved on another screen, and a small screen may go under the layout's own minimum.
+            Rect area = SystemParameters.WorkArea;
+            Win.MinWidth = Math.Min(Win.MinWidth, area.Width);
+            Win.MinHeight = Math.Min(Win.MinHeight, area.Height);
             if (settings.Width >= Win.MinWidth && settings.Height >= Win.MinHeight)
             {
-                Win.Width = Math.Min(settings.Width, SystemParameters.VirtualScreenWidth);
-                Win.Height = Math.Min(settings.Height, SystemParameters.VirtualScreenHeight);
+                Win.Width = settings.Width;
+                Win.Height = settings.Height;
+            }
+            Win.Width = Math.Min(Win.Width, area.Width);
+            Win.Height = Math.Min(Win.Height, area.Height);
+            if (host.Manage && !settings.Transient)
+            {
+                // The app: placed on the primary screen, and filling it unless the user last left it as a smaller window.
+                Win.WindowStartupLocation = WindowStartupLocation.Manual;
+                Win.Left = area.Left + (area.Width - Win.Width) / 2;
+                Win.Top = area.Top + (area.Height - Win.Height) / 2;
+                if (!settings.AppWindowed) Win.WindowState = WindowState.Maximized;
             }
             if (host.Owner != IntPtr.Zero)
             {
@@ -191,12 +206,14 @@ namespace RevoBIM.UI.FamilyCatalogue
                 settings.Save();
                 ApplyFilter(); // the badges carry their own brushes
             };
-            Win.StateChanged += (a, b) =>
+            EventHandler stateChanged = (a, b) =>
             {
                 // a maximised window with its own chrome hangs over the screen edge by the resize border
                 Get<FrameworkElement>("root").Margin = new Thickness(Win.WindowState == WindowState.Maximized ? 7 : 0);
                 Get<Button>("btnMax").Content = Win.WindowState == WindowState.Maximized ? "" : "";
             };
+            Win.StateChanged += stateChanged;
+            stateChanged(null, null); // the app opens maximised: that was set before this was listening
             Win.Closing += (a, b) => OnClosing();
             Win.Activated += (a, b) => CheckForChange();
             Win.PreviewKeyDown += OnKey;
@@ -1157,6 +1174,8 @@ namespace RevoBIM.UI.FamilyCatalogue
                     settings.Width = Win.ActualWidth;
                     settings.Height = Win.ActualHeight;
                 }
+                // minimised at the time: the state it will come back to is not known here, so the last answer stands
+                if (host.Manage && Win.WindowState != WindowState.Minimized) settings.AppWindowed = Win.WindowState == WindowState.Normal;
                 if (settings.Transient) return;
                 // what the other host saved meanwhile stays: only this window's own choices are written over it
                 FcSettings fresh = FcSettings.Load();
@@ -1166,6 +1185,7 @@ namespace RevoBIM.UI.FamilyCatalogue
                 fresh.ListView = settings.ListView;
                 fresh.Width = settings.Width;
                 fresh.Height = settings.Height;
+                fresh.AppWindowed = settings.AppWindowed;
                 fresh.RepositoryPath = settings.RepositoryPath;
                 fresh.Save();
             }

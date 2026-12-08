@@ -17,7 +17,7 @@ namespace RevoBIM.Tools.FamilyCatalogue
     /// </summary>
     public static class FcCore
     {
-        public const string Version = "1.2.0";
+        public const string Version = "1.2.1";
         public const string ToolName = "Family Catalogue";
         public const string Ungrouped = "Ungrouped";
         public const string NoDiscipline = "Unassigned";
@@ -214,6 +214,8 @@ namespace RevoBIM.Tools.FamilyCatalogue
         [DataMember] public bool ListView { get; set; }
         [DataMember] public double Width { get; set; }
         [DataMember] public double Height { get; set; }
+        /// <summary>The app was last left as a window smaller than the screen. Not set: the app opens filling the primary screen.</summary>
+        [DataMember] public bool AppWindowed { get; set; }
 
         [DataContract]
         private sealed class HarvesterPointer
