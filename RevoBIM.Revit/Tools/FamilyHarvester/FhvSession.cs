@@ -143,8 +143,24 @@ namespace RevoBIM.Tools.FamilyHarvester
             families.Clear();
             sources = FhvScanner.Scan(Doc, thumb, families, Skipped);
             FhvCore.Log("scan: " + sources.Count + " family(ies), " + Skipped.Count + " skipped");
+            ApplyNaming();
             // Revit's built-in families (curtain mullions, system panels) cannot be opened or saved: left out, not a warning.
             if (Skipped.Count > 0) FhvCore.Log("left out: " + string.Join(", ", Skipped));
+        }
+
+        /// <summary>Marks each family against the two prefixes in the settings; an excluded family loses its tick.</summary>
+        public void ApplyNaming()
+        {
+            int excluded = 0, off = 0;
+            foreach (SourceFamily s in sources)
+            {
+                s.Excluded = Settings.IsExcluded(s.Name);
+                s.OffPrefix = !s.Excluded && Settings.IsOffPrefix(s.Name);
+                if (s.Excluded) { s.Checked = false; excluded++; }
+                if (s.OffPrefix) off++;
+            }
+            FhvCore.Log("naming: excluded prefix '" + Settings.ExcludePrefix + "' " + excluded + " family(ies) | company prefix '"
+                        + Settings.CompanyPrefix + "' " + off + " without it");
         }
 
         /// <summary>Run again after the repository or "republish all" changes; no rescan needed.</summary>

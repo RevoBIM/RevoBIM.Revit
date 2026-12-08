@@ -37,6 +37,8 @@ namespace RevoBIM.UI.FamilyHarvester
 
             Get<TextBox>("tbRepoPath").Text = settings.RepositoryPath ?? "";
             Get<TextBox>("tbDeletePercent").Text = Math.Round(settings.LargeDeleteFraction * 100).ToString(CultureInfo.InvariantCulture);
+            Get<TextBox>("tbCompanyPrefix").Text = settings.CompanyPrefix ?? "";
+            Get<TextBox>("tbExcludePrefix").Text = settings.ExcludePrefix ?? "";
             Get<TextBox>("tbCreator").Text = thumb.CreatorValue;
             Get<TextBox>("tbParamCreator").Text = thumb.ParamCreator;
             Get<TextBox>("tbParamRevision").Text = thumb.ParamRevision;
@@ -96,6 +98,15 @@ namespace RevoBIM.UI.FamilyHarvester
                 return;
             }
 
+            string companyPrefix = Get<TextBox>("tbCompanyPrefix").Text.Trim();
+            string excludePrefix = Get<TextBox>("tbExcludePrefix").Text.Trim();
+            if (companyPrefix.Length > 0 && excludePrefix.Length > 0
+                && companyPrefix.StartsWith(excludePrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                Fail("The company prefix starts with the never-harvest prefix, so no company family could be harvested.");
+                return;
+            }
+
             string creator = Get<TextBox>("tbParamCreator").Text.Trim();
             string revision = Get<TextBox>("tbParamRevision").Text.Trim();
             string date = Get<TextBox>("tbParamDate").Text.Trim();
@@ -125,6 +136,8 @@ namespace RevoBIM.UI.FamilyHarvester
 
             settings.RepositoryPath = repo;
             settings.LargeDeleteFraction = percent / 100.0;
+            settings.CompanyPrefix = companyPrefix;
+            settings.ExcludePrefix = excludePrefix;
             settings.Save();
 
             try
@@ -148,7 +161,7 @@ namespace RevoBIM.UI.FamilyHarvester
                 return;
             }
 
-            FhvCore.Log("setup saved: repository '" + repo + "' delete warning " + percent.ToString(CultureInfo.InvariantCulture) + "% | parameters "
+            FhvCore.Log("setup saved: company prefix '" + companyPrefix + "' never-harvest prefix '" + excludePrefix + "' | repository '" + repo + "' delete warning " + percent.ToString(CultureInfo.InvariantCulture) + "% | parameters "
                         + creator + ", " + revision + ", " + date + " | shared file '" + shared + "' | view '" + viewName + "'");
             saved = true;
             Win.Close();

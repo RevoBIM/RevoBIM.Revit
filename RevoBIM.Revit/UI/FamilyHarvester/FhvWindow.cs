@@ -32,7 +32,7 @@ namespace RevoBIM.UI.FamilyHarvester
         private const string Layout = "RevoBIM.UI.FamilyHarvester.Layouts.HarvesterWindow.xaml";
         private const int TickMs = 40;
                 // category | family in the model | tick | action glyph | file in the repository | version | size | action | status
-        private static readonly double[] Widths = { 120, -1, 30, 34, -1, 110, 66, 150, 90 };
+        private static readonly double[] Widths = { 120, -1, 30, 34, -1, 110, 66, 180, 80 };
         private const int TickColumn = 2;
         private const int GlyphColumn = 3;
         private const string NotThere = "<not in the repository>";
@@ -47,6 +47,7 @@ namespace RevoBIM.UI.FamilyHarvester
             public CheckBox Check;
             public bool Include;      // ticked: this row is carried out
             public bool WasUnchanged; // already in the repository as it is in the model; ticking it overwrites it
+            public bool OffPrefix;    // the family lacks the company prefix: not ticked until the user ticks it here
         }
 
         private readonly FhvSession session;
@@ -148,7 +149,9 @@ namespace RevoBIM.UI.FamilyHarvester
             int ticked = tree.Ticked;
             int system = session.Sources.Count(s => s.IsSystem);
             Get<TextBlock>("tbTicked").Text = ticked + " of " + tree.Total + " families ticked"
-                + (system > 0 ? "   |   " + system + " in System Families folders, left out by All" : "");
+                + (system > 0 ? "   |   " + system + " in System Families folders, left out by All" : "")
+                + (session.Sources.Any(s => s.Excluded) ? "   |   " + session.Sources.Count(s => s.Excluded) + " excluded (" + session.Settings.ExcludePrefix + ")" : "")
+                + (session.Sources.Any(s => s.OffPrefix) ? "   |   " + session.Sources.Count(s => s.OffPrefix) + " without " + session.Settings.CompanyPrefix : "");
             Get<Button>("btnCompare").IsEnabled = ticked > 0;
             if (onPlanPage) return;
             SetStatus(tree.Total == 0 ? "This model has no editable loadable families."
@@ -220,11 +223,13 @@ namespace RevoBIM.UI.FamilyHarvester
             Get<TextBlock>("tbDelete").Text = work.Count(r => r.Item.Action == PlanAction.Delete).ToString();
             Get<TextBlock>("tbSame").Text = (rows.Count - work.Count).ToString();
             Get<Button>("btnSync").IsEnabled = work.Count > 0;
-            int same = rows.Count(r => r.WasUnchanged && !r.Include);
+            int same = rows.Count(r => r.WasUnchanged && !r.OffPrefix && !r.Include);
+            int flagged = rows.Count(r => r.OffPrefix && !r.Include);
+            string held = (same > 0 ? " " + same + " already in the repository; tick to overwrite." : "")
+                          + (flagged > 0 ? " " + flagged + " without the " + session.Settings.CompanyPrefix + " prefix; tick to export." : "");
             SetStatus(work.Count == 0
-                ? "Nothing ticked to do. Tick a family in the list to overwrite its file."
-                : work.Count + " change(s) ticked." + (same > 0 ? " " + same + " already in the repository; tick to overwrite." : "")
-                  + " Review, then Synchronise.", "bMuted");
+                ? "Nothing ticked to do." + (held.Length > 0 ? held : " Tick a family in the list to overwrite its file.")
+                : work.Count + " change(s) ticked." + held + " Review, then Synchronise.", flagged > 0 ? "bOrange" : "bMuted");
             SetProgress();
         }
 
@@ -289,12 +294,18 @@ namespace RevoBIM.UI.FamilyHarvester
             }
 
             bool unchanged = item.Action == PlanAction.Unchanged;
-            var row = new Row { Item = item, Border = border, Glyph = glyph, Texts = blocks, WasUnchanged = unchanged, Include = !unchanged };
+            bool offPrefix = item.Source != null && item.Source.OffPrefix;
+            var row = new Row
+            {
+                Item = item, Border = border, Glyph = glyph, Texts = blocks, WasUnchanged = unchanged, OffPrefix = offPrefix,
+                Include = !unchanged && !offPrefix,
+            };
             var check = new CheckBox
             {
                 IsChecked = row.Include,
                 VerticalAlignment = VerticalAlignment.Center,
-                ToolTip = unchanged ? "Already in the repository as it is in the model. Tick to overwrite it anyway"
+                ToolTip = offPrefix ? "This family's name does not start with the company prefix " + session.Settings.CompanyPrefix + ". Tick to export it anyway"
+                    : unchanged ? "Already in the repository as it is in the model. Tick to overwrite it anyway"
                     : item.Action == PlanAction.Delete ? "Untick to keep this file" : "Untick to leave this family out of this run",
             };
             check.Click += (a, b) => OnRowTicked(row);
@@ -367,6 +378,7 @@ namespace RevoBIM.UI.FamilyHarvester
                 default: action = "Same - tick to overwrite"; break;
             }
             if (!string.IsNullOrEmpty(item.Reason) && item.Reason != "Overwrite") action += ": " + item.Reason;
+            if (row.OffPrefix) action = row.Include ? action + " (no prefix)" : "No prefix - tick to export";
             string[] texts =
             {
                 item.Source != null ? item.Source.Category : "", item.Source != null ? item.Source.Name : NotInModel,
@@ -389,6 +401,7 @@ namespace RevoBIM.UI.FamilyHarvester
             {
                 if (coloured) block.Foreground = Brushes.White;
                 else if (block.Text == NotThere || block.Text == NotInModel) block.SetResourceReference(TextBlock.ForegroundProperty, "bMuted");
+                else if (row.OffPrefix && ReferenceEquals(block, row.Texts[5])) block.SetResourceReference(TextBlock.ForegroundProperty, "bOrange");
                 else block.ClearValue(TextBlock.ForegroundProperty);
                 block.FontWeight = item.Status == ItemStatus.Working || item.Status == ItemStatus.Done ? FontWeights.SemiBold : FontWeights.Normal;
             }
@@ -458,7 +471,7 @@ namespace RevoBIM.UI.FamilyHarvester
                 var ticked = new HashSet<string>(session.Sources.Where(s => s.Checked).Select(s => s.Name), StringComparer.OrdinalIgnoreCase);
                 session.ReloadThumbnailSettings();
                 session.Scan();
-                foreach (SourceFamily s in session.Sources) s.Checked = ticked.Contains(s.Name);
+                foreach (SourceFamily s in session.Sources) s.Checked = !s.Excluded && ticked.Contains(s.Name);
                 tree.SetFamilies(session.Sources, Get<System.Windows.Controls.TextBox>("tbSearch").Text);
                 ShowRepo();
                 if (onPlanPage)

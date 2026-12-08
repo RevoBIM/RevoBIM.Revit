@@ -55,6 +55,10 @@ namespace RevoBIM.Tools.FamilyHarvester
         public bool IsSystem { get; set; }
         /// <summary>Ticked in the list: only ticked families are published. Nothing is ticked to start with.</summary>
         public bool Checked { get; set; }
+        /// <summary>Its name starts with the excluded prefix (X_): listed, never ticked, never harvested.</summary>
+        public bool Excluded { get; set; }
+        /// <summary>Its name lacks the company prefix: flagged, and exported only when ticked in the review list.</summary>
+        public bool OffPrefix { get; set; }
     }
 
     public enum PlanAction { Add, Update, Delete, Unchanged }

@@ -201,8 +201,23 @@ namespace RevoBIM.UI.FamilyHarvester
         {
             var item = new TreeViewItem();
             int types = f.Types == null ? 0 : f.Types.Count;
-            item.Header = MakeHeader(item, new Row { Family = f }, new TextBlock { Text = f.Name, TextTrimming = TextTrimming.CharacterEllipsis },
-                types + (types == 1 ? " type" : " types"), f.Checked, false, f.RelativePath);
+            string extra = types + (types == 1 ? " type" : " types");
+            string tip = f.RelativePath;
+            var name = new TextBlock { Text = f.Name, TextTrimming = TextTrimming.CharacterEllipsis };
+            var row = new Row { Family = f };
+            if (f.Excluded)
+            {
+                extra = "excluded - never harvested";
+                tip = "Its name starts with the never-harvest prefix (Setup). Listed, but it cannot be ticked.";
+                name.Opacity = 0.55;
+            }
+            else if (f.OffPrefix)
+            {
+                extra = "no company prefix  |  " + extra;
+                tip = "Its name does not start with the company prefix (Setup). It is flagged in the review and only exported if you tick it there.\n" + f.RelativePath;
+            }
+            item.Header = MakeHeader(item, row, name, extra, f.Checked, false, tip, f.OffPrefix ? "bOrange" : "bMuted");
+            if (f.Excluded) row.Check.IsEnabled = false;
             return item;
         }
 
@@ -221,7 +236,8 @@ namespace RevoBIM.UI.FamilyHarvester
             return path;
         }
 
-        private FrameworkElement MakeHeader(TreeViewItem item, Row row, FrameworkElement content, string extra, bool? state, bool bold, string tip)
+        private FrameworkElement MakeHeader(TreeViewItem item, Row row, FrameworkElement content, string extra, bool? state, bool bold, string tip,
+            string extraBrush = "bMuted")
         {
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -245,7 +261,7 @@ namespace RevoBIM.UI.FamilyHarvester
             grid.Children.Add(check);
 
             var count = new TextBlock { Text = extra ?? "", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-            count.SetResourceReference(TextBlock.ForegroundProperty, "bMuted");
+            count.SetResourceReference(TextBlock.ForegroundProperty, extraBrush);
             Grid.SetColumn(count, 1);
             grid.Children.Add(count);
 
@@ -289,7 +305,8 @@ namespace RevoBIM.UI.FamilyHarvester
         private static bool? State(Row row)
         {
             if (!row.All.Any(f => f.Checked)) return false;
-            return row.Items.Count > 0 && row.Items.TrueForAll(f => f.Checked) ? (bool?)true : null;
+            List<SourceFamily> tickable = row.Items.Where(f => !f.Excluded).ToList();
+            return tickable.Count > 0 && tickable.TrueForAll(f => f.Checked) ? (bool?)true : null;
         }
 
         private void OnToggled(object sender, RoutedEventArgs args)
@@ -301,11 +318,13 @@ namespace RevoBIM.UI.FamilyHarvester
             if (item == null || !rows.TryGetValue(item, out row)) return;
 
             // The new state comes from the model, not the checkbox: all ticked -> none, anything else -> all.
-            if (row.Family != null) row.Family.Checked = !row.Family.Checked;
+            // An excluded family (never-harvest prefix) is never ticked, by its own box or a heading's.
+            if (row.Family != null) row.Family.Checked = !row.Family.Excluded && !row.Family.Checked;
             else
             {
-                bool value = !(row.Items.Count > 0 && row.Items.TrueForAll(f => f.Checked));
-                foreach (SourceFamily f in row.Items) f.Checked = value;
+                List<SourceFamily> tickable = row.Items.Where(f => !f.Excluded).ToList();
+                bool value = !(tickable.Count > 0 && tickable.TrueForAll(f => f.Checked));
+                foreach (SourceFamily f in tickable) f.Checked = value;
             }
             RefreshStates();
             if (onChange != null) onChange();
@@ -331,7 +350,7 @@ namespace RevoBIM.UI.FamilyHarvester
         {
             foreach (SourceFamily f in Shown())
             {
-                if (value && f.IsSystem) continue;
+                if (value && (f.IsSystem || f.Excluded)) continue;
                 f.Checked = value;
             }
             RefreshStates();

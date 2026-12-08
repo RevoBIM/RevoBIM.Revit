@@ -14,7 +14,7 @@ namespace RevoBIM.Tools.FamilyHarvester
     /// </summary>
     public static class FhvCore
     {
-        public const string Version = "1.3.0";
+        public const string Version = "1.4.0";
         public const string ToolName = "Family Harvester";
 
         public static string SettingsPath() { return Path.Combine(FtCore.DataDir(), "family_harvester.json"); }
@@ -55,6 +55,20 @@ namespace RevoBIM.Tools.FamilyHarvester
     {
         [DataMember] public string RepositoryPath { get; set; }
         [DataMember] public double LargeDeleteFraction { get; set; }   // warn above this share of files deleted
+        /// <summary>Families whose name starts with this are listed but never harvested (work in progress, "X_"). Blank: none.</summary>
+        [DataMember] public string ExcludePrefix { get; set; }
+        /// <summary>The company's family prefix ("BGL_"). A family without it is flagged and only exported when ticked in the review. Blank: no check.</summary>
+        [DataMember] public string CompanyPrefix { get; set; }
+
+        public bool IsExcluded(string familyName)
+        {
+            return !string.IsNullOrEmpty(ExcludePrefix) && (familyName ?? "").StartsWith(ExcludePrefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public bool IsOffPrefix(string familyName)
+        {
+            return !string.IsNullOrEmpty(CompanyPrefix) && !(familyName ?? "").StartsWith(CompanyPrefix, StringComparison.OrdinalIgnoreCase);
+        }
 
         /// <summary>Not saved on purpose: a remembered "republish all" would bump every version every run.</summary>
         public bool ForceRepublishAll { get; set; }
@@ -72,6 +86,9 @@ namespace RevoBIM.Tools.FamilyHarvester
             }
             s = s ?? new FhvSettings();
             if (s.LargeDeleteFraction <= 0 || s.LargeDeleteFraction > 1) s.LargeDeleteFraction = 0.25;
+            if (s.ExcludePrefix == null) s.ExcludePrefix = "X_"; // never set: the default; saved blank means none
+            s.ExcludePrefix = s.ExcludePrefix.Trim();
+            s.CompanyPrefix = (s.CompanyPrefix ?? "").Trim();
             return s;
         }
 

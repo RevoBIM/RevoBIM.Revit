@@ -262,8 +262,8 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="110"/>
                             <ColumnDefinition Width="66"/>
-                            <ColumnDefinition Width="150"/>
-                            <ColumnDefinition Width="90"/>
+                            <ColumnDefinition Width="180"/>
+                            <ColumnDefinition Width="80"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="Category" FontSize="12" Foreground="{DynamicResource bMuted}"/>
                         <TextBlock Grid.Column="1" Text="Family in the model" FontSize="12" Foreground="{DynamicResource bMuted}"/>
