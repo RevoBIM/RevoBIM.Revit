@@ -892,25 +892,31 @@ namespace RevoBIM.Tools.ProSheets
         {
             try
             {
-                var lines = new List<string>();
-                foreach (string line in BundleHeader.Split('\n'))
-                    lines.Add("# " + line);
-                foreach (string name in templates.Keys.OrderBy(n => n.ToLowerInvariant(), StringComparer.Ordinal))
-                {
-                    var values = templates[name];
-                    lines.Add("");
-                    lines.Add(string.Format("{0}{1}", BundleMarker, name));
-                    foreach (string key in values.Keys.OrderBy(k => k, StringComparer.Ordinal))
-                        lines.Add(string.Format("{0}={1}", key, Encode(values[key])));
-                }
-                string body = string.Join("\n", lines) + "\n";
-                File.WriteAllBytes(path, Utf8NoBom.GetBytes(body));
+                File.WriteAllBytes(path, Utf8NoBom.GetBytes(BundleText(templates)));
                 return true;
             }
             catch (Exception)
             {
                 return false;
             }
+        }
+
+        /// <summary>{name: values} as bundle text: a bundle file's body, and what
+        /// the model stores for its project templates (1.60.0).</summary>
+        public static string BundleText(IDictionary<string, Dictionary<string, string>> templates)
+        {
+            var lines = new List<string>();
+            foreach (string line in BundleHeader.Split('\n'))
+                lines.Add("# " + line);
+            foreach (string name in templates.Keys.OrderBy(n => n.ToLowerInvariant(), StringComparer.Ordinal))
+            {
+                var values = templates[name] ?? new Dictionary<string, string>(StringComparer.Ordinal);
+                lines.Add("");
+                lines.Add(string.Format("{0}{1}", BundleMarker, name));
+                foreach (string key in values.Keys.OrderBy(k => k, StringComparer.Ordinal))
+                    lines.Add(string.Format("{0}={1}", key, Encode(values[key])));
+            }
+            return string.Join("\n", lines) + "\n";
         }
 
         /// <summary>
@@ -926,8 +932,21 @@ namespace RevoBIM.Tools.ProSheets
             {
                 if (string.IsNullOrEmpty(path) || !File.Exists(path))
                     return found;
-                string text = ReadText(path);
+                return ParseBundle(ReadText(path),
+                                   SafeName(PsPaths.OsPathSplitExt(PsPaths.OsPathBaseName(path)).Root, "Imported"));
+            }
+            catch (Exception) { }
+            return found;
+        }
 
+        /// <summary>Bundle text back as {name: values}; keys before any @template
+        /// line become one template called looseName. Never throws.</summary>
+        public static Dictionary<string, Dictionary<string, string>> ParseBundle(string text, string looseName = "Imported")
+        {
+            var found = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+            try
+            {
+                text = text ?? "";
                 string current = null;
                 var loose = new Dictionary<string, string>(StringComparer.Ordinal);
                 foreach (string raw in text.Replace("\r\n", "\n").Split('\n'))
@@ -952,10 +971,7 @@ namespace RevoBIM.Tools.ProSheets
                 }
 
                 if (found.Count == 0 && loose.Count > 0)
-                {
-                    string name = SafeName(PsPaths.OsPathSplitExt(PsPaths.OsPathBaseName(path)).Root, "Imported");
-                    found[name] = loose;
-                }
+                    found[looseName ?? "Imported"] = loose;
             }
             catch (Exception) { }
             return found;
@@ -1019,6 +1035,22 @@ namespace RevoBIM.Tools.ProSheets
                 foreach (var entry in ReadStore(ProfilePath(doc, name)))
                     values[entry.Key] = entry.Value;
             }
+            return values;
+        }
+
+        /// <summary>Only what the saved file holds, no defaults merged (1.60.0): what
+        /// a project template is compared with. Empty when there is no such file.</summary>
+        public static Dictionary<string, string> ReadProfileRaw(Document doc, string name)
+        {
+            var values = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (string.IsNullOrEmpty(name))
+                return values;
+            try
+            {
+                foreach (var entry in ReadStore(ProfilePath(doc, name)))
+                    values[entry.Key] = entry.Value;
+            }
+            catch (Exception) { }
             return values;
         }
 

@@ -136,7 +136,7 @@ namespace RevoBIM.UI.ProSheets
             int total = win.FileCount(jobs, formats);
             Log(string.Format(Inv, "{0} sheet(s), formats {1}, {2} file(s), root {3}, template \"{4}\"",
                               jobs.Count, string.Join("+", formats), total, root,
-                              win.Settings.Text("last_profile")));
+                              PsUi.ComboText(win.C<ComboBox>("ProfileCombo"), PsWindow.NoTemplate)));
 
             win.HuntedFolder = "";
             try

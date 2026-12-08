@@ -433,7 +433,15 @@ namespace RevoBIM.UI.ProSheets
                 string name = "";
                 if (Settings.Flag("remember_last_profile", true))
                     name = Settings.Text("last_profile");
+                // The project's own templates come in from the model first, and its
+                // default wins over the last one used on this computer (1.60.0).
+                string projectDefault = SyncProjectTemplates();
+                if (!string.IsNullOrEmpty(projectDefault))
+                    name = projectDefault;
                 List<string> available = PsConfig.ProfileNames(Doc);
+                TemplateLog(string.Format("load: picked=\"{0}\" ({1}) available=[{2}]", name,
+                                          !string.IsNullOrEmpty(projectDefault) ? "project default" : "last used here",
+                                          string.Join(", ", available)));
                 if (!string.IsNullOrEmpty(name) && available.Contains(name))
                 {
                     Profile = PsConfig.LoadProfile(Doc, name);
@@ -455,6 +463,10 @@ namespace RevoBIM.UI.ProSheets
                 if (RestoreSort())
                     BuildColumns();
                 Ready = true;
+                if (!string.IsNullOrEmpty(projectDefault) && available.Contains(projectDefault))
+                    Say(string.Format("Project default template \"{0}\" loaded. {1}", projectDefault, ProjectSyncNote).Trim());
+                else if (!string.IsNullOrEmpty(ProjectSyncNote))
+                    Say(ProjectSyncNote);
             }
 
             internal void ProfileChanged(object sender, SelectionChangedEventArgs args)
@@ -962,7 +974,8 @@ namespace RevoBIM.UI.ProSheets
                     FillProfiles(selected: name);
                     Settings.Set("last_profile", name);
                     Settings.Save();
-                    Say("Template \"" + name + "\" saved against this project.");
+                    Say("Template \"" + name + "\" saved on this computer for this project. " +
+                        "Templates manager puts it in the model for everyone." + ProjectNote(name, profile));
                 }
                 else
                 {
@@ -982,7 +995,7 @@ namespace RevoBIM.UI.ProSheets
                 if (PsConfig.SaveProfile(Doc, name, profile))
                 {
                     Profile = profile;
-                    Say("Template \"" + name + "\" updated.");
+                    Say("Template \"" + name + "\" updated on this computer." + ProjectNote(name, profile));
                 }
                 else
                 {
@@ -1005,7 +1018,10 @@ namespace RevoBIM.UI.ProSheets
                     return;
                 PsConfig.DeleteProfile(Doc, name);
                 FillProfiles();
-                Say("Template \"" + name + "\" deleted.");
+                bool inProject = ProjectTemplates != null && ProjectTemplates.Templates.ContainsKey(name);
+                Say("Template \"" + name + "\" deleted from this computer." +
+                    (inProject ? " It is still in the project, so it comes back when Pro Sheets next opens: " +
+                                 "delete it from the project in the Templates manager." : ""));
             }
 
             // ==================================================================

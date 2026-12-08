@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.89.0</Version>
+    <Version>0.90.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -309,6 +309,11 @@
     <Page Remove="UI\FamilyHarvester\Layouts\**" />
     <None Remove="UI\FamilyHarvester\Layouts\**" />
     <EmbeddedResource Include="UI\FamilyHarvester\Layouts\*.xaml" LogicalName="RevoBIM.UI.FamilyHarvester.Layouts.%(Filename)%(Extension)" />
+    <!-- Family Catalogue layout: one window for the Revit tool and the standalone app (RevoBIM.Catalogue\ embeds the same file under
+         the same name), loaded at runtime by UI\FamilyCatalogue\FcTheme.cs. Embedded as RevoBIM.UI.FamilyCatalogue.Layouts.<file>. -->
+    <Page Remove="UI\FamilyCatalogue\Layouts\**" />
+    <None Remove="UI\FamilyCatalogue\Layouts\**" />
+    <EmbeddedResource Include="UI\FamilyCatalogue\Layouts\*.xaml" LogicalName="RevoBIM.UI.FamilyCatalogue.Layouts.%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- Circuit Manager layouts: the pyRevit XAML verbatim, loaded at runtime by Helpers\RevoChrome.cs.
        Embedded as RevoBIM.UI.CircuitManager.Layouts.<file>. -->

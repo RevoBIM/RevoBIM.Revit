@@ -543,7 +543,7 @@ namespace RevoBIM.UI.ProSheets
                 "MainTabs", "ThemeChip", "SetupButton", "ProfileCombo",
                 "ProfileNewButton",
                 "ProfileSaveButton", "ProfileDeleteButton",
-                "ProfileImportButton", "ProfileExportButton", "StatusText",
+                "ProfileImportButton", "ProfileExportButton", "TemplatesManagerButton", "StatusText",
                 "Progress", "BackButton", "NextButton", "ExportButton",
                 "CancelExportButton", "ExpressExportButton", "FooterButtons",
                 "FooterDock",

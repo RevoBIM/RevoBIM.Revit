@@ -379,6 +379,7 @@ namespace RevoBIM.UI.ProSheets
                     ("ProfileDeleteButton", DeleteProfile),
                     ("ProfileImportButton", ImportTemplates),
                     ("ProfileExportButton", ExportTemplates),
+                    ("TemplatesManagerButton", OpenTemplatesManager),
                     ("SelectAllButton", (s, a) => SetAll(true)),
                     ("SelectNoneButton", (s, a) => SetAll(false)),
                     ("InvertButton", (s, a) => Invert()),
