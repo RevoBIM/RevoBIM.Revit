@@ -303,6 +303,8 @@ namespace RevoBIM.UI.FamilyCatalogue
             Get<FrameworkElement>("pnlCrumb").Visibility = page == FcPage.Home ? Visibility.Collapsed : Visibility.Visible;
             Get<FrameworkElement>("lstTiles").Visibility = page == FcPage.Tiles ? Visibility.Visible : Visibility.Collapsed;
             list.Visibility = page == FcPage.Families ? Visibility.Visible : Visibility.Collapsed;
+            // sort and size belong to a page of families; the other pages stay clean
+            Get<FrameworkElement>("pnlSortSize").Visibility = page == FcPage.Families ? Visibility.Visible : Visibility.Collapsed;
 
             if (page == FcPage.Home) BuildHome();
             else

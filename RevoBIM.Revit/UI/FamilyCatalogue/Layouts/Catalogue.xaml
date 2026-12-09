@@ -662,6 +662,15 @@
                             Margin="0,2,2,2" Visibility="Collapsed" ToolTip="Clear the search"/>
                 </Grid>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="18,0,0,0">
+                    <Button x:Name="btnApp" Style="{StaticResource Btn}" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="Collapsed" WindowChrome.IsHitTestVisibleInChrome="True"
+                            ToolTip="Open the RevoBIM Family Catalogue app, where the library is organised: groups, tags, descriptions and hidden families"
+                            Content="Organise library..."/>
+                    <!-- where you are: back, forward, read again, and the settings -->
+                    <Button x:Name="btnNavBack" Style="{StaticResource BtnIcon}" Content="&#xE72B;" FontSize="14" Width="40" ToolTip="Back to the page before (Alt+Left, Backspace, or the mouse's back button)"/>
+                    <Button x:Name="btnNavForward" Style="{StaticResource BtnIcon}" Content="&#xE72A;" FontSize="14" Width="40" ToolTip="Forward again (Alt+Right, or the mouse's forward button)"/>
+                    <Button x:Name="btnRefresh" Style="{StaticResource BtnIcon}" Content="&#xE72C;" FontSize="14" Width="40" ToolTip="Read the library again (F5)"/>
+                    <Button x:Name="btnSettings" Style="{StaticResource BtnIcon}" Content="&#xE713;" FontSize="15" Width="40" ToolTip="Settings: the libraries, their names, descriptions, logos, the default and the order"/>
+                    <Border Width="1" Margin="8,12,8,12" Background="{DynamicResource bEdge}"/>
                     <Button x:Name="btnTheme" Style="{StaticResource BtnIcon}" Content="&#xE793;" FontSize="14" ToolTip="Dark or light"/>
                     <Button x:Name="btnMin" Style="{StaticResource BtnIcon}" Content="&#xE921;" FontSize="10"/>
                     <Button x:Name="btnMax" Style="{StaticResource BtnIcon}" Content="&#xE922;" FontSize="10"/>
@@ -670,43 +679,8 @@
             </Grid>
         </Border>
 
-        <!-- toolbar: back, forward, refresh and settings on the left, how the list is shown on the right -->
-        <Border Grid.Row="1" Padding="12,8">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal">
-                    <Button x:Name="btnNavBack" Style="{StaticResource Btn}" Padding="9,5" ToolTip="Back to the page before (Alt+Left, Backspace, or the mouse's back button)">
-                        <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="12" Margin="0,2,0,1"/>
-                    </Button>
-                    <Button x:Name="btnNavForward" Style="{StaticResource Btn}" Padding="9,5" Margin="4,0,0,0" ToolTip="Forward again (Alt+Right, or the mouse's forward button)">
-                        <TextBlock Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="12" Margin="0,2,0,1"/>
-                    </Button>
-                    <Button x:Name="btnRefresh" Style="{StaticResource Btn}" Margin="10,0,0,0" ToolTip="Read the library again (F5)">
-                        <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" Margin="0,2,0,1"/>
-                    </Button>
-                    <Button x:Name="btnSettings" Style="{StaticResource Btn}" Margin="6,0,0,0" ToolTip="Libraries: add a repository, name it, give it a logo, choose the default and the order">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,1,7,0"/>
-                            <TextBlock Text="Settings"/>
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal">
-                    <Button x:Name="btnApp" Style="{StaticResource Btn}" Margin="0,0,14,0" Visibility="Collapsed"
-                            ToolTip="Open the RevoBIM Family Catalogue app, where the library is organised: groups, tags, descriptions and hidden families"
-                            Content="Organise library..."/>
-                    <TextBlock Text="Sort" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                    <Button x:Name="btnSort" Style="{StaticResource Btn}" MinWidth="128" HorizontalContentAlignment="Left"/>
-                    <TextBlock Text="Size" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center" Margin="16,0,7,0"/>
-                    <Slider x:Name="slSize" Width="110" Minimum="110" Maximum="320" VerticalAlignment="Center" IsMoveToPointEnabled="True" Focusable="False" ToolTip="Size of the pictures. Ctrl + mouse wheel over the families does the same, and goes on into the list when the cards are at their smallest."/>
-                    <Button x:Name="btnView" Style="{StaticResource Btn}" Margin="14,0,0,0" MinWidth="64" ToolTip="A grid of cards, or a list"/>
-                </StackPanel>
-            </Grid>
-        </Border>
+        <!-- a little air under the bar; what was a toolbar here is in the bar (navigation, settings) and on the path line (sort, size, view) -->
+        <Border Grid.Row="1" Height="10"/>
 
         <Grid Grid.Row="2" Margin="12,0,12,8">
             <Grid.ColumnDefinitions>
@@ -760,16 +734,27 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-                <Grid x:Name="pnlCrumb" Margin="6,0,6,6">
+                <Grid x:Name="pnlCrumb" Margin="6,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <Path x:Name="icoPath" Grid.Column="1" Width="20" Height="20" Stretch="Uniform" Margin="0,0,9,0" VerticalAlignment="Center"/>
                     <TextBlock x:Name="tbPath" Grid.Column="2" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                     <TextBlock x:Name="tbCount" Grid.Column="3" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                    <!-- how the page is shown: sort and size on a page of families only, grid or list on a page of categories too -->
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="18,0,0,0" MinHeight="30">
+                        <StackPanel x:Name="pnlSortSize" Orientation="Horizontal">
+                            <TextBlock Text="Sort" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                            <Button x:Name="btnSort" Style="{StaticResource Btn}" MinWidth="128" HorizontalContentAlignment="Left"/>
+                            <TextBlock Text="Size" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center" Margin="16,0,7,0"/>
+                            <Slider x:Name="slSize" Width="110" Minimum="110" Maximum="320" VerticalAlignment="Center" IsMoveToPointEnabled="True" Focusable="False" ToolTip="Size of the pictures. Ctrl + mouse wheel over the families does the same, and goes on into the list when the cards are at their smallest."/>
+                        </StackPanel>
+                        <Button x:Name="btnView" Style="{StaticResource Btn}" Margin="14,0,0,0" MinWidth="64" ToolTip="A grid of cards, or a list"/>
+                    </StackPanel>
                 </Grid>
                 <ListBox x:Name="list" Grid.Row="1" SelectionMode="Extended"/>
                 <!-- a discipline's page: All Families, then its categories -->

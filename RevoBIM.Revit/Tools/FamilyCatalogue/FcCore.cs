@@ -17,7 +17,7 @@ namespace RevoBIM.Tools.FamilyCatalogue
     /// </summary>
     public static class FcCore
     {
-        public const string Version = "1.5.0";
+        public const string Version = "1.5.1";
         public const string ToolName = "Family Catalogue";
         public const string Ungrouped = "Ungrouped";
         public const string NoDiscipline = "Unassigned";
