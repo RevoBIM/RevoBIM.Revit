@@ -810,8 +810,22 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="14,14,12,14">
                         <Grid Height="220">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
                             <Border Background="{DynamicResource bThumb}" CornerRadius="6"/>
                             <Image x:Name="imgDetail" Stretch="Uniform" Margin="8" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            <!-- the family's symbology: the 2D images of its first few types, when Family Harvester made them -->
+                            <ItemsControl x:Name="lstSymbols" Grid.Column="1" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="White" CornerRadius="4" Padding="2" Margin="0,2" ToolTip="{Binding Name}">
+                                            <Image Source="{Binding Image}" Width="46" Height="46" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </Grid>
                         <TextBlock x:Name="tbDName" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,12,0,2"/>
                         <TextBlock x:Name="tbDSub" Foreground="{DynamicResource bMuted}" TextWrapping="Wrap"/>
@@ -829,11 +843,22 @@
                         <StackPanel x:Name="pnlManage" Visibility="Collapsed">
                             <TextBlock Text="GROUP" Style="{StaticResource Caption}"/>
                             <Button x:Name="btnGroup" Style="{StaticResource Btn}" HorizontalContentAlignment="Left" Padding="9,6"/>
+                            <!-- tags and description: folded away until asked for -->
+                            <Button x:Name="btnMore" Style="{StaticResource Btn}" HorizontalContentAlignment="Stretch" Padding="9,6" Margin="0,8,0,0"
+                                    ToolTip="Show or hide the family's tags and description">
+                                <Grid>
+                                    <TextBlock x:Name="tbMore" Text="Tags and description"/>
+                                    <TextBlock x:Name="icoMore" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="10" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource bMuted}"/>
+                                </Grid>
+                            </Button>
+                            <StackPanel x:Name="pnlMore" Visibility="Collapsed">
                             <TextBlock x:Name="tbTagsCaption" Text="TAGS" Style="{StaticResource Caption}"/>
                             <TextBox x:Name="tbTags" ToolTip="Separate tags with commas. Enter saves. Tags are searched with everything else."/>
                             <TextBlock Text="DESCRIPTION" Style="{StaticResource Caption}"/>
                             <TextBox x:Name="tbDescription" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="56" MaxHeight="140"
                                      VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" ToolTip="Saved when you click away"/>
+                            </StackPanel>
                             <CheckBox x:Name="cbHidden" Margin="0,12,0,0" Content="Hide from the Revit window"
                                       ToolTip="The family stays in the repository and in this app, but is not offered for loading in Revit"/>
                         </StackPanel>

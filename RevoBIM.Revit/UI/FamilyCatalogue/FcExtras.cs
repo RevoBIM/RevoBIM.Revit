@@ -572,20 +572,29 @@ namespace RevoBIM.UI.FamilyCatalogue
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            body.Child = root;
+            // the parameters on the left; on the right a bar, "Family types", that slides the family's types out
+            var outer = new Grid();
+            outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            outer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            outer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            outer.Children.Add(root);
+            body.Child = outer;
 
             var head = new StackPanel();
             TextBlock name = FcChrome.Text(type, null, 17, true);
             name.FontWeight = FontWeights.Bold;
             head.Children.Add(name);
             head.Children.Add(FcChrome.Text(family, "bMuted"));
-            if (symbol != null)
+            Image image = null;
+            Border plate = null;
+            if (record != null)
             {
                 // the type's 2D symbol, large, on a white plate; Ctrl + wheel anywhere in the window sizes it
-                var image = new Image { Source = symbol, Stretch = Stretch.Uniform, Width = SymbolSize, Height = SymbolSize };
+                image = new Image { Source = symbol, Stretch = Stretch.Uniform, Width = SymbolSize, Height = SymbolSize };
                 RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
-                var plate = new Border
+                plate = new Border
                 {
+                    Visibility = symbol == null ? Visibility.Collapsed : Visibility.Visible,
                     Background = Brushes.White, CornerRadius = new CornerRadius(6), Padding = new Thickness(6), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = image,
                     ToolTip = "The type's 2D symbol. Hold Ctrl and roll the mouse wheel to make it larger or smaller",
                 };
@@ -655,6 +664,90 @@ namespace RevoBIM.UI.FamilyCatalogue
             };
             fill();
 
+            // ---- the Family types bar: shut to start with; a press slides the list of types out to the right ----
+            List<string> all = record != null && record.Types != null && record.Types.Count > 0
+                ? record.Types.ToList() : facts.Types.Select(x => x.Name).Where(x => !string.IsNullOrEmpty(x)).ToList();
+            if (all.Count > 0)
+            {
+                const double ListWidth = 270;
+                var listPanel = new StackPanel { Margin = new Thickness(8, 14, 8, 10) };
+                string shown = type;
+                Action<string> pick = null;
+                Action paint = () =>
+                {
+                    FillTypes(listPanel, win, owner, family, fullPath, all, record, pick);
+                    foreach (Button b in listPanel.Children.OfType<Button>())
+                        if (string.Equals(b.Tag as string, shown, StringComparison.OrdinalIgnoreCase))
+                        {
+                            b.FontWeight = FontWeights.Bold;
+                            b.SetResourceReference(Control.BorderBrushProperty, "bBlue");
+                        }
+                };
+                pick = t =>
+                {
+                    shown = t;
+                    found = facts.Find(t) ?? (facts.Types.Count == 1 ? facts.Types[0] : null);
+                    ofType = found == null ? new List<RfaParam>() : found.Parameters.OrderBy(p => p.Name, cmp).ToList();
+                    name.Text = t;
+                    if (plate != null)
+                    {
+                        ImageSource picture = FcThumbs.TypeImage(FcThumbs.RootOf(fullPath, record), record.Id, t);
+                        image.Source = picture;
+                        plate.Visibility = picture == null ? Visibility.Collapsed : Visibility.Visible;
+                    }
+                    fill();
+                    paint();
+                };
+                paint();
+
+                var inner = new Grid { Width = ListWidth, HorizontalAlignment = HorizontalAlignment.Left };
+                inner.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                inner.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                TextBlock listCaption = FcChrome.Caption("FAMILY TYPES (" + all.Count + ")");
+                listCaption.Margin = new Thickness(10, 14, 0, 0);
+                inner.Children.Add(listCaption);
+                var listScroll = new ScrollViewer { Content = listPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+                Grid.SetRow(listScroll, 1);
+                inner.Children.Add(listScroll);
+                var slide = new Border { Width = 0, ClipToBounds = true, Child = inner };
+                Grid.SetColumn(slide, 2);
+                outer.Children.Add(slide);
+
+                var chevron = new TextBlock { Text = "\uE76C", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 12, 0, 10) };
+                chevron.SetResourceReference(TextBlock.ForegroundProperty, "bMuted");
+                var label = new TextBlock { Text = "FAMILY TYPES", FontSize = 11.5, FontWeight = FontWeights.SemiBold, LayoutTransform = new RotateTransform(90), HorizontalAlignment = HorizontalAlignment.Center };
+                var barStack = new StackPanel();
+                barStack.Children.Add(chevron);
+                barStack.Children.Add(label);
+                var bar = new Border
+                {
+                    Width = 30, BorderThickness = new Thickness(1, 0, 0, 0), Cursor = Cursors.Hand, Child = barStack,
+                    ToolTip = "Family types: show or hide the list of this family's types. Click a type to see its parameters",
+                };
+                bar.SetResourceReference(Border.BackgroundProperty, "bCard");
+                bar.SetResourceReference(Border.BorderBrushProperty, "bEdge");
+                bar.MouseEnter += (a, e) => bar.SetResourceReference(Border.BackgroundProperty, "bHover");
+                bar.MouseLeave += (a, e) => bar.SetResourceReference(Border.BackgroundProperty, "bCard");
+                Grid.SetColumn(bar, 1);
+                outer.Children.Add(bar);
+
+                bool open = false;
+                bar.MouseLeftButtonUp += (a, e) =>
+                {
+                    open = !open;
+                    chevron.Text = open ? "\uE76B" : "\uE76C";
+                    var time = TimeSpan.FromMilliseconds(220);
+                    var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+                    slide.BeginAnimation(FrameworkElement.WidthProperty, new System.Windows.Media.Animation.DoubleAnimation(open ? ListWidth : 0, time) { EasingFunction = ease });
+                    // the window grows to the right by the same amount, and shrinks back
+                    double target = Math.Max(win.MinWidth, win.ActualWidth + (open ? ListWidth : -ListWidth));
+                    var grow = new System.Windows.Media.Animation.DoubleAnimation(win.ActualWidth, target, time) { EasingFunction = ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
+                    grow.Completed += (x, y) => win.Width = target;
+                    win.BeginAnimation(FrameworkElement.WidthProperty, grow);
+                    e.Handled = true;
+                };
+            }
+
             var foot = new Grid { Margin = new Thickness(0, 12, 0, 0) };
             TextBlock source = FcChrome.Text("Read from the family file, as it was published.", "bMuted", 11.5);
             source.VerticalAlignment = VerticalAlignment.Center;
@@ -714,7 +807,7 @@ namespace RevoBIM.UI.FamilyCatalogue
         /// The types of a family as buttons, one a line; a click opens that type's parameters. With the family's record,
         /// each type that has a 2D image (Family Harvester's) shows it to the left of its name.
         /// </summary>
-        public static void FillTypes(Panel into, Window win, FcOwner owner, string family, string fullPath, IList<string> types, FamilyRecord record = null)
+        public static void FillTypes(Panel into, Window win, FcOwner owner, string family, string fullPath, IList<string> types, FamilyRecord record = null, Action<string> onPick = null)
         {
             into.Children.Clear();
             string root = FcThumbs.RootOf(fullPath, record);
@@ -730,7 +823,8 @@ namespace RevoBIM.UI.FamilyCatalogue
                     ToolTip = type + "\nClick for this type's parameters and their values",
                 };
                 b.Style = win.TryFindResource("Btn") as Style;
-                b.Click += (x, y) => Show(owner, family, fullPath, type, record);
+                b.Tag = type;
+                b.Click += (x, y) => { if (onPick != null) onPick(type); else Show(owner, family, fullPath, type, record); };
                 into.Children.Add(b);
             }
         }

@@ -234,6 +234,14 @@ namespace RevoBIM.UI.FamilyCatalogue
             var dock = Get<Button>("btnDock");
             dock.Visibility = host.OpenDock != null ? Visibility.Visible : Visibility.Collapsed;
             dock.Click += (a, b) => host.OpenDock?.Invoke();
+            // tags and description sit behind one button, shut to start with
+            Get<Button>("btnMore").Click += (a, e) =>
+            {
+                var more = Get<StackPanel>("pnlMore");
+                bool show = more.Visibility != Visibility.Visible;
+                more.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                Get<TextBlock>("icoMore").Text = show ? "\uE70D" : "\uE76C";
+            };
             // a type is a button: a click shows that type's parameters and their values, read from the family file
             Get<ItemsControl>("lstTypes").AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, new RoutedEventHandler((a, e) =>
             {
@@ -918,7 +926,13 @@ namespace RevoBIM.UI.FamilyCatalogue
                     description.Visibility = host.Manage || string.IsNullOrWhiteSpace(r.Description) ? Visibility.Collapsed : Visibility.Visible;
                     List<string> types = r.Types ?? new List<string>();
                     Get<TextBlock>("tbTypesCaption").Text = "TYPES (" + types.Count + ")";
-                    Get<ItemsControl>("lstTypes").ItemsSource = FcTypeRow.Of(r, one.FullPath);   // each with its 2D image, when the Harvester made one
+                    List<FcTypeRow> typeRows = FcTypeRow.Of(r, one.FullPath);
+                    Get<ItemsControl>("lstTypes").ItemsSource = typeRows;   // each with its 2D image, when the Harvester made one
+                    // beside the picture: up to four of those images, the family's symbology at a glance
+                    List<FcTypeRow> symbols = typeRows.Where(x => x.Image != null).Take(4).ToList();
+                    var strip = Get<ItemsControl>("lstSymbols");
+                    strip.ItemsSource = symbols;
+                    strip.Visibility = symbols.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
                 }
                 else
                 {
