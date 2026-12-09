@@ -262,7 +262,7 @@ namespace RevoBIM.Tools.FamilyHarvester
             ReloadThumbnailSettings();
             FtSettings s = HarvestSettings();
             FhvCore.Log("--- run start: staging " + staging + " | thumbnail view '" + s.ViewName + "' 3D " + s.D3View + " / " + s.D3Style + " / " + s.D3Detail
-                        + " gradient=" + s.Gradient + " | parameters " + s.ParamCreator + ", " + s.ParamRevision + ", " + s.ParamDate);
+                        + " gradient=" + s.Gradient + " | 2D type images " + (Settings.NoTypeImages ? "off" : "on") + " | parameters " + s.ParamCreator + ", " + s.ParamRevision + ", " + s.ParamDate);
             WhiteCanvas(); // last: nothing after it can throw and leave the canvas changed
         }
 
@@ -375,6 +375,7 @@ namespace RevoBIM.Tools.FamilyHarvester
                         item.ExistingSizeBytes = new FileInfo(full).Length;
                         item.Result = Record(item, full);
                         PublishThumb(item, staged + ".png");
+                        PublishTypeImages(item, staged + TypeImageSuffix);
                         try { File.Delete(staged); } catch (Exception) { /* the staging folder goes at the end anyway */ }
                         break;
 
@@ -382,6 +383,8 @@ namespace RevoBIM.Tools.FamilyHarvester
                         FileOps.Delete(full);
                         string gone = PathRules.ThumbPathFor(item.Previous?.Id);
                         if (gone != null) FileOps.Delete(Path.Combine(Settings.RepositoryPath, gone));
+                        string goneTypes = PathRules.TypeImageFolder(item.Previous?.Id);
+                        if (goneTypes != null) FileOps.TryDeleteFolder(Path.Combine(Settings.RepositoryPath, goneTypes));
                         break;
                 }
                 item.Status = ItemStatus.Done;
@@ -422,6 +425,21 @@ namespace RevoBIM.Tools.FamilyHarvester
                     item.Notes.Add("thumbnail not prepared: " + err.Message);
                 }
                 if (previewId == null) item.Notes.Add("no thumbnail view; Revit's default preview kept");
+
+                // A 2D plan image of every type, set as its Type Image. Before the save, so the family file carries them.
+                if (!Settings.NoTypeImages)
+                {
+                    try
+                    {
+                        FhvTypeImages.Run(fd, staged + TypeImageSuffix, family.Name, HarvestSettings(), item.Notes);
+                    }
+                    catch (Exception err)
+                    {
+                        // a family that cannot take type images is still published
+                        FtCore.Swallowed("harvester.type_images", err);
+                        item.Notes.Add("no 2D type images: " + err.Message);
+                    }
+                }
                 FtRevit.SaveWithPreview(fd, staged, previewId, true);
 
                 // The catalogue's own image, from the same view. After the save, so a failure here cannot cost the family.
@@ -478,6 +496,63 @@ namespace RevoBIM.Tools.FamilyHarvester
             finally
             {
                 try { File.Delete(stagedPng); } catch (Exception) { /* the staging folder goes at the end anyway */ }
+            }
+        }
+
+        /// <summary>The staging folder of a family's type images sits beside its staged file under this suffix.</summary>
+        private const string TypeImageSuffix = ".types";
+
+        /// <summary>
+        /// The family's 2D type images into the repository as _catalogue\types\&lt;Id&gt;\&lt;type&gt;.png. What was there before goes
+        /// first: a type renamed or removed, or images switched off, must not leave an old picture behind.
+        /// </summary>
+        private void PublishTypeImages(PlanItem item, string stagedFolder)
+        {
+            string relative = PathRules.TypeImageFolder(item.Result?.Id);
+            if (relative == null) return;
+            string full = Path.Combine(Settings.RepositoryPath, relative);
+            try
+            {
+                string[] fresh = Directory.Exists(stagedFolder) ? Directory.GetFiles(stagedFolder, "*.png") : new string[0];
+                var keep = new HashSet<string>(fresh.Select(Path.GetFileName), StringComparer.OrdinalIgnoreCase);
+                if (Directory.Exists(full))
+                    foreach (string old in Directory.GetFiles(full, "*.png"))
+                        if (!keep.Contains(Path.GetFileName(old))) FileOps.Delete(old);
+                foreach (string file in fresh) FileOps.CopyInto(file, Path.Combine(full, Path.GetFileName(file)));
+                if (fresh.Length > 0) FhvCore.Log("type images: " + fresh.Length + " into " + relative);
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("harvester.publish_type_images", err);
+                item.Notes.Add("2D type images not copied: " + err.Message);
+            }
+            finally
+            {
+                FileOps.TryDeleteFolder(stagedFolder);
+            }
+        }
+
+        /// <summary>Type image folders of families that are no longer in the manifest.</summary>
+        private static void PruneTypeImages(string repo, Manifest manifest)
+        {
+            try
+            {
+                string folder = Path.Combine(repo, PathRules.TypeImageRoot());
+                if (!Directory.Exists(folder)) return;
+                var keep = new HashSet<string>(manifest.Families.Where(f => !string.IsNullOrEmpty(f.Id)).Select(f => PathRules.SafeName(f.Id)),
+                                               StringComparer.OrdinalIgnoreCase);
+                int removed = 0;
+                foreach (string dir in Directory.GetDirectories(folder))
+                {
+                    if (keep.Contains(Path.GetFileName(dir))) continue;
+                    foreach (string file in Directory.GetFiles(dir, "*.png")) FileOps.Delete(file);
+                    removed++;
+                }
+                if (removed > 0) FhvCore.Log("type image folders emptied (family gone): " + removed);
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("harvester.prune_type_images", err);
             }
         }
 
@@ -558,6 +633,7 @@ namespace RevoBIM.Tools.FamilyHarvester
 
                 ManifestStore.Save(repo, manifest);
                 PruneThumbs(repo, manifest);
+                PruneTypeImages(repo, manifest);
                 FileOps.RemoveEmptyFolders(repo);
 
                 string summary = Summary(stopped);

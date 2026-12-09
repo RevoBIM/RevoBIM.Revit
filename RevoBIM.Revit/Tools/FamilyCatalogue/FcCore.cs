@@ -17,7 +17,7 @@ namespace RevoBIM.Tools.FamilyCatalogue
     /// </summary>
     public static class FcCore
     {
-        public const string Version = "1.6.1";
+        public const string Version = "1.7.0";
         public const string ToolName = "Family Catalogue";
         public const string Ungrouped = "Ungrouped";
         public const string NoDiscipline = "Unassigned";
@@ -207,6 +207,29 @@ namespace RevoBIM.Tools.FamilyCatalogue
             return first;
         }
 
+        /// <summary>The local file for a link to a file: in the first workspace that has it, else where it would be in this user's. Null when not a link.</summary>
+        public static string ToLocalFile(string link, IEnumerable<string> workspaces = null)
+        {
+            string rest = Strip(link);
+            if (rest == null) return null;
+            rest = rest.Replace('/', '\\').Trim('\\');
+            string first = null;
+            foreach (string workspace in workspaces ?? Workspaces())
+            {
+                string candidate = Path.Combine(workspace, Connector, rest);
+                if (first == null) first = candidate;
+                try
+                {
+                    if (File.Exists(candidate)) return candidate;
+                }
+                catch (Exception)
+                {
+                    // an unreadable workspace: try the next
+                }
+            }
+            return first;
+        }
+
         /// <summary>
         /// Where a folder picker starts when the user is about to choose a repository: the Desktop Connector folder that
         /// holds the accounts (workspace\ACCDocs), else the workspace, else nothing.
@@ -238,7 +261,7 @@ namespace RevoBIM.Tools.FamilyCatalogue
     }
 
     /// <summary>
-    /// A library: a repository folder under the name the user gave it, with the logo they attached. Kept in the user's
+    /// A library: a repository folder under the name the user gave it, with the logo they attached (also written into the library's manifest, so the next user to add it has it). Kept in the user's
     /// settings, in the order they are listed.
     /// </summary>
     [DataContract]
@@ -252,11 +275,84 @@ namespace RevoBIM.Tools.FamilyCatalogue
         /// <summary>The logo: a file name in FcCore.LogoDir() (a copy of the picture the user chose), or a full path.</summary>
         [DataMember] public string Logo { get; set; }
 
-        /// <summary>The logo's file, or null when the library has none.</summary>
+        private bool sharedRead;
+        private string sharedLogo;
+
+        /// <summary>The logo's file: the user's own picture when they attached one, else the library's own (its manifest's); null when there is none.</summary>
         public string LogoFile()
         {
-            if (string.IsNullOrWhiteSpace(Logo)) return null;
+            if (string.IsNullOrWhiteSpace(Logo)) return SharedLogoFile();
             return System.IO.Path.IsPathRooted(Logo) ? Logo : System.IO.Path.Combine(FcCore.LogoDir(), Logo);
+        }
+
+        /// <summary>
+        /// The logo the library carries for everyone (Manifest.LibraryLogo): a picture inside the repository, or a Desktop
+        /// Connector link to one elsewhere in ACC, as the file on this PC. Read once; null when the library has none.
+        /// </summary>
+        public string SharedLogoFile()
+        {
+            if (sharedRead) return sharedLogo;
+            sharedRead = true;
+            sharedLogo = null;
+            try
+            {
+                string repo = AccLink.Resolve(Path);
+                if (!ManifestStore.Exists(repo)) return null;
+                string value = (ManifestStore.Load(repo).LibraryLogo ?? "").Trim();
+                if (value.Length > 0)
+                    sharedLogo = AccLink.IsLink(value) ? AccLink.ToLocalFile(value)
+                        : System.IO.Path.IsPathRooted(value) ? value : System.IO.Path.Combine(repo, value);
+            }
+            catch (Exception err)
+            {
+                FcCore.Log("library logo of '" + Name + "': " + err.Message);
+            }
+            return sharedLogo;
+        }
+
+        /// <summary>The library's own logo is read again the next time it is asked for.</summary>
+        public void ForgetSharedLogo() { sharedRead = false; }
+
+        /// <summary>
+        /// Writes the logo into the library's manifest.json, so every user who adds this library gets it: a picture inside
+        /// the repository is kept as its relative path, one elsewhere in a Desktop Connector workspace as its link (the same
+        /// for every user), and one from anywhere else is copied into the repository's _catalogue folder first. A null
+        /// picture takes the logo off the library. Returns words for the status line. Never throws.
+        /// </summary>
+        public string ShareLogo(string picture)
+        {
+            if (string.IsNullOrWhiteSpace(picture)) picture = null;
+            try
+            {
+                string repo = AccLink.Resolve(Path).TrimEnd('\\', '/');
+                if (!ManifestStore.Exists(repo))
+                    return picture == null ? "" : " The library has no manifest yet (nothing harvested), so the logo is kept on this PC only.";
+                Manifest manifest = ManifestStore.Load(repo);
+                string value = null;
+                if (picture != null)
+                {
+                    string full = System.IO.Path.GetFullPath(picture);
+                    if (full.StartsWith(repo + "\\", StringComparison.OrdinalIgnoreCase)) value = full.Substring(repo.Length + 1);
+                    else value = AccLink.ToLink(full);
+                    if (value == null)
+                    {
+                        value = System.IO.Path.Combine(PathRules.CatalogueFolder, "library_logo" + System.IO.Path.GetExtension(full).ToLowerInvariant());
+                        FileOps.CopyInto(full, System.IO.Path.Combine(repo, value));
+                    }
+                }
+                if (string.IsNullOrEmpty(value) && string.IsNullOrEmpty(manifest.LibraryLogo)) return "";
+                manifest.LibraryLogo = value;
+                ManifestStore.Save(repo, manifest);
+                ForgetSharedLogo();
+                FcCore.Log("library logo of '" + Name + "' written to the manifest: " + (value ?? "(none)"));
+                return value == null ? " It is off the library for everyone."
+                    : " Saved in the library, so everyone who adds it gets this logo (" + value + ").";
+            }
+            catch (Exception err)
+            {
+                FcCore.Log("library logo of '" + Name + "' not written: " + err);
+                return " It could not be saved in the library (" + err.Message + "), so it is on this PC only.";
+            }
         }
     }
 

@@ -45,7 +45,8 @@ namespace RevoBIM.Tools.FamilyHarvester
 
         /// <summary>
         /// The Family Catalogue's own folder at the repository root. The mirror never touches it. It holds one image per
-        /// family, thumbs\&lt;family Id&gt;.png, sharper than the 128 px preview Revit stores inside the family file.
+        /// family, thumbs\&lt;family Id&gt;.png, sharper than the 128 px preview Revit stores inside the family file, the 2D
+        /// image of each of its types (types\), and the library's logo when one was copied in.
         /// </summary>
         public const string CatalogueFolder = "_catalogue";
         public const int ThumbPixels = 256;
@@ -56,6 +57,27 @@ namespace RevoBIM.Tools.FamilyHarvester
         public static string ThumbPathFor(string id)
         {
             return string.IsNullOrEmpty(id) ? null : Path.Combine(ThumbFolder(), SafeName(id) + ".png");
+        }
+
+        /// <summary>
+        /// The 2D plan image of each type of a family: types\&lt;family Id&gt;\&lt;type&gt;.png in the catalogue's folder. The same
+        /// picture is the type's Type Image inside the family file.
+        /// </summary>
+        public const int TypeImagePixels = 256;
+
+        public static string TypeImageRoot() { return Path.Combine(CatalogueFolder, "types"); }
+
+        /// <summary>Relative folder of a family's type images; null for a record without an Id.</summary>
+        public static string TypeImageFolder(string id)
+        {
+            return string.IsNullOrEmpty(id) ? null : Path.Combine(TypeImageRoot(), SafeName(id));
+        }
+
+        /// <summary>Relative path of one type's image; null for a record without an Id.</summary>
+        public static string TypeImagePathFor(string id, string typeName)
+        {
+            string folder = TypeImageFolder(id);
+            return folder == null ? null : Path.Combine(folder, SafeName(typeName) + ".png");
         }
 
         /// <summary>Revit's numbered backups: Family.0001.rfa</summary>

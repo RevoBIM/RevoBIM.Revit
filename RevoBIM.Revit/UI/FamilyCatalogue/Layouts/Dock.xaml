@@ -47,8 +47,42 @@
                         </Setter.Value>
                     </Setter>
                 </DataTrigger>
+                <!-- a discipline heading over its categories: no card, a line under it -->
+                <DataTrigger Binding="{Binding IsGroup}" Value="True">
+                    <Setter Property="Cursor" Value="Hand"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <Border x:Name="bd" Background="Transparent" BorderBrush="{DynamicResource bEdge}" BorderThickness="0,0,0,1" CornerRadius="0"
+                                        Margin="2,10,2,3" Padding="6,5,8,6">
+                                    <ContentPresenter/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="bd" Property="Background" Value="{DynamicResource bHover}"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </DataTrigger>
             </Style.Triggers>
         </Style>
+
+        <DataTemplate x:Key="DockGroup">
+            <Grid Background="Transparent" ToolTip="{Binding Tip}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Path Data="{Binding Icon}" Fill="{Binding IconBrush}" Width="20" Height="20" Stretch="Uniform" Margin="1,0,10,0" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="Bold" FontSize="14.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{Binding CountLabel}" Foreground="{DynamicResource bMuted}" FontSize="12" Margin="8,0,9,0" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="3" Text="{Binding Chevron}" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center"/>
+            </Grid>
+        </DataTemplate>
 
         <DataTemplate x:Key="DockHeader">
             <Grid Background="Transparent" ToolTip="{Binding Tip}">

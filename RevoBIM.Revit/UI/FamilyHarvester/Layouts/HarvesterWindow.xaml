@@ -241,8 +241,12 @@
                     </StackPanel>
                     <CheckBox x:Name="cbShowUnchanged" Grid.Column="1" Content="Show unchanged" VerticalAlignment="Center" Margin="0,0,18,0" IsChecked="True"
                               ToolTip="List the ticked families that are already in the repository as they are in the model. Tick one in the list to overwrite it anyway"/>
-                    <CheckBox x:Name="cbQuiet" Grid.Column="3" Content="Suppress Revit prompts" VerticalAlignment="Center" Margin="18,0,0,0" IsChecked="True"
-                              ToolTip="Answer Revit's own messages during the run (remove references, delete constraints, warnings) with their default, so the run does not stop at each one. Every one answered is written to the debug log and noted on the family's row"/>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox x:Name="cbTypeImages" Content="2D type images" VerticalAlignment="Center" Margin="18,0,0,0" IsChecked="True"
+                                  ToolTip="Draw a 2D plan image of every type of each published family and set it as that type's Type Image: the family's plan symbol (nested generic annotations and detail items) where it has one, else its plan with the working clutter hidden. The Family Catalogue shows the image beside each type. A type that already has a Type Image keeps it"/>
+                        <CheckBox x:Name="cbQuiet" Content="Suppress Revit prompts" VerticalAlignment="Center" Margin="18,0,0,0" IsChecked="True"
+                                  ToolTip="Answer Revit's own messages during the run (remove references, delete constraints, warnings) with their default, so the run does not stop at each one. Every one answered is written to the debug log and noted on the family's row"/>
+                    </StackPanel>
                     <CheckBox x:Name="cbForceAll" Grid.Column="2" Content="Overwrite all" VerticalAlignment="Center"
                               ToolTip="Overwrite every ticked family (patch version bump). Use after geometry-only edits, which the comparison cannot see"/>
                 </Grid>

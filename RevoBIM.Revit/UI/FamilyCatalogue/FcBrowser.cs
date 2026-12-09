@@ -238,7 +238,7 @@ namespace RevoBIM.UI.FamilyCatalogue
             Get<ItemsControl>("lstTypes").AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, new RoutedEventHandler((a, e) =>
             {
                 var pressed = e.OriginalSource as Button;
-                string type = pressed?.DataContext as string;
+                string type = (pressed?.DataContext as FcTypeRow)?.Name;
                 FcItem item = Selected().FirstOrDefault();
                 if (type == null || item == null) return;
                 e.Handled = true;
@@ -918,7 +918,7 @@ namespace RevoBIM.UI.FamilyCatalogue
                     description.Visibility = host.Manage || string.IsNullOrWhiteSpace(r.Description) ? Visibility.Collapsed : Visibility.Visible;
                     List<string> types = r.Types ?? new List<string>();
                     Get<TextBlock>("tbTypesCaption").Text = "TYPES (" + types.Count + ")";
-                    Get<ItemsControl>("lstTypes").ItemsSource = types;
+                    Get<ItemsControl>("lstTypes").ItemsSource = FcTypeRow.Of(r, one.FullPath);   // each with its 2D image, when the Harvester made one
                 }
                 else
                 {

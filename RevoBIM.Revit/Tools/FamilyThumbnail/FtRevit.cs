@@ -421,7 +421,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
             }
         }
 
-        private static List<ElementId> VoidIds(Document doc)
+        internal static List<ElementId> VoidIds(Document doc)
         {
             var ids = new List<ElementId>();
             var forms = new List<Type> { typeof(Extrusion), typeof(Blend), typeof(Revolution), typeof(Sweep), typeof(SweptBlend) };
@@ -443,7 +443,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
             return ids;
         }
 
-        private static List<ElementId> HostIds(Document doc)
+        internal static List<ElementId> HostIds(Document doc)
         {
             var categories = new List<BuiltInCategory>();
             foreach (string name in FtCore.HostCategoryNames)
@@ -467,7 +467,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
         }
 
         /// <summary>The light source of a lighting family: the element in the Light Source subcategory.</summary>
-        private static List<ElementId> LightSourceIds(Document doc)
+        internal static List<ElementId> LightSourceIds(Document doc)
         {
             var ids = new List<ElementId>();
             try
@@ -484,7 +484,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
             return ids;
         }
 
-        private static List<ElementId> ConnectorIds(Document doc)
+        internal static List<ElementId> ConnectorIds(Document doc)
         {
             var ids = new List<ElementId>();
             try
@@ -777,6 +777,10 @@ namespace RevoBIM.Tools.FamilyThumbnail
                 ShadowViewsFileType = ImageFileType.PNG,
             };
             options.SetViewsAndSheets(new List<ElementId> { view.Id });
+            // A view of a document opened in the background has never been drawn: until its outline is asked for, ExportImage
+            // ignores what is hidden in it (temporary hides included). Autodesk's REVIT-232472.
+            try { BoundingBoxUV drawn = view.Outline; }
+            catch (Exception err) { FtCore.Swallowed("export_view.outline", err); }
             doc.ExportImage(options);
         }
 
@@ -784,9 +788,10 @@ namespace RevoBIM.Tools.FamilyThumbnail
         /// A PNG of a view as it stands, cropped and sized like a thumbnail (Family Harvester's catalogue image: the preview
         /// Revit stores inside a family is fixed at 128 px and the API has no size for it, so a sharper one is a file of its
         /// own). The view is the thumbnail view after BakePreview, which already carries the clean appearance. Throws when
-        /// Revit writes no image.
+        /// Revit writes no image. False when the image has nothing on it (a blank view); mode is FtImage's ("square", "resize"),
+        /// the settings' own when not given.
         /// </summary>
-        public static void ExportViewPng(Document doc, ElementId viewId, FtSettings s, int size, string destination)
+        public static bool ExportViewPng(Document doc, ElementId viewId, FtSettings s, int size, string destination, string mode = null, int exportPixels = 0)
         {
             var view = doc.GetElement(viewId) as View;
             if (view == null) throw new Exception("The thumbnail view was not found.");
@@ -794,19 +799,20 @@ namespace RevoBIM.Tools.FamilyThumbnail
             Directory.CreateDirectory(tempDir);
             try
             {
-                ExportView(doc, view, tempDir, Math.Min(4096, size * 2)); // exported large, scaled down for a crisp result
+                ExportView(doc, view, tempDir, exportPixels > 0 ? exportPixels : Math.Min(4096, size * 2)); // exported large, scaled down for a crisp result
                 string raw = ExportedFile(tempDir);
                 if (raw == null) throw new Exception("Revit did not write an image file.");
                 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(destination));
                 if (File.Exists(destination)) File.Delete(destination);
                 try
                 {
-                    FtImage.Process(raw, destination, size, s.FitMode, "PNG");
+                    return FtImage.Process(raw, destination, size, mode ?? s.FitMode, "PNG");
                 }
                 catch (Exception err)
                 {
                     FtCore.Swallowed("export_view_png.process", err);
                     File.Copy(raw, destination, true); // not cropped, still an image
+                    return true;
                 }
             }
             finally

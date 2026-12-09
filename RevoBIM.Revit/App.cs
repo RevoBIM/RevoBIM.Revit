@@ -850,13 +850,13 @@ namespace RevoBIM
 
             // BIM Tools (first on the panel), in five groups: View Manager, View Template Manager, Sheet Manager, Table Gen | Filter Manager,
             // Style Manager, ParaManager | Workset Management, Level Manager, Space Creator, Space Name To Element, MEP System
-            // Manager, Duct Accessory Resize | Family Viewer, Family Management Placer | Model Cleanup. Transfer Single has its own
+            // Manager, Duct Accessory Resize | Family Management Placer | Model Cleanup. Transfer Single has its own
             // button after it.
             var bimTools = new PulldownButtonData("RevoBIM_BIMTools", "BIM\nTools")
             {
                 ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, View Template Manager, " +
                           "Level Manager, Space Creator, Space Name To Element, Family Management Placer, Style Manager, ParaManager, " +
-                          "MEP System Manager, Duct Accessory Resize, Family Viewer, Sheet Manager and Table Gen.",
+                          "MEP System Manager, Duct Accessory Resize, Sheet Manager and Table Gen.",
                 LargeImage = Icon("BIMToolsFolder", 32),
                 Image = Icon("BIMToolsFolder", 16),
             };
@@ -880,7 +880,6 @@ namespace RevoBIM
                 bimToolsButton.AddPushButton(mepSystemManager);
                 bimToolsButton.AddPushButton(ductAccessoryResize);
                 bimToolsButton.AddSeparator();
-                bimToolsButton.AddPushButton(familyViewer);
                 bimToolsButton.AddPushButton(familyManagementPlacer);
                 bimToolsButton.AddSeparator();
                 bimToolsButton.AddPushButton(modelCleanup);
@@ -919,7 +918,7 @@ namespace RevoBIM
             RibbonPanel familyTools = app.CreateRibbonPanel(TabName, "Family Tools");
             var familyThumbnail = new PulldownButtonData("RevoBIM_FamilyTools", "Family\nTools")
             {
-                ToolTip = "Family tools: Family Catalogue (Revit 2024 and later), Family Harvester, and Family Thumbnail (Update Current in a family, " +
+                ToolTip = "Family tools: Family Catalogue (Revit 2024 and later), Family Harvester, Family Viewer, and Family Thumbnail (Update Current in a family, " +
                           "Update Batch in a project, Settings).",
                 LargeImage = Icon("FamilyToolsFolder", 32),
                 Image = Icon("FamilyToolsFolder", 16),
@@ -954,12 +953,15 @@ namespace RevoBIM
                           "for the repository, the stamp parameters and the thumbnail look.\n\n" +
                           "Compare lists what will be added, updated and deleted before anything happens. Each published family is stamped with " +
                           "its version, creator and date and saved with a clean thumbnail (connectors, reference planes and dimensions hidden), " +
-                          "using the look and the parameters set in Family Thumbnail's Settings. The container model itself is not changed. " +
+                          "using the look and the parameters set in Family Thumbnail's Settings. Each type also gets a 2D plan image, set as its Type Image " +
+                          "and shown beside the type in the Family Catalogue. The container model itself is not changed. " +
                           "manifest.json in the repository lists every family with its version.",
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
                 LargeImage = Icon("FamilyHarvester", 32),
                 Image = Icon("FamilyHarvester", 16),
             });
+            // Family Viewer: moved here from BIM Tools (add-in 0.101.0), with the other family tools. Its button id is unchanged.
+            familyThumbnailButton?.AddPushButton(familyViewer);
             familyThumbnailButton?.AddSeparator();
             familyThumbnailButton?.AddPushButton(new PushButtonData(
                 "RevoBIM_FamilyThumbnailCurrent", "Thumbnail: Update Current", dll, typeof(Commands.FamilyThumbnailCurrentCommand).FullName)

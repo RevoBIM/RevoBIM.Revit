@@ -536,19 +536,22 @@ namespace RevoBIM.UI.FamilyCatalogue
                     File.Copy(dialog.FileName, Path.Combine(FcCore.LogoDir(), name), true);
                     dropLogoFile();
                     editing.Logo = name;
-                    changed("Logo attached to " + editing.Name + ".");
+                    // and into the library itself (its manifest), from where the picture was chosen: the next user to add it gets it
+                    string shared = editing.ShareLogo(dialog.FileName);
+                    changed("Logo attached to " + editing.Name + "." + shared);
                 }));
                 Button clear = button("Remove", "Take the logo off this library", () =>
                 {
                     dropLogoFile();
                     editing.Logo = null;
-                    changed("Logo removed from " + editing.Name + ".");
+                    string shared = editing.ShareLogo(null);
+                    changed("Logo removed from " + editing.Name + "." + shared);
                 });
                 clear.Margin = new Thickness(6, 0, 0, 0);
-                clear.IsEnabled = !string.IsNullOrWhiteSpace(editing.Logo);
+                clear.IsEnabled = editing.LogoFile() != null;
                 logoButtons.Children.Add(clear);
                 logoSide.Children.Add(logoButtons);
-                logoSide.Children.Add(hint("At the top of the library's Home page and beside its heading. A PNG with a clear background looks best."));
+                logoSide.Children.Add(hint("At the top of the library's Home page and beside its heading. A PNG with a clear background looks best. It is saved in the library too, so everyone who adds this library gets it: choose a picture kept in the same ACC project and it is pathed there, any other picture is copied into the library."));
                 Grid.SetColumn(logoSide, 1);
                 logoRow.Children.Add(logoSide);
                 detail.Children.Add(logoRow);

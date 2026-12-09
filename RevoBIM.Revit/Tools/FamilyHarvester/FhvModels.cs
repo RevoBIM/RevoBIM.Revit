@@ -50,9 +50,14 @@ namespace RevoBIM.Tools.FamilyHarvester
         [DataMember(Order = 6)] public List<string> Groups { get; set; } = new List<string>();
         [DataMember(Order = 7)] public string CatalogueEditedBy { get; set; }
         [DataMember(Order = 8)] public string CatalogueEditedOn { get; set; }   // ISO 8601, UTC
+        /// <summary>
+        /// The library's logo, for every user who adds this library: a path inside the repository (relative), or a
+        /// Desktop Connector link (Autodesk Forma://...) to a picture elsewhere in ACC. Blank: none.
+        /// </summary>
+        [DataMember(Order = 9)] public string LibraryLogo { get; set; }
 
         /// <summary>
-        /// Copies what the Family Catalogue app owns (the groups, and each family's group, tags, description and hidden flag)
+        /// Copies what the Family Catalogue app owns (the groups, the library's logo, and each family's group, tags, description and hidden flag)
         /// from another reading of the same manifest, matching families by Id. The Harvester calls it before it writes, so a
         /// harvest never undoes the library's organisation.
         /// </summary>
@@ -62,6 +67,7 @@ namespace RevoBIM.Tools.FamilyHarvester
             Groups = new List<string>(other.Groups ?? new List<string>());
             CatalogueEditedBy = other.CatalogueEditedBy;
             CatalogueEditedOn = other.CatalogueEditedOn;
+            LibraryLogo = other.LibraryLogo;
 
             var byId = new Dictionary<string, FamilyRecord>(System.StringComparer.OrdinalIgnoreCase);
             foreach (FamilyRecord r in other.Families ?? new List<FamilyRecord>())

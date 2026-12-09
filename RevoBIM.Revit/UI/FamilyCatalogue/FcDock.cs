@@ -25,6 +25,9 @@ namespace RevoBIM.UI.FamilyCatalogue
         private ImageSource image;
 
         public bool IsHeader { get; set; }
+        /// <summary>A discipline heading over its categories (the All view). Also a header: never selected, never a family.</summary>
+        public bool IsGroup { get; set; }
+        public Brush IconBrush { get; set; }
         public string Name { get; set; }
         public string Tip { get; set; }
 
@@ -63,12 +66,13 @@ namespace RevoBIM.UI.FamilyCatalogue
     internal sealed class FcDockSelector : DataTemplateSelector
     {
         public DataTemplate Header;
+        public DataTemplate Group;
         public DataTemplate Family;
 
         public override DataTemplate SelectTemplate(object item, DependencyObject container)
         {
             var row = item as FcDockRow;
-            return row != null && row.IsHeader ? Header : Family;
+            return row != null && row.IsGroup ? Group : row != null && row.IsHeader ? Header : Family;
         }
     }
 
@@ -112,6 +116,8 @@ namespace RevoBIM.UI.FamilyCatalogue
         private string problem;
         /// <summary>The discipline shown; null for all of them.</summary>
         private string discipline;
+        /// <summary>The discipline headings of the All view that are folded shut.</summary>
+        private readonly HashSet<string> foldedGroups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private int filter;
         private HashSet<string> inProject = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private FileSystemWatcher watcher;
@@ -168,6 +174,7 @@ namespace RevoBIM.UI.FamilyCatalogue
             list.ItemTemplateSelector = new FcDockSelector
             {
                 Header = (DataTemplate)view.FindResource("DockHeader"),
+                Group = (DataTemplate)view.FindResource("DockGroup"),
                 Family = (DataTemplate)view.FindResource("DockFamily"),
             };
             // the large buttons lift under the mouse: each needs a transform of its own to move
@@ -685,11 +692,34 @@ namespace RevoBIM.UI.FamilyCatalogue
             if (filter == 1) pool = pool.Where(In).ToList();
             else if (filter == 2) pool = pool.Where(f => !In(f)).ToList();
 
-            List<IGrouping<string, FamilyRecord>> groups = pool.GroupBy(f => FcCore.CategoryOf(f), cmp).OrderBy(g => g.Key, cmp).ToList();
+            // All disciplines, browsing: the categories sit under a heading for their discipline, each with its symbol, open
+            // to start with (a click on a heading folds it). A discipline, a search or a category's page is one flat list.
+            bool grouped = discipline == null && test == null && category == null;
+            Func<FamilyRecord, string> groupOf = f => grouped ? FcCore.DisciplineOf(f) : "";
+            List<IGrouping<string, FamilyRecord>> groups = pool.GroupBy(f => groupOf(f) + "\n" + FcCore.CategoryOf(f), cmp)
+                .OrderBy(g => grouped ? FcTree.DisciplineRank(groupOf(g.First())) : 0).ThenBy(g => groupOf(g.First()), cmp)
+                .ThenBy(g => FcCore.CategoryOf(g.First()), cmp).ToList();
             var rows = new List<FcDockRow>();
-            foreach (IGrouping<string, FamilyRecord> g in groups)
+            string heading = null;
+            foreach (IGrouping<string, FamilyRecord> keyed in groups)
             {
-                int n = g.Count();
+                string groupName = groupOf(keyed.First());
+                if (grouped && !string.Equals(groupName, heading, StringComparison.OrdinalIgnoreCase))
+                {
+                    heading = groupName;
+                    int inGroup = pool.Count(f => string.Equals(FcCore.DisciplineOf(f), groupName, StringComparison.OrdinalIgnoreCase));
+                    KeyValuePair<string, string> symbol = FcIcons.Discipline(groupName);
+                    bool folded = foldedGroups.Contains(groupName);
+                    rows.Add(new FcDockRow
+                    {
+                        IsHeader = true, IsGroup = true, Name = groupName, Key = "discipline|" + groupName, CountLabel = inGroup.ToString(),
+                        Chevron = folded ? Right : Down, Icon = FcIcons.Shape(symbol.Key), IconBrush = FcTheme.Brush(view, symbol.Value),
+                        Tip = groupName + ": " + inGroup + (inGroup == 1 ? " family" : " families") + "\nClick to " + (folded ? "show" : "hide") + " its categories",
+                    });
+                }
+                if (grouped && foldedGroups.Contains(groupName)) continue;
+                var g = new { Key = FcCore.CategoryOf(keyed.First()) };
+                int n = keyed.Count();
                 if (category == null)
                     rows.Add(new FcDockRow
                     {
@@ -698,7 +728,7 @@ namespace RevoBIM.UI.FamilyCatalogue
                     });
                 // families show on a category's own page, and under each category a search found them in
                 if (category == null && test == null) continue;
-                IEnumerable<FamilyRecord> ordered = FcQuery.Sort(g, settings.DockSort);
+                IEnumerable<FamilyRecord> ordered = FcQuery.Sort(keyed, settings.DockSort);
                 // a stable second sort: what is already in the project goes to the bottom, in the same order
                 if (!settings.DockMixInProject) ordered = ordered.ToList().OrderBy(f => In(f) ? 1 : 0);
                 foreach (FamilyRecord f in ordered) rows.Add(MakeRow(f, words));
@@ -849,6 +879,14 @@ namespace RevoBIM.UI.FamilyCatalogue
             if (row == null)
             {
                 list.UnselectAll();     // a click on empty space lets go of the selection
+                return;
+            }
+            if (row.IsGroup)
+            {
+                // a discipline heading folds and unfolds its categories
+                e.Handled = true;
+                if (!foldedGroups.Add(row.Name)) foldedGroups.Remove(row.Name);
+                Guard(() => Rebuild(true));
                 return;
             }
             if (row.IsHeader)
@@ -1064,12 +1102,12 @@ namespace RevoBIM.UI.FamilyCatalogue
         // ---- for the app's snapshot check -------------------------------------------------------------
 
         public void ShowDiscipline(string name) { PickDiscipline(Disciplines().Select(d => d.Key).FirstOrDefault(d => string.Equals(d, name, StringComparison.OrdinalIgnoreCase))); }
-        public void OpenCategory(string name) { OpenCategoryPage(name, list.ItemContainerGenerator.ContainerFromItem(list.Items.OfType<FcDockRow>().FirstOrDefault(r => r.IsHeader && r.Name == name)) as FrameworkElement); }
+        public void OpenCategory(string name) { OpenCategoryPage(name, list.ItemContainerGenerator.ContainerFromItem(list.Items.OfType<FcDockRow>().FirstOrDefault(r => r.IsHeader && !r.IsGroup && r.Name == name)) as FrameworkElement); }
         public void Back() { GoBack(); }
         public void Scale(double scale) { SetScale(scale, false); }
         public void OpenFirstCategory()
         {
-            var first = list.Items.OfType<FcDockRow>().FirstOrDefault(r => r.IsHeader);
+            var first = list.Items.OfType<FcDockRow>().FirstOrDefault(r => r.IsHeader && !r.IsGroup);
             if (first != null) OpenCategory(first.Name);
         }
         public void OpenBar(bool shown) { SetBar(shown); }

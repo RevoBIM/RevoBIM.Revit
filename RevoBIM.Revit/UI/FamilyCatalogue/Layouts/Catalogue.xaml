@@ -880,9 +880,19 @@
                             <ItemsControl x:Name="lstTypes">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Button Style="{StaticResource Btn}" HorizontalContentAlignment="Left" Padding="11,8" Margin="0,0,0,5"
+                                        <Button Style="{StaticResource Btn}" HorizontalContentAlignment="Stretch" Padding="8,6,11,6" Margin="0,0,0,5"
                                                 ToolTip="Click for this type's parameters and their values">
-                                            <TextBlock Text="{Binding}" FontSize="13.5" TextTrimming="CharacterEllipsis"/>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <!-- the type's 2D image, when Family Harvester made one -->
+                                                <Border Background="White" CornerRadius="4" Padding="2" Margin="0,0,11,0" Visibility="{Binding ImageVisibility}">
+                                                    <Image Source="{Binding Image}" Width="44" Height="44" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                </Border>
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="3,2,0,2"/>
+                                            </Grid>
                                         </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

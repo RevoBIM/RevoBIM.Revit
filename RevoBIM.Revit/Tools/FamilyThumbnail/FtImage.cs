@@ -40,9 +40,9 @@ namespace RevoBIM.Tools.FamilyThumbnail
         /// <summary>
         /// Crops the exported image to its content and writes the final thumbnail. mode "resize": the crop keeps its own
         /// aspect ratio, long side = size. mode "square": a size x size canvas, content centred, the background continued
-        /// row by row so a gradient background has no seams.
+        /// row by row so a gradient background has no seams. False when the image has no content (nothing but background).
         /// </summary>
-        public static void Process(string srcPath, string dstPath, int size, string mode, string format)
+        public static bool Process(string srcPath, string dstPath, int size, string mode, string format)
         {
             using (var src = new Bitmap(srcPath))
             {
@@ -100,6 +100,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
                 {
                     output.Save(dstPath, string.Equals(format, "JPG", StringComparison.OrdinalIgnoreCase) ? ImageFormat.Jpeg : ImageFormat.Png);
                 }
+                return bbox != null;
             }
         }
     }

@@ -51,6 +51,32 @@ namespace RevoBIM.UI.FamilyCatalogue
             return image;
         }
 
+        /// <summary>The repository a family file sits in: its full path less the record's relative path. Null when they do not agree.</summary>
+        public static string RootOf(string fullPath, FamilyRecord record)
+        {
+            string relative = record == null ? null : record.RelativePath;
+            if (string.IsNullOrEmpty(fullPath) || string.IsNullOrEmpty(relative)) return null;
+            if (!fullPath.EndsWith(relative, StringComparison.OrdinalIgnoreCase) || fullPath.Length <= relative.Length) return null;
+            return fullPath.Substring(0, fullPath.Length - relative.Length).TrimEnd('\\', '/');
+        }
+
+        /// <summary>The 2D image Family Harvester made of one type (_catalogue\types\&lt;Id&gt;\&lt;type&gt;.png); null when there is none.</summary>
+        public static ImageSource TypeImage(string root, string id, string type)
+        {
+            try
+            {
+                string relative = PathRules.TypeImagePathFor(id, type);
+                if (string.IsNullOrEmpty(root) || relative == null) return null;
+                string file = System.IO.Path.Combine(root, relative);
+                return File.Exists(file) ? Decode(File.ReadAllBytes(file)) : null;
+            }
+            catch (Exception err)
+            {
+                FcCore.Log("type image '" + type + "': " + err.Message);
+                return null;
+            }
+        }
+
         /// <summary>
         /// The Harvester's 256 px image when the family has one, else the 128 px preview inside the family file. Reads
         /// files: call it off the UI thread. Null with a note ("No preview", "File missing") when there is none.
@@ -80,6 +106,26 @@ namespace RevoBIM.UI.FamilyCatalogue
                 FcCore.Log("thumbnail '" + fullPath + "': " + err.Message);
                 return null;
             }
+        }
+    }
+
+    /// <summary>One type in a family's list of types: its name, and its 2D image when Family Harvester made one.</summary>
+    public sealed class FcTypeRow
+    {
+        public string Name { get; set; }
+        public ImageSource Image { get; set; }
+        public Visibility ImageVisibility { get { return Image == null ? Visibility.Collapsed : Visibility.Visible; } }
+        public override string ToString() { return Name; }
+
+        /// <summary>The rows for a family's types. Reads the small image files: a family's types are few.</summary>
+        public static List<FcTypeRow> Of(FamilyRecord record, string fullPath)
+        {
+            var rows = new List<FcTypeRow>();
+            if (record == null) return rows;
+            string root = FcThumbs.RootOf(fullPath, record);
+            foreach (string type in record.Types ?? new List<string>())
+                rows.Add(new FcTypeRow { Name = type, Image = FcThumbs.TypeImage(root, record.Id, type) });
+            return rows;
         }
     }
 
@@ -309,8 +355,9 @@ namespace RevoBIM.UI.FamilyCatalogue
     }
 
     /// <summary>
-    /// The ACC / Forma repo setup guide: shown the first time a user adds a repository. A placeholder for now: the words
-    /// are the owner's, and the picture is Resources\FamilyCatalogue\setup_guide.png once that file is in the project.
+    /// The ACC / Forma repo setup guide: shown the first time a user adds a repository. The words are the owner's, and
+    /// the picture is Resources\FamilyCatalogue\setup_guide.png (Desktop Connector: tray icon, Select Projects, the library
+    /// project); a build without that file draws a placeholder in its place.
     /// </summary>
     public static class FcGuide
     {
@@ -318,8 +365,8 @@ namespace RevoBIM.UI.FamilyCatalogue
         public static readonly string[] Steps =
         {
             "Ask your BIM Manager to add you to the database.",
-            "Enable that project in Desktop Connector.",
-            "Then path the repo to the families folder in that project. (See image below)",
+            "Enable that project in Desktop Connector: its icon by the clock, Select Projects, tick the library project, Save. (See image below)",
+            "Then path the repo to the families folder in that project.",
             "Ensure you have an up to date version of Desktop Connector.",
         };
 
@@ -349,7 +396,7 @@ namespace RevoBIM.UI.FamilyCatalogue
         public static Window Build(FcOwner owner, Action<string> picked)
         {
             Border body;
-            Window win = FcChrome.Shell(owner, Title, 620, 0, out body);
+            Window win = FcChrome.Shell(owner, Title, 860, 0, out body);
             var panel = new StackPanel { Margin = new Thickness(22, 18, 22, 20) };
             body.Child = panel;
 
@@ -385,7 +432,7 @@ namespace RevoBIM.UI.FamilyCatalogue
             frame.SetResourceReference(Border.BorderBrushProperty, "bEdge");
             if (picture != null)
             {
-                var image = new Image { Source = picture, Stretch = Stretch.Uniform, MaxHeight = 320 };
+                var image = new Image { Source = picture, Stretch = Stretch.Uniform, MaxHeight = 470 };
                 RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
                 frame.Child = image;
             }
@@ -585,17 +632,38 @@ namespace RevoBIM.UI.FamilyCatalogue
             }
         }
 
-        /// <summary>The types of a family as buttons, one a line; a click opens that type's parameters.</summary>
-        public static void FillTypes(Panel into, Window win, FcOwner owner, string family, string fullPath, IList<string> types)
+        /// <summary>A type's button face: its 2D image on a white plate to the left when it has one, then its name.</summary>
+        public static FrameworkElement TypeFace(string type, ImageSource picture)
+        {
+            var name = new TextBlock { Text = type, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 13.5, VerticalAlignment = VerticalAlignment.Center };
+            if (picture == null) return name;
+            var face = new Grid();
+            face.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            face.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var image = new Image { Source = picture, Stretch = Stretch.Uniform, Width = 44, Height = 44 };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            face.Children.Add(new Border { Background = Brushes.White, CornerRadius = new CornerRadius(4), Padding = new Thickness(2), Margin = new Thickness(0, 0, 11, 0), Child = image });
+            Grid.SetColumn(name, 1);
+            face.Children.Add(name);
+            return face;
+        }
+
+        /// <summary>
+        /// The types of a family as buttons, one a line; a click opens that type's parameters. With the family's record,
+        /// each type that has a 2D image (Family Harvester's) shows it to the left of its name.
+        /// </summary>
+        public static void FillTypes(Panel into, Window win, FcOwner owner, string family, string fullPath, IList<string> types, FamilyRecord record = null)
         {
             into.Children.Clear();
+            string root = FcThumbs.RootOf(fullPath, record);
             foreach (string t in types ?? new List<string>())
             {
                 string type = t;
+                ImageSource picture = record == null ? null : FcThumbs.TypeImage(root, record.Id, type);
                 var b = new Button
                 {
-                    Content = new TextBlock { Text = type, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 13.5 },
-                    HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(11, 8, 11, 8), Margin = new Thickness(0, 0, 0, 5),
+                    Content = TypeFace(type, picture), HorizontalContentAlignment = picture == null ? HorizontalAlignment.Left : HorizontalAlignment.Stretch,
+                    Padding = picture == null ? new Thickness(11, 8, 11, 8) : new Thickness(6, 5, 11, 5), Margin = new Thickness(0, 0, 0, 5),
                     ToolTip = type + "\nClick for this type's parameters and their values",
                 };
                 b.Style = win.TryFindResource("Btn") as Style;
@@ -705,7 +773,7 @@ namespace RevoBIM.UI.FamilyCatalogue
             List<string> types = r.Types ?? new List<string>();
             panel.Children.Add(FcChrome.Caption("TYPES (" + types.Count + ")"));
             var typePanel = new StackPanel();
-            FcTypeDialog.FillTypes(typePanel, win, owner.Over(win), r.Name, view.FullPath, types);
+            FcTypeDialog.FillTypes(typePanel, win, owner.Over(win), r.Name, view.FullPath, types, r);
             panel.Children.Add(typePanel);
 
             // ---- the foot: bring it in ----
