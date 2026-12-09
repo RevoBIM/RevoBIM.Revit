@@ -15,10 +15,27 @@ namespace RevoBIM.UI.FamilyCatalogue
     // The Settings window: the libraries on the left (their order, adding one), the selected library on the right (its
     // name, the words on its Home page, its repository, its logo, whether it is the default). It has the catalogue's own
     // dark bar in place of Windows' title bar. Every change is saved as it is made.
-    public sealed partial class FcBrowser
+    public static class FcSettingsUi
     {
-        /// <summary>The Settings window, built but not shown (the app's snapshot check draws it).</summary>
-        public Window SettingsWindow()
+        private static void OpenFolder(string folder)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true });
+            }
+            catch (Exception err)
+            {
+                FcCore.Log("open folder: " + err.Message);
+            }
+        }
+
+        /// <summary>
+        /// The Settings window, built but not shown. It is drawn with the resources given (the large window's, or the
+        /// docked catalogue's) and stays above the owner window, or above the window with the owner handle.
+        /// </summary>
+        public static Window Build(ResourceDictionary resources, FcSettings settings, FcLibrary current, Action librariesChanged,
+                                   Func<FcLibrary, ImageSource> LogoOf, Window ownerWindow, IntPtr ownerHandle)
         {
             var win = new Window
             {
@@ -37,7 +54,10 @@ namespace RevoBIM.UI.FamilyCatalogue
             {
                 CaptionHeight = 40, ResizeBorderThickness = new Thickness(0), GlassFrameThickness = new Thickness(0), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false,
             });
-            win.Resources.MergedDictionaries.Add(Win.Resources);
+            win.Resources.MergedDictionaries.Add(resources);
+            if (ownerWindow != null) win.Owner = ownerWindow;
+            else if (ownerHandle != IntPtr.Zero) new System.Windows.Interop.WindowInteropHelper(win).Owner = ownerHandle;
+            else win.WindowStartupLocation = WindowStartupLocation.CenterScreen;
             win.SetResourceReference(Control.BackgroundProperty, "bWindow");
             win.SetResourceReference(Control.ForegroundProperty, "bText");
 
@@ -147,7 +167,7 @@ namespace RevoBIM.UI.FamilyCatalogue
             close.Click += (a, b) => win.Close();
             foot.Children.Add(close);
 
-            FcLibrary pick = library ?? settings.Libraries.FirstOrDefault();
+            FcLibrary pick = current ?? settings.Libraries.FirstOrDefault();
             Action renderList = null, renderDetail = null;
             Action flush = () => { };   // writes the name and description being typed into the library they belong to
             Action<string, bool> say = (words, bad) =>
@@ -159,7 +179,7 @@ namespace RevoBIM.UI.FamilyCatalogue
             Action<string> changed = done =>
             {
                 settings.Save();
-                LibrariesChanged();
+                librariesChanged?.Invoke();
                 renderList();
                 renderDetail();
                 say(done, false);
@@ -184,19 +204,10 @@ namespace RevoBIM.UI.FamilyCatalogue
                     label = "There is already a library called " + name + ". Choose another name.";
                 }
             };
-            Func<string> askFolder = () =>
-            {
-                using (var dialog = new System.Windows.Forms.FolderBrowserDialog
-                {
-                    Description = "Choose the family repository: the folder Family Harvester publishes into (it holds manifest.json).",
-                    ShowNewFolderButton = false,
-                })
-                {
-                    string start = AccLink.Resolve(pick?.Path);
-                    if (start.Length > 0 && Directory.Exists(start)) dialog.SelectedPath = start;
-                    return dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK ? dialog.SelectedPath : null;
-                }
-            };
+            // changing a library's folder starts from where it is now; a new library starts from the Desktop Connector
+            // folder, and the user's very first is led there by the setup guide
+            Func<string> askFolder = () => FcAsk.Folder(AccLink.Resolve(pick?.Path));
+            Func<string> askNewFolder = () => settings.Libraries.Count == 0 ? FcGuide.Show(new FcOwner { Resources = resources, Window = win }) : FcAsk.Folder(null);
             Func<string, string> askLink = initial => FcDialogs.Prompt(win, "Repository",
                 "A Desktop Connector link (Autodesk Forma://Account/Project/Project Files/Folder) or a folder path:", initial);
             // a folder inside a Desktop Connector workspace is kept as its link, the same for every user
@@ -294,7 +305,7 @@ namespace RevoBIM.UI.FamilyCatalogue
             leftButtons.Children.Add(line(new[] { up, down }));
             leftButtons.Children.Add(line(new[]
             {
-                button("+  Add folder...", "Add a library by choosing its repository folder, then naming it", () => add(askFolder())),
+                button("+  Add folder...", "Add a library by choosing its repository folder, then naming it", () => add(askNewFolder())),
                 button("+  Add link...", "Add a library by pasting a Desktop Connector link or a folder path, then naming it", () => add(askLink(""))),
             }));
 
@@ -433,7 +444,7 @@ namespace RevoBIM.UI.FamilyCatalogue
                     {
                         // the list on the left is drawn again; this half stays, so a button being clicked is still there
                         settings.Save();
-                        LibrariesChanged();
+                        librariesChanged?.Invoke();
                         renderList();
                     }
                     if (note != null) say(note, true);
@@ -511,7 +522,7 @@ namespace RevoBIM.UI.FamilyCatalogue
                     if (dialog.ShowDialog(win) != true) return;
                     try
                     {
-                        Decode(File.ReadAllBytes(dialog.FileName));
+                        FcThumbs.Decode(File.ReadAllBytes(dialog.FileName));
                     }
                     catch (Exception err)
                     {

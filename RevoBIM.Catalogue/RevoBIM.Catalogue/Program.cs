@@ -28,6 +28,8 @@ namespace RevoBIM.Catalogue
     ///       [--page all | "discipline"]  (the start page without it)  [--fold]  [--wheel -3]  [--width 1320] [--height 820]
     ///       [--name "library name"] [--desc "home page words"] [--logo "picture"] [--repo2 "folder"]  (a second library)
     ///       [--settings]  (the Settings window)
+    ///       [--dock]  (Revit's docked catalogue; without --repo, its Add Library button)  with [--bar] [--page "discipline"]
+    ///           [--open "category"] [--search "text"] [--inproject n] [--select n] [--dialog guide | family | type | caution]
     ///   --icons "image.png"                         every category's symbol on one sheet, to check them by eye
     /// </summary>
     public static class Program
@@ -157,6 +159,97 @@ namespace RevoBIM.Catalogue
             return 0;
         }
 
+        /// <summary>
+        /// The docked catalogue (Revit's dockable pane) in a bare window of a pane's shape, drawn to a PNG; or one of its
+        /// dialogs. Reads only; saves nothing.
+        /// </summary>
+        private static int DockSnapshot(string[] args, string png, Application app, FcSettings settings)
+        {
+            settings.DockTheme = args.Contains("--light") ? "light" : "dark";
+            settings.DockSort = FcQuery.SortNameAz;
+            settings.DockBarOpen = args.Contains("--bar");
+            var host = new FcHost { Manage = false, User = "snapshot", RevitYear = 2024, Load = (families, place) => { }, OpenWindow = () => { } };
+            var dock = new FcDock(host, settings);
+            double wide, high;
+            var win = new Window
+            {
+                Content = dock.View, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false,
+                WindowStartupLocation = WindowStartupLocation.Manual, Left = -6000, Top = 0,
+                Width = double.TryParse(Value(args, "--width"), out wide) ? wide : 340, Height = double.TryParse(Value(args, "--height"), out high) ? high : 900,
+            };
+            win.Show();
+
+            string repo = Value(args, "--repo");
+            int loaded;
+            if (repo != null && int.TryParse(Value(args, "--inproject"), out loaded))
+                dock.SetInProject(CatalogueStore.Load(repo).Families.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).Skip(1).Take(loaded).Select(f => f.Name));
+            string page = Value(args, "--page");
+            if (page != null && page != "all") dock.ShowDiscipline(page);
+            if (Value(args, "--open") != null) dock.OpenCategory(Value(args, "--open"));
+            if (Value(args, "--search") != null) dock.Search(Value(args, "--search"));
+
+            Window drawn = win;
+            int ticks = 0, settled = 0, exit = 0;
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            timer.Tick += (a, b) =>
+            {
+                ticks++;
+                if (ticks < 3 || (dock.PendingThumbnails > 0 && ticks < 120)) return;
+                settled++;
+                if (settled == 1)
+                {
+                    int pick;
+                    if (int.TryParse(Value(args, "--select"), out pick)) dock.SelectFamilies(pick);
+                    FcFamilyView first = dock.FirstFamily();
+                    string dialog = Value(args, "--dialog");
+                    Window made = null;
+                    if (dialog == "guide") made = FcGuide.Build(dock.DialogOwner(), null);
+                    else if (dialog == "caution")
+                        made = FcAsk.ConfirmWindow(dock.DialogOwner(), "Update already loaded family",
+                            "Only update if you know the family. This version could be at a different state to the host family.\n\nTo update: " + (first?.Record.Name ?? "the family"),
+                            "Proceed anyway", true, null);
+                    else if (dialog == "family" && first != null) made = FcFamilyDialog.Build(dock.DialogOwner(), first);
+                    else if (dialog == "type" && first != null)
+                        made = FcTypeDialog.Build(dock.DialogOwner(), first.Record.Name, first.FullPath, (first.Record.Types ?? new List<string>()).FirstOrDefault() ?? "");
+                    if (made != null)
+                    {
+                        made.WindowStartupLocation = WindowStartupLocation.Manual;
+                        made.Left = -6000;
+                        made.Top = 0;
+                        made.ShowActivated = false;
+                        made.Show();
+                        drawn = made;
+                    }
+                    return;
+                }
+                if (settled < 4) return;
+                timer.Stop();
+                try
+                {
+                    drawn.UpdateLayout();
+                    var content = (FrameworkElement)drawn.Content;
+                    var target = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                    var background = new DrawingVisual();
+                    using (DrawingContext dc = background.RenderOpen())
+                        dc.DrawRectangle(drawn.Background ?? Brushes.White, null, new Rect(0, 0, target.PixelWidth, target.PixelHeight));
+                    target.Render(background);
+                    target.Render(content);
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(target));
+                    using (FileStream fs = File.Create(png)) encoder.Save(fs);
+                }
+                catch (Exception err)
+                {
+                    File.WriteAllText(png + ".error.txt", err.ToString());
+                    exit = 1;
+                }
+                app.Shutdown(exit);
+            };
+            timer.Start();
+            app.Run();
+            return exit;
+        }
+
         /// <summary>The real window, off screen, drawn to a PNG once its thumbnails are in. Reads only; saves nothing.</summary>
         private static int Snapshot(string[] args, string png)
         {
@@ -178,9 +271,14 @@ namespace RevoBIM.Catalogue
                 settings.Libraries[0].Description = Value(args, "--desc");
             }
             if (Value(args, "--repo2") != null) settings.Add("Client Library", Value(args, "--repo2"));
+            if (args.Contains("--dock")) return DockSnapshot(args, png, app, settings);
             bool revit = args.Contains("--revit");
             var host = new FcHost { Manage = !revit, User = "snapshot", RevitYear = revit ? 2024 : 0 };
-            if (revit) host.Load = (families, place) => { };
+            if (revit)
+            {
+                host.Load = (families, place) => { };
+                host.OpenDock = () => { };
+            }
 
             var browser = new FcBrowser(host, settings);
             Window win = browser.Win;
@@ -392,6 +490,22 @@ namespace RevoBIM.Catalogue
                   && FcQuery.TypeHit(m.Families[0], FcQuery.Words("pump")) == null && FcQuery.TypeHit(m.Families[0], FcQuery.Words("0 standard")) == "Type: Standard  (+1 more)",
                   "a family found by a type name says which type");
 
+            // a type's parameters come out of the family file itself (its part atom), without Revit
+            RfaFacts facts = RfaTypes.Parse("<entry xmlns=\"http://www.w3.org/2005/Atom\" xmlns:A=\"urn:schemas-autodesk-com:partatom\"><title>F</title>"
+                + "<A:features><A:feature><A:title>Family Parameters</A:title><A:group><A:title>Other</A:title><Shared type=\"system\" typeOfParameter=\"Yes/No\">No</Shared></A:group></A:feature></A:features>"
+                + "<A:family type=\"user\"><A:variationCount>2</A:variationCount><A:part type=\"user\"><title>600x600</title>"
+                + "<Tile_Width displayName=\"Tile Width\" type=\"custom\" typeOfParameter=\"Length\" units=\"mm\">600</Tile_Width><BGL_Mark type=\"shared\" typeOfParameter=\"Text\"></BGL_Mark></A:part>"
+                + "<A:part type=\"user\"><title>Standard</title></A:part></A:family></entry>");
+            RfaType sized = facts.Find("600X600");
+            Check(facts.Types.Count == 2 && sized != null && sized.Parameters.Count == 2 && sized.Parameters[0].Name == "Tile Width" && sized.Parameters[0].Shown == "600 mm"
+                  && sized.Parameters[1].Name == "BGL_Mark" && sized.Parameters[1].Shown == "-" && facts.Family.Count == 1 && facts.Family[0].Group == "Other"
+                  && facts.Find("Standard").Parameters.Count == 0 && RfaTypes.Parse(null).Types.Count == 0,
+                  "a type's parameters and values are read from the family file's part atom");
+            string mail = FcRequest.Mailto();
+            Check(mail.StartsWith("mailto:andrew.eaton@RevoBIM.com?subject=Revit%20Content%20Request%20-%20", StringComparison.Ordinal) && mail.Contains("&body=Content%20checklist")
+                  && mail.Contains("Content%20name") && mail.Contains("Equipment%20datasheet%20or%20weblink") && mail.Contains("Further%20comments"),
+                  "Request content opens an email to the right address with the checklist");
+
             // libraries: a repository under a name, in the user's order
             var prefs = new FcSettings { Transient = true, RepositoryPath = synced };
             prefs.Migrate();
@@ -468,7 +582,7 @@ namespace RevoBIM.Catalogue
             Manifest m = CatalogueStore.Load(root);
             Lines.Add("");
             Lines.Add("repository " + root + ": " + m.Families.Count + " families, groups " + m.Groups.Count);
-            int previews = 0, years = 0, missing = 0;
+            int previews = 0, years = 0, missing = 0, typed = 0;
             foreach (FamilyRecord f in m.Families)
             {
                 string path = Path.Combine(root, f.RelativePath ?? "");
@@ -494,11 +608,14 @@ namespace RevoBIM.Catalogue
                     }
                 }
                 if (year > 0 && year.ToString() == (f.RevitVersion ?? "").Trim()) years++;
+                RfaFacts inFile = RfaTypes.Read(path);
+                if ((f.Types ?? new List<string>()).All(t => inFile.Find(t) != null)) typed++;
                 Lines.Add("      " + f.Name + " | preview " + (png == null ? "none" : png.Length + " bytes " + size) + " | file says Revit " + year + ", manifest " + f.RevitVersion);
             }
             int there = m.Families.Count - missing;
             Check(there > 0 && previews == there, "every family file present has a readable preview (" + previews + " of " + there + ", " + missing + " missing)");
             Check(years == there, "the Revit version read from each file matches the manifest (" + years + " of " + there + ")");
+            Lines.Add("      type parameters readable for every type: " + typed + " of " + there + " families");
         }
     }
 }

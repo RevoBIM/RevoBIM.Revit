@@ -26,7 +26,7 @@
     <DebugType>embedded</DebugType>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <!-- keep in step with FcCore.Version -->
-    <Version>1.5.1</Version>
+    <Version>1.6.0</Version>
     <Product>RevoBIM Family Catalogue</Product>
     <Company>RevoBIM LTD</Company>
   </PropertyGroup>
@@ -47,6 +47,14 @@
     <Compile Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\FcIcons.cs" Link="Shared\FcIcons.cs" />
     <Compile Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\FcLibraries.cs" Link="Shared\FcLibraries.cs" />
     <Compile Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\FcSettingsWindow.cs" Link="Shared\FcSettingsWindow.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\FcExtras.cs" Link="Shared\FcExtras.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\FcDock.cs" Link="Shared\FcDock.cs" />
+    <EmbeddedResource Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\Layouts\Dock.xaml"
+                      Link="Shared\Dock.xaml" LogicalName="RevoBIM.UI.FamilyCatalogue.Layouts.Dock.xaml" />
+    <!-- the setup guide's picture, once it is in the add-in's Resources folder -->
+    <EmbeddedResource Include="..\..\RevoBIM.Revit\Resources\FamilyCatalogue\setup_guide.png"
+                      Condition="Exists('..\..\RevoBIM.Revit\Resources\FamilyCatalogue\setup_guide.png')"
+                      Link="Shared\setup_guide.png" LogicalName="RevoBIM.Resources.FamilyCatalogue.setup_guide.png" />
     <EmbeddedResource Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\Layouts\Catalogue.xaml"
                       Link="Shared\Catalogue.xaml" LogicalName="RevoBIM.UI.FamilyCatalogue.Layouts.Catalogue.xaml" />
     <EmbeddedResource Include="Resources\catalogue.ico" LogicalName="RevoBIM.Catalogue.catalogue.ico" />

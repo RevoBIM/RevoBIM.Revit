@@ -17,7 +17,7 @@ namespace RevoBIM.Tools.FamilyCatalogue
     /// </summary>
     public static class FcCore
     {
-        public const string Version = "1.5.1";
+        public const string Version = "1.6.0";
         public const string ToolName = "Family Catalogue";
         public const string Ungrouped = "Ungrouped";
         public const string NoDiscipline = "Unassigned";
@@ -207,6 +207,28 @@ namespace RevoBIM.Tools.FamilyCatalogue
             return first;
         }
 
+        /// <summary>
+        /// Where a folder picker starts when the user is about to choose a repository: the Desktop Connector folder that
+        /// holds the accounts (workspace\ACCDocs), else the workspace, else nothing.
+        /// </summary>
+        public static string StartFolder()
+        {
+            foreach (string workspace in Workspaces())
+            {
+                try
+                {
+                    string docs = Path.Combine(workspace, Connector);
+                    if (Directory.Exists(docs)) return docs;
+                    if (Directory.Exists(workspace)) return workspace;
+                }
+                catch (Exception)
+                {
+                    // an unreadable workspace: try the next
+                }
+            }
+            return null;
+        }
+
         /// <summary>A path or a link, as the local folder to read.</summary>
         public static string Resolve(string pathOrLink)
         {
@@ -322,6 +344,27 @@ namespace RevoBIM.Tools.FamilyCatalogue
             foreach (FcLibrary l in Libraries) l.Name = UniqueName(string.IsNullOrWhiteSpace(l.Name) ? NameFor(l.Path) : l.Name, l);
         }
 
+        /// <summary>The libraries and the default as they are on disk now: the app or the other Revit window may have changed them.</summary>
+        public void Reread()
+        {
+            if (Transient) return;
+            FcSettings fresh = Load();
+            Libraries = fresh.Libraries;
+            DefaultLibrary = fresh.DefaultLibrary;
+            RepositoryPath = fresh.RepositoryPath;
+        }
+
+        // ---- the docked catalogue in Revit ----
+        /// <summary>auto (follows Revit) | dark | light</summary>
+        [DataMember] public string DockTheme { get; set; }
+        [DataMember] public string DockSort { get; set; }
+        /// <summary>Not set: families already in the project are listed after the others. Set: they stay where the sort puts them.</summary>
+        [DataMember] public bool DockMixInProject { get; set; }
+        /// <summary>The docked catalogue's top bar is open.</summary>
+        [DataMember] public bool DockBarOpen { get; set; }
+        /// <summary>The library the docked catalogue was last on.</summary>
+        [DataMember] public string DockLibrary { get; set; }
+
         [DataMember] public string Theme { get; set; }        // dark | light
         [DataMember] public double CardSize { get; set; }
         [DataMember] public string Sort { get; set; }
@@ -360,6 +403,8 @@ namespace RevoBIM.Tools.FamilyCatalogue
             if (s.CardSize < CardMin || s.CardSize > CardMax) s.CardSize = 170;
             if (s.RowSize < RowMin || s.RowSize > RowMax) s.RowSize = 38;
             if (string.IsNullOrEmpty(s.Sort)) s.Sort = FcQuery.SortNameAz;
+            if (s.DockTheme != "light" && s.DockTheme != "dark") s.DockTheme = "auto";
+            if (string.IsNullOrEmpty(s.DockSort)) s.DockSort = FcQuery.SortNameAz;
 
             // never set: start on the repository the Family Harvester publishes to
             if (s.Libraries.Count == 0 && string.IsNullOrWhiteSpace(s.RepositoryPath))
@@ -387,6 +432,19 @@ namespace RevoBIM.Tools.FamilyCatalogue
             RepositoryPath = Default()?.Path ?? "";
             try { JsonFile.Write(FcCore.SettingsPath(), this); }
             catch (Exception err) { FcCore.Log("settings not saved: " + err.Message); }
+        }
+    }
+
+    /// <summary>The Request content button: a new email in the user's mail program, addressed and laid out, for them to fill in and send.</summary>
+    public static class FcRequest
+    {
+        public const string To = "andrew.eaton@RevoBIM.com";
+        public const string Subject = "Revit Content Request - (Description)";
+        public const string Body = "Content checklist:\r\n\r\nContent name: \r\n\r\nEquipment datasheet or weblink: \r\n\r\nFurther comments: \r\n";
+
+        public static string Mailto()
+        {
+            return "mailto:" + To + "?subject=" + Uri.EscapeDataString(Subject) + "&body=" + Uri.EscapeDataString(Body);
         }
     }
 

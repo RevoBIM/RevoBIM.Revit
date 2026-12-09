@@ -34,6 +34,12 @@ namespace RevoBIM.UI.FamilyCatalogue
         public Action OpenApp;
         /// <summary>Revit's main window, so the catalogue stays above it.</summary>
         public IntPtr Owner;
+        /// <summary>Revit only, the large window: switch to the docked catalogue.</summary>
+        public Action OpenDock;
+        /// <summary>Revit only, the docked catalogue: switch to the large window.</summary>
+        public Action OpenWindow;
+        /// <summary>The docked catalogue on its auto theme: "dark" or "light", as Revit is now.</summary>
+        public Func<string> AutoTheme;
     }
 
     /// <summary>One family as a card or a row.</summary>
@@ -217,6 +223,32 @@ namespace RevoBIM.UI.FamilyCatalogue
             Get<FrameworkElement>("tbTreeHint").Visibility = host.Manage ? Visibility.Visible : Visibility.Collapsed;
             Get<FrameworkElement>("btnApp").Visibility = !host.Manage && host.OpenApp != null ? Visibility.Visible : Visibility.Collapsed;
             if (!host.Manage) Win.Title = "RevoBIM Family Catalogue - Revit " + host.RevitYear;
+            var request = Get<Button>("btnRequest");
+            request.ToolTip = FcRequestUi.Tip;
+            request.Click += (a, b) =>
+            {
+                string trouble;
+                if (FcRequestUi.Open(out trouble)) Status("A new email is open in your mail program: fill in the checklist and send it.");
+                else Status(trouble, true);
+            };
+            var dock = Get<Button>("btnDock");
+            dock.Visibility = host.OpenDock != null ? Visibility.Visible : Visibility.Collapsed;
+            dock.Click += (a, b) => host.OpenDock?.Invoke();
+            // a type is a button: a click shows that type's parameters and their values, read from the family file
+            Get<ItemsControl>("lstTypes").AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, new RoutedEventHandler((a, e) =>
+            {
+                var pressed = e.OriginalSource as Button;
+                string type = pressed?.DataContext as string;
+                FcItem item = Selected().FirstOrDefault();
+                if (type == null || item == null) return;
+                e.Handled = true;
+                try { FcTypeDialog.Show(new FcOwner(Win), item.Name, item.FullPath, type); }
+                catch (Exception err)
+                {
+                    FcCore.Log("type parameters: " + err);
+                    Status("The type could not be read: " + err.Message, true);
+                }
+            }));
 
             // ---- window ----
             Get<Button>("btnClose").Click += (a, b) => Win.Close();

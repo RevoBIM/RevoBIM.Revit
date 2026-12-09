@@ -52,11 +52,15 @@ namespace RevoBIM.UI.FamilyCatalogue
             UpdateNav();
         }
 
+        /// <summary>The Settings window, built but not shown (the app's snapshot check draws it).</summary>
+        public Window SettingsWindow()
+        {
+            return FcSettingsUi.Build(Win.Resources, settings, library, LibrariesChanged, LogoOf, null, IntPtr.Zero);
+        }
+
         private void OpenSettings()
         {
-            Window win = SettingsWindow();
-            win.Owner = Win;
-            win.ShowDialog();
+            FcSettingsUi.Build(Win.Resources, settings, library, LibrariesChanged, LogoOf, Win, IntPtr.Zero).ShowDialog();
         }
     }
 }

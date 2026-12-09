@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Reflection;
 using System.Windows.Media.Imaging;
@@ -20,6 +20,8 @@ namespace RevoBIM
             UI.AddinManager.AmDock.Register(app);
             // Family Viewer's dockable pane, for the same reason: an empty host the ribbon button fills.
             UI.FamilyViewer.FvDock.Register(app);
+            // Family Catalogue's docked panel, for the same reason: hidden until its large window's "Docked app" button.
+            UI.FamilyCatalogue.FcDockPane.Register(app);
             // Table Gen's sync on open: tables set to Auto Sync are drawn again when a project opens and their Excel range has changed.
             try
             {

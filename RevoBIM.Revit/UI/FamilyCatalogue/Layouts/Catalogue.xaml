@@ -650,6 +650,22 @@
                     <TextBlock Text="RevoBIM" FontWeight="Bold" FontSize="15" Margin="9,0,0,0" VerticalAlignment="Center"/>
                     <TextBlock Text="Family Catalogue" Foreground="{DynamicResource bOrange}" FontWeight="SemiBold" FontSize="15" Margin="7,0,0,0" VerticalAlignment="Center"/>
                     <TextBlock x:Name="tbVersion" Foreground="{DynamicResource bMuted}" FontSize="11" Margin="9,3,0,0" VerticalAlignment="Center"/>
+                    <!-- ask for a family the library does not have: a new email, addressed and laid out -->
+                    <Button x:Name="btnRequest" Style="{StaticResource BtnPrimary}" Padding="11,5" Margin="16,0,0,0" VerticalAlignment="Center"
+                            WindowChrome.IsHitTestVisibleInChrome="True">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE715;" FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,1,7,0"/>
+                            <TextBlock Text="Request content"/>
+                        </StackPanel>
+                    </Button>
+                    <!-- Revit only: the tall, narrow catalogue in a dockable pane -->
+                    <Button x:Name="btnDock" Style="{StaticResource Btn}" Padding="11,5" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"
+                            WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Switch to the docked catalogue: a narrow panel docked in Revit, beside the model">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE90C;" FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,1,7,0"/>
+                            <TextBlock Text="Docked app"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
                 <Grid Grid.Column="1" MaxWidth="620" Height="30" WindowChrome.IsHitTestVisibleInChrome="True">
                     <TextBox x:Name="tbSearch" Padding="30,4,28,4" VerticalContentAlignment="Center"
@@ -864,7 +880,10 @@
                             <ItemsControl x:Name="lstTypes">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" Margin="0,2"/>
+                                        <Button Style="{StaticResource Btn}" HorizontalContentAlignment="Left" Padding="11,8" Margin="0,0,0,5"
+                                                ToolTip="Click for this type's parameters and their values">
+                                            <TextBlock Text="{Binding}" FontSize="13.5" TextTrimming="CharacterEllipsis"/>
+                                        </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>

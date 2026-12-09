@@ -42,6 +42,24 @@ namespace RevoBIM.UI.FamilyCatalogue
             }
         }
 
+        private static ResourceDictionary shared;
+
+        /// <summary>
+        /// The styles of Catalogue.xaml (buttons, text boxes, scroll bars, menus) on their own, for a view that is not that
+        /// window: the docked catalogue merges them in and puts its own palette beside them.
+        /// </summary>
+        public static ResourceDictionary SharedStyles()
+        {
+            if (shared == null)
+            {
+                Window window = Load<Window>("Catalogue.xaml");
+                shared = window.Resources;
+                window.Resources = new ResourceDictionary();
+                if (Application.Current != null && ReferenceEquals(Application.Current.MainWindow, window)) Application.Current.MainWindow = null;
+            }
+            return shared;
+        }
+
         public static Brush Brush(FrameworkElement owner, string key)
         {
             return owner.TryFindResource(key) as Brush ?? Brushes.Gray;

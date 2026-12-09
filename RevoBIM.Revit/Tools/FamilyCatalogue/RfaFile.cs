@@ -4,6 +4,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace RevoBIM.Tools.FamilyCatalogue
 {
@@ -48,6 +49,20 @@ namespace RevoBIM.Tools.FamilyCatalogue
                 if (m.Success && int.TryParse(m.Groups[1].Value, out year)) return year;
             }
             return 0;
+        }
+
+        /// <summary>
+        /// The "PartAtom" stream: the XML Revit writes into every family file, with the family's own parameters and each
+        /// type's parameters and values as text. Null when the file has none.
+        /// </summary>
+        public static string ReadPartAtom(string path)
+        {
+            byte[] stream = new Compound(ReadAll(path)).Stream("PartAtom");
+            if (stream == null) return null;
+            string text = Encoding.UTF8.GetString(stream);
+            int start = text.IndexOf("<entry", StringComparison.Ordinal);
+            int end = text.LastIndexOf("</entry>", StringComparison.Ordinal);
+            return start < 0 || end < start ? null : text.Substring(start, end + 8 - start);
         }
 
         /// <summary>
@@ -261,6 +276,115 @@ namespace RevoBIM.Tools.FamilyCatalogue
                 }
                 return null;
             }
+        }
+    }
+
+    /// <summary>One parameter as a family file states it: its name, its value as text, and the units when it has them.</summary>
+    public sealed class RfaParam
+    {
+        public string Group { get; set; }
+        public string Name { get; set; }
+        public string Value { get; set; }
+        public string Units { get; set; }
+        /// <summary>Length, Text, Yes/No, Material ...; empty when the file does not say.</summary>
+        public string Kind { get; set; }
+        /// <summary>system, shared or custom (a family parameter).</summary>
+        public string Source { get; set; }
+
+        /// <summary>The value as it is shown: with its units, and a dash for nothing.</summary>
+        public string Shown
+        {
+            get
+            {
+                string v = (Value ?? "").Trim();
+                if (v.Length == 0) return "-";
+                return string.IsNullOrEmpty(Units) ? v : v + " " + Units;
+            }
+        }
+    }
+
+    public sealed class RfaType
+    {
+        public string Name { get; set; }
+        public List<RfaParam> Parameters { get; } = new List<RfaParam>();
+    }
+
+    /// <summary>What a family file says about itself without Revit: its types with their parameters, and the family's own.</summary>
+    public sealed class RfaFacts
+    {
+        public List<RfaType> Types { get; } = new List<RfaType>();
+        public List<RfaParam> Family { get; } = new List<RfaParam>();
+
+        public RfaType Find(string type)
+        {
+            foreach (RfaType t in Types)
+                if (string.Equals(t.Name, (type ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) return t;
+            return null;
+        }
+    }
+
+    public static class RfaTypes
+    {
+        private const string Atom = "urn:schemas-autodesk-com:partatom";
+
+        /// <summary>The types and parameters in a family file; empty when it has no part atom or it cannot be read.</summary>
+        public static RfaFacts Read(string path)
+        {
+            try
+            {
+                return Parse(RfaFile.ReadPartAtom(path));
+            }
+            catch (Exception err)
+            {
+                FcCore.Log("part atom '" + path + "': " + err.Message);
+                return new RfaFacts();
+            }
+        }
+
+        public static RfaFacts Parse(string xml)
+        {
+            var facts = new RfaFacts();
+            if (string.IsNullOrWhiteSpace(xml)) return facts;
+            XElement root = XDocument.Parse(xml).Root;
+            if (root == null) return facts;
+
+            // the family's own parameters: features / feature / group / <parameter>
+            foreach (XElement group in root.Descendants(XName.Get("group", Atom)))
+            {
+                string title = (string)group.Element(XName.Get("title", Atom)) ?? "";
+                foreach (XElement p in group.Elements())
+                    if (p.Name.NamespaceName != Atom) facts.Family.Add(Param(p, title));
+            }
+
+            // each type: family / part, its name in <title>, then one element per parameter
+            foreach (XElement part in root.Descendants(XName.Get("part", Atom)))
+            {
+                var type = new RfaType();
+                foreach (XElement p in part.Elements())
+                {
+                    if (p.Name.LocalName == "title" && type.Name == null) { type.Name = (p.Value ?? "").Trim(); continue; }
+                    if (p.Name.NamespaceName == Atom) continue;
+                    type.Parameters.Add(Param(p, ""));
+                }
+                if (!string.IsNullOrEmpty(type.Name)) facts.Types.Add(type);
+            }
+            return facts;
+        }
+
+        private static RfaParam Param(XElement p, string group)
+        {
+            // the element is named after the parameter; when the name has characters XML cannot carry, displayName has the real one
+            string name = (string)p.Attribute("displayName");
+            if (string.IsNullOrEmpty(name)) name = p.Name.LocalName;
+            return new RfaParam
+            {
+                Group = group,
+                Name = name,
+                Value = p.Value,
+                Units = (string)p.Attribute("units") ?? "",
+                Kind = (string)p.Attribute("typeOfParameter") ?? "",
+                Source = (string)p.Attribute("type") ?? "",
+            };
         }
     }
 }

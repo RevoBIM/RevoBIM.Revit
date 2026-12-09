@@ -40,6 +40,7 @@ namespace RevoBIM.UI.FamilyCatalogue
                 handler = new FcHandler();
                 handler.Event = ExternalEvent.Create(handler);
             }
+            FcDockPane.Prepare();
 
             // already open: bring it to the front rather than opening a second one
             if (current != null)
@@ -59,6 +60,8 @@ namespace RevoBIM.UI.FamilyCatalogue
                 User = uiapp.Application.Username,
                 Owner = uiapp.MainWindowHandle,
                 OpenApp = () => OpenApp(browser),
+                // only when Revit took the pane at start up
+                OpenDock = FcDockPane.Registered ? new Action(() => FcDockPane.SwitchTo(true)) : null,
                 Load = (records, place) =>
                 {
                     handler.Root = browser.Root;
@@ -101,6 +104,13 @@ namespace RevoBIM.UI.FamilyCatalogue
             FcCore.Log("===== Family Catalogue " + FcCore.Version + " in Revit " + uiapp.Application.VersionNumber + " | add-in "
                        + Assembly.GetExecutingAssembly().GetName().Version + " | " + Assembly.GetExecutingAssembly().Location + " =====");
             browser.Win.Show();
+        }
+
+        /// <summary>The large window shuts: the docked panel takes over.</summary>
+        public static void Close()
+        {
+            try { current?.Win.Close(); }
+            catch (Exception err) { FcCore.Log("close window: " + err.Message); }
         }
 
         /// <summary>
