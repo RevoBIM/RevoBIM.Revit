@@ -32,8 +32,8 @@ namespace RevoBIM.Tools.FamilyThumbnail
 
         /// <summary>
         /// Brings a line drawing down to size x size keeping its thin lines: each pixel takes the darkest pixel of the
-        /// part of the picture it covers, and of half a pixel around it, where ordinary scaling would fade a one-pixel
-        /// line to grey. A one-pixel line comes out solid, about two pixels wide. Never throws: the picture stays as it is.
+        /// part of the picture it covers, where ordinary scaling would fade a one-pixel line to grey. A one-pixel line
+        /// comes out solid, one pixel wide. Never throws: the picture stays as it is.
         /// </summary>
         public static void KeepLines(string path, int size)
         {
@@ -56,10 +56,10 @@ namespace RevoBIM.Tools.FamilyThumbnail
                     double fx = (double)w / size, fy = (double)h / size;
                     for (int y = 0; y < size; y++)
                     {
-                        int y0 = Math.Max(0, (int)Math.Floor((y - 0.5) * fy)), y1 = Math.Min(h, (int)Math.Ceiling((y + 1.5) * fy));
+                        int y0 = Math.Max(0, (int)Math.Floor(y * fy)), y1 = Math.Min(h, (int)Math.Ceiling((y + 1) * fy));
                         for (int x = 0; x < size; x++)
                         {
-                            int x0 = Math.Max(0, (int)Math.Floor((x - 0.5) * fx)), x1 = Math.Min(w, (int)Math.Ceiling((x + 1.5) * fx));
+                            int x0 = Math.Max(0, (int)Math.Floor(x * fx)), x1 = Math.Min(w, (int)Math.Ceiling((x + 1) * fx));
                             int best = -1, bestLight = int.MaxValue;
                             for (int sy = y0; sy < y1; sy++)
                                 for (int sx = x0; sx < x1; sx++)

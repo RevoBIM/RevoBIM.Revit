@@ -32,18 +32,22 @@ namespace RevoBIM.UI.FamilyHarvester
             public List<SourceFamily> All;    // everything under the heading: one tick anywhere in it shows as a grey tick
             public bool Lazy;                 // a category whose family rows are made when it is opened
             public CheckBox Check;
+            public CheckBox Image;            // the 2D box: a 2D image of each type of the family (a heading: of all its families)
         }
 
         private readonly TreeView tree;
         private readonly TextBlock emptyLabel;
         private readonly Action onChange;
+        private readonly Action onImages;
+        private SourceFamily lastTick, lastImage;   // where a Shift + click range starts
         private readonly Dictionary<TreeViewItem, Row> rows = new Dictionary<TreeViewItem, Row>();
         private List<SourceFamily> families = new List<SourceFamily>();
         private string term = "";
         private bool updating;
 
-        public FhvTree(TreeView tree, TextBlock emptyLabel, Action onChange)
+        public FhvTree(TreeView tree, TextBlock emptyLabel, Action onChange, Action onImages = null)
         {
+            this.onImages = onImages;
             this.tree = tree;
             this.emptyLabel = emptyLabel;
             this.onChange = onChange;
@@ -238,7 +242,7 @@ namespace RevoBIM.UI.FamilyHarvester
                 name.SetResourceReference(TextBlock.ForegroundProperty, "bRed");
             }
             item.Header = MakeHeader(item, row, name, extra, f.Checked, false, tip, f.OffPrefix ? "bRed" : "bMuted");
-            if (f.Excluded) row.Check.IsEnabled = false;
+            if (f.Excluded) row.Check.IsEnabled = row.Image.IsEnabled = false;
             return item;
         }
 
@@ -263,6 +267,22 @@ namespace RevoBIM.UI.FamilyHarvester
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            // the 2D box: off to start with, remembered once ticked
+            var image = new CheckBox
+            {
+                Content = "2D", FontSize = 11, IsThreeState = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0),
+                IsChecked = ImageState(row), Tag = item,
+                ToolTip = row.Family != null
+                    ? "Export a 2D image of each type of this family and set it as the type's Type Image.\nShift + click ticks every family from the last one clicked to this one."
+                    : "Tick or untick the 2D image for every family under this heading",
+            };
+            image.SetResourceReference(Control.ForegroundProperty, "bMuted");
+            image.Click += OnImageClick;
+            Grid.SetColumn(image, 1);
+            grid.Children.Add(image);
+            row.Image = image;
 
             var check = new CheckBox
             {
@@ -283,7 +303,7 @@ namespace RevoBIM.UI.FamilyHarvester
 
             var count = new TextBlock { Text = extra ?? "", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
             count.SetResourceReference(TextBlock.ForegroundProperty, extraBrush);
-            Grid.SetColumn(count, 1);
+            Grid.SetColumn(count, 2);
             grid.Children.Add(count);
 
             row.Check = check;
@@ -340,7 +360,13 @@ namespace RevoBIM.UI.FamilyHarvester
 
             // The new state comes from the model, not the checkbox: all ticked -> none, anything else -> all.
             // An excluded family (never-harvest prefix) is never ticked, by its own box or a heading's.
-            if (row.Family != null) row.Family.Checked = !row.Family.Excluded && !row.Family.Checked;
+            if (row.Family != null)
+            {
+                bool value = !row.Family.Excluded && !row.Family.Checked;
+                foreach (SourceFamily f in Range(item, lastTick, row.Family)) if (!f.Excluded) f.Checked = value;
+                row.Family.Checked = value;
+                lastTick = row.Family;
+            }
             else
             {
                 List<SourceFamily> tickable = row.Items.Where(f => !f.Excluded).ToList();
@@ -351,6 +377,57 @@ namespace RevoBIM.UI.FamilyHarvester
             if (onChange != null) onChange();
         }
 
+        // ---- the 2D boxes ------------------------------------------------------------------------------
+
+        private static bool? ImageState(Row row)
+        {
+            if (row.Family != null) return row.Family.TypeImages;
+            List<SourceFamily> all = row.All.Where(f => !f.Excluded).ToList();
+            if (!all.Any(f => f.TypeImages)) return false;
+            return all.TrueForAll(f => f.TypeImages) ? (bool?)true : null;
+        }
+
+        /// <summary>
+        /// With Shift held: the families of the same category from the one clicked before to this one, so a run of them
+        /// is ticked in one go. Otherwise nothing.
+        /// </summary>
+        private IEnumerable<SourceFamily> Range(TreeViewItem item, SourceFamily from, SourceFamily to)
+        {
+            if (from == null || ReferenceEquals(from, to) || (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift) == 0) return new SourceFamily[0];
+            var parent = ItemsControl.ItemsControlFromItemContainer(item) as TreeViewItem;
+            Row above;
+            if (parent == null || !rows.TryGetValue(parent, out above) || above.Items == null) return new SourceFamily[0];
+            int a = above.Items.IndexOf(from), b = above.Items.IndexOf(to);
+            if (a < 0 || b < 0) return new SourceFamily[0];
+            return above.Items.GetRange(Math.Min(a, b), Math.Abs(a - b) + 1);
+        }
+
+        private void OnImageClick(object sender, RoutedEventArgs args)
+        {
+            var box = sender as CheckBox;
+            var item = box == null ? null : box.Tag as TreeViewItem;
+            Row row;
+            if (item == null || !rows.TryGetValue(item, out row)) return;
+            if (row.Family != null)
+            {
+                bool value = !row.Family.Excluded && !row.Family.TypeImages;
+                foreach (SourceFamily f in Range(item, lastImage, row.Family)) if (!f.Excluded) f.TypeImages = value;
+                row.Family.TypeImages = value;
+                lastImage = row.Family;
+            }
+            else
+            {
+                List<SourceFamily> all = row.All.Where(f => !f.Excluded).ToList();
+                bool value = !(all.Count > 0 && all.TrueForAll(f => f.TypeImages));
+                foreach (SourceFamily f in all) f.TypeImages = value;
+            }
+            RefreshStates();
+            if (onImages != null) onImages();
+        }
+
+        /// <summary>How many families have the 2D box ticked.</summary>
+        public int ImagesTicked { get { return families.Count(f => f.TypeImages); } }
+
         /// <summary>Push the model's ticks back onto whichever checkboxes exist (a family under two disciplines has two).</summary>
         public void RefreshStates()
         {
@@ -358,7 +435,10 @@ namespace RevoBIM.UI.FamilyHarvester
             try
             {
                 foreach (Row r in rows.Values)
+                {
                     r.Check.IsChecked = r.Family != null ? r.Family.Checked : State(r);
+                    if (r.Image != null) r.Image.IsChecked = ImageState(r);
+                }
             }
             finally
             {

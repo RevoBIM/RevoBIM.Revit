@@ -262,7 +262,7 @@ namespace RevoBIM.Tools.FamilyHarvester
             ReloadThumbnailSettings();
             FtSettings s = HarvestSettings();
             FhvCore.Log("--- run start: staging " + staging + " | thumbnail view '" + s.ViewName + "' 3D " + s.D3View + " / " + s.D3Style + " / " + s.D3Detail
-                        + " gradient=" + s.Gradient + " | 2D type images " + (Settings.NoTypeImages ? "off" : "on") + " | parameters " + s.ParamCreator + ", " + s.ParamRevision + ", " + s.ParamDate);
+                        + " gradient=" + s.Gradient + " | 2D type images for " + (Settings.TypeImageFamilies == null ? 0 : Settings.TypeImageFamilies.Count) + " ticked families" + " | parameters " + s.ParamCreator + ", " + s.ParamRevision + ", " + s.ParamDate);
             WhiteCanvas(); // last: nothing after it can throw and leave the canvas changed
         }
 
@@ -427,7 +427,8 @@ namespace RevoBIM.Tools.FamilyHarvester
                 if (previewId == null) item.Notes.Add("no thumbnail view; Revit's default preview kept");
 
                 // A 2D plan image of every type, set as its Type Image. Before the save, so the family file carries them.
-                if (!Settings.NoTypeImages)
+                // Only for the families whose 2D box is ticked on the first page.
+                if (item.Source != null && item.Source.TypeImages)
                 {
                     try
                     {

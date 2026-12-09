@@ -116,8 +116,8 @@ namespace RevoBIM.UI.FamilyCatalogue
         private string problem;
         /// <summary>The discipline shown; null for all of them.</summary>
         private string discipline;
-        /// <summary>The discipline headings of the All view that are folded shut. Tags start shut: many categories, seldom browsed.</summary>
-        private readonly HashSet<string> foldedGroups = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Tags" };
+        /// <summary>The discipline headings of the All view that have been opened. They all start folded shut.</summary>
+        private readonly HashSet<string> openGroups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private int filter;
         private HashSet<string> inProject = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private FileSystemWatcher watcher;
@@ -709,7 +709,7 @@ namespace RevoBIM.UI.FamilyCatalogue
                     heading = groupName;
                     int inGroup = pool.Count(f => string.Equals(FcCore.DisciplineOf(f), groupName, StringComparison.OrdinalIgnoreCase));
                     KeyValuePair<string, string> symbol = FcIcons.Discipline(groupName);
-                    bool folded = foldedGroups.Contains(groupName);
+                    bool folded = !openGroups.Contains(groupName);
                     rows.Add(new FcDockRow
                     {
                         IsHeader = true, IsGroup = true, Name = groupName, Key = "discipline|" + groupName, CountLabel = inGroup.ToString(),
@@ -717,7 +717,7 @@ namespace RevoBIM.UI.FamilyCatalogue
                         Tip = groupName + ": " + inGroup + (inGroup == 1 ? " family" : " families") + "\nClick to " + (folded ? "show" : "hide") + " its categories",
                     });
                 }
-                if (grouped && foldedGroups.Contains(groupName)) continue;
+                if (grouped && !openGroups.Contains(groupName)) continue;
                 var g = new { Key = FcCore.CategoryOf(keyed.First()) };
                 int n = keyed.Count();
                 if (category == null)
@@ -885,7 +885,7 @@ namespace RevoBIM.UI.FamilyCatalogue
             {
                 // a discipline heading folds and unfolds its categories
                 e.Handled = true;
-                if (!foldedGroups.Add(row.Name)) foldedGroups.Remove(row.Name);
+                if (!openGroups.Add(row.Name)) openGroups.Remove(row.Name);
                 Guard(() => Rebuild(true));
                 return;
             }

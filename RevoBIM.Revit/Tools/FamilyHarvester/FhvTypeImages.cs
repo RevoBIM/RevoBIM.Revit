@@ -32,7 +32,7 @@ namespace RevoBIM.Tools.FamilyHarvester
         /// <summary>The view is exported this wide and cropped to what is on it: the symbol is often a small part of the view.</summary>
         // Exported with Revit's Thin Lines on (every line one pixel, whatever its line weight), at twice the final size, then
         // brought down by FtImage.KeepLines so the lines stay solid, about two pixels wide in the 256 px image.
-        private const int ExportPixels = 512;
+        private const int ExportPixels = 1024;
 
         public sealed class Result
         {
@@ -92,6 +92,11 @@ namespace RevoBIM.Tools.FamilyHarvester
             catch (Exception err) { FtCore.Swallowed("type_images.thin_lines", err); }
             FtCore.Log("type images: thin lines " + (thinBefore == null ? "could not be set" : "on (was " + (thinBefore.Value ? "on" : "off") + ")"));
 
+            // ExportImage draws line weights whatever Thin Lines says (it is a screen setting), and a symbol a few millimetres
+            // across with half-millimetre lines comes out as blobs. So every line weight in the family goes down to 1 for the
+            // pictures, and back afterwards.
+            Dictionary<ElementId, int?[]> weights = ThinWeights(fd);
+
             try
             {
             foreach (FamilyType type in types)
@@ -148,6 +153,7 @@ namespace RevoBIM.Tools.FamilyHarvester
             }
             finally
             {
+                RestoreWeights(fd, weights);
                 if (thinBefore != null)
                     try { Autodesk.Revit.UI.ThinLinesOptions.AreThinLinesEnabled = thinBefore.Value; }
                     catch (Exception err) { FtCore.Swallowed("type_images.thin_lines_back", err); }
@@ -161,6 +167,92 @@ namespace RevoBIM.Tools.FamilyHarvester
                 notes.Add((result.Made - result.Attached) + " type image(s) made but not set as Type Image" + (imageParameter == null ? " (the family has no Type Image parameter)" : ""));
             FtCore.Log(result.Summary());
             return result;
+        }
+
+        // ---- line weights ------------------------------------------------------------------------------
+
+        private static readonly GraphicsStyleType[] WeightKinds = { GraphicsStyleType.Projection, GraphicsStyleType.Cut };
+
+        private static IEnumerable<Category> EveryCategory(Document fd)
+        {
+            foreach (Category c in fd.Settings.Categories)
+            {
+                if (c == null) continue;
+                yield return c;
+                CategoryNameMap subs = null;
+                try { subs = c.SubCategories; } catch (Exception) { /* a category without any */ }
+                if (subs == null) continue;
+                foreach (Category sub in subs) if (sub != null) yield return sub;
+            }
+        }
+
+        /// <summary>Sets every category and subcategory line weight above 1 to 1 (Object Styles). Returns what they were.</summary>
+        private static Dictionary<ElementId, int?[]> ThinWeights(Document fd)
+        {
+            var before = new Dictionary<ElementId, int?[]>();
+            try
+            {
+                using (var t = new Transaction(fd, "Family Harvester - thin lines for the type images"))
+                {
+                    t.Start();
+                    Quiet(t);
+                    foreach (Category c in EveryCategory(fd))
+                    {
+                        var was = new int?[WeightKinds.Length];
+                        bool changed = false;
+                        for (int i = 0; i < WeightKinds.Length; i++)
+                        {
+                            try
+                            {
+                                int? w = c.GetLineWeight(WeightKinds[i]);
+                                if (!w.HasValue || w.Value <= 1) continue;
+                                c.SetLineWeight(1, WeightKinds[i]);
+                                was[i] = w;
+                                changed = true;
+                            }
+                            catch (Exception) { /* a category with no such weight */ }
+                        }
+                        if (changed) before[c.Id] = was;
+                    }
+                    fd.Regenerate();
+                    t.Commit();
+                }
+                FtCore.Log("type images: line weight 1 on " + before.Count + " categories");
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("type_images.thin_weights", err);
+            }
+            return before;
+        }
+
+        private static void RestoreWeights(Document fd, Dictionary<ElementId, int?[]> before)
+        {
+            if (before == null || before.Count == 0) return;
+            int back = 0;
+            try
+            {
+                using (var t = new Transaction(fd, "Family Harvester - line weights back"))
+                {
+                    t.Start();
+                    Quiet(t);
+                    foreach (Category c in EveryCategory(fd))
+                    {
+                        int?[] was;
+                        if (!before.TryGetValue(c.Id, out was)) continue;
+                        for (int i = 0; i < WeightKinds.Length; i++)
+                            if (was[i].HasValue)
+                                try { c.SetLineWeight(was[i].Value, WeightKinds[i]); back++; }
+                                catch (Exception err) { FtCore.Swallowed("type_images.weight_back", err); }
+                    }
+                    t.Commit();
+                }
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("type_images.restore_weights", err);
+            }
+            FtCore.Log("type images: " + back + " line weights put back");
         }
 
         // ---- the view for one type ----------------------------------------------------------------------

@@ -14,7 +14,7 @@ namespace RevoBIM.Tools.FamilyHarvester
     /// </summary>
     public static class FhvCore
     {
-        public const string Version = "1.7.1";
+        public const string Version = "1.8.0";
         public const string ToolName = "Family Harvester";
 
         public static string SettingsPath() { return Path.Combine(FtCore.DataDir(), "family_harvester.json"); }
@@ -60,7 +60,9 @@ namespace RevoBIM.Tools.FamilyHarvester
         /// <summary>True: Revit's own prompts during a run are left to appear. Default (false): they are answered and logged.</summary>
         [DataMember] public bool ShowRevitPrompts { get; set; }
         /// <summary>True: no 2D image per type. Default (false): each published type gets a plan image, set as its Type Image.</summary>
-        [DataMember] public bool NoTypeImages { get; set; }
+        [DataMember] public bool NoTypeImages { get; set; }   // 1.7.0's one switch for every family; no longer read
+        /// <summary>The families whose 2D box is ticked on the first page (by name): only these get 2D type images.</summary>
+        [DataMember] public System.Collections.Generic.List<string> TypeImageFamilies { get; set; }
 
         public bool IsExcluded(string familyName)
         {

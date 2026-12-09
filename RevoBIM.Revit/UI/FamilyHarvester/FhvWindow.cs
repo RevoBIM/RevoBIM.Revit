@@ -82,7 +82,7 @@ namespace RevoBIM.UI.FamilyHarvester
             Win.Activated += (a, b) => ApplyExtraBrushes();
             ApplyExtraBrushes();
 
-            tree = new FhvTree(Get<System.Windows.Controls.TreeView>("FamilyTree"), Get<TextBlock>("tbTreeEmpty"), OnTicksChanged);
+            tree = new FhvTree(Get<System.Windows.Controls.TreeView>("FamilyTree"), Get<TextBlock>("tbTreeEmpty"), OnTicksChanged, OnImageTicksChanged);
             var search = Get<System.Windows.Controls.TextBox>("tbSearch");
             search.TextChanged += (a, b) =>
             {
@@ -105,13 +105,6 @@ namespace RevoBIM.UI.FamilyHarvester
                 session.Settings.ShowRevitPrompts = quiet.IsChecked != true;
                 session.Settings.Save();
             };
-            var typeImages = Get<CheckBox>("cbTypeImages");
-            typeImages.IsChecked = !session.Settings.NoTypeImages;
-            typeImages.Click += (a, b) =>
-            {
-                session.Settings.NoTypeImages = typeImages.IsChecked != true;
-                session.Settings.Save();
-            };
             Get<Button>("btnTicked").Click += (a, b) =>
             {
                 tree.SetOnlyTicked(!tree.OnlyTicked, search.Text);
@@ -131,6 +124,7 @@ namespace RevoBIM.UI.FamilyHarvester
                 SetStatus("Stopping after the current family, then closing...", "bOrange");
             };
             SetReviewLabel();
+            ApplyImageTicks();
             tree.SetFamilies(session.Sources, "");
             ShowReviewButton();
             ShowRepo();
@@ -167,6 +161,7 @@ namespace RevoBIM.UI.FamilyHarvester
         {
             session.ApplyNaming();
             SetReviewLabel();
+            ApplyImageTicks();
             tree.SetFamilies(session.Sources, Get<System.Windows.Controls.TextBox>("tbSearch").Text);
             ShowReviewButton();
             if (onPlanPage)
@@ -192,6 +187,19 @@ namespace RevoBIM.UI.FamilyHarvester
                 Get<FrameworkElement>(name).Visibility = planVis;
             Get<Button>("btnCompare").Visibility = plan ? Visibility.Collapsed : Visibility.Visible;
             if (!plan) OnTicksChanged();
+        }
+
+        /// <summary>The 2D boxes as they were left last time (by family name); nothing ticked the first time.</summary>
+        private void ApplyImageTicks()
+        {
+            var names = new HashSet<string>(session.Settings.TypeImageFamilies ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
+            foreach (SourceFamily f in session.Sources) f.TypeImages = !f.Excluded && names.Contains(f.Name ?? "");
+        }
+
+        private void OnImageTicksChanged()
+        {
+            session.Settings.TypeImageFamilies = session.Sources.Where(f => f.TypeImages).Select(f => f.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            session.Settings.Save();
         }
 
         private void OnTicksChanged()
@@ -606,7 +614,6 @@ namespace RevoBIM.UI.FamilyHarvester
             foreach (string name in new[] { "btnSync", "btnSetup", "btnSettings", "btnBack" }) Get<Button>(name).IsEnabled = false;
             Get<CheckBox>("cbForceAll").IsEnabled = false;
             Get<CheckBox>("cbQuiet").IsEnabled = false;
-            Get<CheckBox>("cbTypeImages").IsEnabled = false;
             foreach (Row row in rows) row.Check.IsEnabled = false;
             Get<Button>("btnClose").Content = "Stop";
             SetProgress();

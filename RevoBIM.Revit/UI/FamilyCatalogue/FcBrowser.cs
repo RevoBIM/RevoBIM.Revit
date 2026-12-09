@@ -242,7 +242,7 @@ namespace RevoBIM.UI.FamilyCatalogue
                 FcItem item = Selected().FirstOrDefault();
                 if (type == null || item == null) return;
                 e.Handled = true;
-                try { FcTypeDialog.Show(new FcOwner(Win), item.Name, item.FullPath, type); }
+                try { FcTypeDialog.Show(new FcOwner(Win), item.Name, item.FullPath, type, item.Record); }
                 catch (Exception err)
                 {
                     FcCore.Log("type parameters: " + err);

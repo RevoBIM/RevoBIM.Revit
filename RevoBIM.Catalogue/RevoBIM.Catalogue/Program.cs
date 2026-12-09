@@ -220,7 +220,7 @@ namespace RevoBIM.Catalogue
                             "Proceed anyway", true, null);
                     else if (dialog == "family" && first != null) made = FcFamilyDialog.Build(dock.DialogOwner(), first);
                     else if (dialog == "type" && first != null)
-                        made = FcTypeDialog.Build(dock.DialogOwner(), first.Record.Name, first.FullPath, (first.Record.Types ?? new List<string>()).FirstOrDefault() ?? "");
+                        made = FcTypeDialog.Build(dock.DialogOwner(), first.Record.Name, first.FullPath, (first.Record.Types ?? new List<string>()).FirstOrDefault() ?? "", first.Record);
                     if (made != null)
                     {
                         made.WindowStartupLocation = WindowStartupLocation.Manual;
