@@ -72,6 +72,15 @@ namespace RevoBIM.UI.FamilyCatalogue
             set { image = value; Raise("Image"); }
         }
 
+        private List<FcTypeRow> symbols;
+        /// <summary>Up to four of the family's 2D type images, stacked beside its picture on a card: its symbology at a glance.</summary>
+        public List<FcTypeRow> Symbols
+        {
+            get { return symbols; }
+            set { symbols = value; Raise("Symbols"); Raise("SymbolsVisibility"); }
+        }
+        public Visibility SymbolsVisibility { get { return symbols != null && symbols.Count > 0 ? Visibility.Visible : Visibility.Collapsed; } }
+
         public string Placeholder
         {
             get { return placeholder; }
@@ -142,6 +151,8 @@ namespace RevoBIM.UI.FamilyCatalogue
         private readonly FcHost host;
         private readonly FcSettings settings;
         private readonly Dictionary<string, ImageSource> images = new Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, List<FcTypeRow>> symbolSets = new Dictionary<string, List<FcTypeRow>>(StringComparer.OrdinalIgnoreCase);
+        private const int CardSymbols = 4;
         private readonly Dictionary<FamilyRecord, string> haystacks = new Dictionary<FamilyRecord, string>();
         private readonly SemaphoreSlim gate = new SemaphoreSlim(3);
         private readonly DispatcherTimer searchTimer;
@@ -780,6 +791,8 @@ namespace RevoBIM.UI.FamilyCatalogue
             ImageSource known;
             if (images.TryGetValue(ImageKey(item), out known))
             {
+                List<FcTypeRow> knownSymbols;
+                if (symbolSets.TryGetValue(ImageKey(item), out knownSymbols)) item.Symbols = knownSymbols;
                 item.Image = known;
                 item.Placeholder = known == null ? "No preview" : "";
             }
@@ -813,9 +826,19 @@ namespace RevoBIM.UI.FamilyCatalogue
                 {
                     ImageSource image = null;
                     string note = "No preview";
+                    var symbols = new List<FcTypeRow>();
                     await gate.WaitAsync().ConfigureAwait(false);
                     try
                     {
+                        // the first few 2D type images, for the strip beside the picture (most families have none: one folder check)
+                        string typeFolder = PathRules.TypeImageFolder(it.Record.Id);
+                        if (typeFolder != null && Directory.Exists(Path.Combine(root, typeFolder)))
+                            foreach (string type in it.Record.Types ?? new List<string>())
+                            {
+                                if (symbols.Count >= CardSymbols) break;
+                                ImageSource picture = FcThumbs.TypeImage(root, it.Record.Id, type);
+                                if (picture != null) symbols.Add(new FcTypeRow { Name = type, Image = picture });
+                            }
                         if (!File.Exists(it.FullPath)) note = "File missing";
                         else
                         {
@@ -849,6 +872,8 @@ namespace RevoBIM.UI.FamilyCatalogue
                         {
                             // a missing file is asked again on the next refresh; everything else is settled
                             if (note != "File missing") images[key] = image;
+                            symbolSets[key] = symbols;
+                            it.Symbols = symbols;
                             it.Image = image;
                             it.Placeholder = image == null ? note : "";
                             if (list.SelectedItems.Count == 1 && ReferenceEquals(list.SelectedItem, it)) Get<Image>("imgDetail").Source = image;
