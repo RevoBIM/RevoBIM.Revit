@@ -30,6 +30,62 @@ namespace RevoBIM.Tools.FamilyThumbnail
             }
         }
 
+        /// <summary>
+        /// Brings a line drawing down to size x size keeping its thin lines: each pixel takes the darkest pixel of the
+        /// part of the picture it covers, and of half a pixel around it, where ordinary scaling would fade a one-pixel
+        /// line to grey. A one-pixel line comes out solid, about two pixels wide. Never throws: the picture stays as it is.
+        /// </summary>
+        public static void KeepLines(string path, int size)
+        {
+            try
+            {
+                Bitmap output;
+                using (var loaded = new Bitmap(path))
+                using (var src = new Bitmap(loaded.Width, loaded.Height, PixelFormat.Format32bppArgb))
+                {
+                    using (Graphics g = Graphics.FromImage(src)) g.DrawImage(loaded, 0, 0, loaded.Width, loaded.Height);
+                    int w = src.Width, h = src.Height;
+                    if (w <= size && h <= size) return;
+                    BitmapData data = src.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                    var from = new byte[data.Stride * h];
+                    int stride = data.Stride;
+                    Marshal.Copy(data.Scan0, from, 0, from.Length);
+                    src.UnlockBits(data);
+
+                    var to = new byte[size * size * 4];
+                    double fx = (double)w / size, fy = (double)h / size;
+                    for (int y = 0; y < size; y++)
+                    {
+                        int y0 = Math.Max(0, (int)Math.Floor((y - 0.5) * fy)), y1 = Math.Min(h, (int)Math.Ceiling((y + 1.5) * fy));
+                        for (int x = 0; x < size; x++)
+                        {
+                            int x0 = Math.Max(0, (int)Math.Floor((x - 0.5) * fx)), x1 = Math.Min(w, (int)Math.Ceiling((x + 1.5) * fx));
+                            int best = -1, bestLight = int.MaxValue;
+                            for (int sy = y0; sy < y1; sy++)
+                                for (int sx = x0; sx < x1; sx++)
+                                {
+                                    int i = sy * stride + sx * 4;
+                                    int light = from[i] * 11 + from[i + 1] * 59 + from[i + 2] * 30;
+                                    if (light < bestLight) { bestLight = light; best = i; }
+                                }
+                            int o = (y * size + x) * 4;
+                            if (best < 0) { to[o] = to[o + 1] = to[o + 2] = to[o + 3] = 255; continue; }
+                            to[o] = from[best]; to[o + 1] = from[best + 1]; to[o + 2] = from[best + 2]; to[o + 3] = 255;
+                        }
+                    }
+                    output = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+                    BitmapData put = output.LockBits(new Rectangle(0, 0, size, size), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+                    for (int y = 0; y < size; y++) Marshal.Copy(to, y * size * 4, IntPtr.Add(put.Scan0, y * put.Stride), size * 4);
+                    output.UnlockBits(put);
+                }
+                using (output) output.Save(path, ImageFormat.Png);
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("image.keep_lines", err);
+            }
+        }
+
         private static void Quality(Graphics g)
         {
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;

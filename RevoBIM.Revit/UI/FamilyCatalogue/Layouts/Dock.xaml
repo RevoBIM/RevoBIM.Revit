@@ -78,7 +78,7 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <Path Data="{Binding Icon}" Fill="{Binding IconBrush}" Width="20" Height="20" Stretch="Uniform" Margin="1,0,10,0" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="Bold" FontSize="14.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="{DynamicResource bBlue}" FontWeight="Bold" FontSize="14.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                 <TextBlock Grid.Column="2" Text="{Binding CountLabel}" Foreground="{DynamicResource bMuted}" FontSize="12" Margin="8,0,9,0" VerticalAlignment="Center"/>
                 <TextBlock Grid.Column="3" Text="{Binding Chevron}" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="{DynamicResource bMuted}" VerticalAlignment="Center"/>
             </Grid>

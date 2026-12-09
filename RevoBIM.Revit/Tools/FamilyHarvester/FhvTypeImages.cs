@@ -30,7 +30,9 @@ namespace RevoBIM.Tools.FamilyHarvester
         /// <summary>A family with more types than this gets images for the first ones only (each is a view export).</summary>
         public const int MaxTypes = 80;
         /// <summary>The view is exported this wide and cropped to what is on it: the symbol is often a small part of the view.</summary>
-        private const int ExportPixels = 2048;
+        // Exported with Revit's Thin Lines on (every line one pixel, whatever its line weight), at twice the final size, then
+        // brought down by FtImage.KeepLines so the lines stay solid, about two pixels wide in the 256 px image.
+        private const int ExportPixels = 512;
 
         public sealed class Result
         {
@@ -80,6 +82,18 @@ namespace RevoBIM.Tools.FamilyHarvester
             var made = new List<KeyValuePair<FamilyType, string>>();   // type, its PNG
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+            // Thin Lines (the View tab's switch, a setting of the Revit session): on for the exports, put back after
+            bool? thinBefore = null;
+            try
+            {
+                thinBefore = Autodesk.Revit.UI.ThinLinesOptions.AreThinLinesEnabled;
+                Autodesk.Revit.UI.ThinLinesOptions.AreThinLinesEnabled = true;
+            }
+            catch (Exception err) { FtCore.Swallowed("type_images.thin_lines", err); }
+            FtCore.Log("type images: thin lines " + (thinBefore == null ? "could not be set" : "on (was " + (thinBefore.Value ? "on" : "off") + ")"));
+
+            try
+            {
             foreach (FamilyType type in types)
             {
                 string name = string.IsNullOrWhiteSpace(type.Name) ? familyName : type.Name;
@@ -101,7 +115,7 @@ namespace RevoBIM.Tools.FamilyHarvester
                     foreach (View candidate in view != null ? new List<View> { view } : views)
                     {
                         string mode = Prepare(fd, fm, type, candidate, flat, s);
-                        if (FtRevit.ExportViewPng(fd, candidate.Id, s, PathRules.TypeImagePixels, path, "square", ExportPixels))
+                        if (FtRevit.ExportViewPng(fd, candidate.Id, s, ExportPixels, path, "square", ExportPixels))
                         {
                             drawn = true;
                             view = candidate;
@@ -112,6 +126,7 @@ namespace RevoBIM.Tools.FamilyHarvester
                     }
                     if (drawn)
                     {
+                        FtImage.KeepLines(path, PathRules.TypeImagePixels);
                         made.Add(new KeyValuePair<FamilyType, string>(type, path));
                         result.Made++;
                     }
@@ -128,6 +143,14 @@ namespace RevoBIM.Tools.FamilyHarvester
                     try { File.Delete(path); } catch (Exception) { /* staging */ }
                     FtCore.Log("type image '" + name + "' failed: " + err.Message);
                 }
+            }
+
+            }
+            finally
+            {
+                if (thinBefore != null)
+                    try { Autodesk.Revit.UI.ThinLinesOptions.AreThinLinesEnabled = thinBefore.Value; }
+                    catch (Exception err) { FtCore.Swallowed("type_images.thin_lines_back", err); }
             }
 
             Finish(fd, fm, views, original, imageParameter, made, result);

@@ -116,8 +116,8 @@ namespace RevoBIM.UI.FamilyCatalogue
         private string problem;
         /// <summary>The discipline shown; null for all of them.</summary>
         private string discipline;
-        /// <summary>The discipline headings of the All view that are folded shut.</summary>
-        private readonly HashSet<string> foldedGroups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>The discipline headings of the All view that are folded shut. Tags start shut: many categories, seldom browsed.</summary>
+        private readonly HashSet<string> foldedGroups = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Tags" };
         private int filter;
         private HashSet<string> inProject = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private FileSystemWatcher watcher;

@@ -635,14 +635,14 @@ namespace RevoBIM.UI.FamilyCatalogue
         /// <summary>A type's button face: its 2D image on a white plate to the left when it has one, then its name.</summary>
         public static FrameworkElement TypeFace(string type, ImageSource picture)
         {
-            var name = new TextBlock { Text = type, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 13.5, VerticalAlignment = VerticalAlignment.Center };
+            var name = new TextBlock { Text = type, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
             if (picture == null) return name;
             var face = new Grid();
             face.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             face.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var image = new Image { Source = picture, Stretch = Stretch.Uniform, Width = 44, Height = 44 };
+            var image = new Image { Source = picture, Stretch = Stretch.Uniform, Width = 24, Height = 24 };
             RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
-            face.Children.Add(new Border { Background = Brushes.White, CornerRadius = new CornerRadius(4), Padding = new Thickness(2), Margin = new Thickness(0, 0, 11, 0), Child = image });
+            face.Children.Add(new Border { Background = Brushes.White, CornerRadius = new CornerRadius(3), Padding = new Thickness(1), Margin = new Thickness(0, 0, 8, 0), Child = image });
             Grid.SetColumn(name, 1);
             face.Children.Add(name);
             return face;
@@ -663,7 +663,7 @@ namespace RevoBIM.UI.FamilyCatalogue
                 var b = new Button
                 {
                     Content = TypeFace(type, picture), HorizontalContentAlignment = picture == null ? HorizontalAlignment.Left : HorizontalAlignment.Stretch,
-                    Padding = picture == null ? new Thickness(11, 8, 11, 8) : new Thickness(6, 5, 11, 5), Margin = new Thickness(0, 0, 0, 5),
+                    Padding = picture == null ? new Thickness(10, 6, 10, 6) : new Thickness(4, 2, 10, 2), Margin = new Thickness(0, 0, into is System.Windows.Controls.Primitives.UniformGrid ? 4 : 0, 4),
                     ToolTip = type + "\nClick for this type's parameters and their values",
                 };
                 b.Style = win.TryFindResource("Btn") as Style;
@@ -687,7 +687,7 @@ namespace RevoBIM.UI.FamilyCatalogue
         public Action Update;
     }
 
-    /// <summary>The docked catalogue's family dialog: the picture large, the details, the types, and the load buttons at the bottom.</summary>
+    /// <summary>The docked catalogue's family dialog: the picture and the details on the left, the types at the side in columns, and the load buttons at the bottom.</summary>
     public static class FcFamilyDialog
     {
         public static void Show(FcOwner owner, FcFamilyView view)
@@ -698,17 +698,23 @@ namespace RevoBIM.UI.FamilyCatalogue
         public static Window Build(FcOwner owner, FcFamilyView view)
         {
             FamilyRecord r = view.Record;
+            List<string> types = r.Types ?? new List<string>();
+            // the family on the left; its types at the side, in as many columns as show them all without scrolling (three at most)
+            const int Left = 400, TypeColumn = 250, RowsAColumn = 15;
+            int typeColumns = types.Count == 0 ? 0 : Math.Min(3, (types.Count + RowsAColumn - 1) / RowsAColumn);
             Border body;
-            Window win = FcChrome.Shell(owner, r.Name, 480, 760, out body);
+            Window win = FcChrome.Shell(owner, r.Name, Left + (typeColumns == 0 ? 0 : typeColumns * TypeColumn + 34), 720, out body);
             var root = new Grid();
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.ColumnDefinitions.Add(new ColumnDefinition { Width = typeColumns == 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(Left) });
+            root.ColumnDefinitions.Add(new ColumnDefinition { Width = typeColumns == 0 ? new GridLength(0) : new GridLength(1, GridUnitType.Star) });
             body.Child = root;
 
             var panel = new StackPanel { Margin = new Thickness(18, 16, 14, 16) };
             root.Children.Add(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
 
-            var picture = new Grid { Height = 300 };
+            var picture = new Grid { Height = 200 };
             var plate = new Border { CornerRadius = new CornerRadius(7) };
             plate.SetResourceReference(Border.BackgroundProperty, "bThumb");
             picture.Children.Add(plate);
@@ -770,17 +776,31 @@ namespace RevoBIM.UI.FamilyCatalogue
             }
             panel.Children.Add(facts);
 
-            List<string> types = r.Types ?? new List<string>();
-            panel.Children.Add(FcChrome.Caption("TYPES (" + types.Count + ")"));
-            var typePanel = new StackPanel();
-            FcTypeDialog.FillTypes(typePanel, win, owner.Over(win), r.Name, view.FullPath, types, r);
-            panel.Children.Add(typePanel);
+            if (typeColumns > 0)
+            {
+                var side = new Grid { Margin = new Thickness(6, 16, 10, 10) };
+                side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                TextBlock caption = FcChrome.Caption("TYPES (" + types.Count + ")");
+                caption.Margin = new Thickness(0, 0, 0, 7);
+                side.Children.Add(caption);
+                var typePanel = new System.Windows.Controls.Primitives.UniformGrid { Columns = typeColumns, VerticalAlignment = VerticalAlignment.Top };
+                FcTypeDialog.FillTypes(typePanel, win, owner.Over(win), r.Name, view.FullPath, types, r);
+                var typeScroll = new ScrollViewer { Content = typePanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+                Grid.SetRow(typeScroll, 1);
+                side.Children.Add(typeScroll);
+                var sideEdge = new Border { BorderThickness = new Thickness(1, 0, 0, 0), Child = side };
+                sideEdge.SetResourceReference(Border.BorderBrushProperty, "bEdge");
+                Grid.SetColumn(sideEdge, 1);
+                root.Children.Add(sideEdge);
+            }
 
             // ---- the foot: bring it in ----
             var foot = new Border { Padding = new Thickness(18, 12, 18, 14), BorderThickness = new Thickness(0, 1, 0, 0) };
             foot.SetResourceReference(Border.BackgroundProperty, "bCard");
             foot.SetResourceReference(Border.BorderBrushProperty, "bEdge");
             Grid.SetRow(foot, 1);
+            Grid.SetColumnSpan(foot, 2);
             root.Children.Add(foot);
             var actions = new StackPanel();
             foot.Child = actions;

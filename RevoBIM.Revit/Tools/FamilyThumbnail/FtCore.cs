@@ -13,7 +13,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
     /// </summary>
     public static class FtCore
     {
-        public const string Version = "1.6.6";
+        public const string Version = "1.6.7";
         public const string ToolName = "Family Thumbnail";
 
         // ---- choices shown in the UI ------------------------------------------------------------------
