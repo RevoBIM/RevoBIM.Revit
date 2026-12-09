@@ -105,6 +105,13 @@ namespace RevoBIM.UI.FamilyHarvester
                 session.Settings.ShowRevitPrompts = quiet.IsChecked != true;
                 session.Settings.Save();
             };
+            var writeBack = Get<CheckBox>("cbWriteBack");
+            writeBack.IsChecked = !session.Settings.NoWriteBack;
+            writeBack.Click += (a, b) =>
+            {
+                session.Settings.NoWriteBack = writeBack.IsChecked != true;
+                session.Settings.Save();
+            };
             Get<Button>("btnTicked").Click += (a, b) =>
             {
                 tree.SetOnlyTicked(!tree.OnlyTicked, search.Text);
@@ -614,6 +621,7 @@ namespace RevoBIM.UI.FamilyHarvester
             foreach (string name in new[] { "btnSync", "btnSetup", "btnSettings", "btnBack" }) Get<Button>(name).IsEnabled = false;
             Get<CheckBox>("cbForceAll").IsEnabled = false;
             Get<CheckBox>("cbQuiet").IsEnabled = false;
+            Get<CheckBox>("cbWriteBack").IsEnabled = false;
             foreach (Row row in rows) row.Check.IsEnabled = false;
             Get<Button>("btnClose").Content = "Stop";
             SetProgress();

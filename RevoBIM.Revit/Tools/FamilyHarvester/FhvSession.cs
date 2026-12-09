@@ -17,13 +17,39 @@ namespace RevoBIM.Tools.FamilyHarvester
     /// </summary>
     internal static class FhvScanner
     {
-        public static List<SourceFamily> Scan(Document doc, FtSettings thumb, IDictionary<string, Family> byPath, List<string> skipped)
+        /// <summary>
+        /// What a family's fingerprint is made of: its category, its type names and every type parameter value except the
+        /// stamp parameters (they must not count as a change, or a Family Thumbnail batch run in the container would bump
+        /// every version). Also fills types, when given.
+        /// </summary>
+        public static string FingerprintOf(Document doc, Family family, FtSettings thumb, List<string> types = null)
         {
-            // The stamp parameters must not count as a change, or a Family Thumbnail batch run in the container would bump every version.
             var stampNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
                 thumb.ParamCreator ?? "", thumb.ParamRevision ?? "", thumb.ParamDate ?? "",
             };
+            string category = family.FamilyCategory != null ? family.FamilyCategory.Name : "Uncategorised";
+            var lines = new List<string> { "category=" + category };
+            foreach (ElementId id in family.GetFamilySymbolIds())
+            {
+                var symbol = doc.GetElement(id) as FamilySymbol;
+                if (symbol == null) continue;
+
+                if (types != null) types.Add(symbol.Name);
+                lines.Add("type=" + symbol.Name);
+
+                foreach (Parameter p in symbol.Parameters)
+                {
+                    string name = p.Definition?.Name;
+                    if (string.IsNullOrEmpty(name) || stampNames.Contains(name)) continue;
+                    lines.Add(symbol.Name + "|" + name + "=" + ValueOf(p));
+                }
+            }
+            return PathRules.Fingerprint(lines);
+        }
+
+        public static List<SourceFamily> Scan(Document doc, FtSettings thumb, IDictionary<string, Family> byPath, List<string> skipped)
+        {
 
             var result = new List<SourceFamily>();
             foreach (Family family in new FilteredElementCollector(doc).OfClass(typeof(Family)).Cast<Family>())
@@ -34,24 +60,8 @@ namespace RevoBIM.Tools.FamilyHarvester
                     if (!family.IsEditable) { skipped.Add(family.Name + " (not editable)"); continue; }
 
                     string category = family.FamilyCategory != null ? family.FamilyCategory.Name : "Uncategorised";
-                    var lines = new List<string> { "category=" + category };
                     var types = new List<string>();
-
-                    foreach (ElementId id in family.GetFamilySymbolIds())
-                    {
-                        var symbol = doc.GetElement(id) as FamilySymbol;
-                        if (symbol == null) continue;
-
-                        types.Add(symbol.Name);
-                        lines.Add("type=" + symbol.Name);
-
-                        foreach (Parameter p in symbol.Parameters)
-                        {
-                            string name = p.Definition?.Name;
-                            if (string.IsNullOrEmpty(name) || stampNames.Contains(name)) continue;
-                            lines.Add(symbol.Name + "|" + name + "=" + ValueOf(p));
-                        }
-                    }
+                    string fingerprint = FingerprintOf(doc, family, thumb, types);
 
                     types.Sort(StringComparer.OrdinalIgnoreCase);
                     bool isSystem;
@@ -64,7 +74,7 @@ namespace RevoBIM.Tools.FamilyHarvester
                         IsSystem = isSystem,
                         // a category under two headings (Fire Protection) is filed under the first
                         RelativePath = PathRules.RelativePathFor(disciplines.Count > 0 ? disciplines[0] : "", isSystem, category, family.Name),
-                        Fingerprint = PathRules.Fingerprint(lines),
+                        Fingerprint = fingerprint,
                         Types = types,
                     };
                     result.Add(src);
@@ -190,7 +200,7 @@ namespace RevoBIM.Tools.FamilyHarvester
         /// A family opened for publishing can raise Revit's own messages (remove references, delete constraints, warnings),
         /// each of which stops the run until it is clicked. With the tick on they are answered the way their default button
         /// would: warnings dismissed, errors resolved with Revit's default resolution, plain dialogs given OK. Each one is
-        /// logged and noted on the family's row. Only the published copy is affected; the container model is not changed.
+        /// logged and noted on the family's row. They are answered for the published copy; the container model only changes when the family is loaded back into it (Settings.NoWriteBack off).
         /// </summary>
         private void HookPrompts(bool quiet)
         {
@@ -255,6 +265,7 @@ namespace RevoBIM.Tools.FamilyHarvester
 
         public void BeginRun(bool quiet = true)
         {
+            WrittenBack = 0;
             HookPrompts(quiet);
             FhvCore.Log("Revit prompts: " + (quiet ? "suppressed" : "shown"));
             staging = Path.Combine(Path.GetTempPath(), "RevoBIM_FamilyHarvester", Guid.NewGuid().ToString("N"));
@@ -262,7 +273,7 @@ namespace RevoBIM.Tools.FamilyHarvester
             ReloadThumbnailSettings();
             FtSettings s = HarvestSettings();
             FhvCore.Log("--- run start: staging " + staging + " | thumbnail view '" + s.ViewName + "' 3D " + s.D3View + " / " + s.D3Style + " / " + s.D3Detail
-                        + " gradient=" + s.Gradient + " | 2D type images for " + (Settings.TypeImageFamilies == null ? 0 : Settings.TypeImageFamilies.Count) + " ticked families" + " | parameters " + s.ParamCreator + ", " + s.ParamRevision + ", " + s.ParamDate);
+                        + " gradient=" + s.Gradient + " | 2D type images for " + (Settings.TypeImageFamilies == null ? 0 : Settings.TypeImageFamilies.Count) + " ticked families | write back to the model " + (Settings.NoWriteBack ? "off" : "on") + " | parameters " + s.ParamCreator + ", " + s.ParamRevision + ", " + s.ParamDate);
             WhiteCanvas(); // last: nothing after it can throw and leave the canvas changed
         }
 
@@ -411,9 +422,10 @@ namespace RevoBIM.Tools.FamilyHarvester
             {
                 fd = Doc.EditFamily(family);
                 ElementId previewId = null;
+                FtResult update = null;
                 try
                 {
-                    FtResult update = FtRevit.UpdateDocument(fd, null, HarvestSettings(), item.NewVersion);
+                    update = FtRevit.UpdateDocument(fd, null, HarvestSettings(), item.NewVersion);
                     item.Notes.AddRange(update.Notes);
                     if (!update.Ok && update.Message.Length > 0) item.Notes.Add(update.Message);
                     previewId = update.PreviewViewId;
@@ -456,6 +468,9 @@ namespace RevoBIM.Tools.FamilyHarvester
                         item.Notes.Add("no " + PathRules.ThumbPixels + " px catalogue image (" + err.Message + "); the catalogue shows the 128 px preview");
                     }
                 }
+
+                // Last: the family as it was just published goes back into the model, which stays the master copy.
+                if (!Settings.NoWriteBack) WriteBack(fd, family, item, update);
             }
             finally
             {
@@ -466,6 +481,35 @@ namespace RevoBIM.Tools.FamilyHarvester
                 }
             }
             return staged;
+        }
+
+        /// <summary>How many families this run loaded back into the model.</summary>
+        public int WrittenBack { get; private set; }
+
+        /// <summary>
+        /// Loads the published family back over the model's own, so the model carries what the harvest wrote: the version,
+        /// creator and date, the thumbnail view and the type images. The family's fingerprint is then read again from the
+        /// model, so the next Compare does not see this as a change. A failure costs nothing but the write-back: the family
+        /// is already saved for the repository.
+        /// </summary>
+        private void WriteBack(Document fd, Family family, PlanItem item, FtResult update)
+        {
+            try
+            {
+                Family loaded = fd.LoadFamily(Doc, new FtLoadOptions());
+                if (loaded == null || !loaded.IsValidObject) loaded = family.IsValidObject ? family : null;
+                if (loaded == null) throw new InvalidOperationException("Revit did not load it");
+                if (update != null) FtRevit.ApplyToLoadedFamily(Doc, loaded, update.Applied, item.Notes);
+                families[item.RelativePath] = loaded;
+                if (item.Source != null) item.Source.Fingerprint = FhvScanner.FingerprintOf(Doc, loaded, thumb);
+                WrittenBack++;
+                FhvCore.Log("written back to the model: " + loaded.Name);
+            }
+            catch (Exception err)
+            {
+                FtCore.Swallowed("harvester.write_back", err);
+                item.Notes.Add("not written back to the model: " + err.Message);
+            }
         }
 
         /// <summary>
@@ -692,7 +736,9 @@ namespace RevoBIM.Tools.FamilyHarvester
                        + ", unchanged " + Plan.Count(PlanAction.Unchanged);
             if (failed > 0) s += ", failed " + failed;
             if (stopped && notRun > 0) s += ". Stopped with " + notRun + " not run";
-            return s + ".";
+            s += ".";
+            if (WrittenBack > 0) s += " " + WrittenBack + (WrittenBack == 1 ? " family" : " families") + " updated in the model: save the model.";
+            return s;
         }
     }
 }

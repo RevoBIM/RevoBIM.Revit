@@ -242,6 +242,8 @@
                     <CheckBox x:Name="cbShowUnchanged" Grid.Column="1" Content="Show unchanged" VerticalAlignment="Center" Margin="0,0,18,0" IsChecked="True"
                               ToolTip="List the ticked families that are already in the repository as they are in the model. Tick one in the list to overwrite it anyway"/>
                     <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox x:Name="cbWriteBack" Content="Update the model's families" VerticalAlignment="Center" Margin="18,0,0,0" IsChecked="True"
+                                  ToolTip="Load each published family back into this model, so the model's own family carries the new version, creator and date, the thumbnail view and the 2D type images, and the model stays the master copy. Save the model after the run"/>
                         <CheckBox x:Name="cbQuiet" Content="Suppress Revit prompts" VerticalAlignment="Center" Margin="18,0,0,0" IsChecked="True"
                                   ToolTip="Answer Revit's own messages during the run (remove references, delete constraints, warnings) with their default, so the run does not stop at each one. Every one answered is written to the debug log and noted on the family's row"/>
                     </StackPanel>

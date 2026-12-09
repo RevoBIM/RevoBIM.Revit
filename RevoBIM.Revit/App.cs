@@ -954,7 +954,8 @@ namespace RevoBIM
                           "Compare lists what will be added, updated and deleted before anything happens. Each published family is stamped with " +
                           "its version, creator and date and saved with a clean thumbnail (connectors, reference planes and dimensions hidden), " +
                           "using the look and the parameters set in Family Thumbnail's Settings. Each type also gets a 2D plan image, set as its Type Image " +
-                          "and shown beside the type in the Family Catalogue. The container model itself is not changed. " +
+                          "and shown beside the type in the Family Catalogue. Each published family is loaded back into the container model, so the " +
+                          "model stays the master copy (save it after the run). " +
                           "manifest.json in the repository lists every family with its version.",
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
                 LargeImage = Icon("FamilyHarvester", 32),
