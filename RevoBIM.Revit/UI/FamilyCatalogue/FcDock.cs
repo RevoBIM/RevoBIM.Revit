@@ -10,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using RevoBIM.Tools.FamilyCatalogue;
 using RevoBIM.Tools.FamilyHarvester;
@@ -73,8 +74,11 @@ namespace RevoBIM.UI.FamilyCatalogue
 
     /// <summary>
     /// The docked Family Catalogue: the library in a tall, narrow panel for a Revit dockable pane. The library's button,
-    /// a search box, the disciplines as a row of symbols, then the categories of the chosen discipline, each opening onto
-    /// its families (picture, name). A click on a family opens its details; several can be selected and loaded together.
+    /// a search box, the disciplines as a row of symbols, then the categories of the chosen discipline. A category opens
+    /// as a page of its own: its heading rises to the top, its families (picture, name) fill the list, and Back (or the
+    /// mouse's back button) returns to the categories. A click on a family opens its details; several can be selected and
+    /// loaded together with the button that comes up from the bottom. Ctrl and the mouse wheel make the whole pane larger
+    /// or smaller.
     /// Families already in the project are greyed, listed last, and only reloaded on purpose (right click, Update).
     /// </summary>
     public sealed class FcDock
@@ -94,9 +98,12 @@ namespace RevoBIM.UI.FamilyCatalogue
         private readonly DispatcherTimer searchTimer;
         private readonly DispatcherTimer watchTimer;
         private readonly DispatcherTimer pollTimer;
-        /// <summary>The categories the user has opened; with a search (or a single category) all are open but the ones in shut.</summary>
-        private readonly HashSet<string> open = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private readonly HashSet<string> shut = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly ScaleTransform zoom = new ScaleTransform(1, 1);
+        /// <summary>The category whose page is open; null on the list of categories.</summary>
+        private string category;
+        /// <summary>Where the list of categories was scrolled to when a category was opened: Back returns there.</summary>
+        private double backOffset;
+        private bool loadShown;
 
         private Manifest manifest = new Manifest();
         private FcLibrary library;
@@ -109,7 +116,6 @@ namespace RevoBIM.UI.FamilyCatalogue
         private HashSet<string> inProject = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private FileSystemWatcher watcher;
         private DateTime loadedStamp;
-        private bool allOpen;
         private int pending;
         private FcDockRow downRow;
 
@@ -142,6 +148,23 @@ namespace RevoBIM.UI.FamilyCatalogue
             list = Get<ListBox>("list");
             tbSearch = Get<TextBox>("tbSearch");
             disciplines = Get<UniformGrid>("pnlDisciplines");
+            Get<FrameworkElement>("dockRoot").LayoutTransform = zoom;
+            SetScale(settings.DockScale, false);
+            // Ctrl and the wheel: the whole pane larger or smaller
+            view.PreviewMouseWheel += (a, e) =>
+            {
+                if (Keyboard.Modifiers != ModifierKeys.Control) return;
+                SetScale(settings.DockScale + (e.Delta > 0 ? 0.05 : -0.05), true);
+                e.Handled = true;
+            };
+            // the mouse's back button: out of a category, back to the categories
+            view.PreviewMouseDown += (a, e) =>
+            {
+                if (e.ChangedButton != MouseButton.XButton1) return;
+                GoBack();
+                e.Handled = true;
+            };
+            Get<Button>("btnBack").Click += (a, b) => GoBack();
             list.ItemTemplateSelector = new FcDockSelector
             {
                 Header = (DataTemplate)view.FindResource("DockHeader"),
@@ -180,7 +203,7 @@ namespace RevoBIM.UI.FamilyCatalogue
 
             // ---- search, sort, filter ----
             searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
-            searchTimer.Tick += (a, b) => { searchTimer.Stop(); shut.Clear(); Rebuild(false); };
+            searchTimer.Tick += (a, b) => { searchTimer.Stop(); category = null; Rebuild(false); };
             tbSearch.TextChanged += (a, b) =>
             {
                 bool any = tbSearch.Text.Length > 0;
@@ -287,6 +310,7 @@ namespace RevoBIM.UI.FamilyCatalogue
             if (settings.Transient) return;
             try
             {
+                double scale = settings.DockScale;
                 settings.DockLibrary = library?.Name;
                 FcSettings fresh = FcSettings.Load();
                 fresh.DockTheme = settings.DockTheme;
@@ -294,6 +318,7 @@ namespace RevoBIM.UI.FamilyCatalogue
                 fresh.DockMixInProject = settings.DockMixInProject;
                 fresh.DockBarOpen = settings.DockBarOpen;
                 fresh.DockLibrary = settings.DockLibrary;
+                fresh.DockScale = scale;
                 fresh.Save();
             }
             catch (Exception err)
@@ -317,8 +342,7 @@ namespace RevoBIM.UI.FamilyCatalogue
             root = AccLink.Resolve(lib?.Path);
             link = AccLink.ToLink(root);
             discipline = null;
-            open.Clear();
-            shut.Clear();
+            category = null;
             images.Clear();
             Watch();
             Reload();
@@ -337,6 +361,7 @@ namespace RevoBIM.UI.FamilyCatalogue
             image.Visibility = logo == null ? Visibility.Collapsed : Visibility.Visible;
             text.Visibility = logo == null ? Visibility.Visible : Visibility.Collapsed;
             text.Text = library?.Name ?? "";
+            Get<TextBlock>("tbBarLibrary").Text = library == null ? "" : "|  " + library.Name;
             Get<Button>("btnLibrary").ToolTip = library == null ? null
                 : library.Name + (string.IsNullOrWhiteSpace(library.Description) ? "" : "\n" + library.Description.Trim()) + "\n\nClick to change library";
         }
@@ -537,7 +562,7 @@ namespace RevoBIM.UI.FamilyCatalogue
         {
             if (string.Equals(name, discipline, StringComparison.OrdinalIgnoreCase)) return;
             discipline = name;
-            shut.Clear();
+            category = null;
             // a search looks through the whole library: picking a discipline goes back to browsing
             if (tbSearch.Text.Length > 0)
             {
@@ -571,9 +596,75 @@ namespace RevoBIM.UI.FamilyCatalogue
             return null;
         }
 
-        private bool IsOpen(string category) { return allOpen ? !shut.Contains(category) : open.Contains(category); }
+        // ---- the size of the pane ---------------------------------------------------------------------
 
-        /// <summary>The categories of what is shown, each with its families under it when it is open.</summary>
+        private DispatcherTimer scaleTimer;
+
+        private void SetScale(double scale, bool byUser)
+        {
+            if (double.IsNaN(scale) || scale <= 0) scale = FcSettings.DockScaleStart;
+            scale = Math.Round(Math.Max(FcSettings.DockScaleMin, Math.Min(FcSettings.DockScaleMax, scale)), 2);
+            settings.DockScale = scale;
+            zoom.ScaleX = zoom.ScaleY = scale;
+            if (!byUser) return;
+            Status("Size " + Math.Round(scale * 100) + "%  (Ctrl and the mouse wheel)");
+            // written once the wheel has come to rest
+            if (scaleTimer == null)
+            {
+                scaleTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+                scaleTimer.Tick += (a, b) => { scaleTimer.Stop(); SavePrefs(); };
+            }
+            scaleTimer.Stop();
+            scaleTimer.Start();
+        }
+
+        // ---- a category's page -------------------------------------------------------------------------
+
+        private static IEasingFunction Ease() { return new CubicEase { EasingMode = EasingMode.EaseOut }; }
+
+        /// <summary>
+        /// Opens a category as a page of its own. Its heading is drawn where the category was clicked and rises to the
+        /// top of the list, while its families come in under it.
+        /// </summary>
+        private void OpenCategoryPage(string name, FrameworkElement clicked)
+        {
+            var rootElement = Get<FrameworkElement>("dockRoot");
+            var scroller = Child<ScrollViewer>(list);
+            // only the list of categories is somewhere to go back to: a page opened from search results returns to them at the top
+            backOffset = scroller == null || tbSearch.Text.Length > 0 ? 0 : scroller.VerticalOffset;
+            double from = double.NaN;
+            try { if (clicked != null) from = clicked.TranslatePoint(new Point(0, 0), rootElement).Y; }
+            catch (Exception) { }
+
+            category = name;
+            Rebuild(false);
+
+            var page = Get<FrameworkElement>("pnlCategory");
+            var move = (TranslateTransform)page.RenderTransform;
+            try
+            {
+                view.UpdateLayout();
+                double to = page.TranslatePoint(new Point(0, 0), rootElement).Y - move.Y;
+                if (!double.IsNaN(from) && Math.Abs(from - to) > 1)
+                    move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(from - to, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = Ease() });
+            }
+            catch (Exception) { }
+            list.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(300)) { EasingFunction = Ease() });
+        }
+
+        /// <summary>Out of a category's page, back to the categories where they were left.</summary>
+        private void GoBack()
+        {
+            if (category == null) return;
+            category = null;
+            Rebuild(false);
+            double offset = backOffset;
+            var scroller = Child<ScrollViewer>(list);
+            if (scroller != null) view.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => scroller.ScrollToVerticalOffset(offset)));
+            list.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = Ease() });
+        }
+
+        /// <summary>The categories of what is shown; a search lists what it found under them; an open category lists its families alone.</summary>
         private void Rebuild(bool keepScroll)
         {
             var scroller = Child<ScrollViewer>(list);
@@ -587,23 +678,26 @@ namespace RevoBIM.UI.FamilyCatalogue
             int whole = pool.Count;
             if (test != null) pool = pool.Where(f => test(haystacks[f])).ToList();
             else if (discipline != null) pool = pool.Where(f => string.Equals(FcCore.DisciplineOf(f), discipline, StringComparison.OrdinalIgnoreCase)).ToList();
+            // the open category may have gone: a refresh, another library
+            if (category != null && !pool.Any(f => string.Equals(FcCore.CategoryOf(f), category, StringComparison.OrdinalIgnoreCase))) category = null;
+            if (category != null) pool = pool.Where(f => string.Equals(FcCore.CategoryOf(f), category, StringComparison.OrdinalIgnoreCase)).ToList();
             int inScope = pool.Count;
             if (filter == 1) pool = pool.Where(In).ToList();
             else if (filter == 2) pool = pool.Where(f => !In(f)).ToList();
 
             List<IGrouping<string, FamilyRecord>> groups = pool.GroupBy(f => FcCore.CategoryOf(f), cmp).OrderBy(g => g.Key, cmp).ToList();
-            allOpen = test != null || groups.Count == 1;
             var rows = new List<FcDockRow>();
             foreach (IGrouping<string, FamilyRecord> g in groups)
             {
-                bool isOpen = IsOpen(g.Key);
                 int n = g.Count();
-                rows.Add(new FcDockRow
-                {
-                    IsHeader = true, Name = g.Key, Key = "category|" + g.Key, CountLabel = n.ToString(), Chevron = isOpen ? Down : Right,
-                    Icon = FcIcons.Shape(FcIcons.Category(g.Key)), Tip = g.Key + ": " + n + (n == 1 ? " family" : " families"),
-                });
-                if (!isOpen) continue;
+                if (category == null)
+                    rows.Add(new FcDockRow
+                    {
+                        IsHeader = true, Name = g.Key, Key = "category|" + g.Key, CountLabel = n.ToString(), Chevron = Right,
+                        Icon = FcIcons.Shape(FcIcons.Category(g.Key)), Tip = g.Key + ": " + n + (n == 1 ? " family" : " families") + "\nClick to open",
+                    });
+                // families show on a category's own page, and under each category a search found them in
+                if (category == null && test == null) continue;
                 IEnumerable<FamilyRecord> ordered = FcQuery.Sort(g, settings.DockSort);
                 // a stable second sort: what is already in the project goes to the bottom, in the same order
                 if (!settings.DockMixInProject) ordered = ordered.ToList().OrderBy(f => In(f) ? 1 : 0);
@@ -615,6 +709,18 @@ namespace RevoBIM.UI.FamilyCatalogue
                 if (!row.IsHeader && keep.Contains(row.Key)) list.SelectedItems.Add(row);
             if (scroller != null)
                 view.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => scroller.ScrollToVerticalOffset(offset)));
+
+            // a category's page: its heading in place of the disciplines
+            bool paged = category != null;
+            Get<FrameworkElement>("pnlCategory").Visibility = paged ? Visibility.Visible : Visibility.Collapsed;
+            disciplines.Visibility = paged ? Visibility.Collapsed : Visibility.Visible;
+            Get<FrameworkElement>("tbScope").Visibility = paged ? Visibility.Collapsed : Visibility.Visible;
+            if (paged)
+            {
+                Get<System.Windows.Shapes.Path>("icoCategory").Data = FcIcons.Shape(FcIcons.Category(category));
+                Get<TextBlock>("tbCategory").Text = category;
+                Get<TextBlock>("tbCategoryCount").Text = pool.Count + (filter == 0 ? "" : " of " + inScope);
+            }
 
             Get<TextBlock>("tbSort").Text = "Sort: " + settings.DockSort;
             Get<TextBlock>("tbFilter").Text = Filters[filter];
@@ -747,11 +853,12 @@ namespace RevoBIM.UI.FamilyCatalogue
             }
             if (row.IsHeader)
             {
-                // a category opens and shuts; it is never selected
-                if (allOpen) { if (!shut.Remove(row.Name)) shut.Add(row.Name); }
-                else if (!open.Remove(row.Name)) open.Add(row.Name);
-                Rebuild(true);
+                // a category opens as its own page; it is never selected
+                FrameworkElement item = null;
+                for (var d = e.OriginalSource as DependencyObject; d != null && item == null; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+                    item = d as ListBoxItem;
                 e.Handled = true;
+                Guard(() => OpenCategoryPage(row.Name, item));
                 return;
             }
             downRow = row;
@@ -791,6 +898,11 @@ namespace RevoBIM.UI.FamilyCatalogue
                 list.UnselectAll();
                 e.Handled = true;
             }
+            else if (category != null && !typing && (e.Key == Key.Escape || e.Key == Key.Back || e.Key == Key.BrowserBack))
+            {
+                GoBack();
+                e.Handled = true;
+            }
         }
 
         // ---- loading ----------------------------------------------------------------------------------
@@ -799,8 +911,19 @@ namespace RevoBIM.UI.FamilyCatalogue
         {
             int n = Selected().Count(r => r.CanLoad);
             var load = Get<Button>("btnLoad");
-            load.IsEnabled = n > 0 && host.Load != null;
-            load.Content = n > 1 ? "Load " + n + " families into project" : "Load into project";
+            bool show = n > 0 && host.Load != null;
+            if (show) load.Content = n > 1 ? "Load " + n + " families into project" : "Load into project";
+            if (show == loadShown) return;
+            loadShown = show;
+
+            // it comes up from the bottom when a family is selected, and goes back down when none is
+            var move = (TranslateTransform)load.RenderTransform;
+            TimeSpan time = TimeSpan.FromMilliseconds(show ? 240 : 170);
+            if (show) load.Visibility = Visibility.Visible;
+            var slide = new DoubleAnimation(show ? 0 : 70, time) { EasingFunction = Ease() };
+            if (!show) slide.Completed += (a, b) => { if (!loadShown) load.Visibility = Visibility.Collapsed; };
+            move.BeginAnimation(TranslateTransform.YProperty, slide);
+            load.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(show ? 1 : 0, time));
         }
 
         private void LoadRows(IEnumerable<FcDockRow> rows, bool place)
@@ -941,7 +1064,9 @@ namespace RevoBIM.UI.FamilyCatalogue
         // ---- for the app's snapshot check -------------------------------------------------------------
 
         public void ShowDiscipline(string name) { PickDiscipline(Disciplines().Select(d => d.Key).FirstOrDefault(d => string.Equals(d, name, StringComparison.OrdinalIgnoreCase))); }
-        public void OpenCategory(string name) { open.Add(name); shut.Remove(name); Rebuild(false); }
+        public void OpenCategory(string name) { OpenCategoryPage(name, list.ItemContainerGenerator.ContainerFromItem(list.Items.OfType<FcDockRow>().FirstOrDefault(r => r.IsHeader && r.Name == name)) as FrameworkElement); }
+        public void Back() { GoBack(); }
+        public void Scale(double scale) { SetScale(scale, false); }
         public void OpenFirstCategory()
         {
             var first = list.Items.OfType<FcDockRow>().FirstOrDefault(r => r.IsHeader);

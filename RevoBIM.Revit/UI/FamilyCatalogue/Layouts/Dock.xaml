@@ -97,10 +97,40 @@
                 </MultiDataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
+
+        <!-- the load button that floats over the foot of the list while a family is selected -->
+        <Style x:Key="FloatLoad" TargetType="Button">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{DynamicResource bGreen}" CornerRadius="22" Padding="20,11,22,12">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.5" Color="#000000"/>
+                            </Border.Effect>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="15" VerticalAlignment="Center" Margin="0,1,10,0"/>
+                                <ContentPresenter VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource bGreenHover}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
     <Grid x:Name="dockRoot">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -120,11 +150,23 @@
                             <TextBlock Text="R" Foreground="White" FontWeight="Bold" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <TextBlock Text="Family Catalogue" Foreground="{DynamicResource bOrange}" FontWeight="SemiBold" FontSize="12" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                        <!-- which library, while its button is folded away with the bar -->
+                        <TextBlock x:Name="tbBarLibrary" Foreground="{DynamicResource bMuted}" FontSize="11.5" Margin="8,0,44,0" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                     <Button x:Name="btnBar" Style="{DynamicResource BtnIcon}" Width="38" HorizontalAlignment="Right" FontSize="11" Content="&#xE70D;"
                             ToolTip="Settings, dark or light, the large window, Request content"/>
                 </Grid>
                 <StackPanel x:Name="pnlBar" Margin="8,2,8,9" Visibility="Collapsed">
+                    <!-- the library: its logo, or its name when it has none -->
+                    <Button x:Name="btnLibrary" Style="{DynamicResource HomeTile}" Height="62" Margin="2,4,2,10" Background="{DynamicResource bTile}"
+                            BorderBrush="{DynamicResource bBlue}">
+                        <Grid Margin="14,8">
+                            <Image x:Name="imgLibrary" Stretch="Uniform" HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" Visibility="Collapsed"/>
+                            <TextBlock x:Name="tbLibrary" FontSize="17" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                                       TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+                        </Grid>
+                    </Button>
                     <UniformGrid Rows="1">
                         <Button x:Name="btnSettings" Style="{DynamicResource Btn}" Margin="0,0,3,0" Padding="4,7" ToolTip="Settings: the libraries, their names, logos, the default and the order">
                             <StackPanel>
@@ -161,17 +203,7 @@
             </StackPanel>
         </Border>
 
-        <!-- the library: its logo, or its name when it has none -->
-        <Button x:Name="btnLibrary" Grid.Row="1" Style="{DynamicResource HomeTile}" Height="68" Margin="10,12,10,6" Background="{DynamicResource bTile}"
-                BorderBrush="{DynamicResource bBlue}">
-            <Grid Margin="14,8">
-                <Image x:Name="imgLibrary" Stretch="Uniform" HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" Visibility="Collapsed"/>
-                <TextBlock x:Name="tbLibrary" FontSize="17" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
-                           TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
-            </Grid>
-        </Button>
-
-        <Grid Grid.Row="2" Height="30" Margin="10,6,10,0">
+        <Grid Grid.Row="2" Height="30" Margin="10,10,10,0">
             <TextBox x:Name="tbSearch" Padding="30,4,28,4" VerticalContentAlignment="Center"
                      ToolTip="Words together must all match (pump lthw). OR between words matches either (grille OR louvre). ! leaves a word out (damper !fire). Searches the whole library: name, category, discipline, tags, description and type names."/>
             <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource bMuted}" Margin="10,0,0,0"
@@ -201,13 +233,34 @@
         <UniformGrid x:Name="pnlDisciplines" Grid.Row="4" Rows="1" Margin="7,10,7,0"/>
         <TextBlock x:Name="tbScope" Grid.Row="5" Margin="12,7,12,4" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
 
-        <ListBox x:Name="list" Grid.Row="6" Margin="6,0,4,0" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+        <!-- a category, opened: its heading at the top with the way back, its families under it -->
+        <Border x:Name="pnlCategory" Grid.Row="6" Panel.ZIndex="5" Margin="8,10,8,4" Padding="4,4,10,4" CornerRadius="7" Visibility="Collapsed"
+                Background="{DynamicResource bCard}" BorderBrush="{DynamicResource bBlue}" BorderThickness="1">
+            <Border.RenderTransform>
+                <TranslateTransform/>
+            </Border.RenderTransform>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Button x:Name="btnBack" Style="{DynamicResource BtnIcon}" Width="34" Height="32" Content="&#xE72B;" FontSize="13"
+                        ToolTip="Back to the categories (the mouse's back button, or Esc)"/>
+                <Path x:Name="icoCategory" Grid.Column="1" Fill="{DynamicResource bBlue}" Width="20" Height="20" Stretch="Uniform" Margin="6,0,10,0" VerticalAlignment="Center"/>
+                <TextBlock x:Name="tbCategory" Grid.Column="2" FontWeight="Bold" FontSize="14.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <TextBlock x:Name="tbCategoryCount" Grid.Column="3" Foreground="{DynamicResource bMuted}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+
+        <ListBox x:Name="list" Grid.Row="7" Margin="6,0,4,0" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                  VirtualizingPanel.ScrollUnit="Pixel" ItemContainerStyle="{StaticResource DockItem}"/>
-        <TextBlock x:Name="tbEmpty" Grid.Row="6" Foreground="{DynamicResource bMuted}" TextWrapping="Wrap" TextAlignment="Center"
+        <TextBlock x:Name="tbEmpty" Grid.Row="7" Foreground="{DynamicResource bMuted}" TextWrapping="Wrap" TextAlignment="Center"
                    HorizontalAlignment="Center" VerticalAlignment="Center" Margin="18" Visibility="Collapsed"/>
 
         <!-- no library yet: one large button, which grows and shrinks with the pane -->
-        <Grid x:Name="pnlNoLibrary" Grid.Row="1" Grid.RowSpan="6" Background="{DynamicResource bWindow}" Visibility="Collapsed">
+        <Grid x:Name="pnlNoLibrary" Grid.Row="1" Grid.RowSpan="7" Background="{DynamicResource bWindow}" Visibility="Collapsed">
             <Viewbox Stretch="Uniform" Margin="22,22,22,30" MaxHeight="420">
                 <Button x:Name="btnAddLibrary" Style="{DynamicResource HomeTile}" Width="240" Height="240" Margin="14,14,14,26" Background="{DynamicResource bTile}"
                         BorderBrush="{DynamicResource bGreen}">
@@ -224,13 +277,18 @@
             </Viewbox>
         </Grid>
 
-        <!-- the foot: load what is selected, and what happened -->
-        <Border Grid.Row="7" Background="{DynamicResource bBar}" Padding="10,9,10,8">
-            <StackPanel>
-                <Button x:Name="btnLoad" Style="{DynamicResource BtnPrimary}" Padding="10,9" Content="Load into project" IsEnabled="False"
-                        ToolTip="Load every selected family into this project. Ctrl or Shift selects several; Ctrl+A selects everything listed."/>
-                <TextBlock x:Name="tbStatus" Foreground="{DynamicResource bMuted}" FontSize="11.5" TextWrapping="Wrap" Margin="1,6,1,0" MaxHeight="48" TextTrimming="CharacterEllipsis"/>
-            </StackPanel>
+        <!-- load what is selected: it comes up from the bottom when a family is selected, and floats over the list -->
+        <Button x:Name="btnLoad" Grid.Row="7" Panel.ZIndex="6" Style="{StaticResource FloatLoad}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                Margin="14,0,14,14" Content="Load into project" Visibility="Collapsed" Opacity="0"
+                ToolTip="Load every selected family into this project. Ctrl or Shift selects several; Ctrl+A selects everything listed.">
+            <Button.RenderTransform>
+                <TranslateTransform Y="70"/>
+            </Button.RenderTransform>
+        </Button>
+
+        <!-- the foot: what happened -->
+        <Border Grid.Row="8" Background="{DynamicResource bBar}" Padding="10,5,10,6">
+            <TextBlock x:Name="tbStatus" Foreground="{DynamicResource bMuted}" FontSize="11.5" TextWrapping="Wrap" MaxHeight="48" TextTrimming="CharacterEllipsis"/>
         </Border>
     </Grid>
 </UserControl>

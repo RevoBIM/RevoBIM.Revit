@@ -109,7 +109,8 @@ namespace RevoBIM.UI.FamilyCatalogue
                 bar.BeginAnimation(FrameworkElement.WidthProperty, null);
                 bar.Width = leftWidth;
             };
-            SetLeftCollapsed(settings.LeftCollapsed, false);
+            // the library bar starts shut, every time: the pages have the room, and its rail of symbols opens it
+            SetLeftCollapsed(true, false);
         }
 
         // ---- where the window is ----------------------------------------------------------------------

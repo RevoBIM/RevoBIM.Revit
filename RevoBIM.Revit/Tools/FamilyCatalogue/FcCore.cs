@@ -17,7 +17,7 @@ namespace RevoBIM.Tools.FamilyCatalogue
     /// </summary>
     public static class FcCore
     {
-        public const string Version = "1.6.0";
+        public const string Version = "1.6.1";
         public const string ToolName = "Family Catalogue";
         public const string Ungrouped = "Ungrouped";
         public const string NoDiscipline = "Unassigned";
@@ -356,6 +356,7 @@ namespace RevoBIM.Tools.FamilyCatalogue
 
         // ---- the docked catalogue in Revit ----
         /// <summary>auto (follows Revit) | dark | light</summary>
+        public const double DockScaleStart = 0.8, DockScaleMin = 0.5, DockScaleMax = 1.6;
         [DataMember] public string DockTheme { get; set; }
         [DataMember] public string DockSort { get; set; }
         /// <summary>Not set: families already in the project are listed after the others. Set: they stay where the sort puts them.</summary>
@@ -364,6 +365,8 @@ namespace RevoBIM.Tools.FamilyCatalogue
         [DataMember] public bool DockBarOpen { get; set; }
         /// <summary>The library the docked catalogue was last on.</summary>
         [DataMember] public string DockLibrary { get; set; }
+        /// <summary>The docked catalogue's size: 0.8 is 80%. Ctrl and the mouse wheel change it.</summary>
+        [DataMember] public double DockScale { get; set; }
 
         [DataMember] public string Theme { get; set; }        // dark | light
         [DataMember] public double CardSize { get; set; }
@@ -405,6 +408,7 @@ namespace RevoBIM.Tools.FamilyCatalogue
             if (string.IsNullOrEmpty(s.Sort)) s.Sort = FcQuery.SortNameAz;
             if (s.DockTheme != "light" && s.DockTheme != "dark") s.DockTheme = "auto";
             if (string.IsNullOrEmpty(s.DockSort)) s.DockSort = FcQuery.SortNameAz;
+            if (double.IsNaN(s.DockScale) || s.DockScale < FcSettings.DockScaleMin || s.DockScale > FcSettings.DockScaleMax) s.DockScale = FcSettings.DockScaleStart;
 
             // never set: start on the repository the Family Harvester publishes to
             if (s.Libraries.Count == 0 && string.IsNullOrWhiteSpace(s.RepositoryPath))

@@ -29,7 +29,7 @@ namespace RevoBIM.Catalogue
     ///       [--name "library name"] [--desc "home page words"] [--logo "picture"] [--repo2 "folder"]  (a second library)
     ///       [--settings]  (the Settings window)
     ///       [--dock]  (Revit's docked catalogue; without --repo, its Add Library button)  with [--bar] [--page "discipline"]
-    ///           [--open "category"] [--search "text"] [--inproject n] [--select n] [--dialog guide | family | type | caution]
+    ///           [--open "category"] [--search "text"] [--inproject n] [--select n] [--scale 0.8] [--dialog guide | family | type | caution]
     ///   --icons "image.png"                         every category's symbol on one sheet, to check them by eye
     /// </summary>
     public static class Program
@@ -185,8 +185,10 @@ namespace RevoBIM.Catalogue
                 dock.SetInProject(CatalogueStore.Load(repo).Families.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).Skip(1).Take(loaded).Select(f => f.Name));
             string page = Value(args, "--page");
             if (page != null && page != "all") dock.ShowDiscipline(page);
-            if (Value(args, "--open") != null) dock.OpenCategory(Value(args, "--open"));
+            double scale;
+            if (double.TryParse(Value(args, "--scale"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out scale)) dock.Scale(scale);
             if (Value(args, "--search") != null) dock.Search(Value(args, "--search"));
+            bool opened = false;
 
             Window drawn = win;
             int ticks = 0, settled = 0, exit = 0;
@@ -194,7 +196,15 @@ namespace RevoBIM.Catalogue
             timer.Tick += (a, b) =>
             {
                 ticks++;
-                if (ticks < 3 || (dock.PendingThumbnails > 0 && ticks < 120)) return;
+                if (ticks < 3) return;
+                // a category opens from the list of categories once that list is drawn, as a click does
+                if (!opened)
+                {
+                    opened = true;
+                    if (Value(args, "--open") != null) dock.OpenCategory(Value(args, "--open"));
+                    return;
+                }
+                if (dock.PendingThumbnails > 0 && ticks < 120) return;
                 settled++;
                 if (settled == 1)
                 {
