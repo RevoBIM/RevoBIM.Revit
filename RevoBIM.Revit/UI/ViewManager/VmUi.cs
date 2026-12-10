@@ -189,6 +189,8 @@ namespace RevoBIM.UI.ViewManager
             catch (Exception) { }
             window.Activated += OnActivated;
             window.Closed += (s, e) => All.Remove(this);
+            // every themed window is also sized by the shared - 100% + buttons, Ctrl + wheel and Ctrl + plus / minus / 0
+            try { new VmZoom(window); } catch (Exception) { }
         }
 
         private void OnChip(object sender, RoutedEventArgs args)
@@ -224,6 +226,158 @@ namespace RevoBIM.UI.ViewManager
             {
                 try { onRepaint(); } catch (Exception) { }
             }
+        }
+    }
+
+    /// <summary>
+    /// The size of every View Manager window (1.17.0), as in Pro Sheets: - and + buttons with the percentage between them, put
+    /// in the header just left of the theme chip; Ctrl + mouse wheel anywhere in the window; Ctrl + plus, Ctrl + minus and
+    /// Ctrl + 0. One size for the main window, Settings, the builders and the debug report, changed together and kept in the
+    /// settings file as ui_scale. A LayoutTransform on the window's content, so the window lays out at the new size rather
+    /// than being drawn smaller and cut off; the window's own width and height are left alone.
+    /// </summary>
+    internal sealed class VmZoom
+    {
+        public static readonly double[] Steps = { 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.25, 1.4, 1.6 };
+        public static double Scale = 1.0;
+        private static readonly List<VmZoom> All = new List<VmZoom>();
+
+        private readonly Window window;
+        private TextBlock label;
+
+        public VmZoom(Window window)
+        {
+            this.window = window;
+            Scale = Saved();
+            All.Add(this);
+            window.Closed += (s, e) => All.Remove(this);
+            try { AddButtons(); } catch (Exception) { }
+            window.PreviewMouseWheel += OnWheel;
+            window.PreviewKeyDown += OnKey;
+            Apply();
+        }
+
+        /// <summary>The next size along: 1 bigger, -1 smaller, 0 back to 100%. A size between two steps snaps to the next one; the ends hold.</summary>
+        public static double Next(double value, int direction)
+        {
+            if (direction == 0) return 1.0;
+            if (direction > 0)
+            {
+                foreach (double one in Steps) if (one > value + 0.001) return one;
+                return Steps[Steps.Length - 1];
+            }
+            for (int i = Steps.Length - 1; i >= 0; i--) if (Steps[i] < value - 0.001) return Steps[i];
+            return Steps[0];
+        }
+
+        private static double Saved()
+        {
+            double number;
+            if (!double.TryParse((VmCore.Get("ui_scale") ?? "").Trim(), System.Globalization.NumberStyles.Float,
+                                 System.Globalization.CultureInfo.InvariantCulture, out number)) return 1.0;
+            return Math.Max(Steps[0], Math.Min(Steps[Steps.Length - 1], number));
+        }
+
+        public static void Step(int direction)
+        {
+            double next = Next(Scale, direction);
+            if (Math.Abs(next - Scale) < 0.001) return;
+            Scale = next;
+            foreach (VmZoom z in All.ToList()) z.Apply();
+            try
+            {
+                VmCore.Settings["ui_scale"] = Scale.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+                string note;
+                VmCore.SaveSettings(out note);
+            }
+            catch (Exception) { }
+        }
+
+        private void Apply()
+        {
+            try
+            {
+                var content = window.Content as FrameworkElement;
+                if (content != null)
+                    content.LayoutTransform = Math.Abs(Scale - 1.0) < 0.001 ? Transform.Identity : new ScaleTransform(Scale, Scale);
+            }
+            catch (Exception) { }
+            try { if (label != null) label.Text = (int)Math.Round(Scale * 100, MidpointRounding.AwayFromZero) + "%"; } catch (Exception) { }
+        }
+
+        /// <summary>The three buttons, built here so the four layouts need no change: they go in front of the theme chip.</summary>
+        private void AddButtons()
+        {
+            var chip = window.FindName("ThemeChip") as FrameworkElement;
+            var bar = chip == null ? null : chip.Parent as Panel;
+            if (bar == null) return;
+            int at = bar.Children.IndexOf(chip);
+            if (at < 0) return;
+
+            Button smaller = Glyph("−", "Make the window's contents smaller, to see more (Ctrl + minus, or Ctrl + mouse wheel)");
+            smaller.Click += (s, e) => Step(-1);
+            Button bigger = Glyph("+", "Make the window's contents bigger (Ctrl + plus, or Ctrl + mouse wheel)");
+            bigger.Margin = new Thickness(0, 0, 8, 0);
+            bigger.Click += (s, e) => Step(1);
+            label = new TextBlock { Text = "100%", FontSize = 11, MinWidth = 30, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var reset = new Button
+            {
+                Style = (Style)window.FindResource("ChipButton"),
+                Content = label,
+                Margin = new Thickness(2, 0, 2, 0),
+                Padding = new Thickness(7, 3, 7, 3),
+                ToolTip = "The size of the View Manager windows. Click to go back to 100% (Ctrl + 0)",
+            };
+            reset.Click += (s, e) => Step(0);
+            bar.Children.Insert(at, bigger);
+            bar.Children.Insert(at, reset);
+            bar.Children.Insert(at, smaller);
+        }
+
+        private Button Glyph(string text, string tip)
+        {
+            return new Button
+            {
+                Style = (Style)window.FindResource("Flat"),
+                Content = new TextBlock { Text = text, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, -3, 0, 0) },
+                Width = 22,
+                Padding = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = tip,
+            };
+        }
+
+        private static bool Ctrl()
+        {
+            try { return (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control; } catch (Exception) { return false; }
+        }
+
+        private void OnWheel(object sender, MouseWheelEventArgs args)
+        {
+            try
+            {
+                if (!Ctrl() || args.Delta == 0) return;
+                args.Handled = true;
+                Step(args.Delta > 0 ? 1 : -1);
+            }
+            catch (Exception) { }
+        }
+
+        private void OnKey(object sender, KeyEventArgs args)
+        {
+            try
+            {
+                if (!Ctrl()) return;
+                Key key = args.Key;
+                int direction;
+                if (key == Key.OemPlus || key == Key.Add) direction = 1;
+                else if (key == Key.OemMinus || key == Key.Subtract) direction = -1;
+                else if (key == Key.D0 || key == Key.NumPad0) direction = 0;
+                else return;
+                args.Handled = true;
+                Step(direction);
+            }
+            catch (Exception) { }
         }
     }
 
@@ -321,8 +475,9 @@ namespace RevoBIM.UI.ViewManager
         {
             try
             {
-                double height = header.ActualHeight;
+                // measured in the window's own units: the content may be scaled (VmZoom)
                 double offset = header.TranslatePoint(new Point(0, 0), Window).Y;
+                double height = header.TranslatePoint(new Point(0, header.ActualHeight), Window).Y - offset;
                 double bar = height + 2.0 * Math.Max(offset, 0.0);
                 if (bar >= 10.0) return bar;
             }

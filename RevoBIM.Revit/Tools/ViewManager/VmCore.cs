@@ -14,7 +14,7 @@ namespace RevoBIM.Tools.ViewManager
     /// </summary>
     public static class VmCore
     {
-        public const string Version = "1.16.1";
+        public const string Version = "1.17.0";
         public const string ToolName = "View Manager";
 
         public const string NamePrefix = "DEP_";
@@ -785,6 +785,7 @@ namespace RevoBIM.Tools.ViewManager
         public static readonly Dictionary<string, string> SettingsDefaults = new Dictionary<string, string>
         {
             { "theme_mode", "follow" },
+            { "ui_scale", "1" },
             { "room_tags_on", "1" },
             { "room_tag_type", "" },
             { "room_tags_links", "1" },
