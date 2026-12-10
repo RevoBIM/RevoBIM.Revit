@@ -256,6 +256,11 @@ namespace RevoBIM.UI.ViewManager
                 foreach (long key in preselected) viewState[key] = true;
                 try { tabs.SelectedIndex = 1; } catch (Exception) { }
             }
+            // Opened by a button for one tab (View Range): that tab wins over the one the selection would pick.
+            if (startTab >= 0)
+            {
+                try { tabs.SelectedIndex = startTab; } catch (Exception) { }
+            }
 
             RebuildAll();
             OnTabChanged(tabs, null);
@@ -264,7 +269,7 @@ namespace RevoBIM.UI.ViewManager
                 SetStatus("The View Reference Manager tab could not start - see the debug report.", true);
                 OfferReport();
             }
-            if (preselected.Count > 0)
+            if (preselected.Count > 0 && startTab < 0)
                 SetStatus(preselected.Count + " view(s) selected in Revit are isolated and ticked.");
 
             // the logo easter egg: three slow clicks on the RevoBIM wordmark open the Arcade
@@ -1094,8 +1099,57 @@ namespace RevoBIM.UI.ViewManager
             if (Runner == null) Runner = new VmRunner();
 
             Current = new VmWindow(uiapp);
-            if (Current.scopeBoxes.Count == 0) Current.SetStatus("No scope boxes found in this project.", true);
+            if (Current.scopeBoxes.Count == 0 && startTab < 0) Current.SetStatus("No scope boxes found in this project.", true);
             Current.Show();
+        }
+
+        /// <summary>The tab a new window opens on, set only while OpenRange builds one; -1 for the usual choice.</summary>
+        private static int startTab = -1;
+
+        /// <summary>
+        /// Opens the window on the View Range tab, or brings the open one to it. With plan views picked in Revit (see
+        /// VmRange.PickedViews) the tab shows only those, ticked; selected is how many items Revit's selection held.
+        /// </summary>
+        public static void OpenRange(UIApplication uiapp, List<long> picked, int selected)
+        {
+            if (Current == null)
+            {
+                startTab = TabRange;
+                try { Open(uiapp); }
+                finally { startTab = -1; }
+            }
+            else Current.Activate();
+            if (Current != null) Current.ShowRange(uiapp, picked, selected);
+        }
+
+        private void ShowRange(UIApplication uiapp, List<long> picked, int selected)
+        {
+            Guard("view range", () =>
+            {
+                if (Busy) return;
+                if (CurrentTab() != TabRange) tabs.SelectedIndex = TabRange;
+                if (RangeTab == null)
+                {
+                    SetStatus("The View Range tab could not start - see the debug report.", true);
+                    OfferReport();
+                    return;
+                }
+                bool sameModel = true;
+                try { sameModel = Doc.Equals(uiapp.ActiveUIDocument.Document); } catch (Exception) { }
+                if (!sameModel)
+                {
+                    SetStatus("View Manager is open on " + Doc.Title + " - close it to use it on this model.", true);
+                    return;
+                }
+                if (picked == null || picked.Count == 0)
+                {
+                    if (selected > 0) SetStatus("Nothing selected in Revit is a plan view, so every plan view is listed.");
+                    return;
+                }
+                int shown = RangeTab.Isolate(picked);
+                if (shown == 0) SetStatus("The selected views are not in the View Range list, so every plan view is listed.");
+                else SetStatus("Showing the " + shown + " plan view(s) selected in Revit, ticked. Untick Hide Unchecked Views to see them all.");
+            });
         }
     }
 }

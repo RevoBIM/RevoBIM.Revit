@@ -685,6 +685,20 @@ namespace RevoBIM
                 Image = Icon("ViewManager", 16),
             };
 
+            // View Range: View Manager opened straight on its View Range tab (not a pyRevit tool; View Manager 1.16.0).
+            var viewRange = new PushButtonData(
+                "RevoBIM_ViewRange", "View\nRange", dll, typeof(Commands.ViewRangeCommand).FullName)
+            {
+                ToolTip = "View Range Manager: opens View Manager on its View Range tab.\n\nThe top, cut plane, bottom and view depth of every " +
+                          "plan view in one grid, each a level and an offset, edited in the cells or on every ticked view at once with Batch " +
+                          "View Range Change. Edits are staged until Apply to Revit.\n\nSelect plan views first (in the Project Browser, as " +
+                          "viewports, or through their sheets) and the grid opens on just those, ticked. In Revit 2025 and later it is also " +
+                          "on the right-click menu as Open in View Range Manager.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("ViewManager", 32),
+                Image = Icon("ViewManager", 16),
+            };
+
             var familyManagementPlacer = new PushButtonData(
                 "RevoBIM_FamilyManagementPlacer", "Family Mgmt\nPlacer", dll, typeof(Commands.FamilyManagementPlacerCommand).FullName)
             {
@@ -848,13 +862,13 @@ namespace RevoBIM
                 Image = Icon("TableGen", 16),
             };
 
-            // BIM Tools (first on the panel), in five groups: View Manager, View Template Manager, Sheet Manager, Table Gen | Filter Manager,
+            // BIM Tools (first on the panel), in five groups: View Manager, View Range, View Template Manager, Sheet Manager, Table Gen | Filter Manager,
             // Style Manager, ParaManager | Workset Management, Level Manager, Space Creator, Space Name To Element, MEP System
             // Manager, Duct Accessory Resize | Family Management Placer | Model Cleanup. Transfer Single has its own
             // button after it.
             var bimTools = new PulldownButtonData("RevoBIM_BIMTools", "BIM\nTools")
             {
-                ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, View Template Manager, " +
+                ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, View Range, View Template Manager, " +
                           "Level Manager, Space Creator, Space Name To Element, Family Management Placer, Style Manager, ParaManager, " +
                           "MEP System Manager, Duct Accessory Resize, Sheet Manager and Table Gen.",
                 LargeImage = Icon("BIMToolsFolder", 32),
@@ -865,6 +879,7 @@ namespace RevoBIM
             if (bimToolsButton != null)
             {
                 bimToolsButton.AddPushButton(viewManager);
+                bimToolsButton.AddPushButton(viewRange);
                 bimToolsButton.AddPushButton(viewTemplateManager);
                 bimToolsButton.AddPushButton(sheetManager);
                 bimToolsButton.AddPushButton(tableGen);

@@ -119,6 +119,39 @@ namespace RevoBIM.Tools.ViewManager
             return list;
         }
 
+        /// <summary>
+        /// The plan views meant by a selection, for opening the tab on just those: a selected plan view is itself, a sheet is
+        /// the plan views placed on it, a viewport is its view. Anything else, and view templates, are left out.
+        /// </summary>
+        public static List<long> PickedViews(Document doc, ICollection<ElementId> ids)
+        {
+            var found = new List<long>();
+            var seen = new HashSet<long>();
+            if (doc == null || ids == null) return found;
+            Action<Element> take = e =>
+            {
+                var plan = e as ViewPlan;
+                if (plan == null || plan.IsTemplate) return;
+                long key = VmRevit.Key(plan);
+                if (seen.Add(key)) found.Add(key);
+            };
+            foreach (ElementId id in ids)
+            {
+                try
+                {
+                    Element element = doc.GetElement(id);
+                    var sheet = element as ViewSheet;
+                    var port = element as Viewport;
+                    if (sheet != null)
+                        foreach (ElementId placed in sheet.GetAllPlacedViews()) take(doc.GetElement(placed));
+                    else if (port != null) take(doc.GetElement(port.ViewId));
+                    else take(element);
+                }
+                catch (Exception) { }
+            }
+            return found;
+        }
+
         /// <summary>The plan views, with their view range as text. Custom parameters are read as on the other tabs.</summary>
         public static List<VmCore.RefRow> ReadRows(Document doc, IEnumerable<string> extraNames, List<string> log, out Dictionary<string, List<string>> choices)
         {

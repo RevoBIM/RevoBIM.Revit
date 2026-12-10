@@ -40,7 +40,7 @@ namespace RevoBIM.Commands
         }
 
         /// <summary>Says which stage failed, on screen and on disk.</summary>
-        private static void Report(string stage, string errorText)
+        internal static void Report(string stage, string errorText)
         {
             string text = "Stage: " + stage + "\n\n" + errorText;
             try

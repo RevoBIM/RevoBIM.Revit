@@ -13,7 +13,8 @@ namespace RevoBIM.Commands
 {
     /// <summary>
     /// RevoBIM's entries at the bottom of Revit's right-click menu, in the Project Browser and the canvas:
-    /// "Open in ProSheets" always (on views it opens the Views list filtered to them), "Express Export" when sheets are selected, and "Run Bulk Rename" when any item that
+    /// "Open in ProSheets" always (on views it opens the Views list filtered to them), "Express Export" when sheets are selected,
+    /// "Open in View Range Manager" when plan views (or sheets or viewports) are selected, and "Run Bulk Rename" when any item that
     /// can be renamed (views, sheets, schedules, families, types) is selected. One creator builds all
     /// of them, so the tools show once, together. Revit 2025+ only: the context menu API
     /// (IContextMenuCreator) arrived in 2025, so this file is not compiled for Revit 2024.
@@ -37,6 +38,7 @@ namespace RevoBIM.Commands
         public const string OpenText = "Open in ProSheets";
         public const string ExpressText = "Express Export";
         public const string BulkRenameText = "Run Bulk Rename";
+        public const string ViewRangeText = "Open in View Range Manager";
         /// <summary>Passed to RegisterContextMenu as the add-in id. Stable and namespaced.</summary>
         public const string AddinId = "RevoBIM.ContextMenu";
 
@@ -59,6 +61,13 @@ namespace RevoBIM.Commands
                 menu.AddItem(new CommandMenuItem(OpenText, open, assembly));
                 if (scan.Sheets > 0)
                     menu.AddItem(new CommandMenuItem(ExpressText, typeof(ExpressExportCommand).FullName, assembly));
+                if (scan.Plans > 0)
+                {
+                    var range = new CommandMenuItem(ViewRangeText, typeof(ViewRangeCommand).FullName, assembly);
+                    range.SetToolTip("Open View Manager on its View Range tab, showing only the selected plan views " +
+                                     "(for a sheet, the plan views placed on it), ticked and ready to edit.");
+                    menu.AddItem(range);
+                }
                 if (scan.Renamable > 0)
                 {
                     var rename = new CommandMenuItem(BulkRenameText, typeof(BulkRenameCommand).FullName, assembly);
@@ -78,6 +87,8 @@ namespace RevoBIM.Commands
         {
             public int Sheets;
             public int Views;
+            /// <summary>Plan views, and the sheets and viewports that lead to them: what has a view range.</summary>
+            public int Plans;
             public int Renamable;
         }
 
@@ -103,6 +114,7 @@ namespace RevoBIM.Commands
                     Element element = doc.GetElement(id);
                     if (element is ViewSheet) scan.Sheets++;
                     else if (element is View view && !view.IsTemplate) scan.Views++;
+                    if (element is ViewSheet || element is Viewport || (element is ViewPlan plan && !plan.IsTemplate)) scan.Plans++;
                     if (BrnRevit.MakeRow(element) != null) scan.Renamable++;
                 }
                 return scan;

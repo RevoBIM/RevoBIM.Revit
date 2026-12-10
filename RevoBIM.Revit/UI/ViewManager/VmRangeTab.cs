@@ -100,6 +100,30 @@ namespace RevoBIM.UI.ViewManager
             btnBatch.IsEnabled = Host.CheckedIds().Count > 0 && !busy;
         }
 
+        // ---------------------------------------------------------------- opened on Revit's selection --
+
+        /// <summary>
+        /// Shows only these views: they are ticked and Hide Unchecked Views is turned on, so the Batch button is ready and
+        /// unticking that box brings every view back. Returns how many of them the tab has.
+        /// </summary>
+        public int Isolate(ICollection<long> viewIds)
+        {
+            if (!Loaded) Reload();
+            var have = new HashSet<long>(Rows.Select(r => r.ViewId));
+            List<long> wanted = viewIds.Where(have.Contains).ToList();
+            if (wanted.Count == 0) return 0;
+            Host.Checked = new HashSet<long>(wanted);
+            SearchBox.Text = "";
+            Host.GlobalSearch = "";
+            Host.ColumnFilters.Clear();
+            Host.TypeName = null;
+            hide.IsChecked = true;
+            Host.HideUnchecked = true;
+            Rebuild();                      // new headings, so the column search boxes are empty again
+            UpdateState();
+            return wanted.Count;
+        }
+
         // ---------------------------------------------------------------- batch view range change --
 
         private void OpenBatch()
