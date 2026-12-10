@@ -695,8 +695,8 @@ namespace RevoBIM
                           "viewports, or through their sheets) and the grid opens on just those, ticked. In Revit 2025 and later it is also " +
                           "on the right-click menu as Open in View Range Manager.",
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
-                LargeImage = Icon("ViewManager", 32),
-                Image = Icon("ViewManager", 16),
+                LargeImage = Icon("ViewRange", 32),
+                Image = Icon("ViewRange", 16),
             };
 
             var familyManagementPlacer = new PushButtonData(
