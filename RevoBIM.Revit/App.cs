@@ -864,17 +864,16 @@ namespace RevoBIM
 
             // BIM Tools (first on the panel), in five groups: View Manager, View Range, View Template Manager, Sheet Manager, Table Gen | Filter Manager,
             // Style Manager, ParaManager | Workset Management, Level Manager, Space Creator, Space Name To Element, MEP System
-            // Manager, Duct Accessory Resize | Family Management Placer | Model Cleanup. Transfer Single has its own
-            // button after it.
+            // Manager, Duct Accessory Resize | Model Cleanup. Transfer Single has its own button after it.
             var bimTools = new PulldownButtonData("RevoBIM_BIMTools", "BIM\nTools")
             {
                 ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, View Range, View Template Manager, " +
-                          "Level Manager, Space Creator, Space Name To Element, Family Management Placer, Style Manager, ParaManager, " +
+                          "Level Manager, Space Creator, Space Name To Element, Style Manager, ParaManager, " +
                           "MEP System Manager, Duct Accessory Resize, Sheet Manager and Table Gen.",
                 LargeImage = Icon("BIMToolsFolder", 32),
                 Image = Icon("BIMToolsFolder", 16),
             };
-            // In groups, a separator between each: views and sheets; standards; the model's data; families; issuing.
+            // In groups, a separator between each: views and sheets; standards; the model's data; cleanup.
             var bimToolsButton = management.AddItem(bimTools) as PulldownButton;
             if (bimToolsButton != null)
             {
@@ -894,8 +893,6 @@ namespace RevoBIM
                 bimToolsButton.AddPushButton(spaceNameToElement);
                 bimToolsButton.AddPushButton(mepSystemManager);
                 bimToolsButton.AddPushButton(ductAccessoryResize);
-                bimToolsButton.AddSeparator();
-                bimToolsButton.AddPushButton(familyManagementPlacer);
                 bimToolsButton.AddSeparator();
                 bimToolsButton.AddPushButton(modelCleanup);
             }
@@ -933,7 +930,7 @@ namespace RevoBIM
             RibbonPanel familyTools = app.CreateRibbonPanel(TabName, "Family Tools");
             var familyThumbnail = new PulldownButtonData("RevoBIM_FamilyTools", "Family\nTools")
             {
-                ToolTip = "Family tools: Family Catalogue (Revit 2024 and later), Family Harvester, Family Viewer, and Family Thumbnail (Update Current in a family, " +
+                ToolTip = "Family tools: Family Catalogue (Revit 2024 and later), Family Harvester, Family Viewer, Family Management Placer, and Family Thumbnail (Update Current in a family, " +
                           "Update Batch in a project, Settings).",
                 LargeImage = Icon("FamilyToolsFolder", 32),
                 Image = Icon("FamilyToolsFolder", 16),
@@ -978,6 +975,8 @@ namespace RevoBIM
             });
             // Family Viewer: moved here from BIM Tools (add-in 0.101.0), with the other family tools. Its button id is unchanged.
             familyThumbnailButton?.AddPushButton(familyViewer);
+            // Family Management Placer: moved here from BIM Tools (add-in 0.108.0). Its button id is unchanged.
+            familyThumbnailButton?.AddPushButton(familyManagementPlacer);
             familyThumbnailButton?.AddSeparator();
             familyThumbnailButton?.AddPushButton(new PushButtonData(
                 "RevoBIM_FamilyThumbnailCurrent", "Thumbnail: Update Current", dll, typeof(Commands.FamilyThumbnailCurrentCommand).FullName)
