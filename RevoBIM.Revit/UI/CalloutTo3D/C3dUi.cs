@@ -74,6 +74,8 @@ namespace RevoBIM.UI.CalloutTo3D
         /// <summary>Revit's canvas light/dark setting; null when it will not say.</summary>
         public static string RevitCanvasTheme()
         {
+            string system = RevoBIM.Helpers.SystemTheme.Name();
+            if (system != null) return system;
             try
             {
                 return RevoBIM.Helpers.RevitCompat.CanvasTheme() == UITheme.Dark ? "dark" : "light";
@@ -98,7 +100,7 @@ namespace RevoBIM.UI.CalloutTo3D
             if (wanted == "dark" || wanted == "light") return wanted;
             string found = RevitCanvasTheme();
             if (found != null) return found;
-            C3dCore.Log("Revit's canvas theme could not be read; falling back to dark");
+            C3dCore.Log("the Windows theme could not be read; falling back to dark");
             return "dark";
         }
     }

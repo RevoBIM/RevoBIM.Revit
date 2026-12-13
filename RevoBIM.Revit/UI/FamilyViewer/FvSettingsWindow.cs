@@ -17,7 +17,7 @@ namespace RevoBIM.UI.FamilyViewer
     /// <summary>The settings dialog (fv_settings_window.py): modal, two columns, written to the plain key=value settings file.</summary>
     public static class FvSettingsWindow
     {
-        private static readonly string[][] Themes = { new[] { "follow", "Follow Revit's canvas" }, new[] { "dark", "Dark" }, new[] { "light", "Light" } };
+        private static readonly string[][] Themes = { new[] { "follow", "Follow Windows" }, new[] { "dark", "Dark" }, new[] { "light", "Light" } };
         private static readonly string[][] PreviewOn = { new[] { "family", "Family rows" }, new[] { "type", "Type rows" }, new[] { "both", "Both" } };
         private static readonly string[][] Scopes =
         {

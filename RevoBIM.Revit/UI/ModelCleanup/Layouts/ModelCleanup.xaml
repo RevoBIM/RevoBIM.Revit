@@ -44,7 +44,7 @@
 
                         <Button x:Name="ThemeChip" Grid.Column="3" Style="{DynamicResource ChipButton}"
                                 Margin="0,0,12,0" VerticalAlignment="Center"
-                                ToolTip="Dark or light. Auto follows the Revit canvas.">
+                                ToolTip="Dark or light. Auto follows Windows.">
                             <StackPanel Orientation="Horizontal">
                                 <Grid Width="12" Height="12" Margin="0,0,6,0" VerticalAlignment="Center">
                                     <Ellipse Stroke="{DynamicResource TextBrush}" StrokeThickness="1.2"/>

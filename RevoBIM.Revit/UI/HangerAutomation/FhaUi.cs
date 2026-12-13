@@ -117,6 +117,8 @@ namespace RevoBIM.UI.HangerAutomation
         /// </summary>
         public static bool? CanvasIsDark()
         {
+            bool? system = RevoBIM.Helpers.SystemTheme.IsDark();
+            if (system != null) return system;
             try
             {
                 return RevoBIM.Helpers.RevitCompat.CanvasTheme() == Autodesk.Revit.UI.UITheme.Dark;

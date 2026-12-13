@@ -17,7 +17,7 @@ namespace RevoBIM.UI.AddinManager
     {
         private static readonly string[][] GroupBy = { new[] { "tab", "Tab" }, new[] { "panel", "Panel" } };
         private static readonly string[][] Docks = { new[] { "left", "Left" }, new[] { "right", "Right" }, new[] { "floating", "Floating" } };
-        private static readonly string[][] Themes = { new[] { "auto", "Auto - follow Revit" }, new[] { "dark", "Dark" }, new[] { "light", "Light" } };
+        private static readonly string[][] Themes = { new[] { "auto", "Auto - follow Windows" }, new[] { "dark", "Dark" }, new[] { "light", "Light" } };
 
         private static void Fill(ComboBox combo, string[][] pairs, string current)
         {

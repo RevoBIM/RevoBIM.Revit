@@ -29,6 +29,9 @@ namespace RevoBIM.UI.LegendCreator
         /// <summary>Revit's own canvas theme as 'dark' or 'light', or null if unknown. The canvas wins.</summary>
         public static string RevitTheme()
         {
+            string system = RevoBIM.Helpers.SystemTheme.Name();
+            Log("theme: Windows = " + (system ?? "unreadable"));
+            if (system != null) return system;
             foreach (string attribute in new[] { "CurrentCanvasTheme", "CurrentTheme" })
             {
                 object value;

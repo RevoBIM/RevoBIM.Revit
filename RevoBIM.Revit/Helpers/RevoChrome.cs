@@ -43,9 +43,11 @@ namespace RevoBIM.Helpers
         /// <summary>The drawers of this tool that are parked, so two parked bars do not land on each other.</summary>
         public readonly List<WindowDrawer> Parked = new List<WindowDrawer>();
 
-        /// <summary>True / false from Revit's live canvas theme; null where unreadable.</summary>
+        /// <summary>True / false for the Auto theme: the Windows light / dark setting, then Revit's canvas theme; null where unreadable.</summary>
         public static bool? CanvasIsDark()
         {
+            bool? system = SystemTheme.IsDark();
+            if (system != null) return system;
             try
             {
                 return RevitCompat.CanvasTheme() == UITheme.Dark;

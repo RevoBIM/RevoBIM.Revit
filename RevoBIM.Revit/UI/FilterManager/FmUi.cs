@@ -668,6 +668,8 @@ namespace RevoBIM.UI.FilterManager
         /// <summary>"dark" or "light" from what Revit is showing, or null if unknown.</summary>
         public static string RevitTheme()
         {
+            string system = RevoBIM.Helpers.SystemTheme.Name();
+            if (system != null) return system;
             try
             {
                 string value = RevoBIM.Helpers.RevitCompat.CanvasTheme().ToString().ToLowerInvariant();

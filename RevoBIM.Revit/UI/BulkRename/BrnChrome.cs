@@ -397,6 +397,8 @@ namespace RevoBIM.UI.BulkRename
         /// <summary>Revit's canvas. RevoBIM.Helpers.RevitCompat.CanvasTheme(), else the background colour it reports.</summary>
         private string CanvasTheme()
         {
+            string system = RevoBIM.Helpers.SystemTheme.Name();
+            if (system != null) return system;
             try
             {
                 return RevoBIM.Helpers.RevitCompat.CanvasTheme() == UITheme.Dark ? "dark" : "light";

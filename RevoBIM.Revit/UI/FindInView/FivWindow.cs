@@ -226,12 +226,12 @@ namespace RevoBIM.UI.FindInView
                 {
                     string reading = FivUi.RevitTheme();
                     chip.ToolTip = reading != null
-                        ? "Following Revit - the canvas is " + reading + ". Click for Dark, Light, then back to Auto."
-                        : "Following Revit, but this release will not say which theme it is in, so dark is used. Click for Dark, Light, Auto.";
+                        ? "Following Windows - it is " + reading + ". Click for Dark, Light, then back to Auto."
+                        : "Following Windows, but it will not say light or dark, so dark is used. Click for Dark, Light, Auto.";
                 }
                 else
                 {
-                    chip.ToolTip = "Fixed to " + FivCore.ThemeChip(themeMode) + ". Click to change; Auto follows Revit.";
+                    chip.ToolTip = "Fixed to " + FivCore.ThemeChip(themeMode) + ". Click to change; Auto follows Windows.";
                 }
             }
             catch (Exception)

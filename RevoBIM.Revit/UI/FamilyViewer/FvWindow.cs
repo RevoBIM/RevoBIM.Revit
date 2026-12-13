@@ -314,6 +314,13 @@ namespace RevoBIM.UI.FamilyViewer
             {
             }
 #endif
+            try
+            {
+                systemThemeWatch = RevoBIM.Helpers.SystemTheme.Watch(FollowTheme);
+            }
+            catch (Exception)
+            {
+            }
             settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(FvCore.AsInt(Settings, "settle_ms", 200, 10000)) };
             settle.Tick += (s, a) => SettleTick();
         }

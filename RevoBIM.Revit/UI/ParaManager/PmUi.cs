@@ -34,7 +34,7 @@ namespace RevoBIM.UI.ParaManager
     <TextBlock Text=""RevoBIM"" Foreground=""{DynamicResource Blue}"" FontSize=""20"" FontWeight=""Bold"" VerticalAlignment=""Center""/>
     <TextBlock Text=""@@TITLE@@"" Foreground=""{DynamicResource Orange}"" FontSize=""15"" Margin=""8,3,0,0"" VerticalAlignment=""Center""/>
     <StackPanel Orientation=""Horizontal"" DockPanel.Dock=""Right"" HorizontalAlignment=""Right"">
-      <Button x:Name=""ThemeBtn"" Style=""{DynamicResource ChipBtn}"" ToolTip=""Theme: Auto follows Revit's canvas""/>
+      <Button x:Name=""ThemeBtn"" Style=""{DynamicResource ChipBtn}"" ToolTip=""Theme: Auto follows Windows""/>
       <TextBlock x:Name=""VersionText"" Foreground=""{DynamicResource Muted}"" FontSize=""11"" Margin=""10,0,10,0"" VerticalAlignment=""Center""/>
       <Button x:Name=""ShrinkBtn"" Style=""{DynamicResource ShrinkBtn}"" ToolTip=""Shrink to taskbar (Ctrl+Shift+H)""/>
       <Button x:Name=""FullBtn"" Style=""{DynamicResource WinBtn}"" ToolTip=""Full screen (F11)"">

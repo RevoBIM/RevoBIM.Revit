@@ -61,7 +61,7 @@
             </Button>
             <Button x:Name="ThemeChip" Grid.Column="3" Content="Dark"
                     Margin="0,0,10,0" Style="{DynamicResource ChipButton}"
-                    ToolTip="Dark or light. Auto follows Revit's own canvas theme."/>
+                    ToolTip="Dark or light. Auto follows the Windows light or dark setting."/>
             <TextBlock x:Name="VersionText" Grid.Column="4" Text="v"
                        Margin="0,0,10,0" Style="{DynamicResource MutedText}"/>
             <StackPanel Grid.Column="5" Orientation="Horizontal">

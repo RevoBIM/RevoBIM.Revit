@@ -157,6 +157,8 @@ namespace RevoBIM.UI.NumberSequencer
         /// <summary>True / false, or null when nothing could be read.</summary>
         public static bool? CanvasIsDark(UIApplication uiapp)
         {
+            bool? system = RevoBIM.Helpers.SystemTheme.IsDark();
+            if (system != null) return system;
             Type mgr = typeof(UIThemeManager);
             try
             {

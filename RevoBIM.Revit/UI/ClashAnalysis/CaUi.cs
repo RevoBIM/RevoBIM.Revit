@@ -59,6 +59,8 @@ namespace RevoBIM.UI.ClashAnalysis
         /// <summary>Revit's canvas theme: true dark, false light, null when it cannot be read.</summary>
         public static bool? CanvasDark()
         {
+            bool? system = RevoBIM.Helpers.SystemTheme.IsDark();
+            if (system != null) return system;
             try { return RevitCompat.CanvasTheme() == UITheme.Dark; } catch (Exception) { return null; }
         }
 

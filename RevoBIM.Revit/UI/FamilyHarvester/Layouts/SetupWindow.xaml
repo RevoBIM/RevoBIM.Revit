@@ -34,7 +34,7 @@
                         <TextBlock Text="Family Harvester - Setup" FontSize="14" Foreground="{DynamicResource bOrange}"/>
                     </StackPanel>
                     <Button x:Name="btnTheme" Grid.Column="2" Style="{DynamicResource ChipButton}"
-                            VerticalAlignment="Center" ToolTip="Theme: Auto follows Revit, then Dark, then Light">
+                            VerticalAlignment="Center" ToolTip="Theme: Auto follows Windows, then Dark, then Light">
                         <TextBlock x:Name="tbTheme" Text="Auto" FontSize="12"/>
                     </Button>
                     <TextBlock x:Name="tbVersion" Grid.Column="3" Margin="12,0,8,0" VerticalAlignment="Center"

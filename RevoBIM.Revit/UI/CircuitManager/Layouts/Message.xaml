@@ -19,7 +19,7 @@
             Padding="10,6,6,6">
       <DockPanel LastChildFill="True">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button x:Name="theme_btn" Style="{DynamicResource ChipBtn}" ToolTip="Theme: Auto follows Revit's canvas - click for Dark, Light, Auto">
+          <Button x:Name="theme_btn" Style="{DynamicResource ChipBtn}" ToolTip="Theme: Auto follows Windows - click for Dark, Light, Auto">
             <StackPanel Orientation="Horizontal">
               <Path x:Name="theme_glyph" Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center"
                     Fill="{DynamicResource Orange}"

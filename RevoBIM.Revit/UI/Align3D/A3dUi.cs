@@ -43,6 +43,8 @@ namespace RevoBIM.UI.Align3D
 
         public static string RevitTheme()
         {
+            string system = RevoBIM.Helpers.SystemTheme.Name();
+            if (system != null) return system;
             try { return RevoBIM.Helpers.RevitCompat.CanvasTheme() == UITheme.Dark ? "dark" : "light"; } catch (Exception) { }
             try { return UIThemeManager.CurrentTheme == UITheme.Dark ? "dark" : "light"; } catch (Exception) { return null; }
         }
@@ -63,7 +65,7 @@ namespace RevoBIM.UI.Align3D
         public static string ChipTooltip(string mode, string resolved)
         {
             if (mode == "dark" || mode == "light") return ChipLabel(mode, resolved) + " theme, pinned. Click to change.";
-            return "Following Revit's canvas - " + resolved + " at the moment. Click to pin dark, then light, then back to following.";
+            return "Following Windows - " + resolved + " at the moment. Click to pin dark, then light, then back to following.";
         }
 
         public static void Apply(Window window, string name)

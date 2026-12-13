@@ -48,7 +48,7 @@
           <!-- theme chip: Auto follows Revit's canvas, then Dark, then Light -->
           <Button x:Name="ThemeButton" Grid.Column="3" Style="{DynamicResource BtnChip}"
                   VerticalAlignment="Center" Margin="0,0,6,0"
-                  ToolTip="Theme: Auto follows Revit's canvas. Click for Dark, then Light.">
+                  ToolTip="Theme: Auto follows Windows. Click for Dark, then Light.">
             <StackPanel Orientation="Horizontal">
               <Canvas Width="12" Height="12" VerticalAlignment="Center">
                 <Path Data="M 6,0.5 A 5.5,5.5 0 1 1 6,11.5 A 5.5,5.5 0 1 1 6,0.5 Z"

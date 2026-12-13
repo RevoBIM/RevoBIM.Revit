@@ -1686,8 +1686,18 @@ namespace RevoBIM.UI.FamilyViewer
         }
 
 #if !REVIT2023
-        /// <summary>Follow Revit's canvas while open, when following is the setting (Revit 2024 and later raise ThemeChanged).</summary>
+        /// <summary>Only matters where Windows will not say light or dark: then Revit's canvas is followed (Revit 2024 and later raise ThemeChanged).</summary>
         private void OnRevitThemeChanged(object sender, ThemeChangedEventArgs args)
+        {
+            FollowTheme();
+        }
+#endif
+
+        /// <summary>Stops watching the Windows light / dark setting; null when not watching.</summary>
+        private IDisposable systemThemeWatch;
+
+        /// <summary>Follow the Windows light / dark setting while open, when following is the setting.</summary>
+        private void FollowTheme()
         {
             if (Closed) return;
             if (FvCore.Get(Settings, "theme") != FvUi.Follow) return;
@@ -1697,7 +1707,6 @@ namespace RevoBIM.UI.FamilyViewer
             RepaintTheme();
             RefreshCells();
         }
-#endif
 
         /// <summary>Sets a flag only: DocumentChanged must not read the document.</summary>
         private void OnDocumentChanged(object sender, DocumentChangedEventArgs args)
@@ -1788,6 +1797,14 @@ namespace RevoBIM.UI.FamilyViewer
             {
             }
 #endif
+            try
+            {
+                if (systemThemeWatch != null) systemThemeWatch.Dispose();
+                systemThemeWatch = null;
+            }
+            catch (Exception)
+            {
+            }
             FvCore.SaveSettings(Settings);
             if (ReferenceEquals(Current, this)) Current = null;
         }

@@ -45,7 +45,7 @@
               <TextBlock x:Name="VersionText" Style="{DynamicResource Lbl.Muted}" Text="v1.0.0"
                          VerticalAlignment="Center" Margin="0,0,10,0"/>
               <Button x:Name="ThemeChip" Style="{DynamicResource Btn.Chip}" Content="Theme: Auto"
-                      Margin="0,0,8,0" ToolTip="Auto follows Revit's canvas; click for Dark, then Light"/>
+                      Margin="0,0,8,0" ToolTip="Auto follows Windows; click for Dark, then Light"/>
               <Button x:Name="ShrinkBtn" Style="{DynamicResource Btn.Shrink}" Margin="0,0,2,0"/>
               <Button x:Name="FullBtn" Style="{DynamicResource Btn.Glyph}" ToolTip="Full screen (F11)">
                 <Border Width="12" Height="10" BorderBrush="{DynamicResource MutedBrush}"

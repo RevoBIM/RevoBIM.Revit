@@ -286,7 +286,7 @@ namespace RevoBIM.UI.FilterManager
             try
             {
                 btnTheme.ToolTip = "Theme: " + txtTheme.Text + "  (" + FmTheme.Name + " palette)\n" +
-                                   "Click to cycle Auto, Dark, Light. Auto follows Revit's canvas theme.";
+                                   "Click to cycle Auto, Dark, Light. Auto follows the Windows theme.";
             }
             catch (Exception) { }
             try

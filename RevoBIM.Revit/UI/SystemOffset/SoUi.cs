@@ -38,6 +38,8 @@ namespace RevoBIM.UI.SystemOffset
 
         public static string RevitTheme()
         {
+            string system = RevoBIM.Helpers.SystemTheme.Name();
+            if (system != null) return system;
             try { return RevitCompat.CanvasTheme() == UITheme.Light ? "light" : "dark"; } catch (Exception) { }
             try { return UIThemeManager.CurrentTheme == UITheme.Light ? "light" : "dark"; } catch (Exception) { return "dark"; }
         }

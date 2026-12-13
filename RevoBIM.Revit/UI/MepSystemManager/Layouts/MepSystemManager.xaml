@@ -58,7 +58,7 @@
                                 </StackPanel>
                             </Button>
                             <Button x:Name="BtnTheme" Style="{DynamicResource BtnChip}"
-                                    ToolTip="Theme - Auto follows Revit's canvas, then Dark, then Light">
+                                    ToolTip="Theme - Auto follows Windows, then Dark, then Light">
                                 <StackPanel Orientation="Horizontal">
                                     <Grid Width="13" Height="13" VerticalAlignment="Center">
                                         <Ellipse Stroke="{DynamicResource Text}" StrokeThickness="1.4"/>

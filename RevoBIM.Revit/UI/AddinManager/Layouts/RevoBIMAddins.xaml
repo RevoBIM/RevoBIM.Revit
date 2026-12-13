@@ -155,7 +155,7 @@
                         </Button>
                         <!-- one glyph per theme mode; the code shows the live one -->
                         <Button x:Name="ThemeBtn" Style="{DynamicResource IconButton}"
-                                Margin="3,0,0,0" ToolTip="Theme: Auto follows Revit's canvas">
+                                Margin="3,0,0,0" ToolTip="Theme: Auto follows Windows">
                             <Grid>
                                 <Grid x:Name="ThemeAutoGlyph">
                                     <Path Stroke="{DynamicResource FgText}" StrokeThickness="1.4"

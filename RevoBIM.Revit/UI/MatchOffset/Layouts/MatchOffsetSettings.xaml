@@ -42,7 +42,7 @@
           <Button x:Name="ThemeChip" Grid.Column="2" Content="Auto"
                   Style="{DynamicResource ChipButton}"
                   VerticalAlignment="Center" Margin="0,0,10,0"
-                  ToolTip="Auto follows Revit's own canvas theme" />
+                  ToolTip="Auto follows the Windows light or dark setting" />
           <TextBlock x:Name="VersionLabel" Grid.Column="3" Text="v1.2.0"
                      Style="{DynamicResource MutedText}"
                      VerticalAlignment="Center" Margin="0,0,8,0" />

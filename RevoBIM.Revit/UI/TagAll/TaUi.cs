@@ -41,6 +41,8 @@ namespace RevoBIM.UI.TagAll
 
         public static bool? CanvasDark()
         {
+            bool? system = RevoBIM.Helpers.SystemTheme.IsDark();
+            if (system != null) return system;
             try
             {
                 return RevitCompat.CanvasTheme() == UITheme.Dark;

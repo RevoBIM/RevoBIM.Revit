@@ -245,9 +245,9 @@ namespace RevoBIM.UI.WorksetManagement
             if (name != WsmUi.Current || !Window.Resources.Contains("WindowBrush")) WsmUi.ApplyPalette(Window, name);
             W<TextBlock>("ThemeLabel").Text = WsmCore.ThemeLabel(ThemeSetting);
             string tip;
-            if (ThemeSetting == "follow") tip = "Auto: following Revit's canvas (" + name + "). Click for Dark.";
+            if (ThemeSetting == "follow") tip = "Auto: following Windows (" + name + "). Click for Dark.";
             else if (ThemeSetting == "dark") tip = "Dark. Click for Light.";
-            else tip = "Light. Click for Auto (follow Revit's canvas).";
+            else tip = "Light. Click for Auto (follow Windows).";
             W<Button>("ThemeButton").ToolTip = tip;
             if (Assign != null && Assign.Manager != null && Assign.Manager.Alive()) Assign.Manager.Retheme();
         }

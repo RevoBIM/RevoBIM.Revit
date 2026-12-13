@@ -22,7 +22,7 @@
                         <Image x:Name="TIcon" DockPanel.Dock="Left" Width="28" Height="28" Margin="0,0,10,0"/>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="TThemeBtn" Style="{DynamicResource ChipButton}"
-                                    ToolTip="Theme: Auto follows the Revit canvas, then Dark, then Light">
+                                    ToolTip="Theme: Auto follows Windows, then Dark, then Light">
                                 <StackPanel Orientation="Horizontal">
                                     <Grid Width="12" Height="12" Margin="0,0,5,0" VerticalAlignment="Center">
                                         <Ellipse Stroke="{DynamicResource Orange}" StrokeThickness="1.4"/>

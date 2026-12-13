@@ -82,6 +82,8 @@ namespace RevoBIM.UI.ModelCleanup
         /// <summary>True / False from Revit's own settings, None when nothing answers. Every route is looked up late.</summary>
         public static bool? CanvasIsDark(UIApplication uiapp)
         {
+            bool? system = RevoBIM.Helpers.SystemTheme.IsDark();
+            if (system != null) return system;
             Type manager = typeof(UIApplication).Assembly.GetType("Autodesk.Revit.UI.UIThemeManager");
             foreach (string property in new[] { "CurrentCanvasTheme" })
             {
@@ -167,11 +169,11 @@ namespace RevoBIM.UI.ModelCleanup
             if (Mode == ThemeAuto)
             {
                 string canvas = CanvasDark == null ? "unknown" : CanvasDark.Value ? "dark" : "light";
-                chip.ToolTip = "Following the Revit canvas (" + canvas + "). Click to fix it to Dark.";
+                chip.ToolTip = "Following Windows (" + canvas + "). Click to fix it to Dark.";
             }
             else
             {
-                chip.ToolTip = Mode == ThemeDark ? "Dark. Click for Light." : "Light. Click to follow the Revit canvas again.";
+                chip.ToolTip = Mode == ThemeDark ? "Dark. Click for Light." : "Light. Click to follow Windows again.";
             }
         }
     }

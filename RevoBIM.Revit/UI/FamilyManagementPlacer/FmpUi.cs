@@ -69,6 +69,12 @@ namespace RevoBIM.UI.FamilyManagementPlacer
         /// <summary>"dark" or "light" from Revit's canvas theme, then the canvas background colour; dark when neither reads.</summary>
         public static string RevitTheme(out string source)
         {
+            string system = RevoBIM.Helpers.SystemTheme.Name();
+            if (system != null)
+            {
+                source = "Windows theme (" + system + ")";
+                return system;
+            }
             try
             {
                 UITheme theme = RevitCompat.CanvasTheme();
@@ -144,7 +150,7 @@ namespace RevoBIM.UI.FamilyManagementPlacer
             {
                 chip.Content = FmpCore.ThemeLabel(Mode);
                 chip.ToolTip = Mode == "follow"
-                    ? "Theme: Auto, following Revit - " + Name + " from the " + source + ". Click for Dark."
+                    ? "Theme: Auto, following Windows - " + Name + " from the " + source + ". Click for Dark."
                     : "Theme: " + FmpCore.ThemeLabel(Mode) + ". Click for " + FmpCore.ThemeLabel(FmpCore.NextTheme(Mode)) + ".";
             }
             catch (Exception)

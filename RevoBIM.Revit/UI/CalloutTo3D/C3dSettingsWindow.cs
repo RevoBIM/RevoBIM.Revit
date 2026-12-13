@@ -268,7 +268,7 @@ namespace RevoBIM.UI.CalloutTo3D
                 Key = "appearance", Name = "Appearance", Icon = "appearance", Blurb = "theme and reporting",
                 Fields = new[]
                 {
-                    C3dField.Choice("theme", "Theme", P("auto", "follow Revit's canvas theme"), P("dark", "dark"), P("light", "light")),
+                    C3dField.Choice("theme", "Theme", P("auto", "follow the Windows theme"), P("dark", "dark"), P("light", "light")),
                     C3dField.Choice("results", "Show the results window", P("needed", "only when something needs a look"), P("always", "always"), P("never", "never")),
                     C3dField.Check("remember_size", "Remember the window size"),
                 },

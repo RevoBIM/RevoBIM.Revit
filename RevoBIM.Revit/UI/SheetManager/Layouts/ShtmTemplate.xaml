@@ -40,7 +40,7 @@
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
               <Button x:Name="ThemeChip" Style="{DynamicResource Btn.Chip}" Content="Theme: Auto"
-                      Margin="0,0,10,0" ToolTip="Auto follows Revit's canvas; click for Dark, then Light"/>
+                      Margin="0,0,10,0" ToolTip="Auto follows Windows; click for Dark, then Light"/>
               <TextBlock x:Name="VersionText" Style="{DynamicResource Lbl.Muted}" Text="v1.0.0"
                          Margin="0,0,10,0"/>
               <Button x:Name="ShrinkBtn" Style="{DynamicResource Btn.Shrink}" Margin="0,0,2,0"/>

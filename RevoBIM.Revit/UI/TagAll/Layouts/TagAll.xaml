@@ -37,7 +37,7 @@
                             <TextBlock Text="RevoBIM" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource BlueBrush}" VerticalAlignment="Bottom"/>
                             <TextBlock x:Name="ToolTitle" Text="Tag All" FontSize="15" Foreground="{DynamicResource OrangeBrush}" Margin="8,0,0,1" VerticalAlignment="Bottom"/>
                         </StackPanel>
-                        <Button x:Name="ThemeChip" Grid.Column="3" Style="{DynamicResource ChipButton}" Content="Auto" Margin="0,0,10,0" ToolTip="Auto follows the Revit canvas theme. Click to pin Dark or Light."/>
+                        <Button x:Name="ThemeChip" Grid.Column="3" Style="{DynamicResource ChipButton}" Content="Auto" Margin="0,0,10,0" ToolTip="Auto follows the Windows theme. Click to pin Dark or Light."/>
                         <TextBlock x:Name="VersionText" Grid.Column="4" Text="v" FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                         <Button x:Name="ShrinkButton" Grid.Column="5" Style="{DynamicResource HeaderButton}" ToolTip="Shrink to the taskbar, to see the model (Ctrl+Shift+H)"/>
                         <Button x:Name="FullScreenButton" Grid.Column="6" Style="{DynamicResource HeaderButton}" ToolTip="Full screen (F11)">

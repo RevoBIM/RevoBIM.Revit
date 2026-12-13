@@ -552,9 +552,9 @@ namespace RevoBIM.UI.ViewTemplateManager
             themeLabel.Text = VtmTheme.ModeLabel(themeMode);
             string tip;
             if (themeMode == VtmTheme.Follow)
-                tip = "Theme: Auto - following Revit's canvas (" + (palette == VtmTheme.Light ? "Light" : "Dark") + "). Click for Dark.";
+                tip = "Theme: Auto - following Windows (" + (palette == VtmTheme.Light ? "Light" : "Dark") + "). Click for Dark.";
             else if (themeMode == VtmTheme.Dark) tip = "Theme: Dark. Click for Light.";
-            else tip = "Theme: Light. Click for Auto, which follows Revit's canvas.";
+            else tip = "Theme: Light. Click for Auto, which follows Windows.";
             themeButton.ToolTip = tip;
         }
 

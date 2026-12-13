@@ -339,6 +339,9 @@ namespace RevoBIM.UI.ProSheets
         /// </summary>
         public static string DetectRevitTheme(string @default = "dark")
         {
+            // Auto follows the Windows light / dark setting first; Revit is only asked when Windows will not say.
+            string system = RevoBIM.Helpers.SystemTheme.Name();
+            if (system != null) return system;
             try
             {
                 Autodesk.Revit.UI.UITheme canvas = RevoBIM.Helpers.RevitCompat.CanvasTheme();

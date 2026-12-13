@@ -95,8 +95,8 @@ namespace RevoBIM.UI.Wires
         public static string ChipTip(string mode, string resolved)
         {
             mode = Normalise(mode);
-            if (mode == Follow) return "Following Revit's canvas (" + resolved + "). Click for Dark, then Light, then back to following Revit.";
-            return ChipWord(mode) + " theme, whatever Revit is using. Click to change.";
+            if (mode == Follow) return "Following Windows (" + resolved + "). Click for Dark, then Light, then back to following Windows.";
+            return ChipWord(mode) + " theme, whatever Windows is using. Click to change.";
         }
     }
 

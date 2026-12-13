@@ -66,7 +66,7 @@ namespace RevoBIM.UI.MepSystemManager
             new[] { "pipes", "The selected rows only" }, new[] { "fittings", "The rows + connected fittings and accessories" },
             new[] { "systems", "Whole systems (containment: whole runs)" },
         };
-        public static readonly string[][] Themes = { new[] { "auto", "Auto - follow Revit's canvas" }, new[] { "dark", "Dark" }, new[] { "light", "Light" } };
+        public static readonly string[][] Themes = { new[] { "auto", "Auto - follow Windows" }, new[] { "dark", "Dark" }, new[] { "light", "Light" } };
         public static readonly string[][] Results = { new[] { "issues", "Only if something needs a look" }, new[] { "always", "Always" }, new[] { "never", "Never" } };
         private const string SystemName = "<the system's own name>";
         private const string RunName = "<the run it belongs to>";

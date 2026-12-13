@@ -99,6 +99,19 @@ namespace RevoBIM.UI.FamilyCatalogue
                     catch (Exception err) { FcCore.Log("dock pane theme: " + err.Message); }
                 };
 #endif
+                try
+                {
+                    // on its Auto theme the pane follows Windows, so it is told when Windows switches light / dark
+                    RevoBIM.Helpers.SystemTheme.Watch(() =>
+                    {
+                        try { dock?.RefreshTheme(); }
+                        catch (Exception err) { FcCore.Log("dock pane theme: " + err.Message); }
+                    });
+                }
+                catch (Exception err)
+                {
+                    FcCore.Log("dock pane Windows theme watch: " + err.Message);
+                }
             }
             catch (Exception err)
             {
@@ -109,6 +122,8 @@ namespace RevoBIM.UI.FamilyCatalogue
 
         private static string RevitTheme()
         {
+            string system = RevoBIM.Helpers.SystemTheme.Name();
+            if (system != null) return system;
             try { return UIThemeManager.CurrentTheme == UITheme.Dark ? "dark" : "light"; }
             catch (Exception) { return "dark"; }
         }

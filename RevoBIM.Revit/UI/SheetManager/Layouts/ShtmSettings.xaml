@@ -60,7 +60,7 @@
               <TextBlock Grid.Column="0" Text="Theme" Style="{DynamicResource Lbl.Body}"/>
               <ComboBox x:Name="ThemeCombo" Grid.Column="1" Style="{DynamicResource Cmb.Flat}"/>
               <TextBlock Grid.Column="2" Style="{DynamicResource Lbl.Muted}" Margin="12,0,0,0"
-                         Text="Auto follows Revit's own canvas theme"/>
+                         Text="Auto follows the Windows light or dark setting"/>
             </Grid>
 
             <StackPanel Orientation="Horizontal" Margin="0,0,0,8">

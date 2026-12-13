@@ -804,7 +804,7 @@ namespace RevoBIM
                           "you Revit's own placement command.\n\n" +
                           "Export the list to Excel, edit the orange cells, and import it back.\n\n" +
                           "The window docks into Revit's own pane beside Project Browser, stretches by its own edges, goes full screen with " +
-                          "F11, and shrinks to the taskbar with Ctrl+Shift+H. Dark and light follow Revit's own canvas.",
+                          "F11, and shrinks to the taskbar with Ctrl+Shift+H. Dark and light follow Windows.",
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
                 LargeImage = Icon("FamilyViewer", 32),
                 Image = Icon("FamilyViewer", 16),

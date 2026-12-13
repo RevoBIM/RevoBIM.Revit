@@ -200,7 +200,7 @@ namespace RevoBIM.UI.ProSheets
                 if (ThemeMode == "follow")
                 {
                     label = "Auto (" + ThemeName + ")";
-                    tip = "Following Revit. Click to pin this window to dark whatever Revit does.";
+                    tip = "Following Windows. Click to pin this window to dark whatever Windows does.";
                 }
                 else if (ThemeMode == "dark")
                 {
@@ -210,7 +210,7 @@ namespace RevoBIM.UI.ProSheets
                 else
                 {
                     label = "Light";
-                    tip = "Pinned to light. Click to follow Revit again.";
+                    tip = "Pinned to light. Click to follow Windows again.";
                 }
                 PsUi.SetContent(C("ThemeChip"), label);
                 try

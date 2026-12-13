@@ -71,6 +71,8 @@ namespace RevoBIM.UI.ViewManager
         /// <summary>What Revit is drawing in: canvas first, then the canvas background by luminance, then the ribbon theme.</summary>
         public static string RevitTheme(out string readAs)
         {
+            string system = RevoBIM.Helpers.SystemTheme.Name();
+            if (system != null) { readAs = "Windows theme: " + system; return system; }
             try
             {
                 string text = RevitCompat.CanvasTheme().ToString().ToLowerInvariant();
@@ -143,7 +145,7 @@ namespace RevoBIM.UI.ViewManager
                 if (chip != null)
                 {
                     string mode = VmCore.ThemeMode;
-                    if (mode == "follow") chip.ToolTip = "Auto - following Revit (" + VmCore.ThemeReadAs + "). Click for Dark.";
+                    if (mode == "follow") chip.ToolTip = "Auto - following Windows (" + VmCore.ThemeReadAs + "). Click for Dark.";
                     else if (mode == "dark") chip.ToolTip = "Dark. Click for Light.";
                     else chip.ToolTip = "Light. Click for Auto.";
                 }

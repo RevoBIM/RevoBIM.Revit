@@ -418,7 +418,7 @@ namespace RevoBIM.UI.CloudView
             <TextBlock x:Name="VersionText" Text="v__VERSION__" Foreground="{DynamicResource SubText}" FontSize="11"
                        VerticalAlignment="Center" Margin="10,0,8,0" DockPanel.Dock="Right"/>
             <Button x:Name="ThemeChip" Style="{DynamicResource RbButton}" Padding="10,3" Background="{DynamicResource Head}"
-                    DockPanel.Dock="Right" ToolTip="Theme: Auto follows Revit's canvas">
+                    DockPanel.Dock="Right" ToolTip="Theme: Auto follows Windows">
               <TextBlock x:Name="ThemeText" Text="Auto"/>
             </Button>
           </DockPanel>

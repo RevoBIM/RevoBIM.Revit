@@ -65,7 +65,7 @@ namespace RevoBIM.Tools.FindInView
         public static readonly Dictionary<string, string> Defaults = new Dictionary<string, string>
         {
             { "settings_version", SettingsVersion },
-            { "theme_mode", "follow" },          // follow Revit's canvas, or dark / light
+            { "theme_mode", "follow" },          // follow Windows, or dark / light
             { "view_types", "" },                // blank = all view types ticked
             { "remember_search", "0" },
             { "search", "" },

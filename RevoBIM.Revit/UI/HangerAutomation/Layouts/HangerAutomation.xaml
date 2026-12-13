@@ -33,7 +33,7 @@
               </StackPanel>
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-              <Button x:Name="ThemeBtn" Style="{DynamicResource Chip}" Padding="10,3" Margin="0,0,10,0" Content="Auto" ToolTip="Theme: Auto follows Revit"/>
+              <Button x:Name="ThemeBtn" Style="{DynamicResource Chip}" Padding="10,3" Margin="0,0,10,0" Content="Auto" ToolTip="Theme: Auto follows Windows"/>
               <TextBlock x:Name="VerTxt" Text="v1.0.0" FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
               <Button x:Name="ShrinkBtn" Style="{DynamicResource WinBtn}" ToolTip="Shrink to the taskbar - see Revit (Ctrl+Shift+H)">
                 <Grid Width="12" Height="12">

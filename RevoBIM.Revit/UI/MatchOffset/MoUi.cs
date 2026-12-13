@@ -67,6 +67,8 @@ namespace RevoBIM.UI.MatchOffset
         /// <summary>Whichever way Revit's own canvas is set, dark or light.</summary>
         public static string RevitTheme()
         {
+            bool? system = RevoBIM.Helpers.SystemTheme.IsDark();
+            if (system != null) return system.Value ? Dark : Light;
             try
             {
                 return RevoBIM.Helpers.RevitCompat.CanvasTheme() == UITheme.Dark ? Dark : Light;

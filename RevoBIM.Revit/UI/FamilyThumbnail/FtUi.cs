@@ -93,6 +93,8 @@ namespace RevoBIM.UI.FamilyThumbnail
         /// <summary>Follows Revit's canvas theme (Revit 2023: the UI theme), then the canvas background colour.</summary>
         public static bool RevitIsDark(UIApplication uiapp)
         {
+            bool? system = RevoBIM.Helpers.SystemTheme.IsDark();
+            if (system != null) return system.Value;
             try
             {
                 return RevitCompat.CanvasTheme() == UITheme.Dark;

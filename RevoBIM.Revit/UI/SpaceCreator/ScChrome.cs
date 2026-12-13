@@ -106,7 +106,7 @@ namespace RevoBIM.UI.SpaceCreator
         </StackPanel>
         <Button Name=""ThemeChip"" Grid.Column=""2"" Style=""{DynamicResource ChipButton}""
                 Content=""Auto"" Margin=""0,0,12,0"" VerticalAlignment=""Center""
-                ToolTip=""Theme: Auto follows Revit's canvas. Click for Dark, then Light.""/>
+                ToolTip=""Theme: Auto follows Windows. Click for Dark, then Light.""/>
         <TextBlock Name=""VersionText"" Grid.Column=""3"" Text=""v__VERSION__"" FontSize=""12""
                    Foreground=""{DynamicResource Muted}"" VerticalAlignment=""Center""
                    Margin=""0,0,10,0""/>

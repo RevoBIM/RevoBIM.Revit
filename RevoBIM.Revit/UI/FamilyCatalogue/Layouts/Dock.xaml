@@ -208,7 +208,7 @@
                                 <TextBlock Text="Settings" FontSize="11" Margin="0,3,0,0" HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Button>
-                        <Button x:Name="btnTheme" Style="{DynamicResource Btn}" Margin="3,0,3,0" Padding="4,7" ToolTip="Dark, light, or auto (follows Revit)">
+                        <Button x:Name="btnTheme" Style="{DynamicResource Btn}" Margin="3,0,3,0" Padding="4,7" ToolTip="Dark, light, or auto (follows Windows)">
                             <StackPanel>
                                 <TextBlock Text="&#xE793;" FontFamily="Segoe MDL2 Assets" FontSize="15" HorizontalAlignment="Center"/>
                                 <TextBlock x:Name="tbTheme" Text="Auto" FontSize="11" Margin="0,3,0,0" HorizontalAlignment="Center"/>

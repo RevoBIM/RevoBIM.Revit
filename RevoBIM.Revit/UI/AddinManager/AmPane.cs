@@ -185,7 +185,7 @@ namespace RevoBIM.UI.AddinManager
                     Find<UIElement>(pair.Item1).Visibility = mode == pair.Item2 ? Visibility.Visible : Visibility.Collapsed;
                 themeBtn.ToolTip = mode == "dark" ? "Theme: Dark. Click for Light."
                                  : mode == "light" ? "Theme: Light. Click for Auto."
-                                 : "Theme: Auto - follows Revit's canvas. Click for Dark.";
+                                 : "Theme: Auto - follows Windows. Click for Dark.";
             }
             catch (Exception err) { AmCore.LogException("theme glyph", err); }
             foreach (Action<string> listener in ThemeListeners.ToList())

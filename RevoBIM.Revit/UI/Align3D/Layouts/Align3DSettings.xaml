@@ -99,7 +99,7 @@
           <TextBlock Text="Theme" FontWeight="SemiBold" Foreground="{DynamicResource Text}"/>
         </StackPanel>
         <WrapPanel Margin="12,0,0,8">
-          <RadioButton x:Name="ThemeFollow" GroupName="theme" Style="{DynamicResource Segment}" Content="Follow Revit's canvas"/>
+          <RadioButton x:Name="ThemeFollow" GroupName="theme" Style="{DynamicResource Segment}" Content="Follow Windows"/>
           <RadioButton x:Name="ThemeDark" GroupName="theme" Style="{DynamicResource Segment}" Content="Dark"/>
           <RadioButton x:Name="ThemeLight" GroupName="theme" Style="{DynamicResource Segment}" Content="Light"/>
         </WrapPanel>

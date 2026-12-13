@@ -64,6 +64,8 @@ namespace RevoBIM.UI.UnhideInView
         /// <summary>"dark", "light" or null: Revit's canvas first, then the ribbon theme.</summary>
         public static string CanvasTheme()
         {
+            string system = RevoBIM.Helpers.SystemTheme.Name();
+            if (system != null) return system;
             try
             {
                 return RevoBIM.Helpers.RevitCompat.CanvasTheme() == UITheme.Dark ? "dark" : "light";

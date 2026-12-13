@@ -181,7 +181,7 @@ namespace RevoBIM.UI.SheetManager
     /// <summary>The settings window: global settings and the view template presets (shtm_settings.SettingsWindow).</summary>
     public sealed class ShtmSettingsWindow
     {
-        private static readonly string[] ThemeLabels = { "Auto - follow Revit", "Dark", "Light" };
+        private static readonly string[] ThemeLabels = { "Auto - follow Windows", "Dark", "Light" };
         private static readonly string[] ThemeKeys = { "auto", "dark", "light" };
         private static readonly string[] GroupingLabels = { "1st Grouping", "2nd Grouping", "3rd Grouping", "4th Grouping" };
         private static readonly string[] NameLabels = { "Sheet name part 1", "Sheet name part 2", "Sheet name part 3" };

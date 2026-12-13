@@ -348,13 +348,13 @@ namespace RevoBIM.UI.LegendCreator
             if (themeMode != ThemeAuto)
             {
                 theme_btn.Content = Capitalize(themeMode);
-                theme_btn.ToolTip = "Pinned to " + themeMode + ". Click again to follow Revit.";
+                theme_btn.ToolTip = "Pinned to " + themeMode + ". Click again to follow Windows.";
                 return;
             }
             theme_btn.Content = "Auto";
             string following = LgcTheme.RevitTheme();
             theme_btn.ToolTip = following != null
-                ? "Following Revit, currently " + following + ". Click to pin dark or light."
+                ? "Following Windows, currently " + following + ". Click to pin dark or light."
                 : "This Revit release does not report a canvas theme, so the tool is using dark. " +
                   "Click to pin dark or light.";
         }

@@ -119,6 +119,8 @@ namespace RevoBIM.UI.FindInView
         /// <summary>"dark", "light", or null where Revit will not say. The canvas is asked first, the ribbon theme second.</summary>
         public static string RevitTheme()
         {
+            string system = RevoBIM.Helpers.SystemTheme.Name();
+            if (system != null) return system;
             try
             {
                 return RevoBIM.Helpers.RevitCompat.CanvasTheme() == UITheme.Dark ? "dark" : "light";

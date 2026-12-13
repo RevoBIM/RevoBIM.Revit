@@ -84,6 +84,8 @@ namespace RevoBIM.UI.StyleManager
         /// <summary>(theme, where it came from), following the canvas actually in use.</summary>
         public static Tuple<string, string> RevitTheme(string fallback = "dark")
         {
+            string system = RevoBIM.Helpers.SystemTheme.Name();
+            if (system != null) return Tuple.Create(system, "Windows theme");
             Autodesk.Revit.DB.Color colour = null;
             try
             {
@@ -171,7 +173,7 @@ namespace RevoBIM.UI.StyleManager
             if (chip != null)
             {
                 chip.ToolTip = "Theme: " + ThemeLabels[ThemeMode] + " (" +
-                               (ThemeMode == "follow" ? "following Revit - " + ThemeSource + ", " + ThemeName : ThemeName) +
+                               (ThemeMode == "follow" ? "following Windows - " + ThemeSource + ", " + ThemeName : ThemeName) +
                                "). Click for " + ThemeLabels[NextThemeMode(ThemeMode)] + ".";
             }
         }

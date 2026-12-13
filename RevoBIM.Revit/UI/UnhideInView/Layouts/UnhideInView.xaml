@@ -33,7 +33,7 @@
 
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
               <Button x:Name="ThemeChip" Style="{DynamicResource RbChip}" Margin="0,0,10,0"
-                      ToolTip="Theme: Auto follows the Revit canvas, then Dark, then Light">
+                      ToolTip="Theme: Auto follows Windows, then Dark, then Light">
                 <StackPanel Orientation="Horizontal">
                   <Grid Width="12" Height="12" VerticalAlignment="Center">
                     <Ellipse Width="12" Height="12" StrokeThickness="1.4"

@@ -23,7 +23,7 @@
                 <TextBlock Text="Settings" Margin="6,0,0,0" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
-            <Button x:Name="ThemeBtn" Style="{DynamicResource ChipBtn}" ToolTip="Theme: Auto follows Revit's canvas, then Dark, then Light">
+            <Button x:Name="ThemeBtn" Style="{DynamicResource ChipBtn}" ToolTip="Theme: Auto follows Windows, then Dark, then Light">
               <StackPanel Orientation="Horizontal">
                 <Path Data="M7,1 A6,6 0 1 0 7,13 A6,6 0 1 0 7,1 Z M7,1 A6,6 0 0 1 7,13 Z" Fill="{DynamicResource Text}"
                       Stroke="{DynamicResource Text}" StrokeThickness="1" VerticalAlignment="Center" Opacity="0.9"/>
