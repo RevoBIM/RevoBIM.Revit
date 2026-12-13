@@ -1,9 +1,12 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text;
+using RevoBIM.Tools.FamilyCatalogue;
+using RevoBIM.Tools.FamilyHarvester;
 
 namespace RevoBIM.Tools.FamilyManagementPlacer
 {
@@ -14,7 +17,7 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
     /// </summary>
     public static class FmpCore
     {
-        public const string Version = "2.1.1";
+        public const string Version = "2.2.0";
         public const string ToolName = "Family Management Placer";
         public const string ToolKey = "family_management_placer";
 
@@ -310,6 +313,9 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
             public List<FamilyNode> Families;
             public bool Expanded;
             public object Row, Cb, Glyph;
+            /// <summary>The Family Catalogue's discipline heading and System Families folder (FhvGroups.Classify), set by the harvest.</summary>
+            public string Discipline = FcCore.NoDiscipline;
+            public bool System;
             public CatNode(string name, List<FamilyNode> families) { Name = string.IsNullOrEmpty(name) ? "<unnamed>" : name; Families = families; }
 
             public List<TypeNode> AllTypes()
@@ -321,6 +327,69 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
 
             public bool? State() { return TriState(AllTypes()); }
             public void SetAll(bool value) { foreach (FamilyNode f in Families) f.SetAll(value); }
+        }
+
+        /// <summary>
+        /// A discipline heading, or the System Families folder inside one: the Family Catalogue's tree (FcTree), so the two
+        /// tools file a category in the same place. The folder holds the categories FhvGroups counts as system families.
+        /// </summary>
+        public sealed class GroupNode
+        {
+            public string Name, Discipline;
+            public bool IsFolder;
+            public bool Expanded = true;
+            public List<CatNode> Cats = new List<CatNode>();
+            public GroupNode Folder;
+            public object Row, Cb, Glyph;
+
+            public List<CatNode> AllCats()
+            {
+                var all = new List<CatNode>(Cats);
+                if (Folder != null) all.AddRange(Folder.Cats);
+                return all;
+            }
+
+            public List<TypeNode> AllTypes()
+            {
+                var all = new List<TypeNode>();
+                foreach (CatNode c in AllCats()) all.AddRange(c.AllTypes());
+                return all;
+            }
+
+            public bool? State() { return TriState(AllTypes()); }
+            public void SetAll(bool value) { foreach (CatNode c in AllCats()) c.SetAll(value); }
+        }
+
+        /// <summary>
+        /// The categories under their disciplines, in the catalogue's order (FcTree.DisciplineOrder, then by name), each
+        /// discipline's own categories first and its System Families folder last, as the catalogue lists them.
+        /// </summary>
+        public static List<GroupNode> Organise(IEnumerable<CatNode> cats)
+        {
+            StringComparer cmp = StringComparer.OrdinalIgnoreCase;
+            var groups = new List<GroupNode>();
+            foreach (IGrouping<string, CatNode> d in cats.GroupBy(c => c.Discipline, cmp)
+                                                        .OrderBy(g => FcTree.DisciplineRank(g.Key)).ThenBy(g => g.Key, cmp))
+            {
+                var g = new GroupNode { Name = d.Key, Discipline = d.Key };
+                g.Cats.AddRange(d.Where(c => !c.System).OrderBy(c => c.Name, cmp));
+                List<CatNode> system = d.Where(c => c.System).OrderBy(c => c.Name, cmp).ToList();
+                if (system.Count > 0)
+                {
+                    g.Folder = new GroupNode { Name = PathRules.SystemFolder, Discipline = d.Key, IsFolder = true };
+                    g.Folder.Cats.AddRange(system);
+                }
+                groups.Add(g);
+            }
+            return groups;
+        }
+
+        /// <summary>Every category in the order the tree shows them, which is also the order they are placed in.</summary>
+        public static List<CatNode> Flatten(IEnumerable<GroupNode> groups)
+        {
+            var all = new List<CatNode>();
+            foreach (GroupNode g in groups) all.AddRange(g.AllCats());
+            return all;
         }
 
         /// <summary>True when every type is ticked, false when none is, null between (a WPF CheckBox shows the dash).</summary>

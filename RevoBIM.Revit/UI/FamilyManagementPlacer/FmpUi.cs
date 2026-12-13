@@ -64,6 +64,15 @@ namespace RevoBIM.UI.FamilyManagementPlacer
                 {
                 }
             }
+            // the Family Catalogue's palette (its "b..." keys) beside ours: the discipline and category symbols are drawn in it,
+            // so they keep the catalogue's colours, dark or light, whatever that tool changes them to
+            try
+            {
+                RevoBIM.UI.FamilyCatalogue.FcTheme.Apply(element.Resources, name);
+            }
+            catch (Exception)
+            {
+            }
         }
 
         /// <summary>"dark" or "light" from Revit's canvas theme, then the canvas background colour; dark when neither reads.</summary>

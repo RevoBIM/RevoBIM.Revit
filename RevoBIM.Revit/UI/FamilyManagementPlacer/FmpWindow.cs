@@ -15,6 +15,7 @@ using Border = System.Windows.Controls.Border;
 using Button = System.Windows.Controls.Button;
 using CheckBox = System.Windows.Controls.CheckBox;
 using ComboBox = System.Windows.Controls.ComboBox;
+using FcIcons = RevoBIM.UI.FamilyCatalogue.FcIcons;
 using Path = System.Windows.Shapes.Path;
 using TextBox = System.Windows.Controls.TextBox;
 using Visibility = System.Windows.Visibility;
@@ -44,7 +45,8 @@ namespace RevoBIM.UI.FamilyManagementPlacer
 
         private readonly PlacerHandler handler;
         private readonly ExternalEvent evt;
-        private List<FmpCore.CatNode> cats = new List<FmpCore.CatNode>();
+        private List<FmpCore.CatNode> cats = new List<FmpCore.CatNode>();      // in tree order, which is the placing order
+        private List<FmpCore.GroupNode> groups = new List<FmpCore.GroupNode>(); // the Family Catalogue's disciplines
         private string kind;
         private readonly StackPanel rowsPanel;
         private readonly TextBlock status, scope, cfgLabel;
@@ -211,6 +213,7 @@ namespace RevoBIM.UI.FamilyManagementPlacer
             {
                 scope.Text = "The active view is not a floor plan or a drafting view - switch view and press Reload.";
                 cats = new List<FmpCore.CatNode>();
+                groups = new List<FmpCore.GroupNode>();
                 BuildTree();
                 RefreshCfgLabel();
                 SetStatus("No compatible view active.");
@@ -218,7 +221,8 @@ namespace RevoBIM.UI.FamilyManagementPlacer
                 return;
             }
 
-            cats = FmpRevit.Harvest(Doc, kind);
+            groups = FmpCore.Organise(FmpRevit.Harvest(Doc, kind));
+            cats = FmpCore.Flatten(groups);
             TagTypes = FmpRevit.MultiCategoryTagTypes(Doc);
             string scaleNote = FollowViewScale();
 
@@ -226,13 +230,16 @@ namespace RevoBIM.UI.FamilyManagementPlacer
             int nTyp = cats.Sum(c => c.AllTypes().Count);
             string label = kind == "plan" ? "Floor plan" : "Drafting view";
             string note = kind == "plan" ? "" : " - view-based families only";
-            scope.Text = label + ": \"" + view.Name + "\"" + note + "   |   " + cats.Count + " categories, " + nFam + " families, " + nTyp + " types";
+            scope.Text = label + ": \"" + view.Name + "\"" + note + "   |   " + groups.Count + (groups.Count == 1 ? " discipline, " : " disciplines, ") + cats.Count + " categories, " + nFam + " families, " + nTyp + " types";
 
             BuildTree();
             RefreshCfgLabel();
             RefreshStatus(scaleNote);
             FmpLog.Write("reload: " + kind + " view \"" + view.Name + "\" 1:" + FmpCore.FmtNum(Scale) + ", " + cats.Count + " categories, " + nFam
                          + " families, " + nTyp + " types, " + TagTypes.Count + " multi-category tag types, workshared " + Doc.IsWorkshared);
+            FmpLog.Write("disciplines: " + (groups.Count == 0 ? "none" : string.Join("; ", groups.Select(g =>
+                g.Name + " " + g.Cats.Count + (g.Folder != null ? " + " + g.Folder.Cats.Count + " system" : "") + " ["
+                + string.Join(", ", g.AllCats().Select(c => c.Name)) + "]"))));
         }
 
         // ---- tree ------------------------------------------------------------------------------------
@@ -250,52 +257,107 @@ namespace RevoBIM.UI.FamilyManagementPlacer
             }
         }
 
-        private void ForgetRows()
+        /// <summary>Drops every row; with reset, also what is open: disciplines open, categories and families shut.</summary>
+        private void ForgetRows(bool reset)
         {
+            foreach (FmpCore.GroupNode g in groups)
+            {
+                g.Row = g.Cb = g.Glyph = null;
+                if (reset) g.Expanded = true;
+                if (g.Folder != null)
+                {
+                    g.Folder.Row = g.Folder.Cb = g.Folder.Glyph = null;
+                    if (reset) g.Folder.Expanded = true;
+                }
+            }
             foreach (FmpCore.CatNode cat in cats)
             {
                 cat.Row = cat.Cb = cat.Glyph = null;
-                cat.Expanded = false;
+                if (reset) cat.Expanded = false;
                 foreach (FmpCore.FamilyNode fam in cat.Families)
                 {
                     fam.Row = fam.Cb = fam.Glyph = null;
-                    fam.Expanded = false;
+                    if (reset) fam.Expanded = false;
                     foreach (FmpCore.TypeNode typ in fam.Types) typ.Row = typ.Cb = null;
                 }
             }
         }
 
-        private void BuildTree()
+        private void BuildTree() { BuildTree(true); }
+
+        /// <summary>
+        /// Discipline, then (System Families, then) category, family and type: the Family Catalogue's tree. A filter shows
+        /// the matching families under their categories, opened; a discipline whose name matches shows all of its own.
+        /// Without reset the rows come back as they were left open or shut.
+        /// </summary>
+        private void BuildTree(bool reset)
         {
             rowsPanel.Children.Clear();
-            ForgetRows();
+            ForgetRows(reset);
             string needle = filter.Text.Trim();
-            foreach (FmpCore.CatNode cat in cats)
+            bool searching = needle.Length > 0;
+            foreach (FmpCore.GroupNode g in groups)
             {
-                if (needle.Length > 0)
-                {
-                    List<FmpCore.FamilyNode> hits = cat.Families.Where(f => FmpCore.Matches(needle, cat, f)).ToList();
-                    if (hits.Count == 0) continue;
-                    Border catRow = MakeRow(cat, "cat", 0);
-                    cat.Row = catRow;
-                    rowsPanel.Children.Add(catRow);
-                    cat.Expanded = true;
-                    SetChevron(cat.Glyph, true);
-                    foreach (FmpCore.FamilyNode fam in hits)
-                    {
-                        Border famRow = MakeRow(fam, "fam", 20);
-                        fam.Row = famRow;
-                        rowsPanel.Children.Add(famRow);
-                    }
-                }
-                else
-                {
-                    Border catRow = MakeRow(cat, "cat", 0);
-                    cat.Row = catRow;
-                    rowsPanel.Children.Add(catRow);
-                }
+                bool whole = searching && g.Name.ToLowerInvariant().Contains(needle.ToLowerInvariant());
+                Func<FmpCore.CatNode, List<FmpCore.FamilyNode>> shown = c =>
+                    !searching || whole ? c.Families : c.Families.Where(f => FmpCore.Matches(needle, c, f)).ToList();
+                if (searching && g.AllCats().All(c => shown(c).Count == 0)) continue;
+
+                AddGroupRow(g, 0);
+                if (!g.Expanded) continue;
+                foreach (FmpCore.CatNode cat in g.Cats) AddCatRows(cat, 20, shown(cat), searching && reset);
+                if (g.Folder == null || (searching && g.Folder.Cats.All(c => shown(c).Count == 0))) continue;
+                AddGroupRow(g.Folder, 20);
+                if (!g.Folder.Expanded) continue;
+                foreach (FmpCore.CatNode cat in g.Folder.Cats) AddCatRows(cat, 40, shown(cat), searching && reset);
             }
             SyncChecks();
+        }
+
+        private void AddGroupRow(FmpCore.GroupNode g, double indent)
+        {
+            Border row = MakeRow(g, "grp", indent);
+            g.Row = row;
+            rowsPanel.Children.Add(row);
+            SetChevron(g.Glyph, g.Expanded);
+        }
+
+        /// <summary>A category row and, when it is open, the rows of these families (and of the open families' types).</summary>
+        private void AddCatRows(FmpCore.CatNode cat, double indent, List<FmpCore.FamilyNode> families, bool open)
+        {
+            if (families.Count == 0) return;
+            if (open) cat.Expanded = true;
+            Border catRow = MakeRow(cat, "cat", indent);
+            cat.Row = catRow;
+            rowsPanel.Children.Add(catRow);
+            if (!cat.Expanded) return;
+            SetChevron(cat.Glyph, true);
+            foreach (FmpCore.FamilyNode fam in families)
+            {
+                Border famRow = MakeRow(fam, "fam", indent + 20);
+                fam.Row = famRow;
+                rowsPanel.Children.Add(famRow);
+                if (!fam.Expanded) continue;
+                SetChevron(fam.Glyph, true);
+                foreach (FmpCore.TypeNode typ in fam.Types)
+                {
+                    Border typRow = MakeRow(typ, "typ", indent + 40);
+                    typ.Row = typRow;
+                    rowsPanel.Children.Add(typRow);
+                }
+            }
+        }
+
+        /// <summary>A symbol from the Family Catalogue (FcIcons), in a brush of its palette, so it follows the theme.</summary>
+        private static Path Symbol(string data, string brushKey, double size)
+        {
+            var path = new Path
+            {
+                Data = FcIcons.Shape(data), Width = size, Height = size, Stretch = Stretch.Uniform,
+                Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+            };
+            Paint(path, Shape.FillProperty, brushKey);
+            return path;
         }
 
         private static void Paint(FrameworkElement element, DependencyProperty prop, string key)
@@ -316,7 +378,7 @@ namespace RevoBIM.UI.FamilyManagementPlacer
 
             // a 16px hit area around the chevron, so it is easy to click
             var hit = new Border { Width = 16, Height = 16, Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center };
-            if (rowKind == "cat" || rowKind == "fam")
+            if (rowKind == "grp" || rowKind == "cat" || rowKind == "fam")
             {
                 var glyph = new Path { Width = 10, Height = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
                 Paint(glyph, Shape.FillProperty, "Muted");
@@ -328,7 +390,8 @@ namespace RevoBIM.UI.FamilyManagementPlacer
                     if (IsExpanded(node)) Collapse(node, rowKind);
                     else Expand(node, rowKind);
                 };
-                if (rowKind == "cat") ((FmpCore.CatNode)node).Glyph = glyph;
+                if (rowKind == "grp") ((FmpCore.GroupNode)node).Glyph = glyph;
+                else if (rowKind == "cat") ((FmpCore.CatNode)node).Glyph = glyph;
                 else ((FmpCore.FamilyNode)node).Glyph = glyph;
             }
             sp.Children.Add(hit);
@@ -338,11 +401,25 @@ namespace RevoBIM.UI.FamilyManagementPlacer
             sp.Children.Add(cb);
 
             string name;
-            if (rowKind == "cat")
+            if (rowKind == "grp")
+            {
+                // a discipline as the Family Catalogue draws it: its symbol in its colour, in bold; its System Families folder
+                var g = (FmpCore.GroupNode)node;
+                g.Cb = cb;
+                name = g.Name;
+                if (g.IsFolder) sp.Children.Add(Symbol(FcIcons.Folder, "bMuted", 14));
+                else
+                {
+                    KeyValuePair<string, string> icon = FcIcons.Discipline(g.Name);
+                    sp.Children.Add(Symbol(icon.Key, icon.Value, 15));
+                }
+            }
+            else if (rowKind == "cat")
             {
                 var c = (FmpCore.CatNode)node;
                 c.Cb = cb;
                 name = c.Name;
+                sp.Children.Add(Symbol(FcIcons.Category(c.Name), "bMuted", 14));
             }
             else if (rowKind == "fam")
             {
@@ -362,7 +439,14 @@ namespace RevoBIM.UI.FamilyManagementPlacer
                 Text = name, Margin = new Thickness(7, 0, 0, 0), MaxWidth = 460,
                 TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
             };
-            if (rowKind == "cat")
+            if (rowKind == "grp")
+            {
+                bool folder = ((FmpCore.GroupNode)node).IsFolder;
+                label.FontWeight = folder ? FontWeights.SemiBold : FontWeights.Bold;
+                if (!folder) label.FontSize = 14;
+                Paint(label, TextBlock.ForegroundProperty, "Text");
+            }
+            else if (rowKind == "cat")
             {
                 label.FontWeight = FontWeights.SemiBold;
                 Paint(label, TextBlock.ForegroundProperty, "Blue");
@@ -370,11 +454,18 @@ namespace RevoBIM.UI.FamilyManagementPlacer
             else Paint(label, TextBlock.ForegroundProperty, rowKind == "fam" ? "Text" : "Muted");
             sp.Children.Add(label);
 
-            if (rowKind == "cat" || rowKind == "fam")
+            if (rowKind == "grp" || rowKind == "cat" || rowKind == "fam")
             {
                 var meta = new TextBlock { Margin = new Thickness(8, 0, 0, 0), FontSize = 10, VerticalAlignment = VerticalAlignment.Center };
                 Paint(meta, TextBlock.ForegroundProperty, "Muted");
-                if (rowKind == "cat")
+                if (rowKind == "grp")
+                {
+                    var g = (FmpCore.GroupNode)node;
+                    List<FmpCore.CatNode> inside = g.AllCats();
+                    meta.Text = inside.Count + (inside.Count == 1 ? " category / " : " categories / ") + inside.Sum(c => c.Families.Count)
+                                + " families / " + g.AllTypes().Count + " types";
+                }
+                else if (rowKind == "cat")
                 {
                     var c = (FmpCore.CatNode)node;
                     meta.Text = c.Families.Count + " families / " + c.AllTypes().Count + " types";
@@ -388,12 +479,21 @@ namespace RevoBIM.UI.FamilyManagementPlacer
 
         private static bool IsExpanded(object node)
         {
+            var g = node as FmpCore.GroupNode;
+            if (g != null) return g.Expanded;
             var c = node as FmpCore.CatNode;
             return c != null ? c.Expanded : ((FmpCore.FamilyNode)node).Expanded;
         }
 
         private void Expand(object node, string nodeKind)
         {
+            if (nodeKind == "grp")
+            {
+                // a discipline or folder opens back to how its categories were left
+                ((FmpCore.GroupNode)node).Expanded = true;
+                BuildTree(false);
+                return;
+            }
             Border row;
             IEnumerable<object> children;
             if (nodeKind == "cat")
@@ -414,7 +514,7 @@ namespace RevoBIM.UI.FamilyManagementPlacer
             }
             int index = rowsPanel.Children.IndexOf(row) + 1;
             string childKind = nodeKind == "cat" ? "fam" : "typ";
-            double indent = nodeKind == "cat" ? 20 : 40;
+            double indent = row.Padding.Left - 4 + 20;   // one step in from the row opened (MakeRow pads by indent + 4)
             foreach (object child in children)
             {
                 Border childRow = MakeRow(child, childKind, indent);
@@ -427,6 +527,12 @@ namespace RevoBIM.UI.FamilyManagementPlacer
 
         private void Collapse(object node, string nodeKind)
         {
+            if (nodeKind == "grp")
+            {
+                ((FmpCore.GroupNode)node).Expanded = false;
+                BuildTree(false);
+                return;
+            }
             if (nodeKind == "cat")
             {
                 var c = (FmpCore.CatNode)node;
@@ -458,13 +564,20 @@ namespace RevoBIM.UI.FamilyManagementPlacer
             }
         }
 
+        /// <summary>Expand opens every discipline, folder and category; Collapse shuts them all down to the disciplines.</summary>
         private void ExpandAll(bool value)
         {
+            foreach (FmpCore.GroupNode g in groups)
+            {
+                g.Expanded = value;
+                if (g.Folder != null) g.Folder.Expanded = value;
+            }
             foreach (FmpCore.CatNode cat in cats)
             {
-                if (value && cat.Row != null && !cat.Expanded) Expand(cat, "cat");
-                else if (!value && cat.Expanded) Collapse(cat, "cat");
+                cat.Expanded = value;
+                foreach (FmpCore.FamilyNode fam in cat.Families) fam.Expanded = false;
             }
+            BuildTree(false);
         }
 
         // ---- selection -------------------------------------------------------------------------------
@@ -476,6 +589,7 @@ namespace RevoBIM.UI.FamilyManagementPlacer
             bool value = cb.IsChecked == true;
             if (tag.Value == "typ") ((FmpCore.TypeNode)tag.Key).Checked = value;
             else if (tag.Value == "fam") ((FmpCore.FamilyNode)tag.Key).SetAll(value);
+            else if (tag.Value == "grp") ((FmpCore.GroupNode)tag.Key).SetAll(value);
             else ((FmpCore.CatNode)tag.Key).SetAll(value);
             SyncChecks();
             RefreshStatus();
@@ -490,6 +604,13 @@ namespace RevoBIM.UI.FamilyManagementPlacer
 
         private void SyncChecks()
         {
+            foreach (FmpCore.GroupNode g in groups)
+            {
+                var gcb = g.Cb as CheckBox;
+                if (gcb != null) gcb.IsChecked = g.State();
+                var fcb = g.Folder != null ? g.Folder.Cb as CheckBox : null;
+                if (fcb != null) fcb.IsChecked = g.Folder.State();
+            }
             foreach (FmpCore.CatNode cat in cats)
             {
                 var ccb = cat.Cb as CheckBox;

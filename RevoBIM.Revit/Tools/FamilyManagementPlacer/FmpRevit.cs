@@ -4,6 +4,7 @@ using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
 using Autodesk.Revit.UI;
+using RevoBIM.Tools.FamilyHarvester;
 using RevoBIM.Tools.FamilyManagementPlacer;
 
 using static RevoBIM.Tools.FamilyManagementPlacer.FmpCore;
@@ -162,6 +163,7 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
         {
             HashSet<long> excluded = ExcludedCategories();
             var buckets = new Dictionary<string, List<FamilyNode>>();
+            var classes = new Dictionary<string, Category>();
             foreach (Family fam in new FilteredElementCollector(doc).OfClass(typeof(Family)).Cast<Family>())
             {
                 try
@@ -177,7 +179,11 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
                     types.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
                     string cat = fam.FamilyCategory.Name;
                     List<FamilyNode> list;
-                    if (!buckets.TryGetValue(cat, out list)) buckets[cat] = list = new List<FamilyNode>();
+                    if (!buckets.TryGetValue(cat, out list))
+                    {
+                        buckets[cat] = list = new List<FamilyNode>();
+                        classes[cat] = fam.FamilyCategory;
+                    }
                     list.Add(new FamilyNode(fam.Name, types));
                 }
                 catch (Exception)
@@ -189,7 +195,19 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
             {
                 List<FamilyNode> fams = buckets[name];
                 fams.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
-                cats.Add(new CatNode(name, fams));
+                var node = new CatNode(name, fams);
+                try
+                {
+                    // the Family Catalogue's (and Harvester's) discipline and System Families folder for this category
+                    bool isSystem;
+                    List<string> disciplines = FhvGroups.Classify(classes[name], out isSystem);
+                    if (disciplines.Count > 0) node.Discipline = disciplines[0];
+                    node.System = isSystem;
+                }
+                catch (Exception)
+                {
+                }
+                cats.Add(node);
             }
             return cats;
         }

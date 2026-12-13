@@ -905,7 +905,8 @@ namespace RevoBIM.Tools.FamilyCatalogue
                 });
         }
 
-        // Transfer Single's order of headings (TsCore), which the Harvester files families under.
+        // Transfer Single's order of headings (TsCore), which the Harvester files families under. Family Management Placer
+        // groups its categories by this order too (FmpCore.Organise), with FhvGroups.Classify and FcIcons: change it here only.
         public static readonly string[] DisciplineOrder =
         {
             "Tags", "Mechanical & Plumbing", "Electrical", FcCore.Hangers, "Architecture", "Structure", "Civil", "Detail Symbols", "Misc",
