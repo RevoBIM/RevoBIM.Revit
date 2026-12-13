@@ -299,6 +299,7 @@ namespace RevoBIM.UI.FamilyViewer
             grid.Sorting += (s, a) => a.Handled = true;
             grid.FrozenColumnCount = 1;
             grid.SizeChanged += (s, a) => KeepNameWide();
+            grid.Loaded += (s, a) => WatchViewport();
             Click("SelectProjectBtn", () => OnSelect("project"));
             Click("SelectViewBtn", () => OnSelect("view"));
             Click("IsolateViewBtn", OnIsolateView);
@@ -597,9 +598,13 @@ namespace RevoBIM.UI.FamilyViewer
                 item.CanUserReorder = column.Key != FvModel.KeyName && column.Key != FvModel.KeyCount;
                 column.Column = item;
                 grid.Columns.Add(item);
+                // a column dragged wider or narrower: the name column takes up the difference, so the count stays at the right edge
+                System.ComponentModel.DependencyPropertyDescriptor.FromProperty(DataGridColumn.WidthProperty, typeof(DataGridColumn))
+                      .AddValueChanged(item, (s, a) => grid.Dispatcher.BeginInvoke(new Action(KeepNameWide), DispatcherPriority.Background));
             }
             // no column of its own for adding one: right click a header and Add Parameter. The count stays the last column.
             PaintSortArrows();
+            grid.Dispatcher.BeginInvoke(new Action(KeepNameWide), DispatcherPriority.Loaded);
         }
 
         public bool CanRemove(FvColumn column)

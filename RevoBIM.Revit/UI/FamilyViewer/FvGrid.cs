@@ -393,7 +393,7 @@ namespace RevoBIM.UI.FamilyViewer
             {
                 new FvColumn(FvModel.KeyName, "Family and type", "fixed", 3.0, 180.0, 300.0),
                 // the count is drawn last, at the right of the table, whatever columns are added (FvWindow.RebuildColumns)
-                new FvColumn(FvModel.KeyCount, "Count", "fixed", 0.4, 76.0, 92.0),
+                new FvColumn(FvModel.KeyCount, "#", "fixed", 0.4, 40.0, 48.0),
                 // no Category column to begin with: the families sit under their category's heading. The green plus adds it.
             };
         }
@@ -558,6 +558,15 @@ namespace RevoBIM.UI.FamilyViewer
             top.Children.Add(sortHit);
             column.Arrow = arrow;
             sortHit.MouseLeftButtonUp += (s, a) => owner.OnSort(column);
+            // the count is kept as narrow as it can be: its "#" sorts it, the caret lists the counts in use, and it has no search box
+            bool slim = column.Key == FvModel.KeyCount;
+            if (slim)
+            {
+                sortHit.Visibility = Visibility.Collapsed;
+                outline.Margin = new Thickness(0);
+                outline.Padding = new Thickness(0, 1, 0, 1);
+                outline.ToolTip = "Count: click # to sort, the arrow to tick which counts to show";
+            }
             var caret = Styled(new ToggleButton(), "CaretToggle");
             caret.ToolTip = "Filter this column";
             Grid.SetColumn(caret, 2);
@@ -567,6 +576,7 @@ namespace RevoBIM.UI.FamilyViewer
             search.Tag = "search";
             search.Text = column.Search ?? "";
             search.Margin = new Thickness(0, 2, 0, 0);
+            if (slim) search.Visibility = Visibility.Collapsed;
             Grid.SetRow(search, 1);
             column.SearchBox = search;
             shell.Children.Add(top);
@@ -574,7 +584,7 @@ namespace RevoBIM.UI.FamilyViewer
             Popup popup = BuildPopup(column, owner);
             column.Popup = popup;
             shell.Children.Add(popup);
-            shell.ContextMenu = HeaderMenu(column, owner);
+            // the right click menu of a heading is the window's own (Add Parameter, remove this column)
             search.TextChanged += (s, a) =>
             {
                 column.Search = search.Text ?? "";

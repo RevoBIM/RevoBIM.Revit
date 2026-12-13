@@ -621,18 +621,63 @@ namespace RevoBIM.UI.FamilyViewer
 
         // ---------------- columns: the name fills, the count is last, a heading's right click adds one
 
-        /// <summary>The Family and type column takes whatever width the others leave, so the count sits at the right edge.</summary>
-        private void KeepNameWide()
+        private ScrollViewer gridScroller;
+        private bool fittingName;
+
+        /// <summary>The grid's own scroller: its viewport is the width the columns have to fill.</summary>
+        private void WatchViewport()
         {
             try
             {
+                if (gridScroller != null) return;
+                DataGrid grid = TheGrid;
+                gridScroller = grid.Template != null ? grid.Template.FindName("DG_ScrollViewer", grid) as ScrollViewer : null;
+                if (gridScroller == null) return;
+                gridScroller.ScrollChanged += (s, a) =>
+                {
+                    if (Math.Abs(a.ViewportWidthChange) > 0.1) KeepNameWide();
+                };
+                KeepNameWide();
+            }
+            catch (Exception error)
+            {
+                FvCore.Log("the list's scroller was not found:\n" + error);
+            }
+        }
+
+        /// <summary>
+        /// The Family and type column is given, in pixels, exactly the width the other columns leave, so the count always
+        /// sits against the right edge however the tool is stretched. (A star width was meant to do this and did not grow
+        /// back when the pane was widened: a gap opened to the right of the count.)
+        /// </summary>
+        private void KeepNameWide()
+        {
+            if (fittingName) return;
+            try
+            {
+                fittingName = true;
+                if (gridScroller == null) WatchViewport();
                 FvColumn name = columns.FirstOrDefault(c => c.Key == FvModel.KeyName);
-                if (name == null || name.Column == null) return;
-                name.Column.Width = DataGridLength.Auto;
-                name.Column.Width = new DataGridLength(1.0, DataGridLengthUnitType.Star);
+                if (name == null || name.Column == null || gridScroller == null) return;
+                double room = gridScroller.ViewportWidth;
+                if (room <= 0 || double.IsNaN(room) || double.IsInfinity(room)) return;
+                double others = 0;
+                foreach (FvColumn column in columns)
+                {
+                    if (ReferenceEquals(column, name) || column.Column == null) continue;
+                    DataGridLength width = column.Column.Width;
+                    others += width.IsAbsolute ? width.Value : (column.Column.ActualWidth > 0 ? column.Column.ActualWidth : column.Pixels);
+                }
+                double wanted = Math.Max(name.Minimum, Math.Floor(room - others));
+                DataGridLength now = name.Column.Width;
+                if (!now.IsAbsolute || Math.Abs(now.Value - wanted) > 0.5) name.Column.Width = new DataGridLength(wanted, DataGridLengthUnitType.Pixel);
             }
             catch (Exception)
             {
+            }
+            finally
+            {
+                fittingName = false;
             }
         }
 
