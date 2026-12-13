@@ -131,16 +131,34 @@ namespace RevoBIM.Tools.BulkRename
             return null;
         }
 
-        /// <summary>The renamable rows in a selection, and how many selected things cannot be renamed here.</summary>
-        public static List<Row> ReadSelection(Document doc, IEnumerable<ElementId> ids, out int leftOut)
+        /// <summary>
+        /// The renamable rows in a selection, how many selected things cannot be renamed here, and how many
+        /// types were dropped: when any family is selected the families are renamed and every selected type
+        /// is ignored. seen lists what Revit handed over, by class, for the debug log.
+        /// </summary>
+        public static List<Row> ReadSelection(Document doc, IEnumerable<ElementId> ids, out int leftOut,
+                                              out int typesDropped, out string seen)
         {
             var rows = new List<Row>();
+            var classes = new SortedDictionary<string, int>(StringComparer.Ordinal);
             leftOut = 0;
+            typesDropped = 0;
             foreach (ElementId id in ids)
             {
-                Row row = MakeRow(doc.GetElement(id));
+                Element element = doc.GetElement(id);
+                string name = element == null ? "(none)" : element.GetType().Name;
+                int count;
+                classes.TryGetValue(name, out count);
+                classes[name] = count + 1;
+                Row row = MakeRow(element);
                 if (row == null) leftOut++;
                 else rows.Add(row);
+            }
+            seen = classes.Count == 0 ? "nothing" : string.Join(", ", classes.Select(p => p.Key + " " + p.Value));
+            if (rows.Any(r => r.Kind == "Family"))
+            {
+                typesDropped = rows.Count(r => r.Kind == "Type");
+                rows = rows.Where(r => r.Kind != "Type").ToList();
             }
             return BrnCore.SortRows(rows);
         }

@@ -163,6 +163,8 @@ namespace RevoBIM.UI.BulkRename
         private readonly List<Row> rows;
         private readonly BrnRunner runner;
         private readonly int leftOut;
+        /// <summary>Selected types ignored because families were selected too.</summary>
+        private readonly int typesDropped;
         private readonly List<string> parameters;
         private readonly bool hasSheets;
         private readonly bool mixed;
@@ -192,14 +194,15 @@ namespace RevoBIM.UI.BulkRename
         private readonly List<ComboBox> pushCombos = new List<ComboBox>();
 
         public BrnWindow(UIApplication uiapp, Dictionary<string, string> settings, BrnLog log, Document doc,
-                         List<Row> rows, Dictionary<string, HashSet<string>> taken, int leftOut, BrnRunner runner,
-                         List<string> parameters)
+                         List<Row> rows, Dictionary<string, HashSet<string>> taken, int leftOut, int typesDropped,
+                         BrnRunner runner, List<string> parameters)
             : base(uiapp, settings, log, "BulkRename.xaml")
         {
             this.doc = doc;
             this.rows = rows;
             this.taken = taken;
             this.leftOut = leftOut;
+            this.typesDropped = typesDropped;
             this.runner = runner;
             this.parameters = parameters;
             hasSheets = rows.Any(r => r.Has(Field.Number));
@@ -296,6 +299,8 @@ namespace RevoBIM.UI.BulkRename
                 int other = leftOut + (onPush ? rows.Count - listHost.Children.Count : 0);
                 text += ", " + other + " cannot be " + (onPush ? "pushed" : "renamed") + " here";
             }
+            if (typesDropped > 0 && !onPush)
+                text += ", " + BrnCore.Plural(typesDropped, "type") + " ignored (families are selected)";
             listHeading.Text = text;
         }
 

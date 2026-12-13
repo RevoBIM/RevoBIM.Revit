@@ -23,6 +23,8 @@ namespace RevoBIM.UI.BulkRename
                 Dictionary<string, string> settings = BrnCore.LoadSettings();
                 string debug;
                 var log = new BrnLog(!settings.TryGetValue("debug", out debug) || debug == "1");
+                log.Write("--- Bulk Rename " + BrnCore.Version + ", add-in " +
+                          typeof(BrnMain).Assembly.GetName().Version + ", " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
                 UIDocument uidoc = uiapp.ActiveUIDocument;
                 if (uidoc == null)
                 {
@@ -32,9 +34,12 @@ namespace RevoBIM.UI.BulkRename
                 }
                 stage = "reading the selection";
                 Document doc = uidoc.Document;
-                int leftOut;
-                List<Row> rows = BrnRevit.ReadSelection(doc, uidoc.Selection.GetElementIds(), out leftOut);
-                log.Write("selected " + rows.Count + ", left out " + leftOut);
+                int leftOut, typesDropped;
+                string seen;
+                List<Row> rows = BrnRevit.ReadSelection(doc, uidoc.Selection.GetElementIds(), out leftOut,
+                                                        out typesDropped, out seen);
+                log.Write("selected " + rows.Count + ", left out " + leftOut + ", types dropped for families " +
+                          typesDropped + " (Revit gave: " + seen + ")");
                 if (rows.Count == 0)
                 {
                     stage = "telling you to select something";
@@ -60,7 +65,7 @@ namespace RevoBIM.UI.BulkRename
                 Dictionary<string, HashSet<string>> taken = BrnRevit.ReadTaken(doc, rows);
                 List<string> parameters = BrnRevit.TextParameters(doc, rows);
                 stage = "opening the window";
-                new BrnWindow(uiapp, settings, log, doc, rows, taken, leftOut, runner, parameters).Show();
+                new BrnWindow(uiapp, settings, log, doc, rows, taken, leftOut, typesDropped, runner, parameters).Show();
                 return Result.Succeeded;
             }
             catch (Exception err)
