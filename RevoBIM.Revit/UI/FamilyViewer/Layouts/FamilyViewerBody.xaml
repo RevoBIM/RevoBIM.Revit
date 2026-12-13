@@ -87,8 +87,9 @@
               CornerRadius="5" BorderThickness="1.5"
               Background="{DynamicResource FieldBg}"
               BorderBrush="{DynamicResource AccentBlue}">
-        <StackPanel>
-          <WrapPanel Orientation="Horizontal">
+        <Grid>
+        <StackPanel Margin="0,0,26,0">
+          <WrapPanel x:Name="ScopeButtons" Orientation="Horizontal">
             <TextBlock Text="LIST SHOWS" VerticalAlignment="Center" Margin="1,0,10,0"
                        FontSize="10.5" FontWeight="Bold"
                        FontFamily="{DynamicResource UiFont}"
@@ -130,6 +131,22 @@
                      FontFamily="{DynamicResource UiFont}"
                      Foreground="{DynamicResource AccentBlue}"/>
         </StackPanel>
+          <!-- folds the box down to its one sentence, and opens it again -->
+          <Button x:Name="ScopeFold" HorizontalAlignment="Right" VerticalAlignment="Top"
+                  Width="24" Height="22" Cursor="Hand" Focusable="False"
+                  ToolTip="Fold this box down to one line">
+            <Button.Template>
+              <ControlTemplate TargetType="Button">
+                <Border Background="Transparent">
+                  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+              </ControlTemplate>
+            </Button.Template>
+            <Path x:Name="ScopeFoldGlyph" Width="13" Height="9" Stretch="Fill"
+                  Fill="{DynamicResource AccentGreen}"
+                  Data="M 1 8 L 7 2 L 13 8 L 11 10 L 7 6 L 3 10 Z"/>
+          </Button>
+        </Grid>
       </Border>
 
       <WrapPanel x:Name="ToolbarWrap" Grid.Row="1" Orientation="Horizontal">
@@ -193,43 +210,16 @@
 
           <!-- expand everything, and collapse: the types first, then the categories -->
           <Button x:Name="FoldBtn" Style="{DynamicResource IconAction}"
-                  ToolTip="Expand all: every category, family and type">
+                  ToolTip="Expand all: every category, family and type. Press again to put the list back as it was.">
             <Path x:Name="FoldGlyph" Width="14" Height="14" Stretch="Uniform"
                   Fill="{DynamicResource FgMuted}"
                   Data="M 0 1 L 14 1 L 14 3 L 0 3 Z M 4 6 L 14 6 L 14 8 L 4 8 Z M 4 11 L 14 11 L 14 13 L 4 13 Z"/>
           </Button>
           <Button x:Name="CollapseBtn" Style="{DynamicResource IconAction}" Margin="6,0,6,0"
-                  ToolTip="Collapse: fold the types away; press again to close the categories">
+                  ToolTip="Collapse all: types folded away and categories closed. Press again to put the list back as it was.">
             <Path Width="14" Height="14" Stretch="Uniform"
                   Fill="{DynamicResource FgMuted}"
                   Data="M 0 1 L 14 1 L 14 3 L 0 3 Z M 0 6 L 14 6 L 14 8 L 0 8 Z M 0 11 L 14 11 L 14 13 L 0 13 Z"/>
-          </Button>
-
-          <!-- family images on or off -->
-          <ToggleButton x:Name="ImagesToggle" Margin="0,0,6,0"
-                        Style="{DynamicResource IconToggle}"
-                        ToolTip="Hide the family images">
-            <Path Width="15" Height="15" Stretch="Uniform"
-                  Fill="{DynamicResource FgMuted}"
-                  Data="M 1 2 L 15 2 L 15 14 L 1 14 Z M 2.6 3.6 L 2.6 10.2 L 5.6 7 L 8.6 10.4 L 10.6 8.4 L 13.4 11.4 L 13.4 3.6 Z M 10.6 5 A 1.4 1.4 0 1 1 10.59 5 Z"/>
-          </ToggleButton>
-
-          <!-- expand down to the instances under every type -->
-          <Button x:Name="InstancesBtn" Margin="6,0,0,0"
-                  Style="{DynamicResource IconAction}"
-                  ToolTip="Show every placed element under its type">
-            <Path x:Name="InstancesGlyph" Width="14" Height="14" Stretch="Uniform"
-                  Fill="{DynamicResource FgMuted}"
-                  Data="M 0 1 L 14 1 L 14 3 L 0 3 Z M 3 6 L 14 6 L 14 8 L 3 8 Z M 6 11 L 14 11 L 14 13 L 6 13 Z"/>
-          </Button>
-
-          <!-- group the instances by whatever column the list is sorted on -->
-          <Button x:Name="GroupBtn" Margin="6,0,0,0" IsEnabled="False" Visibility="Collapsed"
-                  Style="{DynamicResource IconAction}"
-                  ToolTip="Sort by a parameter column first, then group the elements by it">
-            <Path x:Name="GroupGlyph" Width="14" Height="14" Stretch="Uniform"
-                  Fill="{DynamicResource FgMuted}"
-                  Data="M 0 0 L 14 0 L 14 2.4 L 0 2.4 Z M 2.5 4.6 L 14 4.6 L 14 6.6 L 2.5 6.6 Z M 2.5 7.8 L 14 7.8 L 14 9.8 L 2.5 9.8 Z M 0 12 L 14 12 L 14 14 L 0 14 Z"/>
           </Button>
 
           <!-- Batch rename the picked names.  Greys out with nothing picked

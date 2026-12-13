@@ -14,7 +14,7 @@ namespace RevoBIM.Tools.FamilyViewer
     public static class FvCore
     {
         /// <summary>The tool's own version: the pyRevit 2.0.2 port.</summary>
-        public const string Version = "2.2.0";
+        public const string Version = "2.3.0";
         public const string ToolName = "Family Viewer";
         /// <summary>The dockable pane's id - fixed, Revit remembers the pane's position against it (the pyRevit pane used the same).</summary>
         /// <summary>
@@ -40,7 +40,7 @@ namespace RevoBIM.Tools.FamilyViewer
             P("columns", ""),
             P("watch_model", "0"), P("settle_ms", "1200"), P("zoom_after_select", "0"), P("max_instances", "20000"), P("max_rows", "4000"),
             P("show_results", "auto"),
-            P("debug", "0"),
+            P("debug", "0"), P("scope_open", "1"),
             P("open_in", "pane"), P("dock_side", "float"), P("dock_width", "420"), P("dock_top_inset", "0"), P("follow_revit", "1"), P("snap_on_drag", "1"),
         };
 

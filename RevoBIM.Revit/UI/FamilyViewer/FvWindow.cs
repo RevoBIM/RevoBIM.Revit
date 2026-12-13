@@ -270,6 +270,7 @@ namespace RevoBIM.UI.FamilyViewer
             GlobalSearchBox.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => OnFilterChanged());
             Click("FoldBtn", OnFold);
             Click("CollapseBtn", OnCollapse);
+            Click("ScopeFold", OnScopeFold);
             Click("ImagesToggle", OnImagesToggle);
             Click("InstancesBtn", OnInstances);
             Click("GroupBtn", OnGroup);
@@ -297,6 +298,7 @@ namespace RevoBIM.UI.FamilyViewer
             grid.MouseDoubleClick += OnGridDoubleClick;
             grid.Sorting += (s, a) => a.Handled = true;
             grid.FrozenColumnCount = 1;
+            grid.SizeChanged += (s, a) => KeepNameWide();
             Click("SelectProjectBtn", () => OnSelect("project"));
             Click("SelectViewBtn", () => OnSelect("view"));
             Click("IsolateViewBtn", OnIsolateView);
@@ -385,6 +387,7 @@ namespace RevoBIM.UI.FamilyViewer
             }
             foreach (string name in FvCore.AsList(Settings, "columns")) columns.Add(NewParamColumn(name));
             PaintImagesToggle();
+            PaintScopeFold();
             PaintScope();
             PaintDebug();
             if (Window != null) SetDockChips(FvCore.Get(Settings, "dock_side"));
@@ -519,6 +522,7 @@ namespace RevoBIM.UI.FamilyViewer
             families = result.Families;
             if (!string.IsNullOrEmpty(outcome.ViewName)) viewName = outcome.ViewName;
             viewNow = "";
+            foldUndo = null;
             readMs = outcome.Ms;
             previewsAt = 0;
             previewBatches = 0;
@@ -594,18 +598,13 @@ namespace RevoBIM.UI.FamilyViewer
                 column.Column = item;
                 grid.Columns.Add(item);
             }
-            var plus = new DataGridTemplateColumn
-            {
-                Header = FvGrid.PlusButton((s, a) => Guard(OnAddColumn, "add column")), Width = new DataGridLength(40.0, DataGridLengthUnitType.Pixel),
-                CellTemplate = new DataTemplate(), CanUserSort = false, CanUserReorder = false,
-            };
-            grid.Columns.Add(plus);
+            // no column of its own for adding one: right click a header and Add Parameter. The count stays the last column.
             PaintSortArrows();
         }
 
         public bool CanRemove(FvColumn column)
         {
-            return column.Key != FvModel.KeyName;
+            return column.Key != FvModel.KeyName && column.Key != FvModel.KeyCount;
         }
 
         public void RemoveColumn(FvColumn column)
@@ -616,7 +615,7 @@ namespace RevoBIM.UI.FamilyViewer
             columnSignature = null;
             if (column.Kind == "param") RequestRead();
             else Rebuild();
-            SetStatus("Removed the " + (string.IsNullOrEmpty(column.Title) ? "blank" : column.Title) + " column. The green plus puts it back.");
+            SetStatus("Removed the " + (string.IsNullOrEmpty(column.Title) ? "blank" : column.Title) + " column. Right click a column heading to add one.");
         }
 
         private void OnColumnReordered(object sender, DataGridColumnEventArgs args)
@@ -1474,6 +1473,7 @@ namespace RevoBIM.UI.FamilyViewer
             Settings["default_phase"] = value == 0 ? "" : Convert.ToString(item.Content);
             LabelPhase();
             PaintFilterIcons();
+            PaintScope();
             E<Popup>("PhasePopup").IsOpen = false;
             RequestRead();
         }
@@ -1535,6 +1535,7 @@ namespace RevoBIM.UI.FamilyViewer
 
         private bool ToggleOpen(FvRow row)
         {
+            foldUndo = null;   // opened or shut by hand: Expand all and Collapse all start afresh
             if (row.IsHeading) return ToggleHeading(row);
             if (row.Kind == FvModel.FamilyRow)
             {

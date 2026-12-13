@@ -356,13 +356,44 @@ namespace RevoBIM.UI.FamilyViewer
         private static readonly DependencyProperty Shape_Fill = System.Windows.Shapes.Shape.FillProperty;
         private static readonly DependencyProperty Shape_Stretch = System.Windows.Shapes.Shape.StretchProperty;
 
+        /// <summary>
+        /// Draws one row again from its FvRow, without touching the rest of the grid or the selection. Every cell is a
+        /// template whose bindings read the row through the converter and nothing tells them the row's picture has since
+        /// arrived, so each cell's template is taken off and put back, which builds it afresh. (Setting the row's
+        /// DataContext to null and back does not do it: tried, and nothing was redrawn.)
+        /// </summary>
+        public static void Redraw(DataGridRow row)
+        {
+            if (row == null) return;
+            var pending = new Stack<DependencyObject>();
+            pending.Push(row);
+            while (pending.Count > 0)
+            {
+                DependencyObject node = pending.Pop();
+                var cell = node as DataGridCell;
+                if (cell != null)
+                {
+                    var presenter = cell.Content as ContentPresenter;
+                    if (presenter != null && presenter.ContentTemplate != null)
+                    {
+                        DataTemplate template = presenter.ContentTemplate;
+                        presenter.ContentTemplate = null;
+                        presenter.ContentTemplate = template;
+                    }
+                    continue;
+                }
+                int count = VisualTreeHelper.GetChildrenCount(node);
+                for (int i = 0; i < count; i++) pending.Push(VisualTreeHelper.GetChild(node, i));
+            }
+        }
+
         public static List<FvColumn> BaseColumns()
         {
             return new List<FvColumn>
             {
                 new FvColumn(FvModel.KeyName, "Family and type", "fixed", 3.0, 180.0, 300.0),
                 // the count is drawn last, at the right of the table, whatever columns are added (FvWindow.RebuildColumns)
-                new FvColumn(FvModel.KeyCount, "Count", "fixed", 0.4, 54.0, 62.0),
+                new FvColumn(FvModel.KeyCount, "Count", "fixed", 0.4, 76.0, 92.0),
                 // no Category column to begin with: the families sit under their category's heading. The green plus adds it.
             };
         }

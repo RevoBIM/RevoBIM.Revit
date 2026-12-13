@@ -961,6 +961,13 @@ namespace RevoBIM.UI.FamilyViewer
             try
             {
                 var source = args.OriginalSource as DependencyObject;
+                var heading = FvUi.Ancestor(source, typeof(System.Windows.Controls.Primitives.DataGridColumnHeader), null) as System.Windows.Controls.Primitives.DataGridColumnHeader;
+                if (heading != null)
+                {
+                    HeaderMenu(columns.FirstOrDefault(c => c.Column != null && ReferenceEquals(c.Column, heading.Column)));
+                    args.Handled = true;
+                    return;
+                }
                 FvRow row = RowUnder(source);
                 FvColumn column = ColumnUnder(source);
                 if (row != null && row.IsHeading)
@@ -999,6 +1006,9 @@ namespace RevoBIM.UI.FamilyViewer
                 string text0 = picked.Count > 0 ? "Batch rename " + picked.Count + " item" + (picked.Count == 1 ? "" : "s") : "Batch rename";
                 item(text0, picked.Count > 0, OpenQuickRename);
                 item("Batch rename editor (cells and parameters)...", picked.Count > 0, OpenBatchRename);
+                // these two were toolbar buttons
+                item(showingInstances ? "Fold the placed elements away" : "Show the placed elements under every type", true, OnInstances);
+                if (showingInstances) item(grouping ? "Ungroup the elements" : "Group the elements by the sorted column", CanGroup(), OnGroup);
                 menu.PlacementTarget = TheGrid;
                 menu.IsOpen = true;
                 args.Handled = true;
@@ -1016,32 +1026,6 @@ namespace RevoBIM.UI.FamilyViewer
         }
 
         // ---------------- fold
-
-        /// <summary>Expand all: every category, every family and its types.</summary>
-        private void OnFold()
-        {
-            SetAllCategories(true);
-            foreach (FvRow parent in families) parent.Open = true;
-            Rebuild();
-            SetStatus("Everything is open. Collapse folds the types away; press it again to close the categories.");
-        }
-
-        /// <summary>Collapse in two steps: the types under the families first, then the categories.</summary>
-        private void OnCollapse()
-        {
-            if (shown.Any(p => p.Open) || families.Any(p => p.Open))
-            {
-                foreach (FvRow parent in families) parent.Open = false;
-                foreach (FvRow parent in shown) parent.Open = false;
-                // an Expand all is taken back to the categories each opened by hand
-                Rebuild();
-                SetStatus("Types folded away. Press Collapse again to close the categories.");
-                return;
-            }
-            SetAllCategories(false);
-            Rebuild();
-            SetStatus("Categories closed.");
-        }
 
         private void PaintFold()
         {

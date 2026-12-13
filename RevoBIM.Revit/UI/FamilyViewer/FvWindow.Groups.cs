@@ -223,6 +223,7 @@ namespace RevoBIM.UI.FamilyViewer
         /// <summary>A click on a heading opens or shuts it.</summary>
         private bool ToggleHeading(FvRow row)
         {
+            foldUndo = null;
             if (row.Kind == FvModel.DisciplineRow)
             {
                 if (!headShut.Remove(row.HeadKey)) headShut.Add(row.HeadKey);
@@ -270,6 +271,7 @@ namespace RevoBIM.UI.FamilyViewer
             }
             else if (scope == FvModel.ScopeProject) text = "ENTIRE PROJECT  -  every family placed anywhere in " + project;
             else text = "ALL LOADED FAMILIES  -  every family in " + project + ", placed or not";
+            if (phaseId != 0) text += "     |  phase: " + PhaseName();
             title.Text = text;
             title.SetResourceReference(TextBlock.ForegroundProperty, ScopeColour(scope));
             var bar = E<Border>("ScopeBar");
@@ -329,7 +331,9 @@ namespace RevoBIM.UI.FamilyViewer
             if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
             args.Handled = true;
             int step = args.Delta > 0 ? 1 : -1;
-            if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+            // over a family picture the wheel sizes the pictures; anywhere else, the whole tool (Shift also means the pictures)
+            bool overPicture = FvUi.Ancestor(args.OriginalSource as DependencyObject, null, "image", null, 3) != null;
+            if (overPicture || (Keyboard.Modifiers & ModifierKeys.Shift) != 0)
             {
                 int size = FvCore.AsInt(Settings, "preview_size", 16, 256);
                 int next = Math.Max(16, Math.Min(256, size + step * 8));
@@ -344,7 +348,7 @@ namespace RevoBIM.UI.FamilyViewer
                 if (next > previewsAt) previews.Clear();
                 RefreshCells();
                 QueuePreviews();
-                SetStatus("Picture size " + next + " px  (Ctrl + Shift + mouse wheel)");
+                SetStatus("Picture size " + next + " px  (Ctrl + mouse wheel over a picture)");
             }
             else
             {
@@ -353,7 +357,7 @@ namespace RevoBIM.UI.FamilyViewer
                 if (next == scale) return;
                 Settings["ui_scale"] = next.ToString(CultureInfo.InvariantCulture);
                 ApplyScale();
-                SetStatus("Size " + next + "%  (Ctrl + mouse wheel; with Shift, the pictures only)");
+                SetStatus("Size " + next + "%  (Ctrl + mouse wheel; over a picture it sizes the pictures only)");
             }
             SaveSoon();
         }
@@ -428,6 +432,7 @@ namespace RevoBIM.UI.FamilyViewer
             };
             FcOwner owner = CatalogueOwner();
             detailsWindow = view.Build(owner);
+            PlaceBeside(detailsWindow);
             detailsWindow.Closed += (s, a) => detailsWindow = null;
             detailsWindow.Show();
 
@@ -522,6 +527,198 @@ namespace RevoBIM.UI.FamilyViewer
             output.Add("  disciplines read: " + string.Join(", ", Disciplines().Select(d => d.Key + " " + d.Value)));
             output.Add("  categories on screen: " + categoriesShown + (catsOpen ? " (expanded)" : "") + ", " + catFlipped.Count + " flipped by hand, " + headShut.Count + " disciplines shut");
             output.Add("  ui scale: " + FvCore.AsInt(Settings, "ui_scale", 50, 160) + "%, picture size " + FvCore.AsInt(Settings, "preview_size", 16, 256) + " px");
+        }
+
+        // ---------------- expand all and collapse all, each undone by a second press
+
+        private sealed class FoldState
+        {
+            public string Button;
+            public bool CatsOpen;
+            public bool? LastDefault;
+            public HashSet<string> Flipped, Shut, OpenFamilies;
+        }
+
+        /// <summary>The list as it stood before the last Expand all or Collapse all; gone once anything is opened or shut by hand.</summary>
+        private FoldState foldUndo;
+
+        private static string FamilyKey(FvRow family)
+        {
+            return family.FamilyId + "|" + family.CategoryId + "|" + family.FamilyName;
+        }
+
+        /// <summary>True when this press undid the same button's last press.</summary>
+        private bool FoldUndone(string button)
+        {
+            FoldState before = foldUndo;
+            if (before == null || before.Button != button)
+            {
+                foldUndo = new FoldState
+                {
+                    Button = button, CatsOpen = catsOpen, LastDefault = lastOpenByDefault, Flipped = new HashSet<string>(catFlipped, NoCase),
+                    Shut = new HashSet<string>(headShut, NoCase), OpenFamilies = new HashSet<string>(families.Where(f => f.Open).Select(FamilyKey)),
+                };
+                return false;
+            }
+            foldUndo = null;
+            catsOpen = before.CatsOpen;
+            lastOpenByDefault = before.LastDefault;
+            catFlipped.Clear();
+            foreach (string key in before.Flipped) catFlipped.Add(key);
+            headShut.Clear();
+            foreach (string key in before.Shut) headShut.Add(key);
+            foreach (FvRow family in families) family.Open = before.OpenFamilies.Contains(FamilyKey(family));
+            Rebuild();
+            SetStatus("The list is back as it was.");
+            return true;
+        }
+
+        /// <summary>Expand all: every category, every family and its types. A second press puts the list back.</summary>
+        private void OnFold()
+        {
+            if (FoldUndone("expand")) return;
+            FoldState keep = foldUndo;
+            SetAllCategories(true);
+            foreach (FvRow parent in families) parent.Open = true;
+            Rebuild();
+            foldUndo = keep;
+            SetStatus("Everything is open. Press Expand all again to put the list back as it was.");
+        }
+
+        /// <summary>Collapse all: the types folded away and the categories closed. A second press puts the list back.</summary>
+        private void OnCollapse()
+        {
+            if (FoldUndone("collapse")) return;
+            FoldState keep = foldUndo;
+            SetAllCategories(false);
+            foreach (FvRow parent in families) parent.Open = false;
+            Rebuild();
+            foldUndo = keep;
+            SetStatus("Everything is folded away. Press Collapse all again to put the list back as it was.");
+        }
+
+        // ---------------- the scope box folds down to its sentence
+
+        private void OnScopeFold()
+        {
+            Settings["scope_open"] = FvCore.AsBool(Settings, "scope_open") ? "0" : "1";
+            FvCore.SaveSettings(Settings);
+            PaintScopeFold();
+        }
+
+        private void PaintScopeFold()
+        {
+            bool open = FvCore.AsBool(Settings, "scope_open");
+            var buttons = E<UIElement>("ScopeButtons");
+            if (buttons != null) buttons.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            var title = E<TextBlock>("ScopeTitle");
+            if (title != null) title.Margin = new Thickness(1, open ? 7 : 1, 0, open ? 0 : 1);
+            var glyph = E<System.Windows.Shapes.Path>("ScopeFoldGlyph");
+            if (glyph != null) glyph.Data = Geometry.Parse(open ? "M 1 8 L 7 2 L 13 8 L 11 10 L 7 6 L 3 10 Z" : "M 1 4 L 3 2 L 7 6 L 11 2 L 13 4 L 7 10 Z");
+            var fold = E<FrameworkElement>("ScopeFold");
+            if (fold != null) fold.ToolTip = open ? "Fold this box down to one line" : "Open this box: the scope and phase buttons";
+        }
+
+        // ---------------- columns: the name fills, the count is last, a heading's right click adds one
+
+        /// <summary>The Family and type column takes whatever width the others leave, so the count sits at the right edge.</summary>
+        private void KeepNameWide()
+        {
+            try
+            {
+                FvColumn name = columns.FirstOrDefault(c => c.Key == FvModel.KeyName);
+                if (name == null || name.Column == null) return;
+                name.Column.Width = DataGridLength.Auto;
+                name.Column.Width = new DataGridLength(1.0, DataGridLengthUnitType.Star);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        private void HeaderMenu(FvColumn column)
+        {
+            var menu = FvGrid.Styled(new ContextMenu(), "ThemedContextMenu");
+            Action<string, bool, Action> item = (text, enabled, handler) =>
+            {
+                var entry = FvGrid.Styled(new MenuItem(), "ThemedMenuItem");
+                entry.Header = text;
+                entry.IsEnabled = enabled;
+                if (enabled) entry.Click += (s, a) => Guard(handler, text);
+                menu.Items.Add(entry);
+            };
+            item("Add Parameter", result != null, AddParameterColumn);
+            if (!columns.Any(c => c.Key == FvModel.KeyCategory))
+                item("Add the Category column", true, () =>
+                {
+                    columns.Add(new FvColumn(FvModel.KeyCategory, "Category", "fixed", 1.0, 90.0, 140.0));
+                    columnSignature = null;
+                    Rebuild();
+                });
+            if (column != null && CanRemove(column))
+                item("Remove the " + (string.IsNullOrEmpty(column.Title) ? "parameter" : column.Title) + " column", true, () => RemoveColumn(column));
+            menu.PlacementTarget = TheGrid;
+            menu.IsOpen = true;
+        }
+
+        /// <summary>A new parameter column, on the first parameter not yet shown; its heading picks another.</summary>
+        private void AddParameterColumn()
+        {
+            if (result == null) return;
+            List<string> used = ParamColumnNames();
+            List<string> offer = result.ParamNames.Where(n => !used.Contains(n)).ToList();
+            if (offer.Count == 0)
+            {
+                SetStatus("Every parameter these categories carry is already a column.");
+                return;
+            }
+            columns.Add(NewParamColumn(offer[0]));
+            SaveColumns();
+            RequestRead();
+            SetStatus("Added " + offer[0] + ". Click its heading to pick a different parameter.");
+        }
+
+        // ---------------- a window opened beside the tool
+
+        /// <summary>
+        /// Puts a window next to the tool, on the side with Revit's drawing area: left of it when the tool sits in the
+        /// right half of Revit's window, right of it otherwise. Left where it is if that cannot be worked out.
+        /// </summary>
+        private void PlaceBeside(Window win)
+        {
+            try
+            {
+                FrameworkElement edge = Window != null ? (FrameworkElement)Window : body;
+                PresentationSource source = PresentationSource.FromVisual(edge);
+                if (source == null || source.CompositionTarget == null || double.IsNaN(win.Width)) return;
+                Matrix toUnits = source.CompositionTarget.TransformFromDevice;
+                Point topLeft = toUnits.Transform(edge.PointToScreen(new Point(0, 0)));
+                Point bottomRight = toUnits.Transform(edge.PointToScreen(new Point(edge.ActualWidth, edge.ActualHeight)));
+                bool onRight = true;
+                NativeRect revit;
+                if (GetWindowRect(uiapp.MainWindowHandle, out revit) && revit.Right > revit.Left)
+                {
+                    Point a = toUnits.Transform(new Point(revit.Left, revit.Top)), b = toUnits.Transform(new Point(revit.Right, revit.Bottom));
+                    onRight = (topLeft.X + bottomRight.X) / 2.0 >= (a.X + b.X) / 2.0;
+                }
+                double screenLeft = SystemParameters.VirtualScreenLeft, screenRight = screenLeft + SystemParameters.VirtualScreenWidth;
+                double left = onRight ? topLeft.X - win.Width - 8 : bottomRight.X + 8;
+                if (left < screenLeft || left + win.Width > screenRight) left = onRight ? bottomRight.X + 8 : topLeft.X - win.Width - 8;
+                if (left < screenLeft || left + win.Width > screenRight) return;
+                win.WindowStartupLocation = WindowStartupLocation.Manual;
+                win.Left = left;
+                win.Top = Math.Max(SystemParameters.VirtualScreenTop, topLeft.Y + 24);
+                win.Loaded += (s, e) =>
+                {
+                    // once its height is known: not off the bottom of the screen
+                    double bottom = SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 48;
+                    if (win.Top + win.ActualHeight > bottom) win.Top = Math.Max(SystemParameters.VirtualScreenTop, bottom - win.ActualHeight);
+                };
+            }
+            catch (Exception error)
+            {
+                FvCore.Log("details window could not be placed beside the tool:\n" + error);
+            }
         }
 
         // ---------------- popups that shut when their button is pressed again
@@ -619,6 +816,7 @@ namespace RevoBIM.UI.FamilyViewer
         private void OpenWholeCategory(FvRow category, bool open)
         {
             if (category == null || category.Kind != FvModel.CategoryRow) return;
+            foldUndo = null;
             foreach (FvRow family in category.Children)
             {
                 family.Open = open;
@@ -661,8 +859,7 @@ namespace RevoBIM.UI.FamilyViewer
             {
                 var container = grid.ItemContainerGenerator.ContainerFromItem(row) as DataGridRow;
                 if (container == null) continue;   // scrolled out of sight: drawn from the cache when it comes back
-                container.DataContext = null;
-                container.DataContext = row;
+                FvGrid.Redraw(container);
             }
         }
     }
