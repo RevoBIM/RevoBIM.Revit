@@ -33,6 +33,8 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
         public Dictionary<string, int> Skipped = new Dictionary<string, int>();
         public int Tags, TagsMoved, Headings, HeadingsWanted;
         public string HeadingStyle = "", Workset = "", View = "", Kind = "";
+        /// <summary>What "Place family elevation at 0mm" did; empty when it was off.</summary>
+        public string ElevationNote = "";
         public double Scale;
 
         public int TotalPlaced() { return Placed.Values.Sum(); }
@@ -395,6 +397,47 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
             return doc.Create.NewFamilyInstance(point, symbol, view);
         }
 
+        /// <summary>
+        /// The parameters that lift an instance off its level: elevation from level (most point families, which bring their
+        /// family's default elevation with them), offset from host (work-plane based), base offset (columns) and the start /
+        /// end / z offsets of framing. All exist in Revit 2023 to 2027.
+        /// </summary>
+        private static readonly BuiltInParameter[] ElevationParams =
+        {
+            BuiltInParameter.INSTANCE_ELEVATION_PARAM, BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM,
+            BuiltInParameter.FAMILY_BASE_LEVEL_OFFSET_PARAM, BuiltInParameter.STRUCTURAL_BEAM_END0_ELEVATION,
+            BuiltInParameter.STRUCTURAL_BEAM_END1_ELEVATION, BuiltInParameter.Z_OFFSET_VALUE,
+        };
+
+        /// <summary>
+        /// Sets the instance's elevation / offsets from its level to 0. Returns "set" when one was changed, "zero" when all
+        /// were already 0, "none" when it has none that can be written (view-based families, hosted ones Revit fixes).
+        /// </summary>
+        private static string ZeroElevation(FamilyInstance inst, List<string> changedNames)
+        {
+            bool any = false, changed = false;
+            foreach (BuiltInParameter bip in ElevationParams)
+            {
+                try
+                {
+                    Parameter p = inst.get_Parameter(bip);
+                    if (p == null || p.IsReadOnly || p.StorageType != StorageType.Double) continue;
+                    any = true;
+                    if (Math.Abs(p.AsDouble()) < 1e-9) continue;
+                    if (p.Set(0.0))
+                    {
+                        changed = true;
+                        string name = p.Definition != null ? p.Definition.Name : bip.ToString();
+                        if (!changedNames.Contains(name)) changedNames.Add(name);
+                    }
+                }
+                catch (Exception)
+                {
+                }
+            }
+            return changed ? "set" : any ? "zero" : "none";
+        }
+
         /// <summary>Where the instance actually ended up; tag offsets are measured from there.</summary>
         private static XYZ AnchorPoint(Element elem, XYZ fallback)
         {
@@ -620,6 +663,28 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
                         }
                     }
                 }
+
+                // ---- elevation 0 mm (Settings, off by default): from the level of the active plan view ---------------
+                if (req.ZeroElevation)
+                {
+                    if (level == null) FmpLog.Write("elevation: 0 mm asked, but a drafting view has no level - left as placed");
+                    else
+                    {
+                        int set = 0, already = 0, none = 0;
+                        var names = new List<string>();
+                        foreach (Placed rec in placed)
+                        {
+                            var inst = doc.GetElement(rec.ElemId) as FamilyInstance;
+                            string outcome = inst == null ? "none" : ZeroElevation(inst, names);
+                            if (outcome == "set") set++;
+                            else if (outcome == "zero") already++;
+                            else none++;
+                        }
+                        result.ElevationNote = set + " set to 0 mm, " + already + " already at 0 mm" + (none > 0 ? ", " + none + " with no elevation to set" : "");
+                        FmpLog.Write("elevation: level \"" + level.Name + "\" (" + FmtNum(level.Elevation / Mm) + " mm), " + result.ElevationNote
+                                     + (names.Count > 0 ? ", parameters " + string.Join(" / ", names) : ""));
+                    }
+                }
                 t.Commit();
 
                 // ---- tags -------------------------------------------------------------------------
@@ -740,6 +805,7 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
                                   + "    Workset: " + result.Workset, "muted"));
             if (result.Tags > 0 && result.TagsMoved < result.Tags)
                 lines.Add(new MsgLine((result.Tags - result.TagsMoved) + " tags would not move to their offset and are sitting on their element.", "warn"));
+            if (result.ElevationNote.Length > 0) lines.Add(new MsgLine("Elevation: " + result.ElevationNote, "muted"));
             if (result.HeadingsWanted > 0)
             {
                 lines.Add(new MsgLine("Heading text style: " + result.HeadingStyle, "muted"));

@@ -182,7 +182,7 @@ namespace RevoBIM.UI.FamilyManagementPlacer
             if (c.KeepOpen) after.Add("stay open");
             cfgLabel.Text = "1:" + FmpCore.FmtNum(Scale) + "   |   rows " + FmpCore.FmtNum(c.FamilySpacing) + " mm, columns "
                             + FmpCore.FmtNum(c.ColumnSpacing) + " mm, group gap " + FmpCore.FmtNum(c.GroupGap) + "%   |   " + tags + "   |   "
-                            + (c.ShowHeadings ? "headings on" : "headings off") + "   |   workset: "
+                            + (c.ShowHeadings ? "headings on" : "headings off") + (c.ZeroElevation ? "   |   elevation 0 mm" : "") + "   |   workset: "
                             + (c.WorksetName.Length > 0 ? c.WorksetName : "active") + "   |   after: "
                             + (after.Count > 0 ? string.Join(" + ", after) : "close silently");
         }
@@ -199,7 +199,7 @@ namespace RevoBIM.UI.FamilyManagementPlacer
                 FmpLog.Write("settings: saved, scale 1:" + FmpCore.FmtNum(Scale) + ", spacing " + FmpCore.FmtNum(Cfg.FamilySpacing) + "/"
                              + FmpCore.FmtNum(Cfg.ColumnSpacing) + " mm, gap " + FmpCore.FmtNum(Cfg.GroupGap) + "%, tags "
                              + (Cfg.DoTagging ? "on" : "off") + " (" + Cfg.FamilyTag + " | " + Cfg.TypeTag + "), headings "
-                             + (Cfg.ShowHeadings ? "on" : "off") + " (" + Cfg.HeadingStyle + "), workset \"" + Cfg.WorksetName + "\"");
+                             + (Cfg.ShowHeadings ? "on" : "off") + " (" + Cfg.HeadingStyle + "), elevation 0 mm " + (Cfg.ZeroElevation ? "on" : "off") + ", workset \"" + Cfg.WorksetName + "\"");
             }
         }
 
@@ -257,17 +257,20 @@ namespace RevoBIM.UI.FamilyManagementPlacer
             }
         }
 
-        /// <summary>Drops every row; with reset, also what is open: disciplines open, categories and families shut.</summary>
-        private void ForgetRows(bool reset)
+        /// <summary>
+        /// Drops every row; with reset, also what is open: everything shut down to the disciplines, or, while a filter is
+        /// typed, the disciplines and folders open so the matches show.
+        /// </summary>
+        private void ForgetRows(bool reset, bool searching)
         {
             foreach (FmpCore.GroupNode g in groups)
             {
                 g.Row = g.Cb = g.Glyph = null;
-                if (reset) g.Expanded = true;
+                if (reset) g.Expanded = searching;
                 if (g.Folder != null)
                 {
                     g.Folder.Row = g.Folder.Cb = g.Folder.Glyph = null;
-                    if (reset) g.Folder.Expanded = true;
+                    if (reset) g.Folder.Expanded = searching;
                 }
             }
             foreach (FmpCore.CatNode cat in cats)
@@ -293,9 +296,9 @@ namespace RevoBIM.UI.FamilyManagementPlacer
         private void BuildTree(bool reset)
         {
             rowsPanel.Children.Clear();
-            ForgetRows(reset);
             string needle = filter.Text.Trim();
             bool searching = needle.Length > 0;
+            ForgetRows(reset, searching);
             foreach (FmpCore.GroupNode g in groups)
             {
                 bool whole = searching && g.Name.ToLowerInvariant().Contains(needle.ToLowerInvariant());
@@ -647,7 +650,7 @@ namespace RevoBIM.UI.FamilyManagementPlacer
             {
                 Groups = FmpCore.Selection(cats), Kind = kind, Scale = Scale, GroupGap = c.GroupGap, WorksetName = c.WorksetName,
                 DoTagging = c.DoTagging, ShowHeadings = c.ShowHeadings, HeadingStyle = c.HeadingStyle,
-                ShowResults = c.ShowResults, KeepOpen = c.KeepOpen,
+                ShowResults = c.ShowResults, KeepOpen = c.KeepOpen, ZeroElevation = c.ZeroElevation,
                 FamilyTagOffset = c.FamilyTagOffset, TypeTagOffset = c.TypeTagOffset, FamilySpacing = c.FamilySpacing,
                 ColumnSpacing = c.ColumnSpacing, HeadingOffset = c.HeadingOffset,
             };
@@ -755,7 +758,7 @@ namespace RevoBIM.UI.FamilyManagementPlacer
         private readonly FmpDrawer drawer;
         private readonly ComboBox cboScale, cboFam, cboType, cboHeadStyle, cboWs;
         private readonly TextBox txtGap;
-        private readonly CheckBox chkTag, chkHead, chkResults, chkKeep;
+        private readonly CheckBox chkTag, chkHead, chkResults, chkKeep, chkZeroElev;
 
         public SettingsWindow(PlacerWindow owner)
         {
@@ -783,6 +786,7 @@ namespace RevoBIM.UI.FamilyManagementPlacer
             cboHeadStyle = (ComboBox)win.FindName("cboHeadStyle");
             chkResults = (CheckBox)win.FindName("chkResults");
             chkKeep = (CheckBox)win.FindName("chkKeepOpen");
+            chkZeroElev = (CheckBox)win.FindName("chkZeroElev");
             cboWs = (ComboBox)win.FindName("cboWorkset");
 
             FillScale();
@@ -907,6 +911,7 @@ namespace RevoBIM.UI.FamilyManagementPlacer
             chkHead.IsChecked = cfg.ShowHeadings;
             chkResults.IsChecked = cfg.ShowResults;
             chkKeep.IsChecked = cfg.KeepOpen;
+            chkZeroElev.IsChecked = cfg.ZeroElevation;
             RefreshNotes();
         }
 
@@ -923,6 +928,7 @@ namespace RevoBIM.UI.FamilyManagementPlacer
             cfg.ShowHeadings = chkHead.IsChecked == true;
             cfg.ShowResults = chkResults.IsChecked == true;
             cfg.KeepOpen = chkKeep.IsChecked == true;
+            cfg.ZeroElevation = chkZeroElev.IsChecked == true;
             cfg.FamilyTag = Picked(cboFam);
             cfg.TypeTag = Picked(cboType);
             cfg.HeadingStyle = Picked(cboHeadStyle);

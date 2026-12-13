@@ -72,6 +72,10 @@
           <TextBlock Style="{DynamicResource Hint}"
                      Text="Types of one family stay together. Each new family group in a column drops by this extra percentage, leaving room for the family tag above it."/>
 
+          <CheckBox x:Name="chkZeroElev" Content="Place family elevation at 0mm" Margin="0,12,0,0"/>
+          <TextBlock Style="{DynamicResource Hint}"
+                     Text="Off by default. When ticked, every placed family sits at 0 mm from the level of the active view: its elevation from level and offsets are set to 0. Plan views only; a drafting view has no level."/>
+
           <Border Height="1" Background="{DynamicResource Line}" Margin="0,16,0,14"/>
           <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
             <Border Width="4" Height="13" Background="{DynamicResource Orange}" Margin="0,0,7,0" CornerRadius="1"/>

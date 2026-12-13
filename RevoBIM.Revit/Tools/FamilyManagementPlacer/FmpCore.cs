@@ -17,7 +17,7 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
     /// </summary>
     public static class FmpCore
     {
-        public const string Version = "2.2.0";
+        public const string Version = "2.3.0";
         public const string ToolName = "Family Management Placer";
         public const string ToolKey = "family_management_placer";
 
@@ -52,6 +52,8 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
             public string HeadingStyle = "";
             public bool ShowResults;
             public bool KeepOpen;
+            /// <summary>Put every placed family at 0 mm from the view's level (elevation and offsets zeroed). Off by default.</summary>
+            public bool ZeroElevation;
             public string Theme = "follow";
 
             public Settings Clone() { return (Settings)MemberwiseClone(); }
@@ -169,6 +171,7 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
                         case "show_headings": s.ShowHeadings = IsTrue(val); break;
                         case "show_results": s.ShowResults = IsTrue(val); break;
                         case "keep_open": s.KeepOpen = IsTrue(val); break;
+                        case "zero_elevation": s.ZeroElevation = IsTrue(val); break;
                         case "group_gap": s.GroupGap = ToFloat(val, s.GroupGap, 0.0); break;
                         case "theme": if (Array.IndexOf(ThemeModes, val) >= 0) s.Theme = val; break;
                     }
@@ -200,6 +203,7 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
             sb.Append("group_gap=").Append(FmtNum(s.GroupGap)).Append('\n');
             sb.Append("show_results=").Append(s.ShowResults ? "1" : "0").Append('\n');
             sb.Append("keep_open=").Append(s.KeepOpen ? "1" : "0").Append('\n');
+            sb.Append("zero_elevation=").Append(s.ZeroElevation ? "1" : "0").Append('\n');
             sb.Append("theme=").Append(s.Theme).Append('\n');
             return sb.ToString();
         }
@@ -494,6 +498,7 @@ namespace RevoBIM.Tools.FamilyManagementPlacer
             public string HeadingStyle = "";
             public bool ShowResults;
             public bool KeepOpen;
+            public bool ZeroElevation;
             public object FamilyTagId;
             public object TypeTagId;
             public double GroupGap = 100.0;
