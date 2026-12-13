@@ -93,6 +93,14 @@ namespace RevoBIM.UI.FamilyViewer
                 {
                 }
             }
+            // the Family Catalogue's palette (its "b..." keys) beside ours: the discipline and category symbols are drawn in it
+            try
+            {
+                RevoBIM.UI.FamilyCatalogue.FcTheme.Apply(element.Resources, (name ?? "").Trim().ToLowerInvariant() == "light" ? "light" : "dark");
+            }
+            catch (Exception)
+            {
+            }
         }
 
         // ---------------- XAML

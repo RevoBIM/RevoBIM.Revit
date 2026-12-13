@@ -31,6 +31,18 @@ namespace RevoBIM.Tools.FamilyViewer
         public List<FvRow> Instances = new List<FvRow>();
         public bool Loaded;
         public string GroupKey = "";
+        /// <summary>The Family Catalogue's discipline of the row's category (FhvGroups.Classify).</summary>
+        public string Discipline = "";
+        /// <summary>A discipline or category heading: its words, and the key its open state is kept under.</summary>
+        public string Head = "";
+        public string HeadKey = "";
+        /// <summary>How far in the row is drawn; set when the list is flattened.</summary>
+        public int Depth;
+
+        public bool IsHeading
+        {
+            get { return Kind == FvModel.DisciplineRow || Kind == FvModel.CategoryRow; }
+        }
 
         public FvRow(string kind)
         {
@@ -42,6 +54,7 @@ namespace RevoBIM.Tools.FamilyViewer
             get
             {
                 if (Kind == FvModel.FamilyRow) return FamilyName;
+                if (IsHeading) return Head;
                 if (Kind == FvModel.GroupRow) return string.IsNullOrEmpty(GroupKey) ? "(blank)" : GroupKey;
                 if (Kind == FvModel.InstanceRow) return !string.IsNullOrEmpty(Mark) ? Mark : "Element " + ElementId;
                 return TypeName;
@@ -101,6 +114,9 @@ namespace RevoBIM.Tools.FamilyViewer
         public const string TypeRow = "type";
         public const string InstanceRow = "instance";
         public const string GroupRow = "group";
+        /// <summary>Headings above the families: a discipline, and a category inside it. They hold nothing to edit.</summary>
+        public const string DisciplineRow = "discipline";
+        public const string CategoryRow = "category";
         public const string KeyName = "__name__";
         public const string KeyCategory = "__category__";
         public const string KeyCount = "__count__";
@@ -146,6 +162,21 @@ namespace RevoBIM.Tools.FamilyViewer
         {
             Category cat = CategoryOf(element);
             return cat == null ? 0 : Eid(cat.Id);
+        }
+
+        /// <summary>The discipline the Family Catalogue (and the Harvester) files this category under.</summary>
+        public static string DisciplineOf(Category cat)
+        {
+            try
+            {
+                bool isSystem;
+                List<string> found = RevoBIM.Tools.FamilyHarvester.FhvGroups.Classify(cat, out isSystem);
+                if (found.Count > 0 && !string.IsNullOrWhiteSpace(found[0])) return found[0];
+            }
+            catch (Exception)
+            {
+            }
+            return RevoBIM.Tools.FamilyCatalogue.FcCore.NoDiscipline;
         }
 
         public static bool IsAnnotation(Category cat)
@@ -648,11 +679,8 @@ namespace RevoBIM.Tools.FamilyViewer
             bool viewOnly, includeUnused;
             ScopeRules(scope, out viewOnly, out includeUnused);
             if (!viewOnly) view = null;
-            var result = new FvReadResult
-            {
-                Categories = ListCategories(doc, includeSystem, includeAnnotation),
-                Phases = ListPhases(doc),
-            };
+            // the categories and phases are listed by their own job ("lists"): listing them again here walked every type twice
+            var result = new FvReadResult();
             if (viewOnly && view == null)
             {
                 result.Notes.Add("There is no active view to read, so nothing could be counted.");
@@ -666,6 +694,7 @@ namespace RevoBIM.Tools.FamilyViewer
             var familyOrder = new List<FvRow>();
             var typeRows = new Dictionary<long, FvRow>();
             var typeElements = new List<Element>();
+            var disciplines = new Dictionary<long, string>();
             foreach (Element element in new FilteredElementCollector(doc).WhereElementIsElementType())
             {
                 if (!(element is ElementType)) continue;
@@ -686,6 +715,8 @@ namespace RevoBIM.Tools.FamilyViewer
                 if (IsAnnotation(cat) && !includeAnnotation) continue;
                 long catKey = Eid(cat.Id);
                 if (wanted != null && !wanted.Contains(catKey)) continue;
+                string discipline;
+                if (!disciplines.TryGetValue(catKey, out discipline)) disciplines[catKey] = discipline = DisciplineOf(cat);
                 string famName = FamilyNameOf(element);
                 long famId = 0;
                 if (loadable)
@@ -704,14 +735,14 @@ namespace RevoBIM.Tools.FamilyViewer
                 FvRow parent;
                 if (!families.TryGetValue(groupKey, out parent))
                 {
-                    parent = new FvRow(FamilyRow) { FamilyName = famName, FamilyId = famId, Category = catName, CategoryId = catKey, IsSystem = !loadable };
+                    parent = new FvRow(FamilyRow) { FamilyName = famName, FamilyId = famId, Category = catName, CategoryId = catKey, IsSystem = !loadable, Discipline = discipline };
                     families[groupKey] = parent;
                     familyOrder.Add(parent);
                 }
                 var row = new FvRow(TypeRow)
                 {
                     FamilyName = famName, FamilyId = famId, Category = catName, CategoryId = catKey, IsSystem = !loadable, TypeId = Eid(element.Id),
-                    TypeName = TypeNameOf(element),
+                    TypeName = TypeNameOf(element), Discipline = discipline,
                 };
                 if (row.TypeName.Length == 0)
                 {
@@ -738,19 +769,32 @@ namespace RevoBIM.Tools.FamilyViewer
             int counted = 0, noPhase = 0, lookedAt = 0, noTypeMatch = 0, nestedOut = 0, phasedOut = 0, inScopeSeen = 0, inScopeNoMatch = 0;
             var paramSample = new List<Element>();
             var byCategory = new Dictionary<string, int>();
+            // counted by category id, and each category named once: asking every element for its category's name was most of this loop
+            var countById = new Dictionary<long, int>();
+            var nameById = new Dictionary<long, string>();
             foreach (Element element in instances)
             {
                 lookedAt++;
-                long catId = CategoryId(element);
+                Category category = CategoryOf(element);
+                long catId = category == null ? 0 : Eid(category.Id);
                 bool inScope = wanted == null || wanted.Contains(catId);
                 if (inScope)
                 {
                     inScopeSeen++;
-                    string name = CategoryName(element);
-                    if (name.Length == 0) name = "(no category)";
                     int n;
-                    byCategory.TryGetValue(name, out n);
-                    byCategory[name] = n + 1;
+                    if (!countById.TryGetValue(catId, out n))
+                    {
+                        string name = "";
+                        try
+                        {
+                            if (category != null) name = category.Name ?? "";
+                        }
+                        catch (Exception)
+                        {
+                        }
+                        nameById[catId] = name.Length == 0 ? "(no category)" : name;
+                    }
+                    countById[catId] = n + 1;
                 }
                 long typeId;
                 try
@@ -816,6 +860,12 @@ namespace RevoBIM.Tools.FamilyViewer
             result.PhasedOut = phasedOut;
             result.InScopeSeen = inScopeSeen;
             result.InScopeNoMatch = inScopeNoMatch;
+            foreach (var pair in countById)
+            {
+                int n;
+                byCategory.TryGetValue(nameById[pair.Key], out n);
+                byCategory[nameById[pair.Key]] = n + pair.Value;
+            }
             result.ByCategory = byCategory;
 
             if (typeRows.Count > 0 && counted == 0)
@@ -871,22 +921,29 @@ namespace RevoBIM.Tools.FamilyViewer
         }
 
         /// <summary>The families in order, with their types under them and, where a type is open, its instances under those.</summary>
-        public static List<FvRow> Flatten(IEnumerable<FvRow> families)
+        public static List<FvRow> Flatten(IEnumerable<FvRow> families, int depth = 0)
         {
             var rows = new List<FvRow>();
             foreach (FvRow parent in families)
             {
+                parent.Depth = depth;
                 rows.Add(parent);
                 if (!parent.Open) continue;
                 foreach (FvRow child in parent.Children)
                 {
+                    child.Depth = depth + 1;
                     rows.Add(child);
                     if (child.Kind != TypeRow || !child.Open) continue;
                     foreach (FvRow under in child.Instances)
                     {
+                        under.Depth = depth + 2;
                         rows.Add(under);
                         if (under.Kind != GroupRow || !under.Open) continue;
-                        rows.AddRange(under.Children);
+                        foreach (FvRow element in under.Children)
+                        {
+                            element.Depth = depth + 3;
+                            rows.Add(element);
+                        }
                     }
                 }
             }

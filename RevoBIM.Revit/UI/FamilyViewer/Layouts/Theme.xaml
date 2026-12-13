@@ -735,6 +735,30 @@
   </Style>
 
   <!-- a chip that stays pressed, for Active view / Entire project -->
+  <!-- a discipline on the row above the list: its symbol, edged in its colour while it is the one shown -->
+  <Style x:Key="DisciplineBtn" TargetType="Button">
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="Background" Value="{DynamicResource FieldBg}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource EdgeBrush}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="shell" CornerRadius="5" BorderThickness="1.5"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="shell" Property="Background" Value="{DynamicResource HoverBg}"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style x:Key="ChipToggle" TargetType="ToggleButton">
     <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
     <Setter Property="FontSize" Value="12"/>

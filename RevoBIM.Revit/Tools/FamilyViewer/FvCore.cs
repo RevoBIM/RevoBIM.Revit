@@ -14,7 +14,7 @@ namespace RevoBIM.Tools.FamilyViewer
     public static class FvCore
     {
         /// <summary>The tool's own version: the pyRevit 2.0.2 port.</summary>
-        public const string Version = "2.0.5";
+        public const string Version = "2.1.0";
         public const string ToolName = "Family Viewer";
         /// <summary>The dockable pane's id - fixed, Revit remembers the pane's position against it (the pyRevit pane used the same).</summary>
         /// <summary>
@@ -40,13 +40,14 @@ namespace RevoBIM.Tools.FamilyViewer
             P("columns", ""),
             P("watch_model", "0"), P("settle_ms", "1200"), P("zoom_after_select", "0"), P("max_instances", "20000"), P("max_rows", "4000"),
             P("show_results", "auto"),
+            P("debug", "0"),
             P("open_in", "pane"), P("dock_side", "float"), P("dock_width", "420"), P("dock_top_inset", "0"), P("follow_revit", "1"), P("snap_on_drag", "1"),
         };
 
         public static readonly Dictionary<string, string> Defaults = DefaultList.ToDictionary(p => p.Key, p => p.Value);
 
         public static readonly int[] PreviewSizes = { 24, 32, 48, 64, 96, 128 };
-        public static readonly int[] UiScales = { 80, 90, 100, 110, 125, 150 };
+        public static readonly int[] UiScales = { 60, 70, 80, 90, 100, 110, 125, 150 };
 
         private static KeyValuePair<string, string> P(string key, string value)
         {
@@ -106,6 +107,15 @@ namespace RevoBIM.Tools.FamilyViewer
             string path = DebugPath();
             File.WriteAllText(path, string.Join("\n", lines), new UTF8Encoding(false));
             return path;
+        }
+
+        /// <summary>The debug switch (setting "debug"): timings and the steps of each read, rebuild and preview batch go to the log.</summary>
+        public static bool DebugOn;
+
+        /// <summary>A line for the log only while the debug switch is on.</summary>
+        public static void Trace(string message)
+        {
+            if (DebugOn) Log("debug " + DateTime.Now.ToString("HH:mm:ss.fff") + "  " + message);
         }
 
         private static bool sessionLogged;

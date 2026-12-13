@@ -162,7 +162,7 @@ namespace RevoBIM.UI.FamilyViewer
                 foreach (object one in TheGrid.SelectedItems)
                 {
                     var row = one as FvRow;
-                    if (row != null) found.Add(row);
+                    if (row != null && !row.IsHeading) found.Add(row);   // a heading holds nothing to act on
                 }
             }
             catch (Exception)
@@ -522,7 +522,7 @@ namespace RevoBIM.UI.FamilyViewer
                 var copy = new FvRow(FvModel.FamilyRow)
                 {
                     FamilyName = parent.FamilyName, FamilyId = parent.FamilyId, Category = parent.Category, CategoryId = parent.CategoryId,
-                    IsSystem = parent.IsSystem, PreviewId = children.Count > 0 ? children[0].TypeId : parent.PreviewId, Count = children.Sum(c => c.Count),
+                    IsSystem = parent.IsSystem, Discipline = parent.Discipline, PreviewId = children.Count > 0 ? children[0].TypeId : parent.PreviewId, Count = children.Sum(c => c.Count),
                     Values = new Dictionary<string, string>(parent.Values), Children = children, Open = true, Note = parent.Note,
                 };
                 foreach (FvRow child in children) child.Parent = copy;
@@ -1013,7 +1013,14 @@ namespace RevoBIM.UI.FamilyViewer
         private void OnFold()
         {
             bool opening = !MostlyOpen();
-            foreach (FvRow parent in families) parent.Open = opening;
+            if (categoriesShown > 1)
+            {
+                // open: every category and every family under it. Shut: back to the list of categories.
+                SetAllCategories(opening);
+                bool familiesOpen = opening || FvCore.AsBool(Settings, "families_open");
+                foreach (FvRow parent in families) parent.Open = familiesOpen;
+            }
+            else foreach (FvRow parent in families) parent.Open = opening;
             Rebuild();
             PaintFold();
         }
@@ -1021,6 +1028,7 @@ namespace RevoBIM.UI.FamilyViewer
         private bool MostlyOpen()
         {
             if (families.Count == 0) return false;
+            if (categoriesShown > 1) return catsOpen;
             return families.Count(p => p.Open) * 2 >= families.Count;
         }
 
@@ -1029,7 +1037,9 @@ namespace RevoBIM.UI.FamilyViewer
             bool opening = !MostlyOpen();
             try
             {
-                E<FrameworkElement>("FoldBtn").ToolTip = opening ? "Expand all" : "Collapse all";
+                E<FrameworkElement>("FoldBtn").ToolTip = categoriesShown > 1
+                    ? (opening ? "Open every category" : "Close every category")
+                    : (opening ? "Expand all" : "Collapse all");
                 E<Path>("FoldGlyph").Data = Geometry.Parse(opening ? FoldOpen : FoldShut);
             }
             catch (Exception)
@@ -1580,6 +1590,9 @@ namespace RevoBIM.UI.FamilyViewer
             // the washes differ between the palettes, so they are worked out again
             tints.Clear();
             shadeCache.Clear();
+            BuildDisciplineBar();
+            PaintScope();
+            PaintDebug();
             string label = FvUi.Other(palette);
             label = char.ToUpperInvariant(label[0]) + label.Substring(1);
             foreach (string name in new[] { "ThemeChip", "DockThemeChip" })
@@ -1764,7 +1777,21 @@ namespace RevoBIM.UI.FamilyViewer
         private void OnClosed()
         {
             Closed = true;
-            foreach (DispatcherTimer timer in new[] { previewTimer, debounce, settle })
+            try
+            {
+                uiapp.ViewActivated -= OnViewActivated;
+            }
+            catch (Exception)
+            {
+            }
+            try
+            {
+                if (detailsWindow != null) detailsWindow.Close();
+            }
+            catch (Exception)
+            {
+            }
+            foreach (DispatcherTimer timer in new[] { previewTimer, debounce, settle, saveTimer })
             {
                 try
                 {

@@ -80,9 +80,11 @@ namespace RevoBIM.UI.FamilyViewer
             ((TextBlock)find("SettingsVersion")).Text = "v" + FvCore.Version;
             ((TextBlock)find("SetPath")).Text = FvCore.SettingsPath();
             Fill((ComboBox)find("SetTheme"), Themes, FvCore.Get(settings, "theme"));
-            Fill((ComboBox)find("SetUiScale"), Numbers(FvCore.UiScales), FvCore.AsInt(settings, "ui_scale", 80, 150).ToString(CultureInfo.InvariantCulture));
-            Fill((ComboBox)find("SetPreviewSize"), Numbers(FvCore.PreviewSizes),
-                 FvCore.AsInt(settings, "preview_size", 16, 256).ToString(CultureInfo.InvariantCulture));
+            // Ctrl + wheel in the tool sets sizes between the listed ones: the size in use is always offered, so Apply does not change it
+            int scaleNow = FvCore.AsInt(settings, "ui_scale", 50, 160), pictureNow = FvCore.AsInt(settings, "preview_size", 16, 256);
+            Fill((ComboBox)find("SetUiScale"), Numbers(FvCore.UiScales.Concat(new[] { scaleNow }).Distinct().OrderBy(v => v)), scaleNow.ToString(CultureInfo.InvariantCulture));
+            Fill((ComboBox)find("SetPreviewSize"), Numbers(FvCore.PreviewSizes.Concat(new[] { pictureNow }).Distinct().OrderBy(v => v)),
+                 pictureNow.ToString(CultureInfo.InvariantCulture));
             Fill((ComboBox)find("SetPreviewOn"), PreviewOn, FvCore.Get(settings, "preview_on"));
             Fill((ComboBox)find("SetScope"), Scopes, FvCore.Get(settings, "default_scope"));
             Fill((ComboBox)find("SetPhaseMode"), PhaseModes, FvCore.Get(settings, "phase_mode"));

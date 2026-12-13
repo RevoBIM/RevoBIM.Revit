@@ -139,6 +139,7 @@ namespace RevoBIM.Tools.FamilyViewer
                 case "instances": return Instances(uiapp, job);
                 case "isolate": return Isolate(uiapp, job);
                 case "restore_view": return RestoreView(uiapp);
+                case "type_params": return TypeParams(uiapp, job);
             }
             throw new ArgumentException("unknown job: " + job.Kind);
         }
@@ -500,6 +501,46 @@ namespace RevoBIM.Tools.FamilyViewer
         {
             public FvReadResult Result;
             public string ViewName = "";
+            /// <summary>How long Revit took over the read, in milliseconds.</summary>
+            public long Ms;
+        }
+
+        /// <summary>Every parameter of one type, for the details window: group, name, value. Sorted by group, then name.</summary>
+        private List<string[]> TypeParams(UIApplication uiapp, FvJob job)
+        {
+            Document doc;
+            Doc(uiapp, out doc);
+            var found = new List<string[]>();
+            Element element = doc.GetElement(RevitCompat.Id(job.TypeId));
+            if (element == null) return found;
+            foreach (Parameter parameter in element.Parameters)
+            {
+                try
+                {
+                    if (parameter == null || parameter.Definition == null) continue;
+                    string name = parameter.Definition.Name ?? "";
+                    if (name.Length == 0) continue;
+                    string value = null;
+                    if (parameter.HasValue)
+                    {
+                        value = parameter.StorageType == StorageType.String ? parameter.AsString() : parameter.AsValueString();
+                        if (value == null && parameter.StorageType == StorageType.String) value = parameter.AsValueString();
+                    }
+                    string group = "";
+                    try
+                    {
+                        group = LabelUtils.GetLabelForGroup(parameter.Definition.GetGroupTypeId()) ?? "";
+                    }
+                    catch (Exception)
+                    {
+                    }
+                    found.Add(new[] { group.Length == 0 ? "Other" : group, name, value ?? "" });
+                }
+                catch (Exception)
+                {
+                }
+            }
+            return found.OrderBy(p => p[0], StringComparer.OrdinalIgnoreCase).ThenBy(p => p[1], StringComparer.OrdinalIgnoreCase).ToList();
         }
 
         private ReadOutcome Read(UIApplication uiapp, FvJob job)
@@ -507,9 +548,12 @@ namespace RevoBIM.Tools.FamilyViewer
             Document doc;
             UIDocument uidoc = Doc(uiapp, out doc);
             View view = job.Scope == FvModel.ScopeView ? ActiveView(uidoc) : null;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             FvReadResult result = FvModel.Read(doc, view, job.Scope, job.Categories, job.Columns, job.IncludeSystem, job.IncludeAnnotation, job.IgnoreNested,
                                                job.PhaseId, job.PhaseMode, job.ReadProgress);
-            return new ReadOutcome { Result = result, ViewName = view != null ? view.Name : "" };
+            watch.Stop();
+            FvCore.Trace("read took " + watch.ElapsedMilliseconds + " ms in Revit");
+            return new ReadOutcome { Result = result, ViewName = view != null ? view.Name : "", Ms = watch.ElapsedMilliseconds };
         }
 
         /// <summary>Preview images, a handful at a time.</summary>

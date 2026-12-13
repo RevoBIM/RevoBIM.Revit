@@ -26,6 +26,9 @@ namespace RevoBIM.UI.FamilyViewer
         Brush StagedBrush(FvRow row, string key);
         Brush BrushOf(string key);
         double FamilyFontSize();
+        /// <summary>A heading's symbol and its colour: the Family Catalogue's, for a discipline or a category.</summary>
+        Geometry HeadIcon(FvRow row);
+        Brush HeadBrush(FvRow row);
         string TooltipFor(FvRow row);
         bool CanRemove(FvColumn column);
         void RemoveColumn(FvColumn column);
@@ -42,7 +45,7 @@ namespace RevoBIM.UI.FamilyViewer
     {
         public const string ChevronShut = "M 0 0 L 5 4 L 0 8 Z";
         public const string ChevronOpen = "M 0 0 L 8 0 L 4 5 Z";
-        public const double Indent = 22.0;
+        public const double Indent = 18.0;
         private readonly IFvGridOwner owner;
 
         public FvCellConverter(IFvGridOwner owner)
@@ -55,13 +58,10 @@ namespace RevoBIM.UI.FamilyViewer
             return null;
         }
 
+        /// <summary>Each row is drawn as far in as the list put it: under its discipline, its category, its family, its type.</summary>
         private static double IndentOf(FvRow row)
         {
-            if (row.Kind == FvModel.FamilyRow) return 0.0;
-            if (row.Kind == FvModel.TypeRow) return Indent;
-            if (row.Kind == FvModel.GroupRow) return Indent * 2.0;
-            if (row.Kind == FvModel.InstanceRow) return Indent * (row.Parent != null && row.Parent.Kind == FvModel.GroupRow ? 3.0 : 2.0);
-            return Indent;
+            return Indent * Math.Max(0, row.Depth);
         }
 
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
@@ -85,11 +85,15 @@ namespace RevoBIM.UI.FamilyViewer
         {
             if (row == null) return "";
             bool family = row.Kind == FvModel.FamilyRow;
+            bool heading = row.IsHeading;
             switch (key)
             {
                 case "chev.data": return Geometry.Parse(row.Open ? ChevronOpen : ChevronShut);
+                case "head.vis": return heading ? Visibility.Visible : Visibility.Collapsed;
+                case "head.icon": return heading ? owner.HeadIcon(row) : null;
+                case "head.fill": return heading ? owner.HeadBrush(row) : null;
                 case "chev.vis":
-                    if (family || row.Kind == FvModel.GroupRow) return Visibility.Visible;
+                    if (family || heading || row.Kind == FvModel.GroupRow) return Visibility.Visible;
                     if (row.Kind == FvModel.TypeRow && row.Loaded && row.Instances.Count > 0) return Visibility.Visible;
                     return Visibility.Hidden;
                 case "indent": return new Thickness(IndentOf(row), 0, 0, 0);
@@ -104,18 +108,23 @@ namespace RevoBIM.UI.FamilyViewer
                     return new RectangleGeometry(new Rect(0, 0, edge, edge), radius, radius);
                 }
                 case "place.vis": return owner.CanPlace(row) ? Visibility.Visible : Visibility.Collapsed;
-                case "name.text": return owner.Staged(row, FvModel.KeyName) ?? row.Label;
+                case "name.text":
+                    if (heading) return row.Label + "   (" + row.Children.Count + ")";
+                    return owner.Staged(row, FvModel.KeyName) ?? row.Label;
                 case "name.fg":
                 {
+                    if (heading) return row.Kind == FvModel.DisciplineRow ? owner.HeadBrush(row) : owner.BrushOf("FgBody");
                     if (row.Kind == FvModel.GroupRow) return owner.BrushOf("AccentOrange");
                     if (row.Kind == FvModel.InstanceRow) return owner.BrushOf("FgMuted");
                     Brush staged = owner.StagedBrush(row, FvModel.KeyName);
                     return staged ?? owner.BrushOf(family ? "AccentBlue" : "FgBody");
                 }
                 case "name.size":
+                    if (heading) return row.Kind == FvModel.DisciplineRow ? 14.5 : 13.5;
                     if (family) return owner.FamilyFontSize();
                     return row.Kind == FvModel.InstanceRow ? 11.5 : 12.5;
                 case "name.weight":
+                    if (heading) return row.Kind == FvModel.DisciplineRow ? FontWeights.Bold : FontWeights.SemiBold;
                     if (owner.Staged(row, FvModel.KeyName) != null) return FontWeights.SemiBold;
                     return family ? FontWeights.SemiBold : FontWeights.Normal;
                 case "sub.text":
@@ -124,9 +133,10 @@ namespace RevoBIM.UI.FamilyViewer
                 case "sub.vis": return family ? Visibility.Visible : Visibility.Collapsed;
                 case FvModel.KeyCount: return row.Count.ToString(CultureInfo.InvariantCulture);
                 case "count.fg":
+                    if (heading) return owner.BrushOf("FgMuted");
                     if (row.Count == 0) return owner.BrushOf("WarnRed");
                     return owner.BrushOf(family ? "AccentOrange" : "FgBody");
-                case "count.weight": return family ? FontWeights.Bold : FontWeights.Normal;
+                case "count.weight": return family || heading ? FontWeights.Bold : FontWeights.Normal;
                 case FvModel.KeyCategory: return family ? row.Category : "";
                 case "tip": return owner.TooltipFor(row);
             }
@@ -280,6 +290,18 @@ namespace RevoBIM.UI.FamilyViewer
             chevronHost.AppendChild(chevron);
             root.AppendChild(chevronHost);
 
+            // a heading's symbol: the Family Catalogue's, for the discipline or the category
+            var headIcon = new FrameworkElementFactory(typeof(Path));
+            headIcon.SetBinding(Path.DataProperty, Bind(converter, "head.icon"));
+            headIcon.SetBinding(Shape_Fill, Bind(converter, "head.fill"));
+            headIcon.SetBinding(UIElement.VisibilityProperty, Bind(converter, "head.vis"));
+            headIcon.SetValue(Shape_Stretch, Stretch.Uniform);
+            headIcon.SetValue(FrameworkElement.WidthProperty, 17.0);
+            headIcon.SetValue(FrameworkElement.HeightProperty, 17.0);
+            headIcon.SetValue(FrameworkElement.MarginProperty, new Thickness(2, 4, 9, 4));
+            headIcon.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            root.AppendChild(headIcon);
+
             var image = new FrameworkElementFactory(typeof(Image));
             image.SetBinding(Image.SourceProperty, Bind(converter, "img.src"));
             image.SetBinding(FrameworkElement.WidthProperty, Bind(converter, "img.size"));
@@ -289,6 +311,10 @@ namespace RevoBIM.UI.FamilyViewer
             image.SetValue(Image.StretchProperty, Stretch.Uniform);
             image.SetValue(FrameworkElement.MarginProperty, new Thickness(2, 2, 6, 2));
             image.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            // a click on the picture opens the family's details
+            image.SetValue(FrameworkElement.TagProperty, "image");
+            image.SetValue(FrameworkElement.CursorProperty, Cursors.Hand);
+            image.SetValue(FrameworkElement.ToolTipProperty, "Click for the family's details and a larger picture");
             root.AppendChild(image);
 
             var place = new FrameworkElementFactory(typeof(Button));
@@ -336,7 +362,7 @@ namespace RevoBIM.UI.FamilyViewer
             {
                 new FvColumn(FvModel.KeyCount, "#", "fixed", 0.4, 44.0, 52.0),
                 new FvColumn(FvModel.KeyName, "Family and type", "fixed", 3.0, 180.0, 300.0),
-                new FvColumn(FvModel.KeyCategory, "Category", "fixed", 1.0, 90.0, 140.0),
+                // no Category column to begin with: the families sit under their category's heading. The green plus adds it.
             };
         }
 
@@ -386,7 +412,7 @@ namespace RevoBIM.UI.FamilyViewer
                 var shown = new FvRow(FvModel.FamilyRow)
                 {
                     FamilyName = parent.FamilyName, FamilyId = parent.FamilyId, Category = parent.Category, CategoryId = parent.CategoryId, IsSystem = parent.IsSystem,
-                    PreviewId = children[0].TypeId, Count = children.Sum(c => c.Count), Values = new Dictionary<string, string>(parent.Values), Children = children,
+                    Discipline = parent.Discipline, PreviewId = children[0].TypeId, Count = children.Sum(c => c.Count), Values = new Dictionary<string, string>(parent.Values), Children = children,
                     Open = familiesOpen ?? parent.Open, Note = parent.Note,
                 };
                 foreach (FvRow child in children) child.Parent = shown;

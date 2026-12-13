@@ -236,10 +236,24 @@ namespace RevoBIM.UI.FamilyViewer
             Click("CatFromView", OnCatFromView);
             Click("RestoreBtn", OnRestoreDefault);
             Click("DebugBtn", OnDebug);
+            Click("DebugToggle", OnDebugToggle);
+            Click("ScopeViewBtn", () => OnScopeClick(FvModel.ScopeView));
+            Click("ScopeProjectBtn", () => OnScopeClick(FvModel.ScopeProject));
+            Click("ScopeAllBtn", () => OnScopeClick(FvModel.ScopeAll));
+            var disciplineBar = E<FrameworkElement>("DisciplineBar");
+            if (disciplineBar != null)
+            {
+                disciplineBar.SizeChanged += (s, a) => SizeDisciplineBar();
+                disciplineBar.MouseWheel += (s, a) =>
+                {
+                    if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) return;
+                    a.Handled = true;
+                    Guard(() => CycleDiscipline(a.Delta > 0 ? -1 : 1), "discipline");
+                };
+            }
+            body.PreviewMouseWheel += OnWheel;
+            body.ToolTip = null;
             E<Popup>("CatPopup").Closed += (s, a) => Guard(OnCatClosed, "categories");
-            Click("ScopeToggle", () => E<Popup>("ScopePopup").IsOpen = E<ToggleButton>("ScopeToggle").IsChecked == true);
-            E<Popup>("ScopePopup").Closed += (s, a) => E<ToggleButton>("ScopeToggle").IsChecked = false;
-            E<ListBox>("ScopeList").SelectionChanged += (s, a) => Guard(OnScopePicked, "scope");
             Click("PhaseToggle", () => E<Popup>("PhasePopup").IsOpen = E<ToggleButton>("PhaseToggle").IsChecked == true);
             E<Popup>("PhasePopup").Closed += (s, a) => E<ToggleButton>("PhaseToggle").IsChecked = false;
             E<ListBox>("PhaseList").SelectionChanged += (s, a) => Guard(OnPhaseChanged, "phase");
@@ -295,8 +309,7 @@ namespace RevoBIM.UI.FamilyViewer
                 Rebuild();
             };
             previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
-            previewTimer.Tick += (s, a) => PreviewTick();
-            previewTimer.Start();
+            previewTimer.Tick += (s, a) => PreviewTick();   // started only while pictures are waiting
             try
             {
                 uiapp.Application.DocumentChanged += OnDocumentChanged;
@@ -304,6 +317,14 @@ namespace RevoBIM.UI.FamilyViewer
             catch (Exception error)
             {
                 FvCore.Log("could not watch DocumentChanged:\n" + error);
+            }
+            try
+            {
+                uiapp.ViewActivated += OnViewActivated;
+            }
+            catch (Exception error)
+            {
+                FvCore.Log("could not watch ViewActivated:\n" + error);
             }
 #if !REVIT2023
             try
@@ -327,7 +348,7 @@ namespace RevoBIM.UI.FamilyViewer
 
         private void ApplyScale()
         {
-            double factor = FvCore.AsInt(Settings, "ui_scale", 80, 150) / 100.0;
+            double factor = FvCore.AsInt(Settings, "ui_scale", 50, 160) / 100.0;
             var target = E<FrameworkElement>("RootBorder") ?? body;
             try
             {
@@ -351,6 +372,8 @@ namespace RevoBIM.UI.FamilyViewer
             }
             foreach (string name in FvCore.AsList(Settings, "columns")) columns.Add(NewParamColumn(name));
             PaintImagesToggle();
+            PaintScope();
+            PaintDebug();
             if (Window != null) SetDockChips(FvCore.Get(Settings, "dock_side"));
         }
 
@@ -429,6 +452,7 @@ namespace RevoBIM.UI.FamilyViewer
             worksets = data.Worksets;
             docTitle = data.DocTitle;
             viewName = data.ViewName;
+            viewNow = "";
             List<string> wanted = FvCore.AsList(Settings, "categories");
             if (wanted.Count > 0)
             {
@@ -445,7 +469,7 @@ namespace RevoBIM.UI.FamilyViewer
             else catSelected = null;
             FvCore.Log("lists: " + categories.Count + " categories, " + phases.Count + " phases, " + worksets.Count + " worksets on " + docTitle +
                        (catSelected != null ? " | " + catSelected.Count + " categories picked" : ""));
-            FillScopeList();
+            PaintScope();
             FillPhaseList();
             FillCategoryList();
             UpdateCatToggle();
@@ -481,6 +505,11 @@ namespace RevoBIM.UI.FamilyViewer
             typeParams = null;
             families = result.Families;
             if (!string.IsNullOrEmpty(outcome.ViewName)) viewName = outcome.ViewName;
+            viewNow = "";
+            readMs = outcome.Ms;
+            previewsAt = 0;
+            previewBatches = 0;
+            PaintScope();
             dirty = false;
             MarkRefresh(false);
             bool opened = FvCore.AsBool(Settings, "families_open");
@@ -490,7 +519,8 @@ namespace RevoBIM.UI.FamilyViewer
             loading = false;
             FvCore.Log("read: scope " + scope + ", " + result.TypesFound + " types, " + result.InstancesSeen + " elements offered, " + result.InScopeSeen +
                        " in the ticked categories, " + result.InstanceTotal + " counted, " + result.NestedOut + " nested out, " + result.PhasedOut + " phased out, " +
-                       families.Count + " families" + (result.Notes.Count > 0 ? " | " + string.Join(" ", result.Notes) : ""));
+                       families.Count + " families" + (result.Notes.Count > 0 ? " | " + string.Join(" ", result.Notes) : "") + " | " + readMs + " ms");
+            BuildDisciplineBar();
             Rebuild();
             PaintFold();
             if (restoreAfterRead != null)
@@ -775,14 +805,16 @@ namespace RevoBIM.UI.FamilyViewer
         {
             CloseEditor();
             if (loading) return;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             RebuildColumns();
             List<FvRow> list;
             if (isolated) list = IsolatedFamilies();
             else list = FvGrid.ApplyFilters(families, columns.Where(c => !string.IsNullOrEmpty(c.Key)).ToList(), GlobalSearchBox.Text ?? "");
+            if (disciplineFilter != null && !isolated) list = list.Where(f => NoCase.Equals(DisciplineOf(f), disciplineFilter)).ToList();
             list = FvGrid.SortFamilies(list, sortKey, sortDir);
             shown = list;
             AttachInstances(list);
-            List<FvRow> flat = FvModel.Flatten(list);
+            List<FvRow> flat = Outline(list);
             int cap = FvCore.AsInt(Settings, "max_rows", 200, 100000);
             truncated = flat.Count > cap;
             if (truncated) flat = flat.Take(cap).ToList();
@@ -799,6 +831,10 @@ namespace RevoBIM.UI.FamilyViewer
             }
             QueuePreviews();
             UpdateFooter();
+            watch.Stop();
+            rebuildMs = watch.ElapsedMilliseconds;
+            FvCore.Trace("list built in " + rebuildMs + " ms: " + shown.Count + " families, " + rows.Count + " rows, " + previewQueue.Count + " pictures to make");
+            PaintDebug();
         }
 
         private string EmptyReason()
@@ -810,9 +846,9 @@ namespace RevoBIM.UI.FamilyViewer
                 string head = "Nothing was found at this scope.";
                 if (scope == FvModel.ScopeView) head = "Nothing is placed in the active view" + (viewName.Length > 0 ? " (" + viewName + ")" : "") + ".";
                 else if (scope == FvModel.ScopeProject) head = "Nothing is placed anywhere in this project.";
-                string tail = "Entire project and Active view only list families that are placed. Switch the scope to All families in project to see every family loaded.";
+                string tail = "Entire project and Active view only list families that are placed. Press All loaded at the top to see every family loaded.";
                 if (scope == FvModel.ScopeView && result != null && result.InScopeSeen == 0)
-                    tail = "The categories you have ticked do exist in the project - there is just nothing of them in this view. Switch the scope to Entire project to " +
+                    tail = "The categories you have ticked do exist in the project - there is just nothing of them in this view. Press Entire project at the top to " +
                            "see them, or open a view that has some.";
                 if (scope == FvModel.ScopeAll) tail = "Check the category picker - unticking every category shows nothing.";
                 if (phaseId != 0)
@@ -821,6 +857,8 @@ namespace RevoBIM.UI.FamilyViewer
                 return head + "\n" + string.Join("\n", notes);
             }
             int hidden = families.Sum(p => p.Children.Count);
+            if (disciplineFilter != null && string.IsNullOrEmpty(GlobalSearchBox.Text) && !columns.Any(c => !string.IsNullOrEmpty(c.Search) || c.Allowed != null))
+                return "Nothing of " + disciplineFilter + " is in the list. Press All on the discipline row.";
             var narrowed = columns.Where(c => !string.IsNullOrEmpty(c.Search) || c.Allowed != null).Select(c => string.IsNullOrEmpty(c.Title) ? c.Key : c.Title).ToList();
             if (narrowed.Count > 0)
                 return "All " + hidden + " types were hidden by the filters on " + string.Join(", ", narrowed) + ".\nClear those search boxes, or tick some values back on.";
@@ -853,13 +891,7 @@ namespace RevoBIM.UI.FamilyViewer
             });
             if (truncated) text += " - the list is showing the first " + FvCore.AsInt(Settings, "max_rows", 200, 100000) + " rows; Export list writes them all";
             SetStatus(text);
-            string where = "every family placed in the project";
-            if (scope == FvModel.ScopeView)
-            {
-                where = "every family placed in the active view";
-                if (viewName.Length > 0) where += " (" + viewName + ")";
-            }
-            else if (scope == FvModel.ScopeAll) where = "every family in the project, placed or not";
+            if (disciplineFilter != null) SetStatus(disciplineFilter + " only  -  " + text);
             string phase = "every phase";
             if (phaseId != 0)
             {
@@ -867,10 +899,13 @@ namespace RevoBIM.UI.FamilyViewer
                 if (entry != null)
                     phase = "phase " + entry.Name + (FvCore.Get(Settings, "phase_mode") != "existing" ? ", counting what was created in it" : ", counting what stands in it");
             }
-            string note = "Counting " + where + ", " + phase + ".";
+            // the scope has its own bar: this line only says what else narrows the count
+            string note = phaseId != 0 ? "Counting " + phase + "." : "";
             if (result != null && result.NoPhase > 0) note += " " + result.NoPhase + " elements carry no phase at all and were left out.";
             if (result != null && result.Notes.Count > 0) note += " " + string.Join(" ", result.Notes);
-            E<TextBlock>("ScopeNote").Text = note;
+            var scopeNote = E<TextBlock>("ScopeNote");
+            scopeNote.Text = note.Trim();
+            scopeNote.Visibility = scopeNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void SetStatus(string text)
@@ -912,7 +947,7 @@ namespace RevoBIM.UI.FamilyViewer
             bool family = row.Kind == FvModel.FamilyRow;
             if (where == "family" && !family) return 0;
             if (where == "type" && family) return 0;
-            if (row.Kind == FvModel.InstanceRow || row.Kind == FvModel.GroupRow) return 0;
+            if (row.Kind == FvModel.InstanceRow || row.Kind == FvModel.GroupRow || row.IsHeading) return 0;
             return FvCore.AsInt(Settings, "preview_size", 16, 256);
         }
 
@@ -937,24 +972,36 @@ namespace RevoBIM.UI.FamilyViewer
                 return;
             }
             var wanted = new List<long>();
+            var seen = new HashSet<long>();
             foreach (FvRow row in rows)
             {
                 if (PreviewEdge(row) <= 0) continue;
                 long key = PreviewId(row);
-                if (key != 0 && !previews.ContainsKey(key) && !wanted.Contains(key)) wanted.Add(key);
+                if (key != 0 && !previews.ContainsKey(key) && seen.Add(key)) wanted.Add(key);
             }
             previewQueue = wanted;
+            // the timer only runs while there is something to fetch
+            if (wanted.Count > 0) previewTimer.Start();
+            else if (!previewBusy) previewTimer.Stop();
         }
 
         private void PreviewTick()
         {
-            if (Closed || previewBusy || busy || previewQueue.Count == 0) return;
+            if (Closed || previewQueue.Count == 0)
+            {
+                if (!previewBusy) previewTimer.Stop();
+                return;
+            }
+            if (previewBusy || busy) return;
             List<long> batch = previewQueue.Take(FvHandler.PreviewBatch).ToList();
-            previewQueue = previewQueue.Skip(FvHandler.PreviewBatch).ToList();
+            previewQueue.RemoveRange(0, batch.Count);
             previewBusy = true;
+            previewStarted = DateTime.Now;
+            int size = FvCore.AsInt(Settings, "preview_size", 16, 256);
+            if (previews.Count == 0 || size < previewsAt || previewsAt == 0) previewsAt = size;
             Raise(new FvJob
             {
-                Kind = "preview", Ids = batch, Size = FvCore.AsInt(Settings, "preview_size", 16, 256),
+                Kind = "preview", Ids = batch, Size = size,
                 Done = o => OnPreviewsDone((Dictionary<long, System.Windows.Media.Imaging.BitmapImage>)o),
                 Failed = t =>
                 {
@@ -969,15 +1016,20 @@ namespace RevoBIM.UI.FamilyViewer
             previewBusy = false;
             if (Closed) return;
             foreach (var pair in made) previews[pair.Key] = pair.Value;
-            HashSet<long> selected = SelectedTypeIds();
+            previewMs = (long)(DateTime.Now - previewStarted).TotalMilliseconds;
+            previewBatches++;
+            FvCore.Trace("pictures: " + made.Count + " made in " + previewMs + " ms, " + previewQueue.Count + " waiting");
+            // only the rows whose picture arrived are drawn again: redrawing the whole grid for every batch of ten made scrolling stutter
             try
             {
-                TheGrid.Items.Refresh();
+                RefreshRows(rows.Where(r => PreviewEdge(r) > 0 && made.ContainsKey(PreviewId(r))).ToList());
             }
-            catch (Exception)
+            catch (Exception error)
             {
+                FvCore.Log("picture rows could not be redrawn, the whole list was:\n" + error);
+                RefreshCells();
             }
-            RestoreSelection(selected);
+            if (FvCore.DebugOn) PaintDebug();
         }
 
         // ---------------- cell helpers the converter calls back into
@@ -1037,7 +1089,10 @@ namespace RevoBIM.UI.FamilyViewer
             {
                 var row = args.Row.Item as FvRow;
                 if (row != null && row.Kind == FvModel.FamilyRow) args.Row.Background = FamilyHasImport(row) ? BrushOf("ImportRowBg") : FamilyRowBrush();
+                else if (row != null && row.Kind == FvModel.DisciplineRow) args.Row.Background = BrushOf("BarBg");
+                else if (row != null && row.Kind == FvModel.CategoryRow) args.Row.Background = BrushOf("CardBg");
                 else args.Row.ClearValue(Control.BackgroundProperty);
+                args.Row.Cursor = row != null && row.IsHeading ? Cursors.Hand : null;
             }
             catch (Exception)
             {
@@ -1067,6 +1122,9 @@ namespace RevoBIM.UI.FamilyViewer
         public string TooltipFor(FvRow row)
         {
             if (row == null) return "";
+            if (row.IsHeading)
+                return row.Head + "\n" + row.Children.Count + (row.Children.Count == 1 ? " family" : " families") + "  -  " + row.Count + " elements\nClick to " +
+                       (row.Open ? "close" : "open");
             if (row.Kind == FvModel.FamilyRow)
                 return row.FamilyName + "\n" + row.Category + "  -  " + row.Children.Count + " types  -  " + row.Count + " elements";
             return row.FamilyName + " : " + row.TypeName + "\nType id " + row.TypeId + "  -  " + row.Count + " elements";
@@ -1259,6 +1317,8 @@ namespace RevoBIM.UI.FamilyViewer
             var narrowed = columns.Where(c => !string.IsNullOrEmpty(c.Search) || c.Allowed != null).Select(c => string.IsNullOrEmpty(c.Title) ? c.Key : c.Title).ToList();
             output.Add("  column filters: " + (narrowed.Count > 0 ? string.Join(", ", narrowed) : "none"));
             output.Add("  search: " + (string.IsNullOrEmpty(GlobalSearchBox.Text) ? "(none)" : GlobalSearchBox.Text));
+            head("Timings and the list");
+            AddDebugTimings(output);
             head("What the read found");
             if (result == null) output.Add("  nothing has been read yet");
             else
@@ -1326,65 +1386,16 @@ namespace RevoBIM.UI.FamilyViewer
             Settings["default_scope"] = FvModel.ScopeAll;
             FvCore.SaveSettings(Settings);
             loading = true;
-            FillScopeList();
             FillPhaseList();
             loading = false;
+            disciplineFilter = null;
+            PaintScope();
             PaintFilterIcons();
             SetStatus("Filters cleared, every phase, all families in project.");
             RequestRead();
         }
 
         // ---------------- scope and phase
-
-        private static readonly string[][] Scopes =
-        {
-            new[] { FvModel.ScopeProject, "Entire project", "every family placed anywhere in the project" },
-            new[] { FvModel.ScopeView, "Active view", "every family placed in the active view only" },
-            new[] { FvModel.ScopeAll, "All families in project, including not placed", "every family in the project, whether anything is placed or not" },
-        };
-
-        private void FillScopeList()
-        {
-            var list = E<ListBox>("ScopeList");
-            list.Items.Clear();
-            int chosen = 0;
-            for (int i = 0; i < Scopes.Length; i++)
-            {
-                var item = FvGrid.Styled(new ListBoxItem { Content = Scopes[i][1], Tag = Scopes[i][0], ToolTip = Scopes[i][2] }, "ThemedListItem");
-                list.Items.Add(item);
-                if (Scopes[i][0] == scope) chosen = i;
-            }
-            bool was = loading;
-            loading = true;
-            list.SelectedIndex = chosen;
-            loading = was;
-            LabelScope();
-        }
-
-        private void LabelScope()
-        {
-            string[] entry = Scopes.FirstOrDefault(s => s[0] == scope);
-            var toggle = E<FrameworkElement>("ScopeToggle");
-            if (entry != null && toggle != null) toggle.ToolTip = "Scope - " + entry[1].ToLowerInvariant();
-        }
-
-        private void OnScopePicked()
-        {
-            var item = E<ListBox>("ScopeList").SelectedItem as ListBoxItem;
-            if (item == null || loading) return;
-            string picked = Convert.ToString(item.Tag);
-            if (picked == scope)
-            {
-                E<Popup>("ScopePopup").IsOpen = false;
-                return;
-            }
-            scope = picked;
-            Settings["default_scope"] = picked;
-            FvCore.SaveSettings(Settings);
-            LabelScope();
-            E<Popup>("ScopePopup").IsOpen = false;
-            RequestRead();
-        }
 
         private void FillPhaseList()
         {
@@ -1457,8 +1468,24 @@ namespace RevoBIM.UI.FamilyViewer
                     }
                     return;
                 }
+                FvRow under = RowUnder(source);
+                // a heading opens and shuts wherever it is clicked
+                if (under != null && under.IsHeading)
+                {
+                    args.Handled = true;
+                    ToggleHeading(under);
+                    Rebuild();
+                    return;
+                }
+                // the picture opens the family's details
+                if (under != null && FvUi.Ancestor(source, null, "image", null, 3) != null && (under.Kind == FvModel.FamilyRow || under.Kind == FvModel.TypeRow))
+                {
+                    args.Handled = true;
+                    OpenDetails(under);
+                    return;
+                }
                 if (FvUi.Ancestor(source, null, "chevron") == null) return;
-                FvRow target = RowUnder(source);
+                FvRow target = under;
                 if (target == null || !ToggleOpen(target)) return;
                 args.Handled = true;
                 Rebuild();
@@ -1471,6 +1498,7 @@ namespace RevoBIM.UI.FamilyViewer
 
         private bool ToggleOpen(FvRow row)
         {
+            if (row.IsHeading) return ToggleHeading(row);
             if (row.Kind == FvModel.FamilyRow)
             {
                 row.Open = !row.Open;
