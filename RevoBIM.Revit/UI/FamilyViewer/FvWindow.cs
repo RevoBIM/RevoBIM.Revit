@@ -254,16 +254,29 @@ namespace RevoBIM.UI.FamilyViewer
             body.PreviewMouseWheel += OnWheel;
             body.ToolTip = null;
             E<Popup>("CatPopup").Closed += (s, a) => Guard(OnCatClosed, "categories");
-            Click("PhaseToggle", () => E<Popup>("PhasePopup").IsOpen = E<ToggleButton>("PhaseToggle").IsChecked == true);
+            foreach (string name in new[] { "CatPopup", "PhasePopup", "ExcelPopup", "RenamePopup" })
+            {
+                string popupName = name;
+                var popup = E<Popup>(popupName);
+                if (popup != null) popup.Closed += (s, a) => popupClosed[popupName] = DateTime.UtcNow;
+            }
+            Click("PhaseToggle", () =>
+            {
+                if (!Reopened("PhaseToggle", "PhasePopup")) E<Popup>("PhasePopup").IsOpen = E<ToggleButton>("PhaseToggle").IsChecked == true;
+            });
             E<Popup>("PhasePopup").Closed += (s, a) => E<ToggleButton>("PhaseToggle").IsChecked = false;
             E<ListBox>("PhaseList").SelectionChanged += (s, a) => Guard(OnPhaseChanged, "phase");
             Click("SearchToggle", OnSearchToggle);
             GlobalSearchBox.TextChanged += RevoBIM.Helpers.TypingDelay.Wrap((s, a) => OnFilterChanged());
             Click("FoldBtn", OnFold);
+            Click("CollapseBtn", OnCollapse);
             Click("ImagesToggle", OnImagesToggle);
             Click("InstancesBtn", OnInstances);
             Click("GroupBtn", OnGroup);
-            Click("ExcelToggle", () => E<Popup>("ExcelPopup").IsOpen = E<ToggleButton>("ExcelToggle").IsChecked == true);
+            Click("ExcelToggle", () =>
+            {
+                if (!Reopened("ExcelToggle", "ExcelPopup")) E<Popup>("ExcelPopup").IsOpen = E<ToggleButton>("ExcelToggle").IsChecked == true;
+            });
             E<Popup>("ExcelPopup").Closed += (s, a) => E<ToggleButton>("ExcelToggle").IsChecked = false;
             Click("RenameToggle", OnRenameToggle);
             E<Popup>("RenamePopup").Closed += (s, a) => E<ToggleButton>("RenameToggle").IsChecked = false;
@@ -283,7 +296,7 @@ namespace RevoBIM.UI.FamilyViewer
             grid.PreviewMouseLeftButtonDown += OnGridClick;
             grid.MouseDoubleClick += OnGridDoubleClick;
             grid.Sorting += (s, a) => a.Handled = true;
-            grid.FrozenColumnCount = 2;
+            grid.FrozenColumnCount = 1;
             Click("SelectProjectBtn", () => OnSelect("project"));
             Click("SelectViewBtn", () => OnSelect("view"));
             Click("IsolateViewBtn", OnIsolateView);
@@ -559,7 +572,8 @@ namespace RevoBIM.UI.FamilyViewer
             columnSignature = signature;
             DataGrid grid = TheGrid;
             grid.Columns.Clear();
-            foreach (FvColumn column in columns)
+            // the count is always the last column, at the right of the table
+            foreach (FvColumn column in columns.OrderBy(c => c.Key == FvModel.KeyCount ? 1 : 0).ToList())
             {
                 var item = new DataGridTemplateColumn();
                 if (column.Key == FvModel.KeyName) item.CellTemplate = FvGrid.NameTemplate(converter);
@@ -609,7 +623,7 @@ namespace RevoBIM.UI.FamilyViewer
         {
             try
             {
-                foreach (var pair in new[] { Tuple.Create(0, FvModel.KeyCount), Tuple.Create(1, FvModel.KeyName) })
+                foreach (var pair in new[] { Tuple.Create(0, FvModel.KeyName), Tuple.Create(columns.Count(c => c.Column != null) - 1, FvModel.KeyCount) })
                 {
                     FvColumn column = columns.FirstOrDefault(c => c.Key == pair.Item2 && c.Column != null);
                     if (column != null && column.Column.DisplayIndex != pair.Item1) column.Column.DisplayIndex = pair.Item1;
@@ -809,7 +823,12 @@ namespace RevoBIM.UI.FamilyViewer
             RebuildColumns();
             List<FvRow> list;
             if (isolated) list = IsolatedFamilies();
-            else list = FvGrid.ApplyFilters(families, columns.Where(c => !string.IsNullOrEmpty(c.Key)).ToList(), GlobalSearchBox.Text ?? "");
+            else
+            {
+                // a search or a column filter shows what it found: the types that match are opened out under their families
+                bool finding = !string.IsNullOrEmpty(GlobalSearchBox.Text) || columns.Any(c => !string.IsNullOrEmpty(c.Search) || c.Allowed != null);
+                list = FvGrid.ApplyFilters(families, columns.Where(c => !string.IsNullOrEmpty(c.Key)).ToList(), GlobalSearchBox.Text ?? "", finding ? true : (bool?)null);
+            }
             if (disciplineFilter != null && !isolated) list = list.Where(f => NoCase.Equals(DisciplineOf(f), disciplineFilter)).ToList();
             list = FvGrid.SortFamilies(list, sortKey, sortDir);
             shown = list;
@@ -1124,7 +1143,7 @@ namespace RevoBIM.UI.FamilyViewer
             if (row == null) return "";
             if (row.IsHeading)
                 return row.Head + "\n" + row.Children.Count + (row.Children.Count == 1 ? " family" : " families") + "  -  " + row.Count + " elements\nClick to " +
-                       (row.Open ? "close" : "open");
+                       (row.Open ? "close" : "open") + (row.Kind == FvModel.CategoryRow ? "\nShift + click, or right click, to open every family and type in it" : "");
             if (row.Kind == FvModel.FamilyRow)
                 return row.FamilyName + "\n" + row.Category + "  -  " + row.Children.Count + " types  -  " + row.Count + " elements";
             return row.FamilyName + " : " + row.TypeName + "\nType id " + row.TypeId + "  -  " + row.Count + " elements";
@@ -1151,19 +1170,28 @@ namespace RevoBIM.UI.FamilyViewer
                 catSelected = picked.Count == categories.Count ? null : picked;
                 UpdateCatToggle();
             };
-            foreach (FvCategory entry in categories)
+            // under their disciplines, in the Family Catalogue's order and with its symbols
+            string lastDiscipline = null;
+            int shownCount = 0;
+            foreach (FvCategory entry in categories.OrderBy(c => RevoBIM.Tools.FamilyCatalogue.FcTree.DisciplineRank(CatDiscipline(c))).ThenBy(c => CatDiscipline(c), NoCase).ThenBy(c => c.Name, FvCore.Natural))
             {
                 if (needle.Length > 0 && !FvCore.MatchesSearch(entry.Name, needle)) continue;
+                if (!NoCase.Equals(lastDiscipline ?? "", CatDiscipline(entry)))
+                {
+                    lastDiscipline = CatDiscipline(entry);
+                    list.Items.Add(CategoryListHeading(lastDiscipline, list.Items.Count == 0));
+                }
+                shownCount++;
                 var box = FvGrid.Styled(new CheckBox(), "ThemedCheck");
-                box.Content = entry.Name + "   " + entry.Types;
+                box.Content = CategoryListLine(entry);
                 box.Tag = entry.Id;
                 box.IsChecked = catSelected == null || catSelected.Contains(entry.Id);
-                box.Margin = new Thickness(2);
+                box.Margin = new Thickness(10, 2, 2, 2);
                 box.Checked += toggled;
                 box.Unchecked += toggled;
                 list.Items.Add(box);
             }
-            int total = categories.Count, count = list.Items.Count;
+            int total = categories.Count, count = shownCount;
             E<TextBlock>("CatCount").Text = count == total ? total + " categories in this project" : count + " of " + total + " shown";
         }
 
@@ -1187,6 +1215,7 @@ namespace RevoBIM.UI.FamilyViewer
         private void OnCatToggle()
         {
             var popup = E<Popup>("CatPopup");
+            if (Reopened("CatToggle", "CatPopup")) return;
             popup.IsOpen = E<ToggleButton>("CatToggle").IsChecked == true;
             if (!popup.IsOpen) return;
             catSnapshotAll = catSelected == null;
@@ -1414,7 +1443,7 @@ namespace RevoBIM.UI.FamilyViewer
 
         private void PaintFilterIcons()
         {
-            foreach (var pair in new[] { Tuple.Create("PhaseGlyph", phaseId != 0), Tuple.Create("CatGlyph", catSelected != null) })
+            foreach (var pair in new[] { Tuple.Create("CatGlyph", catSelected != null) })
             {
                 var glyph = E<Path>(pair.Item1);
                 if (glyph != null) glyph.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, pair.Item2 ? "AccentOrange" : "FgMuted");
@@ -1425,7 +1454,14 @@ namespace RevoBIM.UI.FamilyViewer
         {
             var toggle = E<FrameworkElement>("PhaseToggle");
             string name = PhaseName();
-            if (toggle != null) toggle.ToolTip = "Phase - " + (name.Length > 0 ? name : "every phase");
+            if (toggle == null) return;
+            toggle.ToolTip = "Phase - " + (name.Length > 0 ? name : "every phase") + "\nClick to count one phase only";
+            var chip = toggle as ContentControl;
+            if (chip == null) return;
+            chip.Content = "Phase: " + (name.Length > 0 ? name : "every phase");
+            // orange while a phase narrows the count
+            if (phaseId != 0) chip.SetResourceReference(Control.ForegroundProperty, "AccentOrange");
+            else chip.ClearValue(Control.ForegroundProperty);
         }
 
         private void OnPhaseChanged()
@@ -1469,11 +1505,12 @@ namespace RevoBIM.UI.FamilyViewer
                     return;
                 }
                 FvRow under = RowUnder(source);
-                // a heading opens and shuts wherever it is clicked
+                // a heading opens and shuts wherever it is clicked; with Shift, a category opens with every family and type in it
                 if (under != null && under.IsHeading)
                 {
                     args.Handled = true;
-                    ToggleHeading(under);
+                    if (under.Kind == FvModel.CategoryRow && (Keyboard.Modifiers & ModifierKeys.Shift) != 0) OpenWholeCategory(under, true);
+                    else ToggleHeading(under);
                     Rebuild();
                     return;
                 }

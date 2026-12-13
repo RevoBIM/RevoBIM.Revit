@@ -524,6 +524,135 @@ namespace RevoBIM.UI.FamilyViewer
             output.Add("  ui scale: " + FvCore.AsInt(Settings, "ui_scale", 50, 160) + "%, picture size " + FvCore.AsInt(Settings, "preview_size", 16, 256) + " px");
         }
 
+        // ---------------- popups that shut when their button is pressed again
+
+        private readonly Dictionary<string, DateTime> popupClosed = new Dictionary<string, DateTime>();
+
+        /// <summary>
+        /// A popup shuts itself the moment the mouse goes down outside it - its own button included - and the click that
+        /// follows would open it straight back. True (and the button is left unticked) when that is what just happened.
+        /// </summary>
+        private bool Reopened(string toggleName, string popupName)
+        {
+            var toggle = E<ToggleButton>(toggleName);
+            DateTime when;
+            if (toggle == null || toggle.IsChecked != true || !popupClosed.TryGetValue(popupName, out when)) return false;
+            if ((DateTime.UtcNow - when).TotalMilliseconds > 700) return false;
+            toggle.IsChecked = false;
+            return true;
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr window, out NativeRect rect);
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct NativeRect
+        {
+            public int Left, Top, Right, Bottom;
+        }
+
+        /// <summary>
+        /// Opens a popup beside the tool instead of over it, level with its button: to the left when the tool sits in the
+        /// right half of Revit's window, to the right when it sits in the left half. The list stays readable behind it.
+        /// </summary>
+        private void PlaceAway(Popup popup, FrameworkElement button)
+        {
+            try
+            {
+                FrameworkElement edge = Window != null ? (FrameworkElement)Window : body;
+                bool onRight = true;
+                NativeRect revit;
+                if (GetWindowRect(uiapp.MainWindowHandle, out revit) && revit.Right > revit.Left)
+                {
+                    Point topLeft = edge.PointToScreen(new Point(0, 0));
+                    Point bottomRight = edge.PointToScreen(new Point(edge.ActualWidth, edge.ActualHeight));
+                    onRight = (topLeft.X + bottomRight.X) / 2.0 >= (revit.Left + revit.Right) / 2.0;
+                }
+                popup.PlacementTarget = edge;
+                popup.Placement = onRight ? PlacementMode.Left : PlacementMode.Right;
+                popup.HorizontalOffset = onRight ? -4 : 4;
+                popup.VerticalOffset = button != null ? Math.Max(0, button.TranslatePoint(new Point(0, 0), edge).Y) : 0;
+            }
+            catch (Exception error)
+            {
+                FvCore.Log("popup could not be placed beside the tool:\n" + error);
+            }
+        }
+
+        // ---------------- the categories list, under its disciplines
+
+        private static string CatDiscipline(FvCategory category)
+        {
+            return string.IsNullOrEmpty(category.Discipline) ? FcCore.NoDiscipline : category.Discipline;
+        }
+
+        private FrameworkElement CategoryListHeading(string discipline, bool first)
+        {
+            KeyValuePair<string, string> icon = FcIcons.Discipline(discipline);
+            Brush brush = BrushOf(icon.Value) ?? BrushOf("AccentBlue");
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, first ? 2 : 9, 2, 3), IsHitTestVisible = false };
+            FrameworkElement symbol = FcIcons.Flat(icon.Key, brush, 15);
+            symbol.Margin = new Thickness(0, 0, 8, 0);
+            symbol.VerticalAlignment = VerticalAlignment.Center;
+            line.Children.Add(symbol);
+            line.Children.Add(new TextBlock { Text = discipline, FontWeight = FontWeights.Bold, FontSize = 12.5, Foreground = brush, VerticalAlignment = VerticalAlignment.Center });
+            return line;
+        }
+
+        private FrameworkElement CategoryListLine(FvCategory entry)
+        {
+            var line = new StackPanel { Orientation = Orientation.Horizontal };
+            FrameworkElement symbol = FcIcons.Flat(FcIcons.Category(entry.Name), BrushOf("bBlue") ?? BrushOf("AccentBlue"), 14);
+            symbol.Margin = new Thickness(2, 0, 8, 0);
+            symbol.VerticalAlignment = VerticalAlignment.Center;
+            line.Children.Add(symbol);
+            line.Children.Add(new TextBlock { Text = entry.Name, VerticalAlignment = VerticalAlignment.Center });
+            var count = new TextBlock { Text = "   " + entry.Types, VerticalAlignment = VerticalAlignment.Center };
+            count.SetResourceReference(TextBlock.ForegroundProperty, "FgMuted");
+            line.Children.Add(count);
+            return line;
+        }
+
+        // ---------------- a whole category at once
+
+        /// <summary>Opens a category with every family under it showing its types, or folds those types away again.</summary>
+        private void OpenWholeCategory(FvRow category, bool open)
+        {
+            if (category == null || category.Kind != FvModel.CategoryRow) return;
+            foreach (FvRow family in category.Children)
+            {
+                family.Open = open;
+                // the list on screen may be a filtered copy: the family as it was read keeps the same state
+                foreach (FvRow parent in families)
+                    if (parent.FamilyId == family.FamilyId && parent.FamilyName == family.FamilyName && parent.CategoryId == family.CategoryId) parent.Open = open;
+            }
+            if (open && !category.Open) ToggleHeading(category);
+        }
+
+        private void HeadingMenu(FvRow heading)
+        {
+            var menu = FvGrid.Styled(new ContextMenu(), "ThemedContextMenu");
+            Action<string, Action> item = (text, handler) =>
+            {
+                var entry = FvGrid.Styled(new MenuItem(), "ThemedMenuItem");
+                entry.Header = text;
+                entry.Click += (s, a) => Guard(() =>
+                {
+                    handler();
+                    Rebuild();
+                }, text);
+                menu.Items.Add(entry);
+            };
+            item(heading.Open ? "Close " + heading.Head : "Open " + heading.Head, () => ToggleHeading(heading));
+            if (heading.Kind == FvModel.CategoryRow)
+            {
+                item("Expand all of " + heading.Head + " (families and types)", () => OpenWholeCategory(heading, true));
+                item("Fold the types in " + heading.Head, () => OpenWholeCategory(heading, false));
+            }
+            menu.PlacementTarget = TheGrid;
+            menu.IsOpen = true;
+        }
+
         /// <summary>Draws again only the rows given: the grid is not rebuilt, and what is selected stays selected.</summary>
         private void RefreshRows(IEnumerable<FvRow> which)
         {

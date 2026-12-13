@@ -14,7 +14,7 @@ namespace RevoBIM.Tools.FamilyViewer
     public static class FvCore
     {
         /// <summary>The tool's own version: the pyRevit 2.0.2 port.</summary>
-        public const string Version = "2.1.0";
+        public const string Version = "2.2.0";
         public const string ToolName = "Family Viewer";
         /// <summary>The dockable pane's id - fixed, Revit remembers the pane's position against it (the pyRevit pane used the same).</summary>
         /// <summary>
@@ -25,16 +25,16 @@ namespace RevoBIM.Tools.FamilyViewer
         public const string SettingsFile = "family_viewer.txt";
         public const string LogFile = "family_viewer.log";
         public const string ErrorFile = "family_viewer_last_error.txt";
-        public const int SettingsVersion = 2;
+        public const int SettingsVersion = 3;
 
-        private static readonly Dictionary<int, string[]> Migrations = new Dictionary<int, string[]> { { 2, new[] { "theme", "phase_mode" } } };
+        private static readonly Dictionary<int, string[]> Migrations = new Dictionary<int, string[]> { { 2, new[] { "theme", "phase_mode" } }, { 3, new[] { "families_open" } } };
 
         /// <summary>The defaults, in the order the file is written.</summary>
         public static readonly List<KeyValuePair<string, string>> DefaultList = new List<KeyValuePair<string, string>>
         {
             P("settings_version", SettingsVersion.ToString()), P("theme", "follow"),
             P("ui_scale", "100"), P("preview_size", "48"), P("show_previews", "1"), P("preview_on", "family"),
-            P("categories", ""), P("include_system", "0"), P("include_annotation", "0"), P("ignore_nested", "1"), P("families_open", "1"),
+            P("categories", ""), P("include_system", "0"), P("include_annotation", "0"), P("ignore_nested", "1"), P("families_open", "0"),
             P("family_row_shade", ""), P("family_row_size", "14"),
             P("default_scope", "project"), P("default_phase", ""), P("phase_mode", "existing"),
             P("columns", ""),

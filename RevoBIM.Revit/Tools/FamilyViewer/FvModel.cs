@@ -84,6 +84,7 @@ namespace RevoBIM.Tools.FamilyViewer
         public long Id;
         public int Types;
         public bool Annotation;
+        public string Discipline = "";
     }
 
     public sealed class FvPhase
@@ -214,7 +215,7 @@ namespace RevoBIM.Tools.FamilyViewer
                 if (IsAnnotation(cat) && !includeAnnotation) continue;
                 long key = Eid(cat.Id);
                 FvCategory entry;
-                if (!found.TryGetValue(key, out entry)) found[key] = new FvCategory { Name = name, Id = key, Types = 1, Annotation = IsAnnotation(cat) };
+                if (!found.TryGetValue(key, out entry)) found[key] = new FvCategory { Name = name, Id = key, Types = 1, Annotation = IsAnnotation(cat), Discipline = DisciplineOf(cat) };
                 else entry.Types++;
             }
             return found.Values.OrderBy(c => c.Name, FvCore.Natural).ToList();

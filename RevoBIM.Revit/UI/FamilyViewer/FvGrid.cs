@@ -360,8 +360,9 @@ namespace RevoBIM.UI.FamilyViewer
         {
             return new List<FvColumn>
             {
-                new FvColumn(FvModel.KeyCount, "#", "fixed", 0.4, 44.0, 52.0),
                 new FvColumn(FvModel.KeyName, "Family and type", "fixed", 3.0, 180.0, 300.0),
+                // the count is drawn last, at the right of the table, whatever columns are added (FvWindow.RebuildColumns)
+                new FvColumn(FvModel.KeyCount, "Count", "fixed", 0.4, 54.0, 62.0),
                 // no Category column to begin with: the families sit under their category's heading. The green plus adds it.
             };
         }

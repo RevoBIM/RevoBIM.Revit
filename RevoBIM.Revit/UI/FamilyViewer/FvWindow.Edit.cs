@@ -496,6 +496,8 @@ namespace RevoBIM.UI.FamilyViewer
             {
                 var button = E<UIElement>("GroupBtn");
                 button.IsEnabled = can;
+                // only there once the elements are shown: a button that can never be pressed is not shown at all
+                button.Visibility = showingInstances ? Visibility.Visible : Visibility.Collapsed;
                 E<Path>("GroupGlyph").SetResourceReference(System.Windows.Shapes.Shape.FillProperty, can && grouping ? "AccentBlue" : "FgMuted");
                 string tip;
                 if (!showingInstances) tip = "Show the elements first, then group them";
@@ -961,6 +963,12 @@ namespace RevoBIM.UI.FamilyViewer
                 var source = args.OriginalSource as DependencyObject;
                 FvRow row = RowUnder(source);
                 FvColumn column = ColumnUnder(source);
+                if (row != null && row.IsHeading)
+                {
+                    HeadingMenu(row);
+                    args.Handled = true;
+                    return;
+                }
                 if (row == null || column == null) return;
                 var menu = FvGrid.Styled(new ContextMenu(), "ThemedContextMenu");
                 Action<string, bool, Action> item = (text, enabled, handler) =>
@@ -1009,42 +1017,34 @@ namespace RevoBIM.UI.FamilyViewer
 
         // ---------------- fold
 
-        /// <summary>One button that flips, rather than two that are each wrong half the time.</summary>
+        /// <summary>Expand all: every category, every family and its types.</summary>
         private void OnFold()
         {
-            bool opening = !MostlyOpen();
-            if (categoriesShown > 1)
-            {
-                // open: every category and every family under it. Shut: back to the list of categories.
-                SetAllCategories(opening);
-                bool familiesOpen = opening || FvCore.AsBool(Settings, "families_open");
-                foreach (FvRow parent in families) parent.Open = familiesOpen;
-            }
-            else foreach (FvRow parent in families) parent.Open = opening;
+            SetAllCategories(true);
+            foreach (FvRow parent in families) parent.Open = true;
             Rebuild();
-            PaintFold();
+            SetStatus("Everything is open. Collapse folds the types away; press it again to close the categories.");
         }
 
-        private bool MostlyOpen()
+        /// <summary>Collapse in two steps: the types under the families first, then the categories.</summary>
+        private void OnCollapse()
         {
-            if (families.Count == 0) return false;
-            if (categoriesShown > 1) return catsOpen;
-            return families.Count(p => p.Open) * 2 >= families.Count;
+            if (shown.Any(p => p.Open) || families.Any(p => p.Open))
+            {
+                foreach (FvRow parent in families) parent.Open = false;
+                foreach (FvRow parent in shown) parent.Open = false;
+                // an Expand all is taken back to the categories each opened by hand
+                Rebuild();
+                SetStatus("Types folded away. Press Collapse again to close the categories.");
+                return;
+            }
+            SetAllCategories(false);
+            Rebuild();
+            SetStatus("Categories closed.");
         }
 
         private void PaintFold()
         {
-            bool opening = !MostlyOpen();
-            try
-            {
-                E<FrameworkElement>("FoldBtn").ToolTip = categoriesShown > 1
-                    ? (opening ? "Open every category" : "Close every category")
-                    : (opening ? "Expand all" : "Collapse all");
-                E<Path>("FoldGlyph").Data = Geometry.Parse(opening ? FoldOpen : FoldShut);
-            }
-            catch (Exception)
-            {
-            }
         }
 
         // ---------------- quick batch rename on the toolbar
@@ -1112,7 +1112,9 @@ namespace RevoBIM.UI.FamilyViewer
 
         private void OnRenameToggle()
         {
+            if (Reopened("RenameToggle", "RenamePopup")) return;
             bool opening = E<ToggleButton>("RenameToggle").IsChecked == true;
+            if (opening) PlaceAway(E<Popup>("RenamePopup"), E<FrameworkElement>("RenameToggle"));
             E<Popup>("RenamePopup").IsOpen = opening;
             if (!opening) return;
             QuickPreview();
