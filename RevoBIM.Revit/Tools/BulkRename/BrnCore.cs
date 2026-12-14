@@ -127,7 +127,7 @@ namespace RevoBIM.Tools.BulkRename
         public const string DebugName = "bulk_rename_debug.txt";
         public const string ErrorName = "bulk_rename_last_error.txt";
         public const int SettingsVersion = 1;
-        public const string Version = "1.2.0";
+        public const string Version = "1.3.0";
 
         public static readonly Field[] Fields = { Field.Name, Field.Number };
         public static readonly string[] ParamKeys = { "sheet_param_1", "sheet_param_2", "sheet_param_3" };

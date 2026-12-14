@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using RevoBIM.Helpers;
 using RevoBIM.Tools.BulkRename;
 
 namespace RevoBIM.UI.BulkRename
@@ -34,10 +36,22 @@ namespace RevoBIM.UI.BulkRename
                 }
                 stage = "reading the selection";
                 Document doc = uidoc.Document;
+                var ids = new List<ElementId>(uidoc.Selection.GetElementIds());
+                // Families picked in the Project Browser never reach Revit's selection: they come from the journal.
+                string browserNote;
+                BrowserPick pick = BrowserJournal.Read(uiapp.Application);
+                List<ElementId> families = BrnRevit.BrowserFamilies(doc, ids, pick, out browserNote);
+                log.Write(pick.Info);
+                foreach (string path in pick.Paths.Take(12)) log.Write("  browser path: " + path);
+                if (pick.Paths.Count > 12) log.Write("  ... " + (pick.Paths.Count - 12) + " more");
+                log.Write("browser families: " + browserNote);
+                foreach (ElementId id in families)
+                {
+                    if (!ids.Contains(id)) ids.Add(id);
+                }
                 int leftOut, typesDropped;
                 string seen;
-                List<Row> rows = BrnRevit.ReadSelection(doc, uidoc.Selection.GetElementIds(), out leftOut,
-                                                        out typesDropped, out seen);
+                List<Row> rows = BrnRevit.ReadSelection(doc, ids, out leftOut, out typesDropped, out seen);
                 log.Write("selected " + rows.Count + ", left out " + leftOut + ", types dropped for families " +
                           typesDropped + " (Revit gave: " + seen + ")");
                 if (rows.Count == 0)

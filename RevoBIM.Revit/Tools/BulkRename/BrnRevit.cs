@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using RevoBIM.Helpers;
 
 namespace RevoBIM.Tools.BulkRename
 {
@@ -129,6 +130,84 @@ namespace RevoBIM.Tools.BulkRename
                 return new Row(element.Id, key, "Type", ReadName(element), nameScope: TypeScope(element));
             }
             return null;
+        }
+
+        /// <summary>
+        /// The families picked in the Project Browser. Revit never puts a family node in Selection.GetElementIds, so
+        /// they come from the journal's browser pick (Helpers\BrowserJournal), a path like
+        /// &gt;&gt;Families&gt;&gt;Category&gt;&gt;Family&gt;&gt;. The pick is only used while it is still the selection: not when a
+        /// view click or Esc came after it, and not when Revit's selection holds something the pick does not name
+        /// (an element picked in a view, or browser items picked since). note says which, for the debug log.
+        /// </summary>
+        public static List<ElementId> BrowserFamilies(Document doc, ICollection<ElementId> selected, BrowserPick pick,
+                                                      out string note)
+        {
+            var found = new List<ElementId>();
+            List<string> paths = pick == null ? null : pick.Paths;
+            bool cleared = pick != null && pick.Cleared;
+            if (paths == null || paths.Count == 0)
+            {
+                note = "no browser pick";
+                return found;
+            }
+            var picked = paths.Select(BrowserJournal.PathParts).Where(p => p.Count > 0).ToList();
+            if (!picked.Any(p => p.Count == 3))
+            {
+                note = "browser pick holds no family";
+                return found;
+            }
+            if (cleared)
+            {
+                note = "browser pick cleared since (view click or Esc)";
+                return found;
+            }
+            var lastParts = picked.Select(p => p[p.Count - 1]).ToList();
+            foreach (ElementId id in selected)
+            {
+                Element element = doc.GetElement(id);
+                if (MakeRow(element) == null)
+                {
+                    note = "selection holds " + (element == null ? "an unknown element" : element.GetType().Name) +
+                           ", so the browser pick is old";
+                    return found;
+                }
+                string name = ReadName(element);
+                if (!lastParts.Any(p => p.IndexOf(name, StringComparison.Ordinal) >= 0))
+                {
+                    note = "selection holds '" + name + "', which the browser pick does not name, so the pick is old";
+                    return found;
+                }
+            }
+            var byKey = new Dictionary<string, ElementId>(StringComparer.Ordinal);
+            using (var collector = new FilteredElementCollector(doc).OfClass(typeof(Family)))
+            {
+                foreach (Element element in collector)
+                {
+                    var family = element as Family;
+                    if (family == null) continue;
+                    string category = "";
+                    try
+                    {
+                        category = family.FamilyCategory != null ? family.FamilyCategory.Name : "";
+                    }
+                    catch (Exception)
+                    {
+                    }
+                    byKey[category + "\n" + ReadName(family)] = family.Id;
+                }
+            }
+            int unmatched = 0;
+            foreach (List<string> parts in picked.Where(p => p.Count == 3))
+            {
+                ElementId id;
+                if (byKey.TryGetValue(parts[1] + "\n" + parts[2], out id))
+                {
+                    if (!found.Contains(id)) found.Add(id);
+                }
+                else unmatched++;
+            }
+            note = found.Count + " family(ies) from the browser pick" + (unmatched > 0 ? ", " + unmatched + " path(s) matched no family" : "");
+            return found;
         }
 
         /// <summary>

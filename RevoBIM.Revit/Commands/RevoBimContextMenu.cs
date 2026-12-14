@@ -7,6 +7,7 @@ using System.Text;
 using Autodesk.Revit.ApplicationServices;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using RevoBIM.Helpers;
 using RevoBIM.Tools.BulkRename;
 
 namespace RevoBIM.Commands
@@ -108,7 +109,8 @@ namespace RevoBIM.Commands
                 if (uidoc == null) return scan;
                 Document doc = uidoc.Document;
                 int looked = 0;
-                foreach (ElementId id in uidoc.Selection.GetElementIds())
+                var ids = new List<ElementId>(uidoc.Selection.GetElementIds());
+                foreach (ElementId id in ids)
                 {
                     if (++looked > SelectionLook) break;
                     Element element = doc.GetElement(id);
@@ -116,6 +118,24 @@ namespace RevoBIM.Commands
                     else if (element is View view && !view.IsTemplate) scan.Views++;
                     if (element is ViewSheet || element is Viewport || (element is ViewPlan plan && !plan.IsTemplate)) scan.Plans++;
                     if (BrnRevit.MakeRow(element) != null) scan.Renamable++;
+                }
+                // Families picked in the Project Browser never reach Revit's selection: look at the journal's last
+                // browser pick (its last megabyte only, this runs on every right click). A right click on a family
+                // that was not selected is written to the journal only after this menu is built, so a right click
+                // in the Project Browser with nothing else selected offers Bulk Rename too: by the time the entry is
+                // clicked the pick is in the journal, and the command says so if it finds nothing.
+                if (scan.Renamable == ids.Count && ids.Count <= SelectionLook)
+                {
+                    string note;
+                    BrowserPick pick = BrowserJournal.Read(app.Application, 1L << 20);
+                    int families = BrnRevit.BrowserFamilies(doc, ids, pick, out note).Count;
+                    scan.Renamable += families;
+                    if (scan.Renamable == 0 && pick.InBrowser)
+                    {
+                        scan.Renamable = 1;
+                        note += "; right click in the Project Browser, Bulk Rename offered";
+                    }
+                    if (families > 0 || pick.InBrowser) Log("browser pick: " + note);
                 }
                 return scan;
             }

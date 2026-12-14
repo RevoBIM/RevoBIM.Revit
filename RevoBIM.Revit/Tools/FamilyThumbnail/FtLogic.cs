@@ -254,59 +254,17 @@ namespace RevoBIM.Tools.FamilyThumbnail
 
         // ---- Project Browser selection, read from Revit's journal --------------------------------------
         //
-        // Revit's API cannot report what is picked in the Project Browser, but the browser writes each pick to the journal as
-        //   Jrn.Browser "SelChange" _ , ">>Families>>Category>>Family>>Type>>"
-        // A shift or ctrl pick writes "SelChangeMultiple" (first item) followed at once by one "SelChange" for each further
-        // item. A single click is a lone "SelChange".
-
-        private const double JournalBurstGap = 0.3; // seconds between lines of one multiple pick
-
-        private static readonly Regex JournalLine = new Regex(
-            "^\\s*'[A-Z] \\d\\d-\\w{3}-\\d{4} (\\d\\d):(\\d\\d):(\\d\\d)\\.(\\d{3});"
-            + "|Jrn\\.Browser\\s+\"(SelChangeMultiple|SelChange)\"\\s*_\\s*\\r?\\n\\s*,\\s*\"((?:[^\"]|\"\")*)\"",
-            RegexOptions.Multiline | RegexOptions.Compiled);
+        // The journal reading itself is in Helpers\BrowserJournal.cs (shared with Bulk Rename).
 
         /// <summary>The Project Browser selection the journal text ends with (can be empty), and its last line's time as seconds of day (-1 when unknown).</summary>
         public static List<string> BrowserSelectionFromJournal(string text, out double lastTime)
         {
-            double now = -1;
-            var current = new List<string>();
-            lastTime = -1;
-            bool burst = false;
-            foreach (Match match in JournalLine.Matches(text ?? ""))
-            {
-                if (!match.Groups[5].Success && match.Groups[1].Success)
-                {
-                    now = int.Parse(match.Groups[1].Value) * 3600 + int.Parse(match.Groups[2].Value) * 60
-                          + int.Parse(match.Groups[3].Value) + int.Parse(match.Groups[4].Value) / 1000.0;
-                    continue;
-                }
-                if (!match.Groups[6].Success) continue;
-                string kind = match.Groups[5].Value;
-                string path = match.Groups[6].Value.Replace("\"\"", "\"");
-                bool joined = burst && lastTime >= 0 && now >= 0 && now - lastTime >= 0 && now - lastTime <= JournalBurstGap;
-                if (kind == "SelChangeMultiple")
-                {
-                    current = new List<string> { path };
-                    burst = true;
-                }
-                else if (joined) current.Add(path);
-                else
-                {
-                    current = new List<string> { path };
-                    burst = false;
-                }
-                lastTime = now;
-            }
-            return current;
+            return RevoBIM.Helpers.BrowserJournal.FromJournal(text, out lastTime);
         }
 
         public static List<string> PathParts(string path)
         {
-            var parts = new List<string>();
-            foreach (string part in (path ?? "").Split(new[] { ">>" }, StringSplitOptions.None))
-                if (part.Trim().Length > 0) parts.Add(part);
-            return parts;
+            return RevoBIM.Helpers.BrowserJournal.PathParts(path);
         }
 
         /// <summary>
