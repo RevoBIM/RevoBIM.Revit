@@ -68,6 +68,12 @@ namespace RevoBIM.UI.FamilyViewer
         private readonly Dictionary<long, ImageSource> previews = new Dictionary<long, ImageSource>();
         private List<long> previewQueue = new List<long>();
         private bool previewBusy;
+        /// <summary>How many times Revit gave no picture for a type: asked again twice before the row is left without one.</summary>
+        private readonly Dictionary<long, int> previewMisses = new Dictionary<long, int>();
+        private const int PreviewTries = 3;
+        /// <summary>Types waiting to be asked for again, and when: Revit is given a moment to draw a picture it did not have.</summary>
+        private readonly List<long> previewRetry = new List<long>();
+        private DateTime previewRetryAt;
         /// <summary>Staged edits: (kind, element id, column key) to the typed value. Nothing is written until Apply.</summary>
         private Dictionary<string, string> pending = new Dictionary<string, string>();
         private Dictionary<string, string> stagedFrom = new Dictionary<string, string>();
@@ -532,7 +538,7 @@ namespace RevoBIM.UI.FamilyViewer
             MarkRefresh(false);
             bool opened = FvCore.AsBool(Settings, "families_open");
             foreach (FvRow parent in families) parent.Open = opened;
-            previews.Clear();
+            previews.Clear(); previewMisses.Clear(); previewRetry.Clear();
             instanceRows.Clear();
             loading = false;
             FvCore.Log("read: scope " + scope + ", " + result.TypesFound + " types, " + result.InstancesSeen + " elements offered, " + result.InScopeSeen +
@@ -1005,15 +1011,27 @@ namespace RevoBIM.UI.FamilyViewer
             previewQueue = wanted;
             // the timer only runs while there is something to fetch
             if (wanted.Count > 0) previewTimer.Start();
-            else if (!previewBusy) previewTimer.Stop();
+            else if (!previewBusy && previewRetry.Count == 0) previewTimer.Stop();
         }
 
         private void PreviewTick()
         {
+            if (!Closed && previewQueue.Count == 0 && previewRetry.Count > 0)
+            {
+                if (DateTime.Now < previewRetryAt) return;   // the timer keeps running until they are due
+                previewQueue.AddRange(previewRetry.Where(id => !previews.ContainsKey(id)));
+                previewRetry.Clear();
+            }
             if (Closed || previewQueue.Count == 0)
             {
                 if (!previewBusy) previewTimer.Stop();
                 return;
+            }
+            // a batch Revit never answered (it was closed over, or a command swallowed it) must not stop every later picture
+            if (previewBusy && (DateTime.Now - previewStarted).TotalSeconds > 30)
+            {
+                previewBusy = false;
+                FvCore.Log("a picture batch was not answered in 30 s: carrying on with the next");
             }
             if (previewBusy || busy) return;
             List<long> batch = previewQueue.Take(FvHandler.PreviewBatch).ToList();
@@ -1022,30 +1040,69 @@ namespace RevoBIM.UI.FamilyViewer
             previewStarted = DateTime.Now;
             int size = FvCore.AsInt(Settings, "preview_size", 16, 256);
             if (previews.Count == 0 || size < previewsAt || previewsAt == 0) previewsAt = size;
-            Raise(new FvJob
+            bool taken = handler.Submit(new FvJob
             {
                 Kind = "preview", Ids = batch, Size = size,
+                // on the last ask, another type of the same family may stand in for a type Revit has no picture of
+                LastTry = batch.Any(id => previewMisses.ContainsKey(id) && previewMisses[id] >= PreviewTries - 1),
                 Done = o => OnPreviewsDone((Dictionary<long, System.Windows.Media.Imaging.BitmapImage>)o),
                 Failed = t =>
                 {
                     previewBusy = false;
-                    FvCore.Log("previews failed:\n" + t);
+                    FvCore.Log("previews failed, asked for again:\n" + t);
+                    AskAgain(batch);
                 },
             });
+            if (!taken)
+            {
+                // Revit is in the middle of something: the batch goes back to the front and the next tick tries again
+                previewBusy = false;
+                previewQueue.InsertRange(0, batch);
+            }
+        }
+
+        /// <summary>Pictures Revit did not give are asked for again, up to PreviewTries times each; after that the row stays without one.</summary>
+        private void AskAgain(IEnumerable<long> ids)
+        {
+            bool any = false;
+            foreach (long id in ids)
+            {
+                int misses;
+                previewMisses.TryGetValue(id, out misses);
+                previewMisses[id] = ++misses;
+                if (misses >= PreviewTries)
+                {
+                    previews[id] = null;
+                    continue;
+                }
+                if (!previewRetry.Contains(id)) previewRetry.Add(id);
+                any = true;
+            }
+            if (!any) return;
+            previewRetryAt = DateTime.Now.AddMilliseconds(1500);
+            previewTimer.Start();
         }
 
         private void OnPreviewsDone(Dictionary<long, System.Windows.Media.Imaging.BitmapImage> made)
         {
             previewBusy = false;
             if (Closed) return;
-            foreach (var pair in made) previews[pair.Key] = pair.Value;
+            var missed = new List<long>();
+            foreach (var pair in made)
+            {
+                if (pair.Value != null) previews[pair.Key] = pair.Value;
+                else missed.Add(pair.Key);
+            }
+            if (missed.Count > 0) AskAgain(missed);
             previewMs = (long)(DateTime.Now - previewStarted).TotalMilliseconds;
             previewBatches++;
             FvCore.Trace("pictures: " + made.Count + " made in " + previewMs + " ms, " + previewQueue.Count + " waiting");
             // only the rows whose picture arrived are drawn again: redrawing the whole grid for every batch of ten made scrolling stutter
             try
             {
-                RefreshRows(rows.Where(r => PreviewEdge(r) > 0 && made.ContainsKey(PreviewId(r))).ToList());
+                // every picture on screen is read again from the cache, not only the rows of this batch: it is a few dozen
+                // images, and a row that missed an earlier redraw is put right by the next one
+                FvGrid.RefreshPictures(TheGrid);
             }
             catch (Exception error)
             {
@@ -1111,6 +1168,10 @@ namespace RevoBIM.UI.FamilyViewer
             try
             {
                 var row = args.Row.Item as FvRow;
+                // a container handed the row it last showed keeps its old (blank) picture: read it again, now and once its cells are built
+                DataGridRow container = args.Row;
+                FvGrid.RefreshPictures(container);
+                container.Dispatcher.BeginInvoke(new Action(() => FvGrid.RefreshPictures(container)), DispatcherPriority.Loaded);
                 if (row != null && row.Kind == FvModel.FamilyRow) args.Row.Background = FamilyHasImport(row) ? BrushOf("ImportRowBg") : FamilyRowBrush();
                 else if (row != null && row.Kind == FvModel.DisciplineRow) args.Row.Background = BrushOf("BarBg");
                 else if (row != null && row.Kind == FvModel.CategoryRow) args.Row.Background = BrushOf("CardBg");

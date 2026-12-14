@@ -41,6 +41,8 @@ namespace RevoBIM.Tools.FamilyViewer
         public List<FvEdit> Edits = new List<FvEdit>();
         public Action<object> Done;
         public Action<string> Failed;
+        /// <summary>Preview jobs: the last ask for these types, so a sibling type's picture is accepted.</summary>
+        public bool LastTry;
     }
 
     public sealed class FvApplyResult
@@ -572,9 +574,34 @@ namespace RevoBIM.Tools.FamilyViewer
                 catch (Exception)
                 {
                 }
-                made[typeId] = element == null ? null : PreviewBitmap(element, job.Size);
+                BitmapImage image = element == null ? null : PreviewBitmap(element, job.Size);
+                if (image == null && element != null && job.LastTry) image = SiblingPreview(doc, element, job.Size);
+                made[typeId] = image;
             }
             return made;
+        }
+
+        /// <summary>Where Revit has no picture for a type, one of the family's other types stands in for it (the first few are tried).</summary>
+        private static BitmapImage SiblingPreview(Document doc, ElementType element, int size)
+        {
+            try
+            {
+                var symbol = element as FamilySymbol;
+                if (symbol == null || symbol.Family == null) return null;
+                int tried = 0;
+                foreach (ElementId id in symbol.Family.GetFamilySymbolIds())
+                {
+                    if (id == element.Id) continue;
+                    if (++tried > 5) break;
+                    var other = doc.GetElement(id) as ElementType;
+                    BitmapImage image = other == null ? null : PreviewBitmap(other, size);
+                    if (image != null) return image;
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return null;
         }
 
         private Dictionary<string, object> Select(UIApplication uiapp, FvJob job)

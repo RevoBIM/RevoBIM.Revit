@@ -1566,7 +1566,7 @@ namespace RevoBIM.UI.FamilyViewer
             catch (Exception)
             {
             }
-            previews.Clear();
+            previews.Clear(); previewMisses.Clear(); previewRetry.Clear();
             RequestLists();
         }
 

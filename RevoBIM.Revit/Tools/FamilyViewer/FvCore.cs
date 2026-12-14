@@ -14,7 +14,7 @@ namespace RevoBIM.Tools.FamilyViewer
     public static class FvCore
     {
         /// <summary>The tool's own version: the pyRevit 2.0.2 port.</summary>
-        public const string Version = "2.3.1";
+        public const string Version = "2.3.2";
         public const string ToolName = "Family Viewer";
         /// <summary>The dockable pane's id - fixed, Revit remembers the pane's position against it (the pyRevit pane used the same).</summary>
         /// <summary>

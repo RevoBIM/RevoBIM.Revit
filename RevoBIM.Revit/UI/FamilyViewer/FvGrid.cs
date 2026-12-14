@@ -387,6 +387,38 @@ namespace RevoBIM.UI.FamilyViewer
             }
         }
 
+        /// <summary>
+        /// Reads every family picture under <paramref name="root"/> again from the owner's cache, and returns how many it
+        /// found. A picture is bound to its row, and the row does not change when its picture arrives; worse, a row container
+        /// that scrolled away and is handed the same row again keeps what it last drew (a blank). So the pictures are
+        /// re-read after every batch and every time a row container is put to use.
+        /// </summary>
+        public static int RefreshPictures(DependencyObject root)
+        {
+            int found = 0;
+            if (root == null) return found;
+            var pending = new Stack<DependencyObject>();
+            pending.Push(root);
+            while (pending.Count > 0)
+            {
+                DependencyObject node = pending.Pop();
+                var image = node as Image;
+                if (image != null)
+                {
+                    if (image.Tag as string == "image")
+                    {
+                        BindingExpression source = image.GetBindingExpression(Image.SourceProperty);
+                        if (source != null) source.UpdateTarget();
+                        found++;
+                    }
+                    continue;
+                }
+                int count = VisualTreeHelper.GetChildrenCount(node);
+                for (int i = 0; i < count; i++) pending.Push(VisualTreeHelper.GetChild(node, i));
+            }
+            return found;
+        }
+
         public static List<FvColumn> BaseColumns()
         {
             return new List<FvColumn>

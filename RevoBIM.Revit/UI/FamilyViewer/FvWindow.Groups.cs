@@ -345,7 +345,7 @@ namespace RevoBIM.UI.FamilyViewer
                     PaintImagesToggle();
                 }
                 // pictures made smaller than this are made again; the rest are only drawn at the new size
-                if (next > previewsAt) previews.Clear();
+                if (next > previewsAt) previews.Clear(); previewMisses.Clear(); previewRetry.Clear();
                 RefreshCells();
                 QueuePreviews();
                 SetStatus("Picture size " + next + " px  (Ctrl + mouse wheel over a picture)");
@@ -522,7 +522,8 @@ namespace RevoBIM.UI.FamilyViewer
             output.Add("  debug switch: " + (FvCore.AsBool(Settings, "debug") ? "on" : "off"));
             output.Add("  last read in Revit: " + readMs + " ms");
             output.Add("  last list build: " + rebuildMs + " ms");
-            output.Add("  picture batches: " + previewBatches + ", last " + previewMs + " ms, " + previews.Count + " made, " + previewQueue.Count + " waiting, made at " + previewsAt + " px");
+            output.Add("  picture batches: " + previewBatches + ", last " + previewMs + " ms, " + previews.Count + " made, " + (previewQueue.Count + previewRetry.Count) + " waiting, made at " + previewsAt + " px, " +
+                       previews.Count(p => p.Value == null) + " Revit gave no picture for, " + previewMisses.Count + " asked for more than once");
             output.Add("  discipline shown: " + (disciplineFilter ?? "all"));
             output.Add("  disciplines read: " + string.Join(", ", Disciplines().Select(d => d.Key + " " + d.Value)));
             output.Add("  categories on screen: " + categoriesShown + (catsOpen ? " (expanded)" : "") + ", " + catFlipped.Count + " flipped by hand, " + headShut.Count + " disciplines shut");
