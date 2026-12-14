@@ -144,7 +144,7 @@ namespace RevoBIM.Tools.ClickToRvt
         public string Kind = "auto";
         public Dictionary<string, string> Types = new Dictionary<string, string>();
         public string PipeSystem = "", DuctSystem = "", Level = "";
-        public bool Follow, AutoPlace, Continuous, Square;
+        public bool Follow, AutoPlace, Continuous, Square, Connect;
         public double Insulation;
         public List<string> Enabled;
         public bool Told;
@@ -172,6 +172,8 @@ namespace RevoBIM.Tools.ClickToRvt
         public Catalogue Cat;
         public int? Placed;
         public List<ElementId> Ids = new List<ElementId>();
+        /// <summary>What the placed run was joined to (elbow, tee, ...) and what was refused.</summary>
+        public List<string> Notes = new List<string>();
         public int Npts;
         public string Error;
         public bool Retry;
@@ -658,6 +660,7 @@ namespace RevoBIM.Tools.ClickToRvt
                 { "column_w_params", "b,Width,BGL_Width,w" }, { "column_d_params", "h,Depth,BGL_Depth,d" },
                 { "beam_w_params", "b,Width,BGL_Width,w" }, { "beam_d_params", "h,Depth,BGL_Depth,d" },
                 { "kind", "auto" }, { "pipe_system", "" }, { "duct_system", "" }, { "level", "" }, { "insulation_mm", "0" },
+                { "connect", "1" }, { "connect_reach_mm", "300" }, { "connect_square_deg", "5" },
                 { "follow", "0" }, { "square", "1" }, { "majority", "1" }, { "auto_place", "1" }, { "continuous", "1" }, { "debug", "1" },
             };
             foreach (string[] k in Kinds) d["type_" + k[0]] = "";
@@ -671,6 +674,7 @@ namespace RevoBIM.Tools.ClickToRvt
             { "trace_max_m", new[] { 0.5, 100.0 } }, { "slab_cell_mm", new[] { 50.0, 500.0 } }, { "wall_fallback_mm", new[] { 25.0, 1000.0 } },
             { "snap_axis_deg", new[] { 0.0, 15.0 } }, { "conduit_max_mm", new[] { 10.0, 200.0 } }, { "insulation_mm", new[] { 0.0, 200.0 } },
             { "wall_match_mm", new[] { 0.0, 200.0 } }, { "wall_round_mm", new[] { 1.0, 100.0 } },
+            { "connect_reach_mm", new[] { 10.0, 2000.0 } }, { "connect_square_deg", new[] { 0.0, 15.0 } },
         };
 
         public static readonly Dictionary<string, string[]> Choices = new Dictionary<string, string[]>
@@ -678,6 +682,7 @@ namespace RevoBIM.Tools.ClickToRvt
             { "theme", new[] { "follow", "dark", "light" } }, { "floor_outline", new[] { "traced", "rectangle" } },
             { "wall_height", new[] { "cloud", "levels" } }, { "plan_depth", new[] { "cut", "top", "all" } },
             { "kind", new[] { "auto" }.Concat(Kinds.Select(k => k[0])).ToArray() },
+            { "connect", new[] { "0", "1" } },
             { "follow", new[] { "0", "1" } }, { "square", new[] { "0", "1" } }, { "wall_make_type", new[] { "0", "1" } },
             { "majority", new[] { "0", "1" } }, { "auto_place", new[] { "0", "1" } }, { "continuous", new[] { "0", "1" } },
             { "debug", new[] { "0", "1" } },

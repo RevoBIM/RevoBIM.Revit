@@ -15,7 +15,7 @@ namespace RevoBIM.Tools.ClickToRvt
     public static class C2rJobs
     {
         /// <summary>Warnings deleted; errors recorded so the status line can name them.</summary>
-        private sealed class Swallow : IFailuresPreprocessor
+        internal sealed class Swallow : IFailuresPreprocessor
         {
             public readonly List<string> Errors = new List<string>();
 
@@ -67,7 +67,47 @@ namespace RevoBIM.Tools.ClickToRvt
         }
 
         /// <summary>One undoable transaction: remove replace (a swap), create the candidate. Returns the ids that exist afterwards.</summary>
-        public static List<ElementId> Place(Document doc, Candidate cand, Rec rec, Catalogue cat, Opts opts, C2rSettings st, Action<string> log, IEnumerable<ElementId> replace = null)
+        public static List<ElementId> Place(Document doc, Candidate cand, Rec rec, Catalogue cat, Opts opts, C2rSettings st, Action<string> log, IEnumerable<ElementId> replace = null, List<string> notes = null)
+        {
+            // the placement and the joins to the runs already there are one undo step
+            using (var tg = new TransactionGroup(doc, "RevoBIM Click to RVT Element"))
+            {
+                tg.Start();
+                try
+                {
+                    List<ElementId> ids = PlaceOnly(doc, cand, rec, cat, opts, st, log, replace);
+                    if (opts.Connect && C2rConnect.IsRunKind(cand.Kind))
+                    {
+                        try
+                        {
+                            C2rConnect.Outcome joined = C2rConnect.Run(doc, ids, st, log);
+                            ids.AddRange(joined.Added);
+                            if (notes != null) notes.AddRange(joined.Notes);
+                        }
+                        catch (Exception ex)
+                        {
+                            log("connect failed: " + ex);
+                        }
+                        ids = Alive(doc, ids);
+                    }
+                    tg.Assimilate();
+                    return ids;
+                }
+                catch (Exception)
+                {
+                    try
+                    {
+                        if (tg.HasStarted() && !tg.HasEnded()) tg.RollBack();
+                    }
+                    catch (Exception)
+                    {
+                    }
+                    throw;
+                }
+            }
+        }
+
+        private static List<ElementId> PlaceOnly(Document doc, Candidate cand, Rec rec, Catalogue cat, Opts opts, C2rSettings st, Action<string> log, IEnumerable<ElementId> replace)
         {
             var sw = new Swallow();
             List<ElementId> ids;
@@ -212,7 +252,7 @@ namespace RevoBIM.Tools.ClickToRvt
             {
                 try
                 {
-                    res.Ids = Place(doc, cands[0], cands[0].Rec, cat, opts, st, log);
+                    res.Ids = Place(doc, cands[0], cands[0].Rec, cat, opts, st, log, null, res.Notes);
                     res.Placed = 0;
                 }
                 catch (Exception ex)
@@ -229,8 +269,42 @@ namespace RevoBIM.Tools.ClickToRvt
         {
             Document doc = uiapp.ActiveUIDocument.Document;
             Candidate cand = last.Cands[index];
-            List<ElementId> ids = Place(doc, cand, cand.Rec, last.Cat, opts, st, log, last.Ids);
-            return new RunResult { Ids = ids, Placed = index };
+            var notes = new List<string>();
+            List<ElementId> ids = Place(doc, cand, cand.Rec, last.Cat, opts, st, log, last.Ids, notes);
+            return new RunResult { Ids = ids, Placed = index, Notes = notes };
+        }
+
+        /// <summary>Join the open ends of the runs selected in Revit to the runs near them: one undo step.</summary>
+        public static C2rConnect.Outcome ConnectJob(UIApplication uiapp, C2rSettings st, Action<string> log)
+        {
+            UIDocument uidoc = uiapp.ActiveUIDocument;
+            if (uidoc == null) throw new InvalidOperationException("No model is open");
+            Document doc = uidoc.Document;
+            List<ElementId> runs = uidoc.Selection.GetElementIds().Where(i => C2rConnect.IsRun(doc.GetElement(i))).ToList();
+            if (runs.Count == 0) throw new InvalidOperationException("Select the pipes, ducts, trays or conduits to connect in Revit first");
+            log("connect selected: " + runs.Count + " runs");
+            using (var tg = new TransactionGroup(doc, "RevoBIM Click to RVT Element - connect runs"))
+            {
+                tg.Start();
+                try
+                {
+                    C2rConnect.Outcome output = C2rConnect.Run(doc, runs, st, log);
+                    if (output.Made > 0) tg.Assimilate();
+                    else tg.RollBack();
+                    return output;
+                }
+                catch (Exception)
+                {
+                    try
+                    {
+                        if (tg.HasStarted() && !tg.HasEnded()) tg.RollBack();
+                    }
+                    catch (Exception)
+                    {
+                    }
+                    throw;
+                }
+            }
         }
 
         public static int SelectJob(UIApplication uiapp, IEnumerable<ElementId> ids)

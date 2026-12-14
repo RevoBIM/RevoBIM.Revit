@@ -38,7 +38,7 @@ namespace RevoBIM.UI.ClickToRvt
     public static class C2rUi
     {
         /// <summary>Tool version (pyRevit 2.1.0; 2.1.1 is the C# port).</summary>
-        public const string Version = "2.1.1";
+        public const string Version = "2.2.0";
         private const string LayoutPrefix = "RevoBIM.UI.ClickToRvt.Layouts.";
 
         public static string SettingsPath => System.IO.Path.Combine(RevoBuild.DataDir(), "click_to_rvt.txt");
@@ -426,6 +426,7 @@ namespace RevoBIM.UI.ClickToRvt
             N<Button>("ThemeBtn").Click += (s, a) => OnTheme();
             N<Button>("BoxBtn").Click += (s, a) => StartBox();
             N<Button>("StopBtn").Click += (s, a) => OnStop();
+            N<Button>("ConnectBtn").Click += (s, a) => OnConnect();
             N<Button>("SelectBtn").Click += (s, a) => OnSelect();
             N<Button>("DeleteBtn").Click += (s, a) => OnDelete();
             N<CheckBox>("DebugChk").Click += (s, a) => OnDebug();
@@ -533,6 +534,7 @@ namespace RevoBIM.UI.ClickToRvt
             FillCombo(N<ComboBox>("LevelCombo"), Cat.Levels.Select(l => l.Name), St["level"], AutoLevel);
             N<CheckBox>("FollowChk").IsChecked = St["follow"] == "1";
             N<CheckBox>("SquareChk").IsChecked = St["square"] == "1";
+            N<CheckBox>("ConnectChk").IsChecked = St["connect"] == "1";
             N<TextBox>("InsulationBox").Text = St["insulation_mm"] == "0" || St["insulation_mm"] == "0.0" ? "" : St["insulation_mm"];
             N<CheckBox>("AutoPlaceChk").IsChecked = St["auto_place"] == "1";
             N<CheckBox>("ContinuousChk").IsChecked = St["continuous"] == "1";
@@ -566,6 +568,7 @@ namespace RevoBIM.UI.ClickToRvt
             St["level"] = combo("LevelCombo", true);
             St["follow"] = N<CheckBox>("FollowChk").IsChecked == true ? "1" : "0";
             St["square"] = N<CheckBox>("SquareChk").IsChecked == true ? "1" : "0";
+            St["connect"] = N<CheckBox>("ConnectChk").IsChecked == true ? "1" : "0";
             double ins;
             string insText = (N<TextBox>("InsulationBox").Text ?? "").Trim();
             if (insText.Length == 0) insText = "0";
@@ -578,7 +581,7 @@ namespace RevoBIM.UI.ClickToRvt
             return new Opts
             {
                 Kind = kind, Types = types, PipeSystem = St["pipe_system"], DuctSystem = St["duct_system"], Level = St["level"],
-                Follow = St["follow"] == "1", Insulation = ins, AutoPlace = St["auto_place"] == "1", Continuous = St["continuous"] == "1", Square = St["square"] == "1",
+                Follow = St["follow"] == "1", Insulation = ins, AutoPlace = St["auto_place"] == "1", Continuous = St["continuous"] == "1", Square = St["square"] == "1", Connect = St["connect"] == "1",
             };
         }
 
@@ -602,7 +605,7 @@ namespace RevoBIM.UI.ClickToRvt
         private void SetBusy(bool on)
         {
             busy = on;
-            foreach (string name in new[] { "Body", "GearBtn", "ThemeBtn", "FullBtn", "CloseBtn", "BoxBtn", "DebugChk" })
+            foreach (string name in new[] { "Body", "GearBtn", "ThemeBtn", "FullBtn", "CloseBtn", "BoxBtn", "ConnectBtn", "DebugChk" })
             {
                 var el = N<UIElement>(name);
                 if (el != null) el.IsEnabled = !on;
@@ -715,7 +718,49 @@ namespace RevoBIM.UI.ClickToRvt
             if (rec.Shape == "round" || rec.Shape == "rect")
                 extra = " - " + (rec.P0.Dist(rec.P1) / 1000.0).ToString("0.00", CultureInfo.InvariantCulture) + " m";
             return C2rCore.KindLabel(c.Kind) + " placed - " + c.Measure + " -> " + c.Text + extra + " - " + rec.Npts + " pts - fit " +
-                   rec.Rms.ToString("0.0", CultureInfo.InvariantCulture) + " mm";
+                   rec.Rms.ToString("0.0", CultureInfo.InvariantCulture) + " mm" + Joined(last.Notes);
+        }
+
+        private static string Joined(List<string> notes)
+        {
+            return notes == null || notes.Count == 0 ? "" : " - " + string.Join(", ", notes);
+        }
+
+        /// <summary>Join the runs selected in Revit to the runs near them.</summary>
+        private void OnConnect()
+        {
+            if (busy) return;
+            try
+            {
+                ReadOpts();
+                C2rSettings st = St.Copy();
+                Action<string> log = Log.Write;
+                SetBusy(true);
+                Status("Connecting the selected runs...", "Blue");
+                bool ok = runner.Submit("connect", app => C2rJobs.ConnectJob(app, st, log), (res, err) =>
+                {
+                    SetBusy(false);
+                    if (err != null)
+                    {
+                        Log.Write("connect failed\n" + err);
+                        Status(C2rUi.ErrLine(err), "Orange");
+                        return;
+                    }
+                    var done = res as C2rConnect.Outcome;
+                    if (done == null || done.Notes.Count == 0) Status("Nothing to connect: no open end of the selected runs has a run of the same category within reach", "Muted");
+                    else Status("Connect: " + string.Join(", ", done.Notes), done.Made > 0 ? "Text" : "Orange");
+                });
+                if (!ok)
+                {
+                    SetBusy(false);
+                    Status("Revit would not take the request - try again", "Orange");
+                }
+            }
+            catch (Exception ex)
+            {
+                SetBusy(false);
+                Fail("Connect", ex);
+            }
         }
 
         private void OnStop()
@@ -760,6 +805,7 @@ namespace RevoBIM.UI.ClickToRvt
             }
             last.Ids = res.Ids;
             last.Placed = res.Placed;
+            last.Notes = res.Notes ?? new List<string>();
             last.Error = null;
             ShowResult();
             Status(Summary(), "Text");
@@ -787,6 +833,7 @@ namespace RevoBIM.UI.ClickToRvt
                     return;
                 }
                 last.Ids = new List<ElementId>();
+                last.Notes = new List<string>();
                 last.Placed = null;
                 ShowResult();
                 Status("Deleted - pick another way to place it, or select again", "Muted");
@@ -931,6 +978,8 @@ namespace RevoBIM.UI.ClickToRvt
             new[] { "trace_step_mm", "Follow: step", "mm" },
             new[] { "trace_gap_mm", "Follow: gap jumped", "mm" },
             new[] { "trace_max_m", "Follow: longest run", "m" },
+            new[] { "connect_reach_mm", "Connect: reach to a run close by", "mm" },
+            new[] { "connect_square_deg", "Connect: square bends within", "degrees of 90 / 45 (0 = as measured)" },
             new[] { "Walls and slabs", null, null },
             new[] { "wall_fallback_mm", "Wall thickness if far face unscanned", "mm" },
             new[] { "wall_make_type", "No wall type of the measured width", null },

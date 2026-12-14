@@ -99,6 +99,9 @@
                         ToolTip="The run is put at the best average position of the points and drawn square to the view it was selected in. Untick to keep the direction exactly as measured, for a pipe laid to a fall."/>
               <CheckBox x:Name="FollowChk" Content="Follow a run past the ends of the box, as far as the cloud goes"
                         Margin="0,8,0,0"/>
+              <CheckBox x:Name="ConnectChk" Content="Connect the run to runs already there (elbow, tee, straight join)"
+                        Margin="0,8,0,0"
+                        ToolTip="Each open end of the placed run is joined to a run of the same category close by: an elbow at a corner, a tee into the body of a pipe or duct, a union or transition where two runs line up. The placed run is slid onto the other's axis and squared to 90 or 45 degrees so Revit accepts the fitting. The reach and the squaring angle are in Settings."/>
               <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                 <CheckBox x:Name="AutoPlaceChk" Content="Place the best match straight away" Margin="0,0,16,0"/>
                 <CheckBox x:Name="ContinuousChk" Content="Keep selecting until Escape"/>
@@ -159,6 +162,8 @@
       <Border x:Name="Footer" Grid.Row="2" Background="{DynamicResource Bar}" CornerRadius="0,0,6,6" Padding="10,7">
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button x:Name="ConnectBtn" Content="Connect selected" Margin="0,0,8,0"
+                    ToolTip="Join the open ends of the pipes, ducts, trays and conduits selected in Revit to the runs near them, with elbows, tees, unions and transitions. One undo step."/>
             <Button x:Name="StopBtn" Content="Stop" Margin="0,0,8,0" IsEnabled="False"/>
             <Button x:Name="BoxBtn" Style="{DynamicResource PrimaryBtn}">
               <StackPanel Orientation="Horizontal">
