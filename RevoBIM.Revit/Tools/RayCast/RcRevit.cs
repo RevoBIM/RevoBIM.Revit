@@ -82,6 +82,41 @@ namespace RevoBIM.Tools.RayCast
                 elements = new FilteredElementCollector(doc).WhereElementIsNotElementType().ToElements();
             }
 
+            Group(doc, elements, scan);
+            ReadLinksAndTargets(doc, scan);
+
+            if (log != null)
+                log.Add("scan: scope=" + scope + " view='" + scan.ViewName + "' categories=" + scan.Categories.Count + " elements="
+                        + scan.Categories.Sum(c => c.Count) + " skipped=" + scan.Skipped + " links=" + scan.Links.Count + " ("
+                        + scan.Links.Count(l => l.Loaded) + " loaded) targets=" + scan.Targets.Count);
+            return scan;
+        }
+
+        /// <summary>The ids selected in Revit now.</summary>
+        public static List<long> SelectedIds(UIDocument uidoc)
+        {
+            try
+            {
+                return uidoc.Selection.GetElementIds().Select(i => i.Value).ToList();
+            }
+            catch (Exception)
+            {
+                return new List<long>();
+            }
+        }
+
+        /// <summary>The movable elements among the ids given (the Revit selection group), by category and family.</summary>
+        public static RcScan ScanIds(Document doc, IEnumerable<long> ids, RcLog log)
+        {
+            var scan = new RcScan { DocKey = DocKey(doc), DocTitle = doc.Title, Scope = RcCore.ScopeSelection };
+            List<Element> elements = ids.Select(i => doc.GetElement(RevitCompat.Id(i))).Where(e => e != null).ToList();
+            Group(doc, elements, scan);
+            if (log != null) log.Add("scan selection: " + scan.Categories.Sum(c => c.Count) + " movable in " + scan.Categories.Count + " categories, " + scan.Skipped + " skipped");
+            return scan;
+        }
+
+        private static void Group(Document doc, IEnumerable<Element> elements, RcScan scan)
+        {
             var cats = new Dictionary<long, RcCategory>();
             var fams = new Dictionary<string, RcFamily>();
             foreach (Element e in elements)
@@ -112,7 +147,10 @@ namespace RevoBIM.Tools.RayCast
             }
             scan.Categories = cats.Values.OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
             foreach (RcCategory c in scan.Categories) c.Families.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
+        }
 
+        private static void ReadLinksAndTargets(Document doc, RcScan scan)
+        {
             foreach (RevitLinkInstance li in new FilteredElementCollector(doc).OfClass(typeof(RevitLinkInstance)).Cast<RevitLinkInstance>())
             {
                 Document ld = null;
@@ -143,12 +181,6 @@ namespace RevoBIM.Tools.RayCast
                 if (name == null) continue;
                 scan.Targets.Add(new KeyValuePair<string, string>(ost, name));
             }
-
-            if (log != null)
-                log.Add("scan: scope=" + scope + " view='" + scan.ViewName + "' categories=" + scan.Categories.Count + " elements="
-                        + scan.Categories.Sum(c => c.Count) + " skipped=" + scan.Skipped + " links=" + scan.Links.Count + " ("
-                        + scan.Links.Count(l => l.Loaded) + " loaded) targets=" + scan.Targets.Count);
-            return scan;
         }
 
         /// <summary>A model element that has a point or a line to move by, and is not part of another element.</summary>
@@ -224,6 +256,8 @@ namespace RevoBIM.Tools.RayCast
             public XYZ Move;
             public XYZ Pivot;
             public double Turn;
+            /// <summary>The base point before the move, to check where Revit really put it.</summary>
+            public XYZ Before;
         }
 
         /// <summary>The nearest surface a ray found.</summary>
@@ -266,7 +300,7 @@ namespace RevoBIM.Tools.RayCast
             catch (Exception)
             {
             }
-            log.Add("view axes: right=" + Fmt(right) + " up=" + Fmt(up));
+            log.Add("view axes: right=" + FmtV(right) + " up=" + FmtV(up));
 
             var plans = new List<Plan>();
             using (var group = new TransactionGroup(doc, "RevoBIM Ray Cast"))
@@ -324,7 +358,7 @@ namespace RevoBIM.Tools.RayCast
                 }
             }
             result.Ms = watch.ElapsedMilliseconds;
-            log.Add("done in " + result.Ms + " ms: " + Summary(result.Rows) + (req.Move ? " | moved " + result.Moved + ", failed " + result.Failed : ""));
+            log.Add("done in " + result.Ms + " ms: " + Summary(result.Rows) + (req.Move ? " | moved " + result.Moved + ", short " + result.Short + ", failed " + result.Failed : ""));
             return result;
         }
 
@@ -514,6 +548,7 @@ namespace RevoBIM.Tools.RayCast
                 return plan;
             }
             plan.Move = move;
+            plan.Before = basePt;
 
             // what stops it moving, said before anything is tried
             if (e.Pinned)
@@ -535,9 +570,9 @@ namespace RevoBIM.Tools.RayCast
             row.Movable = true;
             row.State = "green";
             row.Status = "Will move " + RcCore.Mm(mm) + " mm onto " + best.What + turnText;
-            row.Tip = "Lands on " + best.What + " at " + Fmt(best.Point) + "; cast from " + Fmt(best.Origin) + " along " + Fmt(best.Direction);
+            row.Tip = "Lands on " + best.What + " at " + Fmt(best.Point) + "; cast from " + Fmt(best.Origin) + " along " + FmtV(best.Direction);
             log.Add("  " + id.Value + " " + row.Category + ": " + RcCore.Mm(mm) + " mm onto " + best.What + " from " + Fmt(best.Origin)
-                    + " dir " + Fmt(best.Direction) + (best.Normal != null ? " n " + Fmt(best.Normal) : " n ?") + turnText);
+                    + " dir " + FmtV(best.Direction) + (best.Normal != null ? " n " + FmtV(best.Normal) : " n ?") + turnText);
             return plan;
         }
 
@@ -801,11 +836,52 @@ namespace RevoBIM.Tools.RayCast
                     result.Failed++;
                     continue;
                 }
-                p.Row.State = "flipok";
                 p.Row.Movable = false;
+                // Revit can keep an element on its host (a wall-hosted family moved off its wall): say how far it really went
+                double got = Travelled(doc, p);
+                double want = p.Move != null ? p.Move.GetLength() * RcCore.MmPerFoot : 0.0;
+                if (got >= 0 && want >= RcCore.AlreadyThereMm && Math.Abs(got - want) > 1.0)
+                {
+                    p.Row.State = "orange";
+                    p.Row.Status = "Revit moved it " + RcCore.Mm(got) + " of " + RcCore.Mm(want) + " mm" + HostNote(doc, p.Id);
+                    log.Add("  " + p.Id.Value + " short: moved " + RcCore.Mm(got) + " of " + RcCore.Mm(want) + " mm" + HostNote(doc, p.Id));
+                    result.Short++;
+                    continue;
+                }
+                p.Row.State = "flipok";
                 p.Row.Status = "Moved " + RcCore.Mm(p.Row.MoveMm) + " mm" + (p.Turn != 0 ? ", turned " + Math.Round(p.Turn * 180.0 / Math.PI) + "°" : "");
                 result.Moved++;
             }
+        }
+
+        /// <summary>How far (mm) the element's base point really travelled; -1 where it cannot be read.</summary>
+        private static double Travelled(Document doc, Plan p)
+        {
+            try
+            {
+                if (p.Before == null) return -1;
+                XYZ now = BasePoint(doc.GetElement(p.Id));
+                if (now == null) return -1;
+                return now.DistanceTo(p.Before) * RcCore.MmPerFoot;
+            }
+            catch (Exception)
+            {
+                return -1;
+            }
+        }
+
+        private static string HostNote(Document doc, ElementId id)
+        {
+            try
+            {
+                var fi = doc.GetElement(id) as FamilyInstance;
+                if (fi != null && fi.Host != null && !(fi.Host is Level))
+                    return " - it is hosted on " + (fi.Host.Category != null ? fi.Host.Category.Name + " " : "") + "'" + fi.Host.Name + "' and stays with it";
+            }
+            catch (Exception)
+            {
+            }
+            return " - Revit held it back";
         }
 
         private static void MoveOne(Document doc, Plan p)
@@ -838,6 +914,13 @@ namespace RevoBIM.Tools.RayCast
         {
             Document doc = uidoc.Document;
             uidoc.Selection.SetElementIds(ids.Select(i => RevitCompat.Id(i)).Where(i => doc.GetElement(i) != null).ToList());
+        }
+
+        /// <summary>A direction, as plain numbers (not millimetres).</summary>
+        private static string FmtV(XYZ v)
+        {
+            if (v == null) return "?";
+            return "(" + v.X.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ", " + v.Y.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ", " + v.Z.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ")";
         }
 
         private static string Fmt(XYZ p)

@@ -99,6 +99,10 @@ namespace RevoBIM.UI.RayCast
         private readonly DataGrid grid;
         private DataTable table;
         private RcScan scan = new RcScan();
+        /// <summary>The elements taken from the Revit selection (on opening, and with + Selection), by category.</summary>
+        private RcScan selScan = new RcScan();
+        private bool selOn = true;
+        private readonly HashSet<long> selCatOff = new HashSet<long>();
         private readonly HashSet<long> catOn = new HashSet<long>();
         private readonly HashSet<string> famOff = new HashSet<string>();
         private readonly HashSet<long> expanded = new HashSet<long>();
@@ -138,13 +142,21 @@ namespace RevoBIM.UI.RayCast
             };
             runner.CreateEvent();
 
+            // The Revit selection is its own group at the top of the list, so the category list below is always the view or
+            // the project, for adding more. A scope of "selection" saved by 1.0.0 becomes the active view.
+            if (Scope() != RcCore.ScopeProject) RcSettings.Set("scope", RcCore.ScopeView);
+
             grid = Find<DataGrid>("Table");
             BuildTable();
             RestoreControls();
             Wire();
 
-            // the command has an API context, so the first read happens here rather than through the event
-            ApplyScan(RcRevit.Scan(uiapp.ActiveUIDocument, Scope(), log));
+            // the command has an API context, so the first reads happen here rather than through the event
+            UIDocument uidoc = uiapp.ActiveUIDocument;
+            ApplyScan(RcRevit.Scan(uidoc, Scope(), log));
+            List<long> selected = RcRevit.SelectedIds(uidoc);
+            log.Add("open: " + selected.Count + " selected in Revit");
+            if (selected.Count > 0) ApplySelection(RcRevit.ScanIds(uidoc.Document, selected, log), "opened");
         }
 
         // ---------------------------------------------------------- helpers
@@ -265,6 +277,7 @@ namespace RevoBIM.UI.RayCast
                 var scope = Find<ComboBox>("ScopeCombo");
                 foreach (string s in RcCore.Scopes)
                 {
+                    if (s == RcCore.ScopeSelection) continue;   // the selection has its own group in the list
                     var item = new ComboBoxItem { Content = RcCore.ScopeLabel(s), Tag = s };
                     scope.Items.Add(item);
                     if (s == Scope()) scope.SelectedItem = item;
@@ -355,6 +368,7 @@ namespace RevoBIM.UI.RayCast
                 foreach (RcCategory c in VisibleCategories()) catOn.Remove(c.Id);
                 CategoriesChanged();
             });
+            Find<Button>("AddSelButton").Click += (s, a) => Guard("add selection", AddSelection);
             Find<Button>("PreviewButton").Click += (s, a) => Guard("preview", () => Cast(false));
             Find<Button>("MoveButton").Click += (s, a) => Guard("move", () => Cast(true));
             Find<Button>("SelectButton").Click += (s, a) => Guard("select", SelectInRevit);
@@ -512,12 +526,14 @@ namespace RevoBIM.UI.RayCast
             catOn.Clear();
             foreach (RcCategory c in scan.Categories)
                 if (keep.Contains(c.Id) || saved.Contains(c.Name.Replace(",", " "))) catOn.Add(c.Id);
+            log.Add("categories ticked: " + catOn.Count + " of " + scan.Categories.Count + " (" + PickedIdsCount() + " elements with the selection)");
             BuildTargets();
             BuildLinks();
             RenderCategories();
             ClearRows();
             if (scan.Note.Length > 0) SetStatus(scan.Note, "Orange");
-            else SetStatus(scan.Categories.Sum(c => c.Count) + " elements in " + scan.Categories.Count + " categories - " + RcCore.ScopeLabel(scan.Scope).ToLowerInvariant());
+            else SetStatus(scan.Categories.Sum(c => c.Count) + " elements in " + scan.Categories.Count + " categories - "
+                           + RcCore.ScopeLabel(scan.Scope).ToLowerInvariant() + ". Tick the categories to move, then press Preview");
         }
 
         private IEnumerable<RcCategory> VisibleCategories()
@@ -530,6 +546,7 @@ namespace RevoBIM.UI.RayCast
         {
             RcSettings.Set("categories", RcCore.JoinList(scan.Categories.Where(c => catOn.Contains(c.Id)).Select(c => c.Name.Replace(",", " "))));
             RcSettings.Save();
+            log.Add("categories ticked: " + RcSettings.Get("categories") + " (" + PickedIdsCount() + " elements)");
             RenderCategories();
             Stale();
         }
@@ -541,6 +558,17 @@ namespace RevoBIM.UI.RayCast
             string term = Find<TextBox>("SearchBox").Text;
             bool searching = !string.IsNullOrWhiteSpace(term);
             List<RcCategory> shown = VisibleCategories().ToList();
+            if (RenderSelection(panel))
+            {
+                var heading = new TextBlock
+                {
+                    Text = "Add more - " + RcCore.ScopeLabel(scan.Scope).ToLowerInvariant(),
+                    FontSize = 11.5,
+                    Margin = new Thickness(2, 10, 0, 4),
+                };
+                heading.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                panel.Children.Add(heading);
+            }
             foreach (RcCategory cat in shown)
             {
                 RcCategory c = cat;
@@ -609,14 +637,13 @@ namespace RevoBIM.UI.RayCast
                 }
             }
             var hint = Find<TextBlock>("CatHint");
-            if (scan.Categories.Count == 0)
+            bool hasSel = selScan.Categories.Count > 0;
+            if (scan.Categories.Count == 0 && !hasSel)
             {
-                hint.Text = scan.Scope == RcCore.ScopeSelection
-                    ? "Nothing movable is selected in Revit.\nSelect elements and press Refresh, or choose Active view."
-                    : "Nothing movable here.";
+                hint.Text = "Nothing movable here.\nSelect elements in Revit and press + Selection, or choose Whole project.";
                 hint.Visibility = Visibility.Visible;
             }
-            else if (shown.Count == 0)
+            else if (shown.Count == 0 && !hasSel)
             {
                 hint.Text = "Nothing matches the search.";
                 hint.Visibility = Visibility.Visible;
@@ -625,16 +652,159 @@ namespace RevoBIM.UI.RayCast
             ShowPicked();
         }
 
+        /// <summary>
+        /// The "Selected in Revit" group at the top of the list: one tick for the whole group, one per category in it, and
+        /// Clear. False when nothing has been taken from the selection.
+        /// </summary>
+        private bool RenderSelection(StackPanel panel)
+        {
+            if (selScan.Categories.Count == 0) return false;
+            var card = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 4, 6, 6), Margin = new Thickness(0, 2, 0, 0) };
+            card.SetResourceReference(Border.BackgroundProperty, "BlueWashBrush");
+            var stack = new StackPanel();
+            var head = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 2) };
+            var clear = new TextBlock
+            {
+                Text = "Clear",
+                Cursor = Cursors.Hand,
+                Margin = new Thickness(10, 0, 2, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextDecorations = TextDecorations.Underline,
+                ToolTip = "Take the selected elements back off the list",
+            };
+            clear.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            clear.MouseLeftButtonUp += (s, a) => Guard("clear selection", () =>
+            {
+                selScan = new RcScan();
+                selCatOff.Clear();
+                log.Add("selection group cleared");
+                RenderCategories();
+                Stale();
+            });
+            DockPanel.SetDock(clear, Dock.Right);
+            var count = new TextBlock { Text = selScan.Categories.Sum(c => c.Count).ToString(), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            count.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            DockPanel.SetDock(count, Dock.Right);
+            var all = new CheckBox
+            {
+                Content = new TextBlock { Text = "Selected in Revit", FontWeight = FontWeights.SemiBold },
+                IsChecked = selOn,
+                ToolTip = "The elements selected in Revit when the tool opened, and any added with + Selection",
+            };
+            all.Click += (s, a) => Guard("selection group", () =>
+            {
+                selOn = all.IsChecked == true;
+                RenderCategories();
+                Stale();
+            });
+            head.Children.Add(clear);
+            head.Children.Add(count);
+            head.Children.Add(all);
+            stack.Children.Add(head);
+            foreach (RcCategory cat in selScan.Categories)
+            {
+                RcCategory c = cat;
+                var row = new DockPanel { Margin = new Thickness(22, 1, 0, 1), LastChildFill = true };
+                var n = new TextBlock { Text = c.Count.ToString(), Margin = new Thickness(8, 0, 48, 0), VerticalAlignment = VerticalAlignment.Center };
+                n.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                DockPanel.SetDock(n, Dock.Right);
+                var box = new CheckBox
+                {
+                    Content = new TextBlock { Text = c.Name, TextTrimming = TextTrimming.CharacterEllipsis },
+                    IsChecked = !selCatOff.Contains(c.Id),
+                    IsEnabled = selOn,
+                };
+                box.Click += (s, a) => Guard("selection category", () =>
+                {
+                    if (box.IsChecked == true) selCatOff.Remove(c.Id);
+                    else selCatOff.Add(c.Id);
+                    ShowPicked();
+                    Stale();
+                });
+                row.Children.Add(n);
+                row.Children.Add(box);
+                stack.Children.Add(row);
+            }
+            card.Child = stack;
+            panel.Children.Add(card);
+            return true;
+        }
+
+        /// <summary>The selection group's ticked elements, then the ticked categories of the view or project, each element once.</summary>
         private List<long> PickedIds()
         {
+            var seen = new HashSet<long>();
             var ids = new List<long>();
+            if (selOn)
+            {
+                foreach (RcCategory c in selScan.Categories)
+                {
+                    if (selCatOff.Contains(c.Id)) continue;
+                    foreach (RcFamily f in c.Families)
+                    foreach (long id in f.Ids)
+                        if (seen.Add(id)) ids.Add(id);
+                }
+            }
             foreach (RcCategory c in scan.Categories)
             {
                 if (!catOn.Contains(c.Id)) continue;
                 foreach (RcFamily f in c.Families)
-                    if (!famOff.Contains(c.Id + "|" + f.Name)) ids.AddRange(f.Ids);
+                {
+                    if (famOff.Contains(c.Id + "|" + f.Name)) continue;
+                    foreach (long id in f.Ids)
+                        if (seen.Add(id)) ids.Add(id);
+                }
             }
             return ids;
+        }
+
+        /// <summary>Elements read from the Revit selection join the group (added to what it holds, each once).</summary>
+        private void ApplySelection(RcScan next, string how)
+        {
+            if (next == null) return;
+            selScan = next;
+            selOn = true;
+            selCatOff.Clear();
+            int n = selScan.Categories.Sum(c => c.Count);
+            log.Add("selection group (" + how + "): " + n + " elements in " + selScan.Categories.Count + " categories, " + selScan.Skipped + " not movable");
+            RenderCategories();
+            Stale();
+            if (n == 0)
+                SetStatus("Nothing selected in Revit can be moved (" + selScan.Skipped + " skipped: annotations, rooms, nested or hostless items)", "Orange");
+            else
+                SetStatus(n + " selected element" + (n == 1 ? "" : "s") + " ready - tick more categories below to add to them, then press Preview"
+                          + (selScan.Skipped > 0 ? " (" + selScan.Skipped + " selected items cannot move)" : ""), "Green");
+        }
+
+        /// <summary>+ Selection: adds what is selected in Revit now to the group.</summary>
+        private void AddSelection()
+        {
+            List<long> had = selScan.Categories.SelectMany(c => c.Families).SelectMany(f => f.Ids).ToList();
+            Submit("add selection", app =>
+            {
+                UIDocument uidoc = app.ActiveUIDocument;
+                List<long> now = RcRevit.SelectedIds(uidoc);
+                if (now.Count == 0) return null;
+                return RcRevit.ScanIds(uidoc.Document, had.Concat(now).Distinct().ToList(), log);
+            }, (result, error) =>
+            {
+                if (error != null)
+                {
+                    SetStatus("Could not read the selection - tick Debug and press Copy debug", "Red");
+                    return;
+                }
+                if (result == null)
+                {
+                    SetStatus("Nothing is selected in Revit - select elements there, then press + Selection", "Orange");
+                    return;
+                }
+                ApplySelection((RcScan)result, "added");
+            }, "Reading the Revit selection...");
+        }
+
+        private int PickedIdsCount()
+        {
+            return PickedIds().Count;
         }
 
         private void ShowPicked()
@@ -666,8 +836,23 @@ namespace RevoBIM.UI.RayCast
             return req;
         }
 
+/// <summary>A press that cannot go ahead says why - in the status bar, large in the Preview card, and in the log.</summary>
+        private void Refuse(string press, string why)
+        {
+            log.Add(press + " not sent: " + why);
+            log.Write();
+            SetStatus(why, "Orange");
+            var summary = Find<TextBlock>("SummaryText");
+            if (summary != null)
+            {
+                summary.Text = why;
+                summary.SetResourceReference(TextBlock.ForegroundProperty, "OrangeBrush");
+            }
+        }
+
         private void Cast(bool move)
         {
+            string press = move ? "move" : "preview";
             List<long> ids;
             if (move)
             {
@@ -675,7 +860,7 @@ namespace RevoBIM.UI.RayCast
                     .Select(r => (long)r["rid"]).ToList();
                 if (ids.Count == 0)
                 {
-                    SetStatus(previewed ? "No ticked rows to move" : "Press Preview first, then Move the ticked rows", "Orange");
+                    Refuse(press, previewed ? "No ticked rows to move" : "Press Preview first, then Move the ticked rows");
                     return;
                 }
             }
@@ -684,19 +869,20 @@ namespace RevoBIM.UI.RayCast
                 ids = PickedIds();
                 if (ids.Count == 0)
                 {
-                    SetStatus("Tick the categories to move first", "Orange");
+                    Refuse(press, "Nothing to move yet - select elements in Revit and press + Selection, or tick categories in column 4 (Elements to move)");
                     return;
                 }
             }
             RcRequest req = Request(ids, move);
+            log.Add(press + " pressed: " + req.Describe());
             if (req.Targets.Count == 0)
             {
-                SetStatus("Tick at least one category to land on", "Orange");
+                Refuse(press, "Tick at least one category to land on (2  Land on)");
                 return;
             }
             if (!req.HostOn && req.LinksOn.Count == 0)
             {
-                SetStatus("Tick this model or a link to look in", "Orange");
+                Refuse(press, "Tick This model or a link to look for surfaces in");
                 return;
             }
             RcSettings.Save();
@@ -721,9 +907,11 @@ namespace RevoBIM.UI.RayCast
                 ShowSummary();
                 if (move)
                 {
-                    string text = "Moved " + r.Moved + " element" + (r.Moved == 1 ? "" : "s") + (r.Failed > 0 ? ", " + r.Failed + " refused" : "")
+                    string text = "Moved " + r.Moved + " element" + (r.Moved == 1 ? "" : "s")
+                                  + (r.Short > 0 ? ", " + r.Short + " held back by their host (orange rows)" : "")
+                                  + (r.Failed > 0 ? ", " + r.Failed + " refused" : "")
                                   + " in " + r.Ms + " ms - one undo step (Ctrl+Z in Revit)";
-                    SetStatus(text, r.Failed > 0 ? "Orange" : "Green");
+                    SetStatus(text, r.Failed > 0 || r.Short > 0 ? "Orange" : "Green");
                 }
                 else SetStatus("Preview of " + r.Rows.Count + " elements in " + r.Ms + " ms - nothing has moved yet", "Muted");
             }, move ? "Moving..." : "Casting...");
@@ -802,7 +990,7 @@ namespace RevoBIM.UI.RayCast
             if (moved > 0) parts.Add(moved + " moved");
             parts.Add(ticked + " ticked to move");
             if (there > 0) parts.Add(there + " already there");
-            if (skipped > 0) parts.Add(skipped + " skipped");
+            if (skipped > 0) parts.Add(skipped + " skipped or held back");
             if (failed > 0) parts.Add(failed + " refused");
             var summary = Find<TextBlock>("SummaryText");
             summary.Text = string.Join("   |   ", parts) + "   -   " + RcCore.DirectionLabel(Direction());
@@ -840,13 +1028,17 @@ namespace RevoBIM.UI.RayCast
                 return;
             }
             SetStatus(busyText, "Blue");
-            if (!runner.Submit(name, work, done)) SetStatus("Revit refused the request - close any dialog in Revit and try again", "Red");
+            if (!runner.Submit(name, work, done))
+            {
+                SetStatus("Revit refused the request - close any dialog in Revit and try again", "Red");
+                log.Write();
+            }
         }
 
         private void SetBusy(bool value)
         {
             busy = value;
-            foreach (string name in new[] { "PreviewButton", "MoveButton", "RefreshButton", "SelectButton" })
+            foreach (string name in new[] { "PreviewButton", "MoveButton", "RefreshButton", "SelectButton", "AddSelButton" })
             {
                 var b = Find<Button>(name);
                 if (b != null) b.IsEnabled = !value;

@@ -183,7 +183,7 @@
                         </DockPanel>
                         <DockPanel Grid.Row="1" Margin="0,0,0,8">
                             <Button x:Name="RefreshButton" DockPanel.Dock="Right" Style="{DynamicResource BtnGhost}" Content="Refresh"
-                                    Margin="8,0,0,0" ToolTip="Read the scope again - after changing the selection or the view in Revit"/>
+                                    Margin="8,0,0,0" ToolTip="Read the active view or the project again - after changing the view in Revit"/>
                             <ComboBox x:Name="ScopeCombo"/>
                         </DockPanel>
                         <TextBox x:Name="SearchBox" Grid.Row="2" Tag="Search categories and families" Margin="0,0,0,8"/>
@@ -200,6 +200,8 @@
                         <DockPanel Grid.Row="4" Margin="0,8,0,0" LastChildFill="False">
                             <Button x:Name="AllCatsButton" DockPanel.Dock="Left" Style="{DynamicResource BtnGhost}" Content="All" Padding="10,4"/>
                             <Button x:Name="NoCatsButton" DockPanel.Dock="Left" Style="{DynamicResource BtnGhost}" Content="None" Padding="10,4" Margin="6,0,0,0"/>
+                            <Button x:Name="AddSelButton" DockPanel.Dock="Left" Style="{DynamicResource BtnOrange}" Content="+ Selection" Padding="10,4" Margin="6,0,0,0"
+                                    ToolTip="Add the elements selected in Revit now to the Selected in Revit group"/>
                             <TextBlock x:Name="PickedText" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
                         </DockPanel>
                     </Grid>
