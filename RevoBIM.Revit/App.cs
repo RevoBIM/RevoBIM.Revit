@@ -862,14 +862,29 @@ namespace RevoBIM
                 Image = Icon("TableGen", 16),
             };
 
-            // BIM Tools (first on the panel), in five groups: View Manager, View Range, View Template Manager, Sheet Manager, Table Gen | Filter Manager,
+            // Ray Cast: new (not in pyRevit), its own group in BIM Tools. One window holds every cast direction.
+            var rayCast = new PushButtonData(
+                "RevoBIM_RayCast", "Ray Cast", dll, typeof(Commands.RayCastCommand).FullName)
+            {
+                ToolTip = "RevoBIM Ray Cast. Pick the categories to move, then cast a ray from each element and move it onto the surface " +
+                          "it meets: up to the underside of ceilings, down onto floors, across to the nearest wall, forward or back along " +
+                          "its facing, or along the active view's axes.\n\n" +
+                          "Choose what to land on (ceilings, floors, walls, framing and more) in this model and in links, which point of " +
+                          "the element lands (base point, leading face, centre, top, bottom), a gap and a search distance, and whether to " +
+                          "turn the element to sit back-to-the-wall. Preview lists every element first; Move is one undo step. Modeless.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("RayCast", 32),
+                Image = Icon("RayCast", 16),
+            };
+
+            // BIM Tools (first on the panel), in six groups: View Manager, View Range, View Template Manager, Sheet Manager, Table Gen | Filter Manager,
             // Style Manager, ParaManager | Workset Management, Level Manager, Space Creator, Space Name To Element, MEP System
-            // Manager, Duct Accessory Resize | Model Cleanup. Transfer Single has its own button after it.
+            // Manager, Duct Accessory Resize | Ray Cast | Model Cleanup. Transfer Single has its own button after it.
             var bimTools = new PulldownButtonData("RevoBIM_BIMTools", "BIM\nTools")
             {
                 ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, View Range, View Template Manager, " +
                           "Level Manager, Space Creator, Space Name To Element, Style Manager, ParaManager, " +
-                          "MEP System Manager, Duct Accessory Resize, Sheet Manager and Table Gen.",
+                          "MEP System Manager, Duct Accessory Resize, Ray Cast, Sheet Manager and Table Gen.",
                 LargeImage = Icon("BIMToolsFolder", 32),
                 Image = Icon("BIMToolsFolder", 16),
             };
@@ -893,6 +908,8 @@ namespace RevoBIM
                 bimToolsButton.AddPushButton(spaceNameToElement);
                 bimToolsButton.AddPushButton(mepSystemManager);
                 bimToolsButton.AddPushButton(ductAccessoryResize);
+                bimToolsButton.AddSeparator();
+                bimToolsButton.AddPushButton(rayCast);
                 bimToolsButton.AddSeparator();
                 bimToolsButton.AddPushButton(modelCleanup);
             }

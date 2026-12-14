@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.115.2</Version>
+    <Version>0.116.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -386,6 +386,11 @@
     <Page Remove="UI\DuctAccessoryResize\Layouts\**" />
     <None Remove="UI\DuctAccessoryResize\Layouts\**" />
     <EmbeddedResource Include="UI\DuctAccessoryResize\Layouts\*.xaml" LogicalName="RevoBIM.UI.DuctAccessoryResize.Layouts.%(Filename)%(Extension)" />
+  <!-- Ray Cast layouts: RayCast.xaml and Theme.xaml (the house palette plus the direction tile), loaded at runtime by
+       UI\RayCast\RcWindow.cs. Embedded as RevoBIM.UI.RayCast.Layouts.<file>. -->
+    <Page Remove="UI\RayCast\Layouts\**" />
+    <None Remove="UI\RayCast\Layouts\**" />
+    <EmbeddedResource Include="UI\RayCast\Layouts\*.xaml" LogicalName="RevoBIM.UI.RayCast.Layouts.%(Filename)%(Extension)" />
     <!-- Click to RVT Element: the pyRevit layouts verbatim (window, settings dialog, theme), loaded at runtime by
        UI\ClickToRvt\C2rWindow.cs. Embedded as RevoBIM.UI.ClickToRvt.Layouts.<file>. -->
     <Page Remove="UI\ClickToRvt\Layouts\**" />
