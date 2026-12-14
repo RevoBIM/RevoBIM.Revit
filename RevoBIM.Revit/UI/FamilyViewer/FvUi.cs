@@ -891,11 +891,104 @@ namespace RevoBIM.UI.FamilyViewer
                 app.RegisterDockablePane(PaneId(), "RevoBIM Family Viewer", provider);
                 Registered = true;
                 FvCore.Log("dockable pane registered by the add-in (" + FvCore.DockGuid + ")");
+                StartByItself(app);
             }
             catch (Exception error)
             {
                 Registered = false;
                 FvCore.Log("dockable pane: RegisterDockablePane refused\n" + error);
+            }
+        }
+
+        private static ExternalEvent starter;
+
+        /// <summary>
+        /// Revit brings the pane back by itself when it was left open (docked, on start up), and nobody has pressed the
+        /// ribbon button: the host was empty and the pane was drawn black. So the pane says what it is waiting for, and the
+        /// tool is started in it as soon as the pane is on screen and a project is open.
+        /// </summary>
+        private static void StartByItself(UIControlledApplication app)
+        {
+            try
+            {
+                var note = new TextBlock
+                {
+                    Text = "RevoBIM Family Viewer\n\nOpen a project and its families are listed here.",
+                    Foreground = new SolidColorBrush(Color.FromRgb(0xB8, 0xC2, 0xD0)), FontSize = 13, TextAlignment = TextAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap, Margin = new Thickness(18),
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                };
+                Host.Children.Add(new Border { Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x32, 0x3F)), Child = note });
+            }
+            catch (Exception)
+            {
+            }
+            try
+            {
+                starter = ExternalEvent.Create(new Starter());
+            }
+            catch (Exception error)
+            {
+                starter = null;
+                FvCore.Log("dockable pane: the start event could not be made at start up\n" + error);
+            }
+            try
+            {
+                // the pane comes on screen (restored by Revit, its tab picked, or ticked under View > User Interface)
+                Host.IsVisibleChanged += (s, a) =>
+                {
+                    if ((bool)a.NewValue) AskStart();
+                };
+                Host.Loaded += (s, a) => AskStart();
+                // a project is opened or switched to while the pane sits there waiting
+                app.ViewActivated += (s, a) =>
+                {
+                    try
+                    {
+                        if (!Host.IsVisible || !NeedsStart()) return;
+                        var uiapp = s as UIApplication;
+                        if (uiapp != null) RevoBIM.Commands.FamilyViewerCommand.StartInPane(uiapp);
+                        else AskStart();
+                    }
+                    catch (Exception error)
+                    {
+                        FvCore.Log("dockable pane: start on view activated failed\n" + error);
+                    }
+                };
+            }
+            catch (Exception error)
+            {
+                FvCore.Log("dockable pane: could not watch for the pane coming on screen\n" + error);
+            }
+        }
+
+        private static bool NeedsStart()
+        {
+            FvWindow live = FvWindow.Current;
+            return live == null || live.Closed;
+        }
+
+        private static void AskStart()
+        {
+            try
+            {
+                if (starter != null && Host.IsVisible && NeedsStart()) starter.Raise();
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        private sealed class Starter : IExternalEventHandler
+        {
+            public void Execute(UIApplication uiapp)
+            {
+                if (Host.IsVisible && NeedsStart()) RevoBIM.Commands.FamilyViewerCommand.StartInPane(uiapp);
+            }
+
+            public string GetName()
+            {
+                return "RevoBIM Family Viewer start";
             }
         }
 

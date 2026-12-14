@@ -82,6 +82,39 @@ namespace RevoBIM.Commands
         }
 
         /// <summary>
+        /// Starts the tool in the pane without the ribbon button, for a pane Revit put back on screen by itself (FvDock).
+        /// Quiet: with no project open, or on any failure, the pane keeps its note and nothing is shown. True once the tool is running.
+        /// </summary>
+        public static bool StartInPane(UIApplication uiapp)
+        {
+            try
+            {
+                FvWindow live = FvWindow.Current;
+                if (live != null && !live.Closed) return true;
+                UIDocument uidoc = uiapp.ActiveUIDocument;
+                if (uidoc == null || uidoc.Document == null || uidoc.Document.IsFamilyDocument) return false;
+                DockablePane pane = FvDock.Pane(uiapp);
+                if (pane == null) return false;
+                FvUi.RevitHandle = uiapp.MainWindowHandle;
+                var settings = FvCore.LoadSettings();
+                if (handler == null)
+                {
+                    handler = new FvHandler();
+                    handler.Event = ExternalEvent.Create(handler);
+                }
+                Build(uiapp, settings, true, pane);
+                FvCore.Log("Family Viewer " + FvCore.Version + " started by itself in the pane Revit had left open, on " + uidoc.Document.Title);
+                return true;
+            }
+            catch (Exception error)
+            {
+                FvWindow.Current = null;
+                FvCore.Log("Family Viewer could not start by itself in the pane:\n" + error);
+                return false;
+            }
+        }
+
+        /// <summary>
         /// Build the tool onto the pane or a window. Both run the same body, so moving into the pane is building it again there rather than
         /// two code paths that can drift apart.
         /// </summary>
