@@ -242,6 +242,8 @@
                         </Grid>
                     </Border>
                     <DockPanel Grid.Row="2" Margin="0,10,0,0" LastChildFill="False">
+                        <Button x:Name="Preview3DButton" DockPanel.Dock="Left" Style="{DynamicResource BtnOrange}" Content="Preview in 3D" Margin="0,0,8,0"
+                                ToolTip="Open the Ray Cast 3D view boxed round the previewed elements: green will move, orange will not, red refused, and the walls or ceilings they land on in blue. Highlight rows first to show just those. The colours come off when Ray Cast closes."/>
                         <Button x:Name="SelectButton" DockPanel.Dock="Left" Style="{DynamicResource BtnGhost}" Content="Select in Revit"
                                 ToolTip="Select the highlighted rows in Revit (all rows when none is highlighted)"/>
                         <Button x:Name="TickButton" DockPanel.Dock="Left" Style="{DynamicResource BtnGhost}" Content="Tick all" Margin="8,0,0,0"/>

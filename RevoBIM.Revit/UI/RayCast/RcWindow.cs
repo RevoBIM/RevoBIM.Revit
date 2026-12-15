@@ -111,6 +111,9 @@ namespace RevoBIM.UI.RayCast
         private bool busy;
         private bool filling;
         private bool previewed;
+        /// <summary>What the last Preview in 3D coloured, and in which view, so the next one and closing can take it off.</summary>
+        private List<long> last3D = new List<long>();
+        private long last3DView;
 
         public bool Closed { get; private set; }
 
@@ -216,6 +219,11 @@ namespace RevoBIM.UI.RayCast
             table.Columns.Add("tip");
             table.Columns.Add("rid", typeof(long));
             table.Columns.Add("mm", typeof(double));
+            table.Columns.Add("hitid", typeof(long));
+            table.Columns.Add("hitlink", typeof(long));
+            table.Columns.Add("hx", typeof(double));
+            table.Columns.Add("hy", typeof(double));
+            table.Columns.Add("hz", typeof(double));
 
             var box = new FrameworkElementFactory(typeof(CheckBox));
             box.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
@@ -372,6 +380,7 @@ namespace RevoBIM.UI.RayCast
             Find<Button>("PreviewButton").Click += (s, a) => Guard("preview", () => Cast(false));
             Find<Button>("MoveButton").Click += (s, a) => Guard("move", () => Cast(true));
             Find<Button>("SelectButton").Click += (s, a) => Guard("select", SelectInRevit);
+            Find<Button>("Preview3DButton").Click += (s, a) => Guard("preview 3d", Preview3D);
             Find<Button>("TickButton").Click += (s, a) => Guard("tick", () => TickRows(table.Rows.Cast<DataRow>(), true));
             Find<Button>("UntickButton").Click += (s, a) => Guard("untick", () => TickRows(table.Rows.Cast<DataRow>(), false));
             Find<Button>("UntickRowsButton").Click += (s, a) => Guard("untick rows", () =>
@@ -968,6 +977,11 @@ namespace RevoBIM.UI.RayCast
             r["mm"] = row.MoveMm;
             r["status"] = row.Status;
             r["state"] = row.State;
+            r["hitid"] = row.HitId;
+            r["hitlink"] = row.HitLink;
+            r["hx"] = row.HitX;
+            r["hy"] = row.HitY;
+            r["hz"] = row.HitZ;
             r["tip"] = string.IsNullOrEmpty(row.Tip) ? (row.Hit.Length > 0 ? "Nearest: " + row.Hit : row.Status) : row.Tip;
         }
 
@@ -997,6 +1011,51 @@ namespace RevoBIM.UI.RayCast
             summary.SetResourceReference(TextBlock.ForegroundProperty, ticked > 0 ? "GreenBrush" : moved > 0 ? "BlueBrush" : "OrangeBrush");
             var label = Find<TextBlock>("MoveLabel");
             if (label != null) label.Text = ticked > 0 ? "Move " + ticked : "Move";
+        }
+
+        /// <summary>
+        /// Preview in 3D: the rows (all of them, or the highlighted ones) drawn in the tool's own 3D view - green to move,
+        /// orange not, red refused, the elements they land on in blue - inside a section box round them.
+        /// </summary>
+        private void Preview3D()
+        {
+            List<DataRow> rows = grid.SelectedItems.OfType<DataRowView>().Select(v => v.Row).ToList();
+            if (rows.Count < 2) rows = table.Rows.Cast<DataRow>().ToList();
+            if (rows.Count == 0)
+            {
+                Refuse("preview 3d", "Press Preview first - Preview in 3D shows its result");
+                return;
+            }
+            var items = rows.Select(r => new Rc3DItem
+            {
+                Id = (long)r["rid"],
+                State = r["state"] as string ?? "",
+                HitId = r["hitid"] is long ? (long)r["hitid"] : 0,
+                HitLink = r["hitlink"] is long ? (long)r["hitlink"] : 0,
+                HitX = r["hx"] is double ? (double)r["hx"] : double.NaN,
+                HitY = r["hy"] is double ? (double)r["hy"] : double.NaN,
+                HitZ = r["hz"] is double ? (double)r["hz"] : double.NaN,
+            }).ToList();
+            List<long> previous = new List<long>(last3D);
+            string direction = Direction();
+            log.Add("preview 3d pressed: " + items.Count + " rows, clearing " + previous.Count);
+            Submit("preview 3d", app => RcRevit.Preview3D(app, items, previous, direction, log), (result, error) =>
+            {
+                log.Write();
+                if (error != null)
+                {
+                    SetStatus("Preview in 3D failed - tick Debug and press Copy debug", "Red");
+                    return;
+                }
+                var r = (Rc3DResult)result;
+                last3D = r.Overridden;
+                last3DView = r.ViewId;
+                string text = "'" + r.ViewName + "': " + r.Green + " green, " + r.Orange + " orange"
+                              + (r.Red > 0 ? ", " + r.Red + " red" : "") + ", " + r.Targets + " landing element" + (r.Targets == 1 ? "" : "s") + " blue";
+                if (r.LinkedTargets > 0) text += " (+" + r.LinkedTargets + " link" + (r.LinkedTargets == 1 ? "" : "s") + " landed on, which Revit cannot colour)";
+                if (r.Note.Length > 0) text += " - " + r.Note;
+                SetStatus(text + ". Colours come off when Ray Cast closes", r.Note.Length > 0 ? "Orange" : "Green");
+            }, "Drawing the 3D preview...");
         }
 
         private void SelectInRevit()
@@ -1038,7 +1097,7 @@ namespace RevoBIM.UI.RayCast
         private void SetBusy(bool value)
         {
             busy = value;
-            foreach (string name in new[] { "PreviewButton", "MoveButton", "RefreshButton", "SelectButton", "AddSelButton" })
+            foreach (string name in new[] { "PreviewButton", "MoveButton", "RefreshButton", "SelectButton", "AddSelButton", "Preview3DButton" })
             {
                 var b = Find<Button>(name);
                 if (b != null) b.IsEnabled = !value;
@@ -1055,6 +1114,22 @@ namespace RevoBIM.UI.RayCast
         protected override void OnClosed()
         {
             Closed = true;
+            // the 3D preview's colours are temporary: they come off as the window goes (housekeeping job, runs after close)
+            if (last3D.Count > 0)
+            {
+                List<long> ids = new List<long>(last3D);
+                long viewId = last3DView;
+                try
+                {
+                    runner.Alive = false;
+                    runner.Submit("clear 3d", app => RcRevit.Clear3D(app, viewId, ids, log), (result, error) => log.Write(), always: true);
+                }
+                catch (Exception err)
+                {
+                    log.Add("clear 3d on close failed: " + err.Message);
+                }
+                last3D.Clear();
+            }
             runner.Alive = false;
             runner.OnBusy = null;
             runner.OnWatchdog = null;

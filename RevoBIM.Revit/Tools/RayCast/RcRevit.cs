@@ -270,6 +270,8 @@ namespace RevoBIM.Tools.RayCast
             public XYZ Direction;
             public bool Inside;
             public string What = "";
+            public long HitId;
+            public long LinkId;
         }
 
         public static RcResult Run(UIApplication uiapp, RcRequest req, RcLog log)
@@ -494,6 +496,14 @@ namespace RevoBIM.Tools.RayCast
                 return plan;
             }
             row.Hit = best.What;
+            row.HitId = best.HitId;
+            row.HitLink = best.LinkId;
+            if (best.Point != null)
+            {
+                row.HitX = best.Point.X;
+                row.HitY = best.Point.Y;
+                row.HitZ = best.Point.Z;
+            }
             if (best.Inside)
             {
                 Skip(row, "Its point starts inside " + best.What + " - choose another element point");
@@ -744,6 +754,8 @@ namespace RevoBIM.Tools.RayCast
                     Origin = origin,
                     Direction = d,
                     What = hitElem.Category.Name + " '" + (hitElem.Name ?? "") + "' (" + model + ")",
+                    HitId = hitElem.Id.Value,
+                    LinkId = linked ? r.ElementId.Value : 0,
                 };
                 // a face that looks the same way as the ray is the far side of a solid the point is already in
                 if (normal != null && normal.DotProduct(d) > 0.3) hit.Inside = true;
@@ -908,6 +920,339 @@ namespace RevoBIM.Tools.RayCast
             o.SetClearAfterRollback(true);
             o.SetForcedModalHandling(false);
             t.SetFailureHandlingOptions(o);
+        }
+
+        // ------------------------------------------------------------------ Preview in 3D
+
+        private static readonly Color Green = new Color(46, 170, 80);
+        private static readonly Color Orange = new Color(240, 140, 30);
+        private static readonly Color Red = new Color(215, 60, 55);
+        private static readonly Color Target = new Color(60, 140, 235);
+
+        /// <summary>The view Preview in 3D draws in: one per user in a workshared model, so two people never fight over it.</summary>
+        public static string PreviewViewName(Document doc, string user)
+        {
+            string name = "RevoBIM Ray Cast 3D";
+            if (doc.IsWorkshared && !string.IsNullOrWhiteSpace(user))
+            {
+                string clean = new string(user.Where(ch => "\\:{}[]|;<>?`~".IndexOf(ch) < 0).ToArray()).Trim();
+                if (clean.Length > 0) name += " - " + clean;
+            }
+            return name;
+        }
+
+        /// <summary>
+        /// Draws the preview in the tool's own 3D view: the previous preview's colours off, every row's element coloured
+        /// (green: has a surface to land on, orange: none or skipped, red: refused), the elements it lands on in blue
+        /// (this model only - Revit cannot colour one element inside a link), their categories switched on, ceilings and
+        /// walls opaque, a section box round the elements and their landing points, and the camera looking up from below
+        /// for an Up cast. One transaction; the view is then made active and zoomed to the box.
+        /// </summary>
+        public static Rc3DResult Preview3D(UIApplication uiapp, List<Rc3DItem> items, List<long> previous, string direction, RcLog log)
+        {
+            UIDocument uidoc = uiapp.ActiveUIDocument;
+            Document doc = uidoc.Document;
+            var res = new Rc3DResult();
+            log.Section("preview in 3D");
+            View3D view;
+            using (var t = new Transaction(doc, "RevoBIM Ray Cast - 3D preview"))
+            {
+                Quiet(t, null);
+                t.Start();
+                bool made;
+                view = PreviewView(doc, PreviewViewName(doc, uiapp.Application.Username), out made);
+                res.Made = made;
+                res.ViewId = view.Id.Value;
+                res.ViewName = view.Name;
+
+                foreach (long id in previous)
+                {
+                    try
+                    {
+                        if (doc.GetElement(RevitCompat.Id(id)) != null) view.SetElementOverrides(RevitCompat.Id(id), new OverrideGraphicSettings());
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+
+                ElementId solid = SolidFill(doc);
+                var cats = new HashSet<long>();
+                var targets = new HashSet<long>();
+                var linked = new HashSet<long>();
+                XYZ min = null, max = null;
+                Action<XYZ> grow = p =>
+                {
+                    if (p == null) return;
+                    min = min == null ? p : new XYZ(Math.Min(min.X, p.X), Math.Min(min.Y, p.Y), Math.Min(min.Z, p.Z));
+                    max = max == null ? p : new XYZ(Math.Max(max.X, p.X), Math.Max(max.Y, p.Y), Math.Max(max.Z, p.Z));
+                };
+
+                foreach (Rc3DItem item in items)
+                {
+                    Element e = doc.GetElement(RevitCompat.Id(item.Id));
+                    if (e == null) continue;
+                    Color colour;
+                    if (item.State == "red")
+                    {
+                        colour = Red;
+                        res.Red++;
+                    }
+                    else if (item.State == "orange")
+                    {
+                        // a pinned or grouped element with a surface found still shows where it would go, in orange
+                        colour = Orange;
+                        res.Orange++;
+                    }
+                    else
+                    {
+                        colour = Green;
+                        res.Green++;
+                    }
+                    try
+                    {
+                        view.SetElementOverrides(e.Id, Paint(colour, solid));
+                        res.Overridden.Add(item.Id);
+                    }
+                    catch (Exception err)
+                    {
+                        log.Add("  " + item.Id + " could not be coloured: " + err.Message);
+                    }
+                    if (e.Category != null) cats.Add(e.Category.Id.Value);
+                    try
+                    {
+                        BoundingBoxXYZ bb = e.get_BoundingBox(null);
+                        if (bb != null)
+                            foreach (XYZ c in Corners(bb)) grow(c);
+                    }
+                    catch (Exception)
+                    {
+                    }
+                    if (!double.IsNaN(item.HitX)) grow(new XYZ(item.HitX, item.HitY, item.HitZ));
+                    if (item.HitId <= 0) continue;
+                    if (item.HitLink != 0)
+                    {
+                        if (linked.Add(item.HitLink))
+                        {
+                            var li = doc.GetElement(RevitCompat.Id(item.HitLink)) as RevitLinkInstance;
+                            if (li != null) res.LinkedNames.Add(li.Name);
+                        }
+                        continue;
+                    }
+                    if (!targets.Add(item.HitId)) continue;
+                    Element target = doc.GetElement(RevitCompat.Id(item.HitId));
+                    if (target == null) continue;
+                    try
+                    {
+                        view.SetElementOverrides(target.Id, Paint(Target, solid));
+                        res.Overridden.Add(item.HitId);
+                        if (target.Category != null) cats.Add(target.Category.Id.Value);
+                    }
+                    catch (Exception err)
+                    {
+                        log.Add("  target " + item.HitId + " could not be coloured: " + err.Message);
+                    }
+                }
+                res.Targets = targets.Count;
+                res.LinkedTargets = linked.Count;
+
+                // the categories in the preview are switched on; ceilings and walls drawn solid, not see-through
+                cats.Add((long)(int)BuiltInCategory.OST_RvtLinks);
+                foreach (long cid in cats)
+                {
+                    try
+                    {
+                        ElementId id = RevitCompat.Id(cid);
+                        if (view.CanCategoryBeHidden(id)) view.SetCategoryHidden(id, false);
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+                foreach (BuiltInCategory bic in new[] { BuiltInCategory.OST_Ceilings, BuiltInCategory.OST_Walls })
+                {
+                    try
+                    {
+                        var opaque = new OverrideGraphicSettings();
+                        opaque.SetSurfaceTransparency(0);
+                        view.SetCategoryOverrides(RevitCompat.Id((long)(int)bic), opaque);
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+
+                if (min != null)
+                {
+                    double pad = 600.0 / RcCore.MmPerFoot;
+                    var box = new BoundingBoxXYZ
+                    {
+                        Min = new XYZ(min.X - pad, min.Y - pad, min.Z - pad),
+                        Max = new XYZ(max.X + pad, max.Y + pad, max.Z + pad),
+                    };
+                    try
+                    {
+                        view.SetSectionBox(box);
+                        view.IsSectionBoxActive = true;
+                    }
+                    catch (Exception err)
+                    {
+                        log.Add("section box refused: " + err.Message);
+                    }
+                    // Up casts are seen from below, so the lights under a ceiling are not hidden by it
+                    try
+                    {
+                        if (!view.IsLocked)
+                        {
+                            bool below = direction == RcCore.DirUp;
+                            XYZ forward = (below ? new XYZ(-1, 1, 1) : new XYZ(-1, 1, -1)).Normalize();
+                            XYZ up = (below ? new XYZ(1, -1, 2) : new XYZ(-1, 1, 2)).Normalize();
+                            XYZ centre = (box.Min + box.Max) / 2.0;
+                            XYZ eye = centre - forward.Multiply(box.Min.DistanceTo(box.Max) + 30.0);
+                            view.SetOrientation(new ViewOrientation3D(eye, up, forward));
+                        }
+                    }
+                    catch (Exception err)
+                    {
+                        log.Add("camera refused: " + err.Message);
+                    }
+                }
+                TransactionStatus status = t.Commit();
+                log.Add("3D preview: " + status + " view='" + view.Name + "' (" + (res.Made ? "made" : "reused") + ") green=" + res.Green
+                        + " orange=" + res.Orange + " red=" + res.Red + " targets=" + res.Targets + " linked targets=" + res.LinkedTargets
+                        + " cleared=" + previous.Count);
+            }
+
+            try
+            {
+                if (uidoc.ActiveView == null || uidoc.ActiveView.Id != view.Id) uidoc.ActiveView = view;
+            }
+            catch (Exception err)
+            {
+                res.Note = "Open the view '" + view.Name + "' in the Project Browser to see it";
+                log.Add("could not open the view: " + err.Message);
+            }
+            try
+            {
+                UIView ui = uidoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId == view.Id);
+                if (ui != null) ui.ZoomToFit();
+            }
+            catch (Exception)
+            {
+            }
+            return res;
+        }
+
+        /// <summary>Takes the preview's colours off again (the window closing). The section box stays.</summary>
+        public static int Clear3D(UIApplication uiapp, long viewId, List<long> ids, RcLog log)
+        {
+            Document doc = uiapp.ActiveUIDocument != null ? uiapp.ActiveUIDocument.Document : null;
+            if (doc == null || ids.Count == 0) return 0;
+            var view = doc.GetElement(RevitCompat.Id(viewId)) as View3D;
+            if (view == null) return 0;
+            int n = 0;
+            using (var t = new Transaction(doc, "RevoBIM Ray Cast - clear 3D preview"))
+            {
+                Quiet(t, null);
+                t.Start();
+                foreach (long id in ids)
+                {
+                    try
+                    {
+                        if (doc.GetElement(RevitCompat.Id(id)) == null) continue;
+                        view.SetElementOverrides(RevitCompat.Id(id), new OverrideGraphicSettings());
+                        n++;
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+                t.Commit();
+            }
+            log.Add("3D preview colours cleared: " + n);
+            return n;
+        }
+
+        private static View3D PreviewView(Document doc, string name, out bool made)
+        {
+            made = false;
+            View3D view = new FilteredElementCollector(doc).OfClass(typeof(View3D)).Cast<View3D>()
+                .FirstOrDefault(v => !v.IsTemplate && v.Name == name);
+            if (view == null)
+            {
+                ViewFamilyType vft = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>()
+                    .FirstOrDefault(v => v.ViewFamily == ViewFamily.ThreeDimensional);
+                if (vft == null) throw new InvalidOperationException("this model has no 3D view type");
+                view = View3D.CreateIsometric(doc, vft.Id);
+                try
+                {
+                    view.Name = name;
+                }
+                catch (Exception)
+                {
+                }
+                made = true;
+            }
+            try
+            {
+                if (view.ViewTemplateId != ElementId.InvalidElementId) view.ViewTemplateId = ElementId.InvalidElementId;
+            }
+            catch (Exception)
+            {
+            }
+            try
+            {
+                view.DetailLevel = ViewDetailLevel.Fine;
+                view.DisplayStyle = DisplayStyle.ShadingWithEdges;
+            }
+            catch (Exception)
+            {
+            }
+            if (doc.IsWorkshared)
+            {
+                foreach (Workset ws in new FilteredWorksetCollector(doc).OfKind(WorksetKind.UserWorkset))
+                {
+                    try
+                    {
+                        view.SetWorksetVisibility(ws.Id, WorksetVisibility.Visible);
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+            }
+            return view;
+        }
+
+        private static ElementId SolidFill(Document doc)
+        {
+            try
+            {
+                FillPatternElement solid = new FilteredElementCollector(doc).OfClass(typeof(FillPatternElement)).Cast<FillPatternElement>()
+                    .FirstOrDefault(f => f.GetFillPattern().IsSolidFill);
+                return solid != null ? solid.Id : ElementId.InvalidElementId;
+            }
+            catch (Exception)
+            {
+                return ElementId.InvalidElementId;
+            }
+        }
+
+        private static OverrideGraphicSettings Paint(Color colour, ElementId solid)
+        {
+            var o = new OverrideGraphicSettings();
+            if (solid != ElementId.InvalidElementId)
+            {
+                o.SetSurfaceForegroundPatternId(solid);
+                o.SetSurfaceForegroundPatternColor(colour);
+                o.SetSurfaceForegroundPatternVisible(true);
+                o.SetCutForegroundPatternId(solid);
+                o.SetCutForegroundPatternColor(colour);
+                o.SetCutForegroundPatternVisible(true);
+            }
+            o.SetProjectionLineColor(colour);
+            o.SetSurfaceTransparency(0);
+            return o;
         }
 
         public static void Select(UIDocument uidoc, IEnumerable<long> ids)

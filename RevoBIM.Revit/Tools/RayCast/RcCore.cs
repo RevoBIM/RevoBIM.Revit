@@ -20,7 +20,7 @@ namespace RevoBIM.Tools.RayCast
     public static class RcCore
     {
         public const string ToolName = "Ray Cast";
-        public const string Version = "1.1.0";
+        public const string Version = "1.2.0";
 
         public const double MmPerFoot = 304.8;
         /// <summary>A move shorter than this (mm) counts as already there.</summary>
@@ -416,6 +416,33 @@ namespace RevoBIM.Tools.RayCast
         /// <summary>True when the element can be moved: the tick box starts ticked.</summary>
         public bool Movable;
         public string Tip = "";
+        /// <summary>The element the ray landed on (in its own model), and the link instance it is in (0: this model).</summary>
+        public long HitId;
+        public long HitLink;
+        /// <summary>Where the ray landed, in feet; NaN when nothing was hit.</summary>
+        public double HitX = double.NaN, HitY = double.NaN, HitZ = double.NaN;
+    }
+
+    /// <summary>One row as Preview in 3D needs it.</summary>
+    public sealed class Rc3DItem
+    {
+        public long Id;
+        public string State = "";
+        public long HitId;
+        public long HitLink;
+        public double HitX = double.NaN, HitY = double.NaN, HitZ = double.NaN;
+    }
+
+    public sealed class Rc3DResult
+    {
+        /// <summary>Every element given an override in the preview view, so the next preview (or closing) can take it off.</summary>
+        public List<long> Overridden = new List<long>();
+        public long ViewId;
+        public string ViewName = "";
+        public bool Made;
+        public int Green, Orange, Red, Targets, LinkedTargets;
+        public List<string> LinkedNames = new List<string>();
+        public string Note = "";
     }
 
     public sealed class RcResult
