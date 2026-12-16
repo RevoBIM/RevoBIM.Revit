@@ -118,8 +118,8 @@ namespace RevoBIM.IfcConverter
             {
                 if (Busy && Prompt.Ask(this, "Stop converting?", "The file being converted is given up. Files already converted are kept.", "Stop", "Carry on") && Busy) batch.Stop();
             };
-            ReviewButton.Click += (s, e) => Review(Reviewable());
-            OpenReviewButton.Click += (s, e) => Review(ReviewWindow.Ask(this));
+            ReviewButton.Click += (s, e) => Review(Reviewable(), false);
+            OpenReviewButton.Click += (s, e) => Review(new string[0], true);
             LogButton.Click += (s, e) => Open(Batch.LogPath());
             ReportButton.Click += (s, e) => Open(Selected() == null ? "" : Selected().Row.Report);
             OpenFolderButton.Click += (s, e) => Open(Selected() == null ? "" : Path.GetDirectoryName(Selected().Row.Target));
@@ -161,7 +161,7 @@ namespace RevoBIM.IfcConverter
         {
             var added = new List<RowView>();
             List<string> all = files.ToList();
-            Review(all.Where(file => string.Equals(Path.GetExtension(file), ".rvt", StringComparison.OrdinalIgnoreCase)));
+            Review(all.Where(file => string.Equals(Path.GetExtension(file), ".rvt", StringComparison.OrdinalIgnoreCase)), false);
             foreach (string file in all)
             {
                 string kind = Path.GetExtension(file).ToLowerInvariant();
@@ -259,6 +259,11 @@ namespace RevoBIM.IfcConverter
             // Everything not yet converted goes again; with nothing left, everything does.
             List<RowView> chosen = rows.Where(row => row.Row.State != RowState.Done).ToList();
             if (chosen.Count == 0) chosen = rows.ToList();
+            if (Batch.AnyRunning())
+            {
+                Prompt.Ask(this, "Revit is busy reading a model.", "The Revit Viewer, or another IFC Converter, has a Revit at work. Two at once would slow both down. Start again when it has finished, or stop it there.", "Close");
+                return;
+            }
             if (!Prepare(chosen)) return;
             foreach (RowView view in chosen) view.Row.Reset();
             batch = new Batch(chosen.Select(view => view.Row).ToList(), revit.Exe, "/nosplash", ShowBox.IsChecked == true, FullBox.IsChecked == true)
@@ -292,8 +297,8 @@ namespace RevoBIM.IfcConverter
             string text = (folders.Count == 1 ? "Saved to " : "Saved to these folders:\n") + string.Join("\n", folders.Take(8)) + (folders.Count > 8 ? "\nand " + (folders.Count - 8) + " more" : "");
             if (failed.Count > 0) text += "\n\nNot converted:\n" + string.Join("\n", failed.Take(8).Select(row => Path.GetFileName(row.Source))) + (failed.Count > 8 ? "\nand " + (failed.Count - 8) + " more" : "");
             int count = batch.Rows.Count(row => row.State == RowState.Done);
-            text += "\n\nReview in 3D shows " + (count == 1 ? "the model" : "the models") + " with " + (count == 1 ? "its" : "their") + " Revit categories in a list, to isolate one by one.";
-            return Prompt.Make(batch.Headline, text, "Review in 3D", "Close", review, folders.Count == 1 ? "Open folder" : "Open folders", folder);
+            text += "\n\nThe Revit Viewer shows " + (count == 1 ? "the model" : "the models together") + " in 3D, with " + (count == 1 ? "its" : "their") + " Revit categories in a list to isolate or hide.";
+            return Prompt.Make(batch.Headline, text, "Open in Revit Viewer", "Close", review, folders.Count == 1 ? "Open folder" : "Open folders", folder);
         }
 
         private void OfferFolder(Batch done)
@@ -307,7 +312,7 @@ namespace RevoBIM.IfcConverter
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             window.Owner = this;
             window.ShowDialog();
-            if (review) Review(saved.Select(row => row.Target));
+            if (review) Review(saved.Select(row => row.Target), false);
             if (!open) return;
             List<string> folders = Folders(saved);
             if (folders.Count == 1 && File.Exists(saved[0].Target))
@@ -319,9 +324,18 @@ namespace RevoBIM.IfcConverter
             else foreach (string one in folders.Take(8)) Open(one);
         }
 
-        // ============================================================ the 3D review
+        // ============================================================ the Revit Viewer, a program of its own
 
-        private ReviewWindow reviewing;
+        /// <summary>The installed one or, when this is run from where it was built, the one built beside it.</summary>
+        internal static string ViewerExe()
+        {
+            string own = Path.GetDirectoryName(typeof(MainWindow).Assembly.Location);
+            return new[]
+            {
+                Path.Combine(own, "..", "RevitViewerApp", "RevoBIM.RevitViewer.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevoBIM", "RevitViewerApp", "RevoBIM.RevitViewer.exe"),
+            }.Select(Path.GetFullPath).FirstOrDefault(File.Exists) ?? "";
+        }
 
         /// <summary>The models of the selected files, or of every one that is done.</summary>
         private List<string> Reviewable()
@@ -331,18 +345,19 @@ namespace RevoBIM.IfcConverter
             return selected.Count > 0 ? selected : Done(rows);
         }
 
-        private void Review(IEnumerable<string> files)
+        /// <param name="ask">With no files: the viewer asks for them.</param>
+        private void Review(IEnumerable<string> files, bool ask)
         {
             List<string> all = files.ToList();
-            if (all.Count == 0) return;
-            if (reviewing == null)
+            if (all.Count == 0 && !ask) return;
+            string exe = ViewerExe();
+            if (exe.Length == 0)
             {
-                reviewing = new ReviewWindow(() => Busy) { Owner = this };
-                reviewing.Closed += (s, e) => reviewing = null;
-                reviewing.Show();
+                Prompt.Ask(this, "The Revit Viewer is not installed.", "It is a program of its own, RevoBIM Revit Viewer, and it was not found on this computer.", "Close");
+                return;
             }
-            else reviewing.Activate();
-            reviewing.Open(all);
+            try { Process.Start(new ProcessStartInfo(exe, all.Count == 0 ? "--open" : string.Join(" ", all.Select(file => "\"" + file + "\""))) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) }); }
+            catch (Exception error) { Prompt.Ask(this, "The Revit Viewer would not start.", error.Message, "Close"); }
         }
 
         internal void Update()

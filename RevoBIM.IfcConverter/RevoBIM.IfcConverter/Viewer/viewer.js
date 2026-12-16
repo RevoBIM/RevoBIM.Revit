@@ -202,8 +202,7 @@ function colour() {
 // ============================================================ the list
 
 let picks = [], lostOnly = false, last = null;
-let review = false; // a Revit model to look over: what stands out is Generic Models, and nothing is chosen here
-const thing = count => review && $('way').value === '0' ? (count === 1 ? 'category' : 'categories') : count === 1 ? 'group' : 'groups';
+const thing = count => count === 1 ? 'group' : 'groups';
 let here = null; // the key of the group of the element clicked in 3D
 
 function take(message) {
@@ -235,7 +234,7 @@ const visible = () => { const words = $('find').value.trim().toLowerCase(); retu
 
 function fill() {
   const lost = rows.reduce((sum, row) => sum + (row.lost || 0), 0);
-  $('lost').textContent = review ? (lost ? 'Generic Models (' + lost.toLocaleString('en-GB') + ')' : 'No Generic Models') : lost ? 'Not matched (' + lost.toLocaleString('en-GB') + ')' : 'All matched';
+  $('lost').textContent = lost ? 'Not matched (' + lost.toLocaleString('en-GB') + ')' : 'All matched';
   if (!lost) lostOnly = false;
   $('lost').disabled = !lost;
   $('lost').classList.toggle('on', lostOnly);
@@ -255,7 +254,7 @@ function line(row) {
   const tick = part('input', ''); tick.type = 'checkbox'; tick.tabIndex = -1; tick.title = 'Add to what is isolated';
   const chip = part('span', 'chip'); chip.style.background = row.colour;
   const more = part('div', 'more'), select = part('select', '');
-  if (row.key && !review) {
+  if (row.key) {
     select.append(new Option(row.choice ? row.choiceName : without, row.choice || ''));
     // A hundred categories in every line would make a long list slow, so a line gets them when it is asked.
     const open = () => { if (select.options.length > 1) return; const now = row.choice || ''; select.replaceChildren(new Option(without, ''), ...picks.map(pick => new Option(pick[0], pick[1]))); if (now && !picks.some(pick => pick[1] === now)) select.add(new Option(row.choiceName, now), 1); select.selectedIndex = Math.max(0, [...select.options].findIndex(one => one.value === now && (!now || one.text === row.choiceName))); };
@@ -263,7 +262,7 @@ function line(row) {
     select.addEventListener('change', () => tell({ type: 'choose', keys: [row.key], value: select.value, rest: lostOnly }));
     more.append(select);
   }
-  more.append(part('span', 'now', row.now, (review ? '' : 'Ends up in ') + row.now));
+  more.append(part('span', 'now', row.now, 'Ends up in ' + row.now));
   if (row.hint && row.key && row.hint !== row.now) {
     const hint = part('button', 'hint', row.hint + '?', 'Suggested from its name. Click to use it.');
     hint.onclick = e => { e.stopPropagation(); tell({ type: 'choose', keys: [row.key], value: row.hintValue, rest: lostOnly }); };
@@ -288,13 +287,6 @@ function mark() {
     const on = chosen.has(div.dataset.key);
     div.classList.toggle('on', on); div.classList.toggle('here', div.dataset.key === here); div.setAttribute('aria-selected', on);
     if (div.firstChild.type === 'checkbox') div.firstChild.checked = on;
-  }
-  if (review) {
-    const row = !chosen.size && rows.find(one => one.key === here);
-    $('manyText').textContent = chosen.size ? chosen.size + ' ' + thing(chosen.size) + ' isolated. Ctrl click adds or takes away, Clear shows the whole model.' :
-      row ? 'The element you clicked is in ' + row.title + '. Click it in the list to isolate it.' : 'Click a ' + thing(1) + ' to isolate it. Ctrl or Shift click for several.';
-    $('none').disabled = !chosen.size;
-    return;
   }
   const keys = aimed(), clicked = !chosen.size && rows.find(row => row.key === here);
   $('manyText').textContent = chosen.size ? chosen.size + (chosen.size === 1 ? ' group' : ' groups') + ' isolated. Give ' + (chosen.size === 1 ? 'it' : 'them all') + ' a Revit category' + (lostOnly ? ' (the not matched elements only):' : ':') :
@@ -497,7 +489,7 @@ $('fit').onclick = fit;
 $('home').onclick = () => go('home');
 $('ortho').onclick = () => { parallel = !parallel; $('ortho').textContent = parallel ? 'Parallel' : 'Perspective'; redraw(); };
 $('ghost').oninput = () => { shared.ghost.value = $('ghost').value / 100; redraw(); };
-$('paint').onclick = () => { ifcColours = !ifcColours; $('paint').textContent = ifcColours ? (review ? 'Model colours' : 'IFC colours') : 'Group colours'; colour(); };
+$('paint').onclick = () => { ifcColours = !ifcColours; $('paint').textContent = ifcColours ? 'IFC colours' : 'Group colours'; colour(); };
 $('hide').onclick = () => {
   if (picked >= 0) { hidden.add(picked); pick(-1); }
   else if (chosen.size) { for (const row of rows) if (chosen.has(row.key)) for (const index of row.there) hidden.add(index); chosen.clear(); isolate(false); }
@@ -629,16 +621,6 @@ canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The
 function hear(message) {
   if (message.type === 'theme') document.body.className = message.light ? 'light' : 'dark';
   else if (message.type === 'load') load(message.url, message.name);
-  else if (message.type === 'blank') { clear(); $('wait').hidden = false; const share = message.share === undefined ? 1 : message.share; say(message.text, share); document.body.dataset.ready = share < 1 ? '' : 'failed'; }
-  else if (message.type === 'review') {
-    review = true;
-    document.title = 'RevoBIM 3D review';
-    document.body.dataset.review = 'yes';
-    $('find').placeholder = 'Search the list';
-    $('lost').title = 'Isolate what is still in Generic Models';
-    $('lost').textContent = 'Generic Models';
-    $('paint').title = 'The colours of the list, or those of the model';
-  }
   else if (message.type === 'groups') take(message);
   else if (message.type === 'update') update(message);
   else if (message.type === 'facts') facts(message);

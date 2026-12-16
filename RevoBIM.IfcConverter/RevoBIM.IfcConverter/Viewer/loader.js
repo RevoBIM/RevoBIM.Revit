@@ -1,4 +1,4 @@
-// Reads an IFC's shapes with web-ifc, or an RVT's as Revit has written them out (I2rScene.cs), off the page's own thread, and sends them over in lumps the graphics card can take whole.
+// Reads an IFC's shapes with web-ifc, off the page's own thread, and sends them over in lumps the graphics card can take whole.
 
 const MOST = 400000; // corners in one lump
 let points, normals, owners, triangles, corners, used, box;
@@ -38,46 +38,9 @@ async function read(url) {
   return bytes.subarray(0, at);
 }
 
-/** Already in lumps: passed on as they come, so a big one never has to be in memory twice. */
-async function written(url) {
-  const answer = await fetch(url, { cache: 'no-store' });
-  if (!answer.ok) throw new Error('The file could not be opened (' + answer.status + ')');
-  const size = +answer.headers.get('content-length') || 0, reader = answer.body.getReader();
-  let part = new Uint8Array(0), at = 0, gone = 0;
-  const take = async count => {
-    const out = new Uint8Array(count);
-    for (let full = 0; full < count;) {
-      if (at === part.length) {
-        const { done, value } = await reader.read();
-        if (done) throw new Error('The file is not whole');
-        part = value; at = 0;
-      }
-      const some = Math.min(count - full, part.length - at);
-      out.set(part.subarray(at, at + some), full);
-      at += some; full += some;
-    }
-    gone += count;
-    return out.buffer;
-  };
-  const number = async () => new Int32Array(await take(4))[0];
-  if (new TextDecoder().decode(await take(8)) !== 'RVOBIM3D' || await number() !== 1) throw new Error('It was made by another version');
-  for (;;) {
-    const corners = await number();
-    if (!corners) break;
-    const used = await number();
-    const lump = { box: [...new Float32Array(await take(24))], points: new Float32Array(await take(corners * 12)), normals: new Int8Array(await take(corners * 4)), owners: new Uint32Array(await take(corners * 4)), triangles: new Uint32Array(await take(used * 4)) };
-    postMessage({ type: 'lump', lump }, [lump.points.buffer, lump.normals.buffer, lump.owners.buffer, lump.triangles.buffer]);
-    if (size) postMessage({ type: 'progress', stage: 'Opening the model', share: Math.min(0.99, gone / size) });
-  }
-  const count = await number(), faces = await number();
-  const boxes = new Float32Array(await take(count * 24)), colours = new Uint32Array(await take(count * 4));
-  postMessage({ type: 'done', ids: Uint32Array.from({ length: count }, (_, index) => index + 1), boxes, colours, faces });
-}
-
 onmessage = async e => {
   let api, model = -1;
   try {
-    if (/\.r3d$/i.test(e.data.url)) { await written(e.data.url); return; }
     const { IfcAPI } = await import('./lib/web-ifc-api.js');
     let bytes = await read(e.data.url);
     postMessage({ type: 'progress', stage: 'Understanding the file', share: 0.12 });

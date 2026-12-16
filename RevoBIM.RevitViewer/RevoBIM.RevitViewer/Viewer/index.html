@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://model.example">
+<title>RevoBIM Revit Viewer</title>
+<link rel="stylesheet" href="viewer.css">
+<script type="module" src="viewer.js"></script>
+</head>
+<body class="dark">
+<aside id="panel">
+  <div class="head">Models <span><button id="open" title="Open Revit models in place of these">Open...</button> <button id="append" title="Add more Revit models to the view">Append...</button></span></div>
+  <div id="models"></div>
+  <label class="line">List by <select id="way"></select></label>
+  <input id="find" type="search" placeholder="Search the list" spellcheck="false">
+  <div class="line buttons">
+    <button id="lost" title="Isolate what is in Generic Models">Generic Models</button>
+    <button id="all" title="Isolate everything in the list">Select all</button>
+    <button id="none" title="Isolate nothing: the whole model is shown">Clear</button>
+  </div>
+  <div id="list" tabindex="0" role="listbox" aria-multiselectable="true"></div>
+  <div id="note"></div>
+</aside>
+<main id="stage">
+  <canvas id="view"></canvas>
+  <svg id="lines"></svg>
+  <div id="tags"></div>
+  <div id="band"></div>
+  <div id="hint" hidden></div>
+  <div id="display">
+    <div id="styles" hidden>
+      <button data-style="category"></button>
+      <button data-style="line">Hidden line</button>
+      <button data-style="real">Realistic</button>
+    </div>
+    <button id="styleButton" title="Model display"><i></i><span></span></button>
+  </div>
+  <div id="bar">
+    <div class="set">
+      <button data-mode="orbit" title="Select and orbit (1). Left drag turns, middle or right drag pans, the wheel zooms to the pointer, right click for more">Orbit</button>
+      <button data-mode="pan" title="Pan (2). Left drag slides the view">Pan</button>
+      <button data-mode="window" title="Zoom window (3). Drag a box round what you want to see">Zoom window</button>
+      <button data-mode="walk" title="Walk (4). W A S D or the arrows move, Q and E go down and up, drag to look, Shift is faster">Walk</button>
+      <button data-mode="measure" title="Measure (5). Click two points. Esc clears">Measure</button>
+    </div>
+    <div class="set">
+      <button data-mode="cut" title="Cut (6). Click a floor for a horizontal cut, or a wall for a vertical one. Up to six at once">Cut</button>
+      <button id="boxCut" title="Box cut (C), round what is selected or isolated, or the whole model. Drag its arrows">Box cut</button>
+      <button id="uncut" title="Remove all cuts">Remove cuts</button>
+    </div>
+    <div class="set">
+      <button id="hide" title="Hide the selected element, or what is isolated (H). Right click an element to hide its category or model">Hide</button>
+      <button id="show" title="Bring back everything that was hidden">Show all</button>
+    </div>
+    <div class="set">
+      <button id="fit" title="Zoom to what is selected or isolated, or to the whole model (F)">Zoom to fit</button>
+      <button id="home" title="Whole model from the corner (Home)">Home</button>
+      <button id="ortho" title="Perspective or parallel view (P)">Perspective</button>
+      <label title="How much of the other elements shows through when something is isolated">Others <input id="ghost" type="range" min="0" max="40" value="10"></label>
+    </div>
+  </div>
+  <div id="cube"><div id="box">
+    <button data-face="front">FRONT</button><button data-face="back">BACK</button><button data-face="right">RIGHT</button>
+    <button data-face="left">LEFT</button><button data-face="top">TOP</button><button data-face="bottom">BOTTOM</button>
+  </div></div>
+  <div id="cutter" hidden>
+    <div class="head">Cuts</div>
+    <div id="cutList"></div>
+    <div id="spared"></div>
+    <div class="small">Drag an arrow, or Ctrl + wheel, to move the marked one. Space looks straight at it.</div>
+  </div>
+  <div id="info" hidden>
+    <div class="head"><span id="infoName"></span><button id="infoClose" title="Close">&#10005;</button></div>
+    <div class="line buttons"><button id="infoIsolate">Isolate category</button><button id="infoHide">Hide category</button></div>
+    <div id="infoFacts"></div>
+  </div>
+  <div id="foot"></div>
+  <div id="wait"><div id="waitBox"><div id="waitText">Starting the viewer...</div><div id="waitBar"><div></div></div></div></div>
+  <div id="menu" hidden role="menu"></div>
+</main>
+</body>
+</html>

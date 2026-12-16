@@ -21,6 +21,8 @@ namespace RevoBIM.IfcConverter
         private static IDisposable watch;
         private Window window;
 
+        private static string Own { get { return typeof(Shell).Assembly.GetName().Name; } }
+
         private Shell() { InitializeComponent(); }
 
         /// <param name="main">The tool's main window: it has the theme chip, the version and the logo easter egg.</param>
@@ -32,13 +34,13 @@ namespace RevoBIM.IfcConverter
             window.Content = null;
             shell.Body.Content = content;
             window.Content = shell;
-            window.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/RevoBIM.IfcConverter;component/shared/theme.xaml", UriKind.Relative) });
+            window.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/" + Own + ";component/shared/theme.xaml", UriKind.Relative) });
             window.UseLayoutRounding = true;
             WindowChrome.SetWindowChrome(window, new WindowChrome { CaptionHeight = 58, ResizeBorderThickness = new Thickness(6), GlassFrameThickness = new Thickness(0), UseAeroCaptionButtons = false });
 
             shell.ToolTitleText.Text = title;
             shell.VersionText.Text = "v" + typeof(Shell).Assembly.GetName().Version.ToString(3);
-            shell.HeaderIcon.Source = new BitmapImage(new Uri("pack://application:,,,/RevoBIM.IfcConverter;component/shared/icon.png"));
+            shell.HeaderIcon.Source = new BitmapImage(new Uri("pack://application:,,,/" + Own + ";component/shared/icon.png"));
             if (!main) shell.ThemeChip.Visibility = shell.ShrinkButton.Visibility = shell.FullScreenButton.Visibility = Visibility.Collapsed;
             if (grows) shell.FullScreenButton.Visibility = Visibility.Visible;
             if (window.ResizeMode == ResizeMode.NoResize) shell.FullScreenButton.Visibility = Visibility.Collapsed;
@@ -123,7 +125,7 @@ namespace RevoBIM.IfcConverter
 
         internal static Window Make(string heading, string text, string yes, string no, Action accepted, string other = null, Action otherwise = null)
         {
-            var window = new Window { Title = "RevoBIM IFC Converter", Width = 520, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
+            var window = new Window { Title = "RevoBIM " + Settings.Title, Width = 520, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
                                       WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = new System.Windows.Media.FontFamily("Segoe UI"), FontSize = 12.5 };
             var title = new TextBlock { Text = heading, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
             var body = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
@@ -150,7 +152,7 @@ namespace RevoBIM.IfcConverter
             panel.Children.Add(body);
             panel.Children.Add(buttons);
             window.Content = panel;
-            Shell.Dress(window, "IFC Converter", false);
+            Shell.Dress(window, Settings.Title, false);
             return window;
         }
     }

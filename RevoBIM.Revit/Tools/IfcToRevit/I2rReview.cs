@@ -88,6 +88,14 @@ namespace RevoBIM.Tools.IfcToRevit
                 ids = all.Where(e => e.Category != null && e.Category.CategoryType == CategoryType.Model && !e.ViewSpecific && !left.Contains(e.Category.Id.Value)).Select(e => e.Id).ToList();
             using (var writer = new I2rSceneWriter(scene))
             {
+                try
+                {
+                    // Two points asked for in shared coordinates, so there is no angle to take the wrong way round.
+                    ProjectPosition zero = doc.ActiveProjectLocation.GetProjectPosition(XYZ.Zero), along = doc.ActiveProjectLocation.GetProjectPosition(new XYZ(100, 0, 0));
+                    double east = along.EastWest - zero.EastWest, north = along.NorthSouth - zero.NorthSouth, size = Math.Sqrt(east * east + north * north);
+                    if (size > 1) writer.Place(new[] { zero.EastWest, zero.NorthSouth, zero.Elevation, east / size, north / size });
+                }
+                catch (Exception error) { note("3D review, no shared coordinates: " + error.Message); }
                 for (int index = 0; index < ids.Count; index++)
                 {
                     if (index == 0 || told.ElapsedMilliseconds > 300) { told.Restart(); progress(index, ids.Count); }
@@ -200,7 +208,7 @@ namespace RevoBIM.Tools.IfcToRevit
         private static int Shade(Material material)
         {
             Color colour = material?.Color;
-            return colour == null || !colour.IsValid ? 0xB0B0B0 : colour.Red << 16 | colour.Green << 8 | colour.Blue;
+            return colour == null || !colour.IsValid ? I2rSceneWriter.Coat(0xB0, 0xB0, 0xB0, material == null ? 0 : material.Transparency) : I2rSceneWriter.Coat(colour.Red, colour.Green, colour.Blue, material.Transparency);
         }
     }
 }

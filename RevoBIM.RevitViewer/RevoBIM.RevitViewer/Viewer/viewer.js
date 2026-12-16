@@ -1,0 +1,994 @@
+// The RevoBIM Revit Viewer's page. The app (ViewerMain.cs) says which models to show and where each one lies; everything else is done here.
+// All models' elements are numbered through. Each one's colour and state is one dot of a small picture on the graphics card, so hiding,
+// isolating or recolouring never touches the shapes.
+import * as T from './lib/three.module.js';
+
+const $ = id => document.getElementById(id);
+const host = window.chrome && window.chrome.webview;
+const tell = message => { if (host) host.postMessage(message); };
+const GONE = 0, GHOST = 1, SOLID = 2, PICKED = 3, SPARED = 4, WIDE = 2048, MOST = 6; // SPARED is added to the others: the cuts pass it by
+const ID = 0, CATEGORY = 1, FAMILY = 2, TYPE = 3, NAME = 4, CLASS = 5, LEVEL = 6, GUID = 7;
+const say = number => number.toLocaleString('en-GB');
+const V = (x, y, z) => new T.Vector3(x, y, z);
+
+// ============================================================ the stage
+
+const canvas = $('view'), stage = $('stage');
+const gl = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+gl.setClearColor(0, 0);
+gl.sortObjects = false;
+const scene = new T.Scene(), ghosts = new T.Group(), solids = new T.Group(), glass = new T.Group();
+scene.add(ghosts, solids, glass); // in this order, so nothing see-through is ever drawn over what is isolated
+const eye = new T.PerspectiveCamera(50, 1, 0.1, 1000), flat = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
+let parallel = false, reach = 10; // how far off the thing being looked at is
+const camera = () => parallel ? flat : eye;
+const up = V(0, 1, 0);
+
+const shared = {
+  states: { value: null }, ghost: { value: 0.1 }, planes: { value: Array.from({ length: MOST }, () => new T.Vector4()) }, planeCount: { value: 0 },
+  boxed: { value: false }, low: { value: V(0, 0, 0) }, high: { value: V(0, 0, 0) },
+};
+const corner = `
+precision highp float; precision highp int; precision highp sampler2D;
+uniform mat4 modelMatrix, viewMatrix, projectionMatrix; uniform sampler2D states;
+in vec3 position; in vec3 normal; in uint owner; in vec4 coat;
+out vec3 place, facing, turned; out vec4 skin; out float deep; flat out vec3 paint; flat out int kind; flat out int spared; flat out uint who;
+void main() {
+  vec4 state = texelFetch(states, ivec2(int(owner) % ${WIDE}, int(owner) / ${WIDE}), 0);
+  int code = int(state.a * 255.0 + 0.5);
+  kind = code & 3; spared = code & 4;
+  if (!(WANTED)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vec4 world = modelMatrix * vec4(position, 1.0), seen = viewMatrix * world;
+  paint = state.rgb; skin = coat; who = owner; place = world.xyz; turned = mat3(modelMatrix) * normal; facing = mat3(viewMatrix) * turned; deep = -seen.z;
+  gl_Position = projectionMatrix * seen;
+}`;
+const dot = body => `
+precision highp float; precision highp int;
+uniform vec4 planes[${MOST}]; uniform int planeCount; uniform bool boxed; uniform vec3 low, high; uniform float ghost;
+in vec3 place, facing, turned; in vec4 skin; in float deep; flat in vec3 paint; flat in int kind; flat in int spared; flat in uint who;
+out vec4 colour;
+void main() {
+  // Where a cut goes through a solid its inside is seen, and that is filled in, so it looks cut and not hollow.
+  bool filled = false;
+  if (spared == 0) {
+    for (int i = 0; i < planeCount; i++) if (dot(planes[i].xyz, place) > planes[i].w) discard;
+    if (boxed && (any(lessThan(place, low)) || any(greaterThan(place, high)))) discard;
+    filled = (planeCount > 0 || boxed) && !gl_FrontFacing;
+  }
+  float light = filled ? 0.5 : 0.42 + 0.58 * abs(dot(normalize(facing + vec3(0.0, 0.0, 1e-5)), normalize(vec3(0.35, 0.55, 1.0))));
+  const vec3 marked = vec3(1.0, 0.85, 0.1);
+  ${body}
+}`;
+const material = (wanted, body, more) => new T.RawShaderMaterial({ glslVersion: T.GLSL3, vertexShader: corner.replace('WANTED', wanted), fragmentShader: dot(body), uniforms: shared, side: T.DoubleSide, ...more });
+const over = { depthWrite: false, premultipliedAlpha: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor };
+const looks = {
+  category: material('kind >= 2', 'colour = vec4(kind == 3 ? mix(paint * light, marked, 0.75) : paint * light, 1.0);'),
+  real: material('kind >= 2', 'if (kind == 2 && skin.a < 0.98) discard; colour = vec4(kind == 3 ? mix(skin.rgb * light, marked, 0.75) : skin.rgb * light, 1.0);'),
+  // Not a picture yet: whose it is, how far off, and which way it faces. The lines are found in that afterwards.
+  line: material('kind >= 2', 'vec3 n = normalize(facing + vec3(0.0, 0.0, 1e-5)); if (n.z < 0.0) n = -n; colour = filled ? vec4(float(who) + 1.0, -1.0, 0.0, 0.0) : vec4(float(who) + 1.0, deep, n.xy);', { blending: T.NoBlending }),
+};
+const glassLook = material('kind == 2 && coat.a < 0.98', 'if (skin.a >= 0.98) discard; float a = max(skin.a, 0.12); colour = vec4(skin.rgb * light * a, a);', over);
+const ghostLook = material('kind == 1', 'colour = vec4(paint * light * ghost, ghost);', over);
+const pickLook = material('kind >= 2', 'colour = vec4(place, float(who) + 1.0);', { blending: T.NoBlending });
+const faceLook = material('kind >= 2', 'colour = vec4(turned, 1.0);', { blending: T.NoBlending });
+const exact = { type: T.FloatType, format: T.RGBAFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter };
+const spot = new T.WebGLRenderTarget(1, 1, exact), drawn = new T.WebGLRenderTarget(1, 1, exact);
+
+// Hidden line: white, with a line wherever the element, the direction or the depth changes.
+const ink = new T.RawShaderMaterial({
+  glslVersion: T.GLSL3, depthTest: false, ...over,
+  uniforms: { drawn: { value: drawn.texture }, states: shared.states, fine: { value: 1 }, dotSize: { value: 0 }, parallel: { value: false } },
+  vertexShader: 'in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: `
+precision highp float; precision highp int; precision highp sampler2D;
+uniform sampler2D drawn, states; uniform int fine; uniform float dotSize; uniform bool parallel;
+out vec4 colour;
+float edge(vec4 a, vec4 b) {
+  if (a.r != b.r) return 1.0;
+  if (a.r == 0.0 || (a.g < 0.0 && b.g < 0.0)) return 0.0;
+  if (a.g < 0.0 || b.g < 0.0) return 1.0;
+  vec3 m = vec3(a.ba, sqrt(max(0.0, 1.0 - dot(a.ba, a.ba)))), n = vec3(b.ba, sqrt(max(0.0, 1.0 - dot(b.ba, b.ba))));
+  if (dot(m, n) < 0.9) return 1.0;
+  float size = dotSize * (parallel ? 1.0 : min(a.g, b.g));
+  return abs(a.g - b.g) > 0.01 + 5.0 * size / max(min(m.z, n.z), 0.06) ? 1.0 : 0.0;
+}
+void main() {
+  ivec2 most = textureSize(drawn, 0) - 1, start = ivec2(gl_FragCoord.xy) * fine;
+  vec4 sum = vec4(0.0);
+  for (int y = 0; y < fine; y++) for (int x = 0; x < fine; x++) {
+    ivec2 at = min(start + ivec2(x, y), most);
+    vec4 here = texelFetch(drawn, at, 0);
+    float line = max(edge(here, texelFetch(drawn, min(at + ivec2(fine, 0), most), 0)), edge(here, texelFetch(drawn, min(at + ivec2(0, fine), most), 0)));
+    vec3 paper = here.g < 0.0 ? vec3(0.62) : vec3(1.0);
+    if (here.r > 0.0) {
+      int one = int(here.r) - 1;
+      if ((int(texelFetch(states, ivec2(one % ${WIDE}, one / ${WIDE}), 0).a * 255.0 + 0.5) & 3) == 3) paper = vec3(1.0, 0.86, 0.35);
+    }
+    float a = max(line, here.r > 0.0 ? 1.0 : 0.0);
+    sum += vec4(mix(paper, vec3(0.08), line) * a, a);
+  }
+  colour = sum / float(fine * fine);
+}` });
+const sheet = new T.Mesh(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), ink);
+sheet.frustumCulled = false;
+const sheetScene = new T.Scene().add(sheet);
+
+let dirty = true, still = 0; // when the view last moved: lines are drawn finer once it stands
+const redraw = () => { dirty = true; };
+let width = 1, height = 1;
+function resize() {
+  width = Math.max(1, stage.clientWidth); height = Math.max(1, stage.clientHeight);
+  gl.setPixelRatio(Math.min(devicePixelRatio, 2));
+  gl.setSize(width, height, false);
+  redraw();
+}
+new ResizeObserver(resize).observe(stage);
+
+// ============================================================ the models
+
+const models = new Map(), queue = [];
+let loading = null, total = 0, idle = { text: 'Starting the viewer...', share: 1 };
+let home = [], boxes = new Float32Array(0), dots = null, states = null, whole = new T.Box3(), ground = 0;
+let gone = new Uint8Array(0); // hidden one by one
+const goneKinds = new Set(); // categories hidden: one appended later is hidden too
+
+const cell = (index, column) => { const m = home[index]; return m.columns[column][index - m.first]; };
+const each = look => { for (let i = 0; i < total; i++) if (home[i]) look(i); };
+
+function next() {
+  if (loading || !queue.length) { if (!loading) settle(); return; }
+  const m = loading = queue.shift();
+  document.body.dataset.ready = '';
+  Object.assign(m, { first: total, count: 0, lumps: [], columns: null, hidden: false, share: 0 });
+  wait();
+  const worker = m.worker = new Worker('loader.js', { type: 'module' });
+  const end = () => { worker.terminate(); m.worker = null; loading = null; };
+  const fail = text => { end(); drop(m); m.trouble = text; tell({ type: 'failed', key: m.key, text }); next(); };
+  worker.onerror = e => fail(e.message || 'The viewer could not start');
+  worker.onmessage = e => {
+    if (loading !== m) return;
+    const got = e.data;
+    if (got.type === 'progress') { m.share = got.share; wait(); }
+    else if (got.type === 'lump') add(m, got.lump);
+    else if (got.type === 'failed') fail(got.text);
+    else {
+      end();
+      Object.assign(m, { count: got.count, faces: got.faces, own: got.boxes, columns: got.columns });
+      const fresh = models.size === 0;
+      models.set(m.key, m);
+      total = m.first + m.count;
+      for (let i = m.first; i < total; i++) home[i] = m;
+      const more = new Float32Array(total * 6); more.set(boxes.subarray(0, m.first * 6)); boxes = more;
+      const marks = new Uint8Array(total); marks.set(gone.subarray(0, m.first)); gone = marks;
+      for (let i = m.first; i < total; i++) if (goneKinds.has(cell(i, CATEGORY))) gone[i] = 1;
+      const tall = Math.max(1, Math.ceil(total / WIDE));
+      if (!states || states.image.height < tall) {
+        if (states) states.dispose();
+        dots = new Uint8Array(WIDE * tall * 4);
+        states = new T.DataTexture(dots, WIDE, tall, T.RGBAFormat, T.UnsignedByteType);
+        states.minFilter = states.magFilter = T.NearestFilter;
+        shared.states.value = states;
+      }
+      place(m);
+      rebuild();
+      if (fresh || !m.again) go('home', fresh);
+      tell({ type: 'loaded', key: m.key, elements: m.count });
+      next();
+    }
+  };
+  worker.postMessage({ url: m.url, list: m.list, first: m.first });
+}
+/** Everything asked for is on show, or could not be. */
+function settle() { wait(); document.body.dataset.ready = models.size ? 'yes' : idle.share < 1 ? '' : 'idle'; }
+function wait() {
+  const text = loading ? 'Opening ' + loading.name + '...' : idle.text, share = loading ? loading.share : idle.share;
+  $('wait').hidden = !loading && models.size > 0;
+  $('wait').classList.toggle('slim', models.size > 0);
+  $('waitText').textContent = text;
+  $('waitBar').hidden = share >= 1;
+  $('waitBar').firstChild.style.width = share * 100 + '%';
+}
+
+function add(m, lump) {
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.BufferAttribute(lump.points, 3));
+  g.setAttribute('normal', new T.BufferAttribute(lump.normals, 4, true));
+  g.setAttribute('coat', new T.BufferAttribute(lump.coats, 4, true));
+  const owner = new T.BufferAttribute(lump.owners, 1);
+  owner.gpuType = T.IntType;
+  g.setAttribute('owner', owner);
+  g.setIndex(new T.BufferAttribute(lump.triangles, 1));
+  g.boundingBox = new T.Box3(V(...lump.box.slice(0, 3)), V(...lump.box.slice(3)));
+  g.boundingSphere = g.boundingBox.getBoundingSphere(new T.Sphere());
+  // Once it is on the graphics card, a second copy here is only a waste of memory.
+  for (const part of [...Object.values(g.attributes), g.index]) part.onUpload(function () { this.array = null; });
+  const put = (group, look) => { const mesh = new T.Mesh(g, look); mesh.matrixAutoUpdate = false; mesh.visible = false; group.add(mesh); m.lumps.push(mesh); };
+  put(solids, looks[style]); put(ghosts, ghostLook);
+  if (lump.glass) put(glass, glassLook);
+}
+/** Puts a model where the app says it lies: metres, up is Y, and a turn seen from above. */
+function place(m) {
+  const matrix = new T.Matrix4().makeRotationY(m.at[3]).setPosition(m.at[0], m.at[1], m.at[2]);
+  for (const mesh of m.lumps) { mesh.matrix.copy(matrix); mesh.matrixWorldNeedsUpdate = true; mesh.visible = !m.hidden; }
+  const box = new T.Box3();
+  for (let n = 0; n < m.count; n++) {
+    box.min.fromArray(m.own, n * 6); box.max.fromArray(m.own, n * 6 + 3);
+    box.applyMatrix4(matrix);
+    box.min.toArray(boxes, (m.first + n) * 6); box.max.toArray(boxes, (m.first + n) * 6 + 3);
+  }
+}
+function drop(m) {
+  if (m.worker) { m.worker.terminate(); m.worker = null; }
+  for (const mesh of m.lumps || []) { mesh.geometry.dispose(); mesh.removeFromParent(); }
+  m.lumps = [];
+  if (!models.delete(m.key)) return;
+  for (let i = m.first; i < m.first + m.count; i++) { home[i] = undefined; gone[i] = 0; loose.delete(i); solo.delete(i); }
+  while (total && !home[total - 1]) total--;
+  home.length = total;
+  spare.models.delete(m.key);
+  if (picked >= 0 && !home[picked]) picked = -1;
+}
+function remove(key) {
+  for (let n = queue.length - 1; n >= 0; n--) if (queue[n].key === key) queue.splice(n, 1);
+  if (loading && loading.key === key) { const m = loading; loading = null; drop(m); }
+  const m = models.get(key);
+  if (m) drop(m);
+  if (!models.size) { uncut(); goneKinds.clear(); measures.length = 0; first = null; chosen.clear(); }
+  rebuild();
+  next();
+}
+
+/** The box round some elements. Odd ones far off from all the rest, such as a survey point, are left out of the whole model's. */
+function bounds(some) {
+  const list = some || [];
+  if (!some) each(i => list.push(i));
+  const box = new T.Box3();
+  if (!list.length) return box;
+  const at = (index, axis) => (boxes[index * 6 + axis] + boxes[index * 6 + axis + 3]) / 2;
+  let keep = () => true;
+  if (!some && list.length > 20) {
+    const middle = [0, 1, 2].map(axis => Float32Array.from(list, index => at(index, axis)).sort()[list.length >> 1]);
+    const off = index => Math.hypot(at(index, 0) - middle[0], at(index, 1) - middle[1], at(index, 2) - middle[2]);
+    const limit = Float32Array.from(list, off).sort()[Math.floor(list.length * 0.95)] * 6 + 5;
+    keep = index => off(index) <= limit;
+  }
+  const a = V(), b = V();
+  for (const index of list) if (keep(index)) { box.min.min(a.fromArray(boxes, index * 6)); box.max.max(b.fromArray(boxes, index * 6 + 3)); }
+  return box;
+}
+
+// ============================================================ the list
+
+const WAYS = ['Revit category', 'Category and type', 'IFC class', 'Level', 'Model'], SHORT = ['category', 'category and type', 'IFC class', 'level', 'model'];
+// The article goes with the word.
+const ONE = SHORT.map(name => (name === 'IFC class' ? 'an ' : 'a ') + name);
+let way = 0, rows = [], rowOf = [], last = null, here = null; // here: the line of the element clicked in 3D
+let chosen = new Set(), solo = new Set(), picked = -1;        // chosen: lines isolated; solo: elements isolated one by one
+const loose = new Set();
+const shades = new Map();
+
+/** A colour of its own for every line: round the wheel by the golden angle, with the lightness and strength changing too. A name keeps its colour. */
+function shade(name) {
+  if (shades.has(name)) return shades.get(name);
+  const used = new Set(shades.values()), number = shades.size;
+  for (let extra = 0; ; extra++) {
+    const c = new T.Color().setHSL((number * 0.618034 + extra * 0.013) % 1, [0.78, 0.6, 0.95][Math.floor(number / 7) % 3], [0.56, 0.42, 0.7, 0.5][Math.floor(number / 5) % 4], T.LinearSRGBColorSpace);
+    const hex = Math.round(c.r * 255) << 16 | Math.round(c.g * 255) << 8 | Math.round(c.b * 255);
+    if (used.has(hex)) continue;
+    shades.set(name, hex);
+    return hex;
+  }
+}
+const css = hex => '#' + hex.toString(16).padStart(6, '0');
+const typeOf = i => { const c = cell(i, CATEGORY), f = cell(i, FAMILY), t = cell(i, TYPE); return f || t ? c + ': ' + (f && f !== c ? f + ' - ' : '') + t : c; };
+const keyOf = (i, by) => by === 0 ? cell(i, CATEGORY) : by === 1 ? typeOf(i) : by === 2 ? cell(i, CLASS) || '(no IFC class)' : by === 3 ? cell(i, LEVEL) || '(no level)' : home[i].name;
+
+/** The lines again, after a model has come or gone or the list is by something else. */
+function rebuild() {
+  const by = new Map();
+  rowOf = new Array(total);
+  each(i => {
+    const key = keyOf(i, way);
+    let row = by.get(key);
+    if (!row) by.set(key, row = { key, there: [], kinds: new Set() });
+    row.there.push(i); row.kinds.add(way === 0 ? typeOf(i) : cell(i, CATEGORY));
+    rowOf[i] = row;
+  });
+  rows = [...by.values()].sort((a, b) => b.there.length - a.there.length || a.key.localeCompare(b.key));
+  for (const row of rows) {
+    row.colour = shade(WAYS[way] + '|' + row.key);
+    const kinds = [...row.kinds];
+    row.now = way === 0 ? say(kinds.length) + (kinds.length === 1 ? ' type' : ' types') : way === 1 ? '' : kinds.slice(0, 3).join(', ') + (kinds.length > 3 ? '...' : '');
+  }
+  for (const key of chosen) if (!by.has(key)) chosen.delete(key);
+  whole = bounds(null);
+  trim();
+  fill(); fillModels(); showStyle();
+  paint();
+}
+
+const shown = i => home[i] && !home[i].hidden && !gone[i];
+const spareOf = i => spare.ones.has(i) || spare.kinds.has(cell(i, CATEGORY)) || spare.models.has(home[i].key);
+let few = []; // what is isolated, when it is little enough to be lost among the rest: an outline is drawn round each
+
+function paint() {
+  if (!dots) return;
+  const any = chosen.size + solo.size > 0;
+  let solid = 0, hidden = 0;
+  few = [];
+  for (let i = 0; i < total; i++) {
+    const m = home[i];
+    let code = GONE, hex = 0x9aa4b2;
+    if (m) {
+      if (m.hidden || gone[i]) hidden++;
+      else {
+        const there = !any || solo.has(i) || chosen.has(rowOf[i].key);
+        code = i === picked ? PICKED : there ? SOLID : GHOST;
+        if (there) { solid++; if (any && few.length <= 25) few.push(i); }
+        if (spareOf(i)) code |= SPARED;
+      }
+      if (style === 'category') hex = rowOf[i].colour;
+    }
+    dots[i * 4] = hex >> 16; dots[i * 4 + 1] = hex >> 8 & 255; dots[i * 4 + 2] = hex & 255; dots[i * 4 + 3] = code;
+  }
+  states.needsUpdate = true;
+  if (few.length > 25) few = [];
+  $('foot').textContent = !models.size ? '' : (any ? 'Isolated: ' : models.size > 1 ? models.size + ' models: ' : 'Whole model: ') + say(solid) + (solid === 1 ? ' element' : ' elements') + (hidden ? ', ' + say(hidden) + ' hidden' : '');
+  $('show').classList.toggle('alert', hidden > 0);
+  redraw();
+}
+
+const fits = () => { const words = $('find').value.trim().toLowerCase(); return rows.filter(row => row.key === here || !words || (row.key + ' ' + row.now).toLowerCase().includes(words)); };
+const make = (tag, name, text, title) => { const e = document.createElement(tag); if (name) e.className = name; if (text !== undefined) e.textContent = text; if (title) e.title = title; return e; };
+function eyeButton(state, title, click) {
+  const b = make('button', 'eye ' + state, undefined, title);
+  b.innerHTML = '<svg viewBox="0 0 20 14"><path d="M1 7Q10-4 19 7Q10 18 1 7Z"/><circle cx="10" cy="7" r="2.6"/>' + (state === 'off' ? '<path d="M3 13L17 1"/>' : '') + '</svg>';
+  b.onclick = e => { e.stopPropagation(); click(); };
+  return b;
+}
+function fill() {
+  const generic = rows.length && way === 0 ? (rows.find(row => row.key === 'Generic Models') || { there: [] }).there.length : count(i => cell(i, CATEGORY) === 'Generic Models');
+  $('lost').textContent = generic ? 'Generic Models (' + say(generic) + ')' : 'No Generic Models';
+  $('lost').disabled = !generic;
+  const at = $('list').scrollTop, lines = fits();
+  $('list').replaceChildren(...lines.map(line));
+  if (!lines.length && rows.length) $('list').append(make('div', 'empty', 'Nothing in the list fits the search.'));
+  $('list').scrollTop = at;
+  mark();
+}
+function count(wants) { let n = 0; each(i => { if (wants(i)) n++; }); return n; }
+function line(row) {
+  const div = make('div', 'row' + (way === 0 && row.key === 'Generic Models' ? ' lost' : ''));
+  div.dataset.key = row.key;
+  div.setAttribute('role', 'option');
+  const tick = make('input', ''); tick.type = 'checkbox'; tick.tabIndex = -1; tick.title = 'Add to what is isolated';
+  const chip = make('span', 'chip'); chip.style.background = css(row.colour);
+  const off = row.there.reduce((n, i) => n + gone[i], 0), state = off === row.there.length ? 'off' : off ? 'part' : 'on';
+  div.classList.toggle('away', state === 'off');
+  div.append(tick, chip, make('span', 'name', row.key, row.key), make('span', 'count', say(row.there.length)), eyeButton(state, state === 'off' ? 'Show' : 'Hide', () => way === 0 && state !== 'off' ? hideKind(row.key) : vanish(row.there, state !== 'off')));
+  if (row.now) div.append(make('span', 'now', row.now, row.now));
+  div.addEventListener('click', e => {
+    const keys = fits().map(one => one.key);
+    solo.clear();
+    if (e.shiftKey && last !== null && keys.includes(last)) {
+      const [a, b] = [keys.indexOf(last), keys.indexOf(row.key)].sort((x, y) => x - y);
+      if (!e.ctrlKey) chosen.clear();
+      for (const key of keys.slice(a, b + 1)) chosen.add(key);
+    } else if (e.ctrlKey || e.target === tick) { if (!chosen.delete(row.key)) chosen.add(row.key); last = row.key; }
+    else { const only = chosen.size === 1 && chosen.has(row.key); chosen.clear(); if (!only) chosen.add(row.key); last = row.key; }
+    isolate(true);
+  });
+  div.addEventListener('contextmenu', e => { e.preventDefault(); menu(e.clientX, e.clientY, rowMenu(row)); });
+  return div;
+}
+function mark() {
+  for (const div of $('list').children) {
+    const on = chosen.has(div.dataset.key);
+    div.classList.toggle('on', on); div.classList.toggle('here', div.dataset.key === here); div.setAttribute('aria-selected', on);
+    if (div.firstChild.type === 'checkbox') div.firstChild.checked = on;
+  }
+  $('note').textContent = chosen.size ? chosen.size + ' isolated. Ctrl click adds or takes away, Clear shows everything.' : solo.size ? say(solo.size) + (solo.size === 1 ? ' element' : ' elements') + ' isolated. Clear shows everything.' :
+    here ? 'The element you clicked is in ' + here + '.' : 'Click ' + ONE[way] + ' to isolate it, Ctrl or Shift for several. The eye hides it.';
+  $('none').disabled = !chosen.size && !solo.size;
+  $('all').disabled = !rows.length;
+}
+function isolate(look) { mark(); paint(); if (look && chosen.size + solo.size) fit(); }
+function unIsolate() { chosen.clear(); solo.clear(); isolate(false); }
+
+function fillModels() {
+  $('models').replaceChildren(...[...models.values()].map(m => {
+    const div = make('div', 'model' + (m.hidden ? ' away' : ''));
+    const button = (text, title, type) => { const b = make('button', 'mini', text, title); b.onclick = e => { e.stopPropagation(); tell({ type, key: m.key }); }; return b; };
+    div.append(eyeButton(m.hidden ? 'off' : 'on', m.hidden ? 'Show this model' : 'Hide this model', () => veil(m, !m.hidden)), make('span', 'name', m.name, m.about + '\nClick to zoom to it'), make('span', 'count', say(m.count)),
+      button('↻', 'Read again: have Revit read the model once more, for what was changed in it since', 'again'), button('✕', 'Take this model out of the view', 'remove'));
+    div.onclick = () => look(bounds(Array.from({ length: m.count }, (_, n) => m.first + n)), ahead().negate());
+    return div;
+  }));
+  $('append').disabled = !models.size;
+}
+
+$('way').append(...WAYS.map((title, index) => new Option(title, index)));
+$('way').onchange = () => { way = +$('way').value; chosen.clear(); last = null; here = picked >= 0 ? keyOf(picked, way) : null; rebuild(); };
+$('find').oninput = fill;
+$('lost').onclick = () => {
+  const on = way === 0 && chosen.size === 1 && chosen.has('Generic Models');
+  if (way !== 0) { way = 0; $('way').value = 0; rebuild(); }
+  $('find').value = ''; chosen.clear(); solo.clear();
+  if (!on) chosen.add('Generic Models');
+  fill(); isolate(true);
+};
+$('all').onclick = () => { chosen = new Set(fits().map(row => row.key)); isolate(true); };
+$('none').onclick = unIsolate;
+$('open').onclick = () => tell({ type: 'open' });
+$('append').onclick = () => tell({ type: 'append' });
+
+// ============================================================ hiding
+
+/** Hides elements, or shows them again. A category is remembered by its name as long as all of it is hidden. */
+function vanish(some, away) {
+  for (const i of some) { gone[i] = away ? 1 : 0; if (!away) goneKinds.delete(cell(i, CATEGORY)); }
+  if (picked >= 0 && gone[picked]) pick(-1);
+  fill(); paint();
+}
+const kind = name => { const all = []; each(i => { if (cell(i, CATEGORY) === name) all.push(i); }); return all; };
+function hideKind(name) { goneKinds.add(name); chosen.delete(way === 0 ? name : ''); vanish(kind(name), true); }
+function veil(m, away) { m.hidden = away; for (const mesh of m.lumps) mesh.visible = !away; if (picked >= 0 && home[picked] === m && away) pick(-1); fillModels(); paint(); }
+function showAll() { gone.fill(0); goneKinds.clear(); for (const m of models.values()) { m.hidden = false; for (const mesh of m.lumps) mesh.visible = true; } fill(); fillModels(); paint(); }
+$('hide').onclick = () => {
+  if (picked >= 0) { const one = picked; pick(-1); vanish([one], true); return; }
+  if (!chosen.size && !solo.size) { hint('Select an element or isolate something first. Right click an element to hide its category.'); return; }
+  const some = []; each(i => { if (solo.has(i) || chosen.has(rowOf[i].key)) some.push(i); });
+  if (way === 0) for (const key of chosen) goneKinds.add(key);
+  chosen.clear(); solo.clear();
+  vanish(some, true);
+};
+$('show').onclick = showAll;
+
+// ============================================================ how the model is drawn
+
+let style = 'category';
+const titles = { line: 'Hidden line', real: 'Realistic' };
+const titleOf = one => titles[one] || 'Colour by ' + SHORT[way];
+function showStyle() {
+  for (const b of document.querySelectorAll('[data-style]')) { const one = b.dataset.style; b.replaceChildren(make('i', one), make('span', '', titleOf(one))); b.classList.toggle('on', one === style); }
+  $('styleButton').firstChild.className = style; $('styleButton').lastChild.textContent = titleOf(style);
+  stage.dataset.look = document.body.dataset.look = style;
+}
+function setStyle(one) {
+  style = looks[one] ? one : 'category';
+  for (const mesh of solids.children) mesh.material = looks[style];
+  try { localStorage.setItem('display', style); } catch { /* not remembered */ }
+  $('styles').hidden = true;
+  showStyle(); paint();
+}
+$('styleButton').onclick = () => { $('styles').hidden = !$('styles').hidden; };
+for (const b of document.querySelectorAll('button[data-style]')) b.onclick = () => setStyle(b.dataset.style);
+
+// ============================================================ looking
+
+const ahead = () => V(0, 0, -1).applyQuaternion(eye.quaternion);
+const target = () => ahead().multiplyScalar(reach).add(eye.position);
+const tangent = Math.tan(eye.fov * Math.PI / 360);
+
+/** What is under a point of the screen: {index, place, face}, or null. face is only worked out when asked for. */
+function under(x, y, faces) {
+  if (!total) return null;
+  sync();
+  const c = camera(), out = new Float32Array(4);
+  c.setViewOffset(width, height, x, y, 1, 1);
+  ghosts.visible = glass.visible = false;
+  const read = look => { scene.overrideMaterial = look; gl.setRenderTarget(spot); gl.render(scene, c); gl.readRenderTargetPixels(spot, 0, 0, 1, 1, out); return [...out]; };
+  const at = read(pickLook), face = faces && at[3] > 0 ? read(faceLook) : null;
+  gl.setRenderTarget(null);
+  scene.overrideMaterial = null;
+  ghosts.visible = glass.visible = true;
+  c.clearViewOffset();
+  return at[3] > 0 ? { index: Math.round(at[3]) - 1, place: V(at[0], at[1], at[2]), face: face && V(face[0], face[1], face[2]).normalize() } : null;
+}
+
+/** The two cameras follow the one place and direction. */
+function sync() {
+  const far = !whole.isEmpty() ? whole.distanceToPoint(eye.position) + whole.getSize(V()).length() * 1.6 + 10 : 1000;
+  eye.aspect = width / height;
+  eye.far = far * 1.5; eye.near = Math.max(0.03, Math.min(reach / 60, eye.far / 8000));
+  eye.updateProjectionMatrix();
+  const half = reach * tangent;
+  flat.position.copy(eye.position); flat.quaternion.copy(eye.quaternion);
+  flat.top = half; flat.bottom = -half; flat.right = half * eye.aspect; flat.left = -flat.right;
+  flat.near = -eye.far; flat.far = eye.far;
+  flat.updateProjectionMatrix();
+  eye.updateMatrixWorld(); flat.updateMatrixWorld();
+}
+
+const views = { home: [1, 0.8, 1], front: [0, 0, 1], back: [0, 0, -1], right: [1, 0, 0], left: [-1, 0, 0], top: [0, 1, 0.0001], bottom: [0, -1, 0.0001] };
+let glide = null;
+function look(box, from, jump) {
+  if (!box || box.isEmpty()) return;
+  const middle = box.getCenter(V());
+  const turn = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(from, V(), up)), back = turn.clone().invert();
+  // Near enough for the box's corners to just fit, with room for the buttons.
+  const high = tangent * 0.86, wide = high * width / height;
+  let far = 1;
+  for (let n = 0; n < 8; n++) {
+    const p = V(n & 1 ? box.max.x : box.min.x, n & 2 ? box.max.y : box.min.y, n & 4 ? box.max.z : box.min.z).sub(middle).applyQuaternion(back);
+    far = Math.max(far, (parallel ? 0 : p.z) + Math.max(Math.abs(p.x) / wide, Math.abs(p.y) / high));
+  }
+  const at = middle.addScaledVector(from, far);
+  if (jump) { glide = null; eye.position.copy(at); eye.quaternion.copy(turn); reach = far; redraw(); return; }
+  glide = { at: performance.now(), p0: eye.position.clone(), q0: eye.quaternion.clone(), r0: reach, p1: at, q1: turn, r1: far };
+  redraw();
+}
+/** What is isolated or boxed in or, with neither, the model. A picked element comes first. */
+const wanted = () => {
+  if (picked >= 0) return bounds([picked]);
+  if (chosen.size + solo.size) { const some = []; each(i => { if (shown(i) && (solo.has(i) || chosen.has(rowOf[i].key))) some.push(i); }); if (some.length) return bounds(some); }
+  return box && !box.isEmpty() ? box : whole;
+};
+const fit = () => look(wanted(), ahead().negate());
+const go = (view, jump) => look(view === 'home' ? whole : wanted(), V(...views[view]).normalize(), jump);
+
+let mode = 'orbit', drag = null, first = null;
+const keys = new Set(), measures = [];
+function setMode(to) {
+  mode = to;
+  for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('on', b.dataset.mode === mode);
+  canvas.style.cursor = { pan: 'grab', window: 'crosshair', measure: 'crosshair', cut: 'crosshair', walk: 'move' }[mode] || 'default';
+  if (mode === 'walk' && parallel) $('ortho').click();
+  if (mode === 'cut') hint('Click a floor for a horizontal cut, or a wall for a vertical one.', true); else hint('');
+}
+for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => { setMode(b.dataset.mode === mode && mode === 'cut' ? 'orbit' : b.dataset.mode); canvas.focus(); };
+let hintEnd = 0;
+function hint(text, stays) { $('hint').textContent = text; $('hint').hidden = !text; clearTimeout(hintEnd); if (text && !stays) hintEnd = setTimeout(() => { $('hint').hidden = true; }, 5000); }
+
+canvas.tabIndex = 0;
+stage.oncontextmenu = e => e.preventDefault();
+canvas.addEventListener('pointerdown', e => {
+  canvas.focus();
+  closeMenus();
+  try { canvas.setPointerCapture(e.pointerId); } catch { /* it has been let go already */ }
+  glide = null;
+  const x = e.offsetX, y = e.offsetY, hit = under(x, y, mode === 'cut' && e.button === 0);
+  const does = e.button === 1 ? (e.shiftKey ? 'orbit' : 'pan') : e.button === 2 ? 'pan' : mode === 'measure' || mode === 'cut' ? 'orbit' : mode === 'walk' ? 'turn' : mode;
+  if (hit && !parallel) reach = Math.max(0.2, hit.place.clone().sub(eye.position).dot(ahead()));
+  drag = { does, button: e.button, x, y, x0: x, y0: y, moved: false, pivot: hit ? hit.place : target(), hit };
+  e.preventDefault();
+});
+canvas.addEventListener('pointermove', e => {
+  if (grip) { slide(e.offsetX, e.offsetY); return; }
+  if (!drag) return;
+  const x = e.offsetX, y = e.offsetY, dx = x - drag.x, dy = y - drag.y;
+  if (!drag.moved && Math.hypot(x - drag.x0, y - drag.y0) < 4) return;
+  drag.moved = true; drag.x = x; drag.y = y;
+  if (drag.does === 'orbit' || drag.does === 'turn') {
+    const speed = drag.does === 'turn' ? 0.0028 : 0.006, pivot = drag.does === 'turn' ? eye.position.clone() : drag.pivot;
+    const yaw = new T.Quaternion().setFromAxisAngle(up, -dx * speed);
+    const side = V(1, 0, 0).applyQuaternion(eye.quaternion), tip = Math.asin(T.MathUtils.clamp(ahead().y, -1, 1));
+    const pitch = new T.Quaternion().setFromAxisAngle(side, T.MathUtils.clamp(tip - dy * speed, -1.5705, 1.5705) - tip);
+    const turn = yaw.multiply(pitch);
+    eye.position.sub(pivot).applyQuaternion(turn).add(pivot);
+    eye.quaternion.premultiply(turn).normalize();
+  } else if (drag.does === 'pan') {
+    const step = 2 * reach * tangent / height;
+    eye.position.add(V(-dx * step, dy * step, 0).applyQuaternion(eye.quaternion));
+  } else if (drag.does === 'window') {
+    const band = $('band').style;
+    band.display = 'block'; band.left = Math.min(x, drag.x0) + 'px'; band.top = Math.min(y, drag.y0) + 'px'; band.width = Math.abs(x - drag.x0) + 'px'; band.height = Math.abs(y - drag.y0) + 'px';
+  }
+  redraw();
+});
+canvas.addEventListener('pointerup', e => {
+  if (grip) { grip = null; redraw(); return; }
+  const was = drag;
+  drag = null;
+  $('band').style.display = 'none';
+  if (!was) return;
+  if (was.does === 'window' && was.moved) {
+    const cx = (was.x0 + e.offsetX) / 2, cy = (was.y0 + e.offsetY) / 2, share = Math.max(Math.abs(e.offsetX - was.x0) / width, Math.abs(e.offsetY - was.y0) / height);
+    const hit = under(cx, cy), deep = hit && !parallel ? hit.place.clone().sub(eye.position).dot(ahead()) : reach;
+    const half = deep * tangent, to = Math.max(0.2, deep * Math.max(0.01, share));
+    const middle = V((cx / width * 2 - 1) * half * width / height, (1 - cy / height * 2) * half, -deep).applyQuaternion(eye.quaternion).add(eye.position);
+    glide = { at: performance.now(), p0: eye.position.clone(), q0: eye.quaternion.clone(), r0: deep, p1: middle.addScaledVector(ahead(), -to), q1: eye.quaternion.clone(), r1: to };
+    setMode('orbit');
+  } else if (!was.moved && was.button === 0) {
+    if (mode === 'measure') { if (was.hit) measure(was.hit.place); }
+    else if (mode === 'cut') { if (was.hit) cutAt(was.hit); }
+    else pick(was.hit ? was.hit.index : -1);
+  } else if (!was.moved && was.button === 2) {
+    if (was.hit) { pick(was.hit.index); menu(e.clientX, e.clientY, elementMenu(was.hit)); } else menu(e.clientX, e.clientY, emptyMenu());
+  }
+  redraw();
+});
+canvas.addEventListener('pointercancel', () => { drag = grip = null; $('band').style.display = 'none'; });
+canvas.addEventListener('dblclick', () => { if (picked >= 0 && mode === 'orbit') fit(); });
+let wheel = null;
+stage.addEventListener('wheel', e => {
+  if (e.target.closest('#info, #menu, #cutter')) return;
+  e.preventDefault();
+  closeMenus();
+  if (e.ctrlKey && active) { shift(active, -Math.sign(e.deltaY) * (e.shiftKey ? 0.01 : 0.1)); return; }
+  glide = null;
+  const edge = canvas.getBoundingClientRect(), x = e.clientX - edge.left, y = e.clientY - edge.top, now = performance.now();
+  // One look at what is under the pointer is enough while it stays there.
+  if (!wheel || now - wheel.at > 400 || Math.hypot(x - wheel.x, y - wheel.y) > 3) {
+    const hit = under(x, y);
+    let at = hit && hit.place;
+    if (!at) { const half = reach * tangent; at = V((x / width * 2 - 1) * half * width / height, (1 - y / height * 2) * half, -reach).applyQuaternion(eye.quaternion).add(eye.position); }
+    else if (!parallel) reach = Math.max(0.2, at.clone().sub(eye.position).dot(ahead()));
+    wheel = { x, y, at: now, place: at };
+  }
+  wheel.at = now;
+  const f = Math.pow(0.85, -Math.sign(e.deltaY) * Math.min(3, Math.max(1, Math.abs(e.deltaY) / 100))), to = Math.max(0.15, reach * f), g = to / reach;
+  if (parallel) {
+    // Slides across only: going nearer changes nothing in a parallel view but how much of it is seen.
+    const off = wheel.place.clone().sub(eye.position), deep = ahead().multiplyScalar(off.dot(ahead()));
+    eye.position.add(off.sub(deep).multiplyScalar(1 - g));
+    eye.position.addScaledVector(ahead(), reach - to);
+  } else eye.position.lerp(wheel.place, 1 - g);
+  reach = to;
+  redraw();
+}, { passive: false });
+
+addEventListener('keydown', e => {
+  if (e.key === 'Shift' && keys.size) keys.add('shift');
+  if (/^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range') return;
+  const key = e.key.toLowerCase();
+  if (mode === 'walk' && /^([wasdqe]|arrow.*)$/.test(key) && !e.ctrlKey) { keys.add(key); e.preventDefault(); redraw(); return; }
+  if (e.ctrlKey || e.altKey) return;
+  const n = '123456'.indexOf(key);
+  if (n >= 0) setMode(['orbit', 'pan', 'window', 'walk', 'measure', 'cut'][n]);
+  else if (key === 'f') fit();
+  else if (key === 'home') go('home');
+  else if (key === 'p') $('ortho').click();
+  else if (key === 'c') $('boxCut').click();
+  else if (key === ' ' && active) straight(active);
+  else if (key === 'h' || key === 'delete') $('hide').click();
+  else if (key === 'escape') {
+    if (!$('menu').hidden || !$('styles').hidden) closeMenus();
+    else if (first || measures.length) { first = null; measures.length = 0; }
+    else if (picked >= 0) pick(-1);
+    else if (mode !== 'orbit') setMode('orbit');
+    else if (chosen.size + solo.size) unIsolate();
+    redraw();
+  }
+  else return;
+  e.preventDefault();
+});
+addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => { keys.clear(); closeMenus(); });
+
+for (const b of document.querySelectorAll('[data-face]')) b.onclick = () => go(b.dataset.face);
+$('fit').onclick = fit;
+$('home').onclick = () => go('home');
+$('ortho').onclick = () => { parallel = !parallel; $('ortho').textContent = parallel ? 'Parallel' : 'Perspective'; redraw(); };
+$('ghost').oninput = () => { shared.ghost.value = $('ghost').value / 100; redraw(); };
+
+// ============================================================ one element
+
+function pick(index) {
+  picked = index;
+  const row = index >= 0 ? rowOf[index] : null;
+  here = row ? row.key : null;
+  paint();
+  // One the search had left out is brought into the list, and goes again with the next click.
+  const inList = new Set([...$('list').children].map(div => div.dataset.key)), wants = new Set(fits().map(one => one.key));
+  if (inList.size !== wants.size || [...wants].some(key => !inList.has(key))) fill(); else mark();
+  const div = row && [...$('list').children].find(one => one.dataset.key === here);
+  if (div) div.scrollIntoView({ block: 'nearest' });
+  $('info').hidden = index < 0;
+  if (index < 0) return;
+  const name = cell(index, CATEGORY);
+  $('infoName').textContent = cell(index, NAME) || name;
+  $('infoIsolate').title = 'Isolate ' + name; $('infoHide').title = 'Hide ' + name;
+  $('infoFacts').replaceChildren(...[['Category', CATEGORY], ['Family', FAMILY], ['Type', TYPE], ['Level', LEVEL], ['IFC class', CLASS], ['IFC GUID', GUID], ['Element id', ID]].map(pair => [pair[0], cell(index, pair[1])])
+    .concat([['Model', home[index].name]]).filter(pair => pair[1]).map(pair => { const d = make('div'); d.append(make('b', '', pair[0]), make('span', '', pair[1])); return d; }));
+}
+$('infoClose').onclick = () => pick(-1);
+$('infoIsolate').onclick = () => isolateKind(cell(picked, CATEGORY));
+$('infoHide').onclick = () => hideKind(cell(picked, CATEGORY));
+function isolateKind(name) {
+  if (way !== 0) { way = 0; $('way').value = 0; chosen.clear(); rebuild(); }
+  $('find').value = ''; solo.clear(); chosen = new Set([name]); last = name;
+  pick(-1); isolate(true);
+  const div = [...$('list').children].find(one => one.dataset.key === name);
+  if (div) div.scrollIntoView({ block: 'nearest' });
+}
+
+// ============================================================ the menu of a right click
+
+function menu(x, y, items) {
+  $('menu').replaceChildren(...items.map(item => {
+    if (typeof item === 'string') return make('div', 'title', item, item);
+    const b = make('button', item.on ? 'ticked' : '', item.text, item.text);
+    b.onclick = () => { closeMenus(); item.does(); };
+    return b;
+  }));
+  $('menu').hidden = false;
+  const edge = stage.getBoundingClientRect(), size = $('menu').getBoundingClientRect();
+  $('menu').style.left = Math.max(4, Math.min(x - edge.left, width - size.width - 4)) + 'px';
+  $('menu').style.top = Math.max(4, Math.min(y - edge.top, height - size.height - 4)) + 'px';
+}
+function closeMenus() { $('menu').hidden = $('styles').hidden = true; }
+addEventListener('pointerdown', e => { if (!e.target.closest('#menu, #display')) closeMenus(); });
+
+const toggle = (set, one) => { if (!set.delete(one)) set.add(one); cutsChanged(); };
+function elementMenu(hit) {
+  const i = hit.index, name = cell(i, CATEGORY), m = home[i], several = models.size > 1;
+  return [
+    'Hide', { text: 'This element', does: () => { pick(-1); vanish([i], true); } }, { text: 'Category: ' + name, does: () => hideKind(name) }, ...(several ? [{ text: 'Model: ' + m.name, does: () => veil(m, true) }] : []),
+    'Isolate', { text: 'This element', does: () => { chosen.clear(); solo = new Set([i]); pick(-1); isolate(true); } }, { text: 'Category: ' + name, does: () => isolateKind(name) },
+    'Cut', { text: 'Cut here', does: () => { const p = project(hit.place), at = p && under(p[0], p[1], true); if (at) cutAt(at); } }, { text: 'Box cut round this element', does: () => boxRound([i]) },
+    ...(cuts.length || box ? ['Leave whole when cutting', { text: 'This element', on: spare.ones.has(i), does: () => toggle(spare.ones, i) }, { text: 'Category: ' + name, on: spare.kinds.has(name), does: () => toggle(spare.kinds, name) },
+      ...(several ? [{ text: 'Model: ' + m.name, on: spare.models.has(m.key), does: () => toggle(spare.models, m.key) }] : [])] : []),
+    ...(anyGone() ? ['Hidden', { text: 'Show everything', does: showAll }] : []),
+  ];
+}
+function rowMenu(row) {
+  const off = row.there.every(i => gone[i]);
+  return [row.key, { text: off ? 'Show' : 'Hide', does: () => way === 0 && !off ? hideKind(row.key) : vanish(row.there, !off) }, { text: 'Isolate', does: () => { solo.clear(); chosen = new Set([row.key]); last = row.key; isolate(true); } },
+    { text: 'Box cut round it', does: () => boxRound(row.there) }, ...(way === 0 ? [{ text: 'Leave whole when cutting', on: spare.kinds.has(row.key), does: () => toggle(spare.kinds, row.key) }] : [])];
+}
+const anyGone = () => gone.includes(1) || [...models.values()].some(m => m.hidden);
+const emptyMenu = () => [...(anyGone() ? [{ text: 'Show everything hidden', does: showAll }] : []), ...(chosen.size + solo.size ? [{ text: 'Stop isolating', does: unIsolate }] : []), ...(cuts.length || box ? [{ text: 'Remove cuts', does: uncut }] : []),
+  { text: 'Zoom to fit', does: fit }, { text: 'Home', does: () => go('home') }];
+
+// ============================================================ cutting
+
+const cuts = [], spare = { ones: loose, kinds: new Set(), models: new Set() }; // spare: what the cuts leave whole
+let box = null, active = null, grip = null, named = 0;                          // active: the cut that Ctrl + wheel moves, or the box's side
+
+/** A cut along the face that was clicked: level on anything flat, upright on anything standing. What is on the viewer's side goes. */
+function cutAt(hit) {
+  if (cuts.length >= MOST) { hint('Six cuts is the most. Remove one first.'); return; }
+  const level = Math.abs(hit.face.y) > 0.7, n = level ? V(0, Math.sign(hit.face.y), 0) : V(hit.face.x, 0, hit.face.z).normalize();
+  const toEye = parallel ? ahead().negate() : eye.position.clone().sub(hit.place);
+  if (n.dot(toEye) < 0) n.negate();
+  // A hair in front, so the face itself stays.
+  const at = hit.place.clone().addScaledVector(n, 0.005), cut = { level, n, at, name: (level ? 'Horizontal' : 'Vertical') + ' cut ' + ++named };
+  cuts.push(cut);
+  active = cut;
+  setMode('orbit');
+  cutsChanged();
+}
+function boxRound(some) {
+  const round = bounds(some);
+  if (round.isEmpty()) return;
+  box = round.expandByScalar(some ? 0.1 : 0.01);
+  active = { side: 4 };
+  if (some) look(box, ahead().negate());
+  cutsChanged();
+}
+function uncut() { cuts.length = 0; box = active = null; named = 0; spare.ones.clear(); spare.kinds.clear(); spare.models.clear(); cutsChanged(); }
+/** What was cut or left whole may have gone with its model. */
+function trim() { if (!models.size) return; for (const name of spare.kinds) if (!kind(name).length) spare.kinds.delete(name); showCuts(); }
+$('boxCut').onclick = () => {
+  if (box) { box = null; if (active && !active.n) active = cuts.at(-1) || null; cutsChanged(); return; }
+  const some = [];
+  if (picked >= 0) some.push(picked);
+  else if (chosen.size + solo.size) each(i => { if (shown(i) && (solo.has(i) || chosen.has(rowOf[i].key))) some.push(i); });
+  boxRound(some.length ? some : null);
+};
+$('uncut').onclick = uncut;
+
+/** Moves a cut along its own direction; metres, towards the side that is cut away. */
+function shift(one, by) {
+  if (one.n) one.at.addScaledVector(one.n, by);
+  else {
+    const axis = one.side % 3, top = one.side > 2;
+    if (top) box.max.setComponent(axis, Math.max(box.min.getComponent(axis) + 0.02, box.max.getComponent(axis) + by));
+    else box.min.setComponent(axis, Math.min(box.max.getComponent(axis) - 0.02, box.min.getComponent(axis) - by));
+  }
+  cutsChanged();
+}
+function straight(one) {
+  const n = one.n ? one.n.clone() : sideOf(one.side).n;
+  if (Math.abs(n.y) > 0.99) n.z = 0.0001;
+  look(wanted(), n.normalize());
+}
+const sideOf = side => { const n = V().setComponent(side % 3, side > 2 ? 1 : -1), at = box.getCenter(V()); at.setComponent(side % 3, (side > 2 ? box.max : box.min).getComponent(side % 3)); return { n, at }; };
+
+function cutsChanged() {
+  cuts.forEach((cut, index) => shared.planes.value[index].set(cut.n.x, cut.n.y, cut.n.z, cut.n.dot(cut.at)));
+  shared.planeCount.value = cuts.length;
+  shared.boxed.value = !!box;
+  if (box) { shared.low.value.copy(box.min); shared.high.value.copy(box.max); }
+  showCuts();
+  paint();
+}
+function showCuts() {
+  $('cutter').hidden = !cuts.length && !box;
+  $('boxCut').classList.toggle('on', !!box);
+  $('uncut').disabled = !cuts.length && !box;
+  const lineOf = (one, name, on, buttons) => {
+    const div = make('div', 'cut' + (on ? ' on' : ''));
+    div.append(make('span', 'name', name));
+    for (const [text, title, does] of buttons) { const b = make('button', 'mini', text, title); b.onclick = e => { e.stopPropagation(); does(); }; div.append(b); }
+    div.onclick = () => { active = one; showCuts(); redraw(); };
+    return div;
+  };
+  const close = ['✕', 'Remove this cut'];
+  $('cutList').replaceChildren(
+    ...cuts.map(cut => lineOf(cut, cut.name + (cut.level ? ', ' + (cut.at.y + ground).toFixed(2) + ' m' : ''), active === cut, [['Flip', 'Cut away the other side', () => { cut.n.negate(); active = cut; cutsChanged(); }], ['Look', 'Look straight at it (Space)', () => straight(cut)],
+      [...close, () => { cuts.splice(cuts.indexOf(cut), 1); if (active === cut) active = cuts.at(-1) || (box ? { side: 4 } : null); cutsChanged(); }]])),
+    ...(box ? [lineOf(active && !active.n ? active : { side: 4 }, 'Box cut', active && !active.n, [['Fit', 'Zoom to the box', () => look(box, ahead().negate())], [...close, () => $('boxCut').click()]])] : []));
+  const left = [...[...spare.models].map(key => [spare.models, key, models.has(key) ? models.get(key).name : key]), ...[...spare.kinds].map(name => [spare.kinds, name, name]), ...[...spare.ones].filter(i => home[i]).map(i => [spare.ones, i, cell(i, NAME) || 'Element ' + cell(i, ID)])];
+  $('spared').replaceChildren(...(left.length ? [make('div', 'small', 'Left whole:')] : []), ...left.slice(0, 12).map(([set, one, name]) => { const b = make('button', 'mini', name + '  ✕', 'Cut it again'); b.onclick = () => toggle(set, one); return b; }));
+}
+
+/** Takes hold of a cut's arrow. */
+function hold(one, e) {
+  active = one;
+  const { n, at } = one.n ? one : sideOf(one.side), step = reach * 0.02, a = project(at), b = project(at.clone().addScaledVector(n, step));
+  if (!a || !b) return;
+  const edge = canvas.getBoundingClientRect(), far = parallel ? reach : at.clone().sub(eye.position).dot(ahead()), metre = height / (2 * far * tangent); // dots for a metre seen side on
+  let way = [(b[0] - a[0]) / step, (b[1] - a[1]) / step];
+  // Seen end on, the arrow has no direction of its own on the screen: up is away from the model.
+  if (Math.hypot(...way) < metre * 0.2) way = [0, -metre];
+  grip = { one, way, x: e.clientX - edge.left, y: e.clientY - edge.top };
+  canvas.setPointerCapture(e.pointerId);
+  showCuts();
+}
+function slide(x, y) {
+  const { way, one } = grip, by = ((x - grip.x) * way[0] + (y - grip.y) * way[1]) / (way[0] ** 2 + way[1] ** 2);
+  grip.x = x; grip.y = y;
+  shift(one, by);
+}
+$('lines').addEventListener('pointerdown', e => {
+  const on = e.target.closest('[data-grip]');
+  if (!on || e.button !== 0) return;
+  e.preventDefault(); e.stopPropagation();
+  glide = null;
+  const id = on.dataset.grip;
+  hold(id[0] === 's' ? { side: +id.slice(1) } : cuts[+id.slice(1)], e);
+});
+
+// ============================================================ measuring, and what is drawn over the model
+
+function measure(at) { if (first) { measures.push([first, at]); first = null; } else first = at; redraw(); }
+/** Where a point is on the screen, or null when it is behind. */
+const project = p => { const q = p.clone().project(camera()); return q.z > 1 || q.z < -1 ? null : [(q.x + 1) / 2 * width, (1 - q.y) / 2 * height]; };
+const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+const cornersOf = b => Array.from({ length: 8 }, (_, n) => V(n & 1 ? b.max.x : b.min.x, n & 2 ? b.max.y : b.min.y, n & 4 ? b.max.z : b.min.z));
+/** The outline a cut makes in the box round everything. */
+function outline(cut) {
+  const c = cornersOf(whole), d = cut.n.dot(cut.at), points = [];
+  for (const [a, b] of EDGES) { const u = cut.n.dot(c[a]) - d, v = cut.n.dot(c[b]) - d; if (u * v < 0) points.push(c[a].clone().lerp(c[b], u / (u - v))); }
+  if (points.length < 3) return null;
+  const middle = points.reduce((sum, p) => sum.add(p), V()).divideScalar(points.length), x = points[0].clone().sub(middle).normalize(), y = cut.n.clone().cross(x);
+  const turn = p => { const o = p.clone().sub(middle); return Math.atan2(o.dot(y), o.dot(x)); };
+  return points.sort((a, b) => turn(a) - turn(b));
+}
+function arrow(id, at, n, on) {
+  const far = parallel ? reach : at.clone().sub(eye.position).dot(ahead()), a = project(at), b = a && project(at.clone().addScaledVector(n, far * tangent * 0.12));
+  if (!b) return '';
+  const dx = b[0] - a[0], dy = b[1] - a[1], long = Math.hypot(dx, dy), name = `class="grip${on ? ' on' : ''}" data-grip="${id}"`;
+  if (long < 9) return `<g ${name}><circle class="area" cx="${a[0]}" cy="${a[1]}" r="20"/><circle class="knob" cx="${a[0]}" cy="${a[1]}" r="9"/><circle class="pip" cx="${a[0]}" cy="${a[1]}" r="3"/></g>`;
+  const x = dx / long, y = dy / long, head = s => { const tx = a[0] + x * 30 * s, ty = a[1] + y * 30 * s; return `M${tx} ${ty}L${tx - x * 12 * s - y * 8} ${ty - y * 12 * s + x * 8}L${tx - x * 12 * s + y * 8} ${ty - y * 12 * s - x * 8}Z`; };
+  return `<g ${name}><line class="area" x1="${a[0] - x * 32}" y1="${a[1] - y * 32}" x2="${a[0] + x * 32}" y2="${a[1] + y * 32}"/><path class="knob" d="M${a[0] - x * 20} ${a[1] - y * 20}L${a[0] + x * 20} ${a[1] + y * 20}${head(1)}${head(-1)}"/></g>`;
+}
+function drawOver() {
+  const far = value => value >= 1 ? value.toFixed(3) + ' m' : Math.round(value * 1000) + ' mm';
+  let svg = '';
+  for (const index of few) {
+    const b = new T.Box3(V().fromArray(boxes, index * 6), V().fromArray(boxes, index * 6 + 3)), seen = cornersOf(b).map(project);
+    if (seen.includes(null)) continue;
+    const x = seen.map(p => p[0]), y = seen.map(p => p[1]), x0 = Math.min(...x), y0 = Math.min(...y);
+    svg += `<rect x="${x0 - 6}" y="${y0 - 6}" width="${Math.max(...x) - x0 + 12}" height="${Math.max(...y) - y0 + 12}" rx="3"/>`;
+  }
+  let grips = '';
+  cuts.forEach((cut, index) => {
+    const on = active === cut, points = on && outline(cut), seen = points && points.map(project);
+    if (seen && !seen.includes(null)) svg += `<polygon points="${seen.map(p => p.join(',')).join(' ')}"/>`;
+    grips += arrow('p' + index, cut.at, cut.n, on);
+  });
+  if (box) {
+    const seen = cornersOf(box).map(project);
+    for (const [a, b] of EDGES) if (seen[a] && seen[b]) svg += `<line class="box" x1="${seen[a][0]}" y1="${seen[a][1]}" x2="${seen[b][0]}" y2="${seen[b][1]}"/>`;
+    for (let side = 0; side < 6; side++) { const s = sideOf(side); grips += arrow('s' + side, s.at, s.n, active && active.side === side); }
+  }
+  const tags = [];
+  for (const [a, b] of [...measures, ...(first ? [[first, first]] : [])]) {
+    const p = project(a), q = project(b);
+    if (!p || !q) continue;
+    svg += `<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"/><circle cx="${p[0]}" cy="${p[1]}" r="4"/><circle cx="${q[0]}" cy="${q[1]}" r="4"/>`;
+    if (a === b) continue;
+    const tag = make('div', '', far(a.distanceTo(b)) + '   (across ' + far(Math.hypot(a.x - b.x, a.z - b.z)) + ', up ' + far(Math.abs(a.y - b.y)) + ')');
+    tag.style.left = (p[0] + q[0]) / 2 + 'px'; tag.style.top = (p[1] + q[1]) / 2 + 'px';
+    tags.push(tag);
+  }
+  $('lines').innerHTML = svg + grips;
+  $('tags').replaceChildren(...tags);
+}
+
+// ============================================================ drawing
+
+function render(sharp) {
+  const c = camera(), others = shared.ghost.value > 0 && chosen.size + solo.size > 0;
+  ghosts.visible = others;
+  glass.visible = style === 'real';
+  if (style !== 'line') gl.render(scene, c);
+  else {
+    solids.visible = false;
+    gl.render(scene, c); // the see-through others, or only a clean sheet
+    solids.visible = true;
+    ghosts.visible = false;
+    const size = gl.getDrawingBufferSize(new T.Vector2()), fine = sharp && size.x * size.y < 5e6 ? 2 : 1;
+    if (drawn.width !== size.x * fine || drawn.height !== size.y * fine) drawn.setSize(size.x * fine, size.y * fine);
+    gl.setRenderTarget(drawn);
+    gl.render(scene, c);
+    gl.setRenderTarget(null);
+    ink.uniforms.fine.value = fine;
+    ink.uniforms.parallel.value = parallel;
+    ink.uniforms.dotSize.value = 2 * tangent * (parallel ? reach : 1) / size.y;
+    gl.autoClear = false;
+    gl.render(sheetScene, c);
+    gl.autoClear = true;
+  }
+  ghosts.visible = glass.visible = true;
+}
+
+let before = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const passed = Math.min(0.1, (now - before) / 1000);
+  before = now;
+  if (glide) {
+    const t = Math.min(1, (performance.now() - glide.at) / 300), s = t * t * (3 - 2 * t);
+    eye.position.lerpVectors(glide.p0, glide.p1, s);
+    eye.quaternion.slerpQuaternions(glide.q0, glide.q1, s);
+    reach = glide.r0 + (glide.r1 - glide.r0) * s;
+    if (t >= 1) glide = null;
+    dirty = true;
+  }
+  if (keys.size) {
+    const on = (...names) => names.some(name => keys.has(name)) ? 1 : 0, speed = (keys.has('shift') ? 15 : 4.5) * passed;
+    const front = ahead().setY(0);
+    if (front.lengthSq() < 1e-6) front.set(0, 1, 0).applyQuaternion(eye.quaternion).setY(0);
+    front.normalize();
+    const side = V(1, 0, 0).applyQuaternion(eye.quaternion);
+    eye.position.addScaledVector(front, (on('w', 'arrowup') - on('s', 'arrowdown')) * speed).addScaledVector(side, (on('d', 'arrowright') - on('a', 'arrowleft')) * speed).addScaledVector(up, (on('e') - on('q')) * speed);
+    dirty = true;
+  }
+  const settling = !dirty && still && now - still > 150;
+  if (!dirty && !settling) return;
+  still = dirty && style === 'line' ? now : 0;
+  dirty = false;
+  if (!total) { gl.clear(); $('lines').innerHTML = ''; $('tags').replaceChildren(); return; }
+  sync();
+  render(settling);
+  drawOver();
+  // The page's up is down, so the second row and column change sign.
+  const m = eye.matrixWorldInverse.elements;
+  $('box').style.transform = `matrix3d(${[m[0], -m[1], m[2], 0, -m[4], m[5], -m[6], 0, m[8], -m[9], m[10], 0, 0, 0, 0, 1].map(v => v.toFixed(5)).join(',')})`;
+}
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); $('wait').hidden = false; $('wait').classList.remove('slim'); $('waitText').textContent = 'The graphics card ran out of memory. Close the viewer, then open fewer models at once.'; $('waitBar').hidden = true; });
+
+// Revit models dropped on the page: the page never learns where they are, the app does.
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); if (host && e.dataTransfer.files.length) host.postMessageWithAdditionalObjects({ type: 'drop' }, e.dataTransfer.files); });
+
+function hear(message) {
+  switch (message.type) {
+    case 'theme': document.body.classList.toggle('light', message.light); document.body.classList.toggle('dark', !message.light); break;
+    case 'load': { const { type, ...m } = message; m.again = models.has(m.key); if (m.again) drop(models.get(m.key)); queue.push(m); next(); break; }
+    case 'remove': remove(message.key); break;
+    case 'places': for (const one of message.places) { const m = models.get(one.key); if (m) { m.at = one.at; place(m); } } whole = bounds(null); redraw(); go('home'); break;
+    case 'ground': ground = message.height; showCuts(); break;
+    case 'idle': idle = message; if (!loading) settle(); break;
+  }
+}
+if (host) host.addEventListener('message', e => hear(e.data));
+// For the app's own checks.
+window.viewer = {
+  T, hear, setMode, setStyle, go, fit, under, project, eye, pick, cutAt, boxRound, uncut, shift, straight, hideKind, isolateKind, vanish, showAll, unIsolate, spare, cuts, models, toggle, elementMenu, menu, measure, canvas,
+  get box() { return box; }, get whole() { return whole; }, get rows() { return rows; }, code: i => dots[i * 4 + 3], size: i => [...boxes.slice(i * 6, i * 6 + 6)], cell,
+  stop() { if (glide) glide.at = -1e6; },
+  get state() { const n = [0, 0, 0, 0]; each(i => n[dots[i * 4 + 3] & 3]++); return { models: models.size, total, rows: rows.length, gone: n[0], ghost: n[1], solid: n[2] + n[3], spared: count(i => dots[i * 4 + 3] & 4), cuts: cuts.length, boxed: !!box, style }; },
+};
+let kept = null;
+try { kept = localStorage.getItem('display'); } catch { /* not remembered */ }
+setStyle(kept || 'category');
+setMode('orbit');
+showCuts(); fillModels(); fill();
+resize();
+requestAnimationFrame(frame);
+tell({ type: 'ready' });

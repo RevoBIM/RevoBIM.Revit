@@ -50,7 +50,7 @@ namespace RevoBIM.Tools.IfcToRevit
     public sealed class I2rConvert
     {
         public const string ToolName = "IFC to Revit";
-        public const string Version = "0.8.0";
+        public const string Version = "0.9.0";
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 

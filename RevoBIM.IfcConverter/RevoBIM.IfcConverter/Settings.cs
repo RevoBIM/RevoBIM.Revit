@@ -6,9 +6,11 @@ using RevoBIM.Tools.IfcToRevit;
 
 namespace RevoBIM.IfcConverter
 {
-    /// <summary>What the app remembers between runs: the theme, the choices on the window and how fast this computer converts.</summary>
+    /// <summary>What an app remembers between runs: the theme, the choices on the window and how fast this computer converts. Shared with the Revit Viewer.</summary>
     internal static class Settings
     {
+        /// <summary>What the app's files in %APPDATA%\RevoBIM begin with, and its name on its windows.</summary>
+        internal static string App = "ifc_converter", Title = "IFC Converter";
         private static Dictionary<string, string> values;
         private static readonly object Gate = new object();
         /// <summary>Off for the selftest and the snapshot, which must not touch the user's own.</summary>
@@ -16,7 +18,7 @@ namespace RevoBIM.IfcConverter
 
         private static string FilePath()
         {
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevoBIM", "ifc_converter_settings.txt");
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevoBIM", App + "_settings.txt");
         }
 
         private static Dictionary<string, string> Values()

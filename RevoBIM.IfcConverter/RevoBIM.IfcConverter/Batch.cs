@@ -143,8 +143,19 @@ namespace RevoBIM.IfcConverter
 
         internal static string LogPath()
         {
-            return Settings.Keep ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevoBIM", "ifc_converter_debug.txt")
-                : Path.Combine(Path.GetTempPath(), "revobim_ifc_converter_selftest.txt");
+            return Settings.Keep ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevoBIM", Settings.App + "_debug.txt")
+                : Path.Combine(Path.GetTempPath(), "revobim_" + Settings.App + "_selftest.txt");
+        }
+
+        // Held while any batch runs, so the viewer does not start a second Revit beside a conversion.
+        private static string Flag { get { return @"Local\RevoBIM.RevitBatch" + (Settings.Keep ? "" : ".selftest"); } }
+
+        /// <summary>Whether this or the other app has a Revit at work.</summary>
+        internal static bool AnyRunning()
+        {
+            if (!EventWaitHandle.TryOpenExisting(Flag, out EventWaitHandle flag)) return false;
+            flag.Dispose();
+            return true;
         }
 
         /// <summary>For the snapshot: as if it were under way.</summary>
@@ -213,12 +224,14 @@ namespace RevoBIM.IfcConverter
             }
         }
 
-        internal void Run()
+        internal void Run() { using (new EventWaitHandle(false, EventResetMode.ManualReset, Flag)) Work(); }
+
+        private void Work()
         {
             Running = true;
             whole.Start();
             if (full) Power.Awake(true);
-            Log("RevoBIM IFC Converter " + typeof(Batch).Assembly.GetName().Version.ToString(3) + ", " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) +
+            Log("RevoBIM " + Settings.Title + " " + typeof(Batch).Assembly.GetName().Version.ToString(3) + ", " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) +
                 ", " + exe + ", " + Rows.Count + (Rows.All(row => row.OnlyRead) ? " model(s) to read for the 3D review" : " file(s)"), !Rows.All(row => row.OnlyRead));
             try
             {

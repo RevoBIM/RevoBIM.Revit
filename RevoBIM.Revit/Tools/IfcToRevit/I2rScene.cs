@@ -29,13 +29,17 @@ namespace RevoBIM.Tools.IfcToRevit
     /// </summary>
     public sealed class I2rScene
     {
-        internal const string Mark = "RevoBIM review 1";
+        internal const string Mark = "RevoBIM review 2";
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         public string Path = "", Model = "", Revit = "";
         public long Length, Modified;
         /// <summary>Elements of the model with nothing to draw.</summary>
         public int Shapeless;
+        /// <summary>The point of the model that the shapes are measured from, in Revit's internal coordinates: feet, Z up.</summary>
+        public double[] Origin = { 0, 0, 0 };
+        /// <summary>Where the internal origin is in shared coordinates (east, north, elevation, feet), and the way its X points there (east, north).</summary>
+        public double[] Shared = { 0, 0, 0, 1, 0 };
         public List<I2rPart> Parts = new List<I2rPart>();
 
         public static string ListOf(string scene) { return System.IO.Path.ChangeExtension(scene, ".txt"); }
@@ -51,13 +55,15 @@ namespace RevoBIM.Tools.IfcToRevit
                 {
                     if (reader.ReadLine() != Mark) return null;
                     string[] head = (reader.ReadLine() ?? "").Split('\t');
-                    if (head.Length < 6) return null;
+                    if (head.Length < 14) return null;
                     scene.Model = head[0];
                     scene.Length = long.Parse(head[1], Inv);
                     scene.Modified = long.Parse(head[2], Inv);
                     scene.Revit = head[3];
                     scene.Shapeless = int.Parse(head[4], Inv);
                     int count = int.Parse(head[5], Inv);
+                    scene.Origin = head.Skip(6).Take(3).Select(one => double.Parse(one, Inv)).ToArray();
+                    scene.Shared = head.Skip(9).Take(5).Select(one => double.Parse(one, Inv)).ToArray();
                     if (!parts) return scene;
                     for (string line = reader.ReadLine(); line != null; line = reader.ReadLine()) scene.Parts.Add(I2rPart.From(line.Split('\t')));
                     return scene.Parts.Count == count ? scene : null;
@@ -73,7 +79,8 @@ namespace RevoBIM.Tools.IfcToRevit
             using (var writer = new StreamWriter(ListOf(Path), false, new UTF8Encoding(false)))
             {
                 writer.WriteLine(Mark);
-                writer.WriteLine(string.Join("\t", new[] { Clean(Model), Length.ToString(Inv), Modified.ToString(Inv), Clean(Revit), Shapeless.ToString(Inv), Parts.Count.ToString(Inv) }));
+                writer.WriteLine(string.Join("\t", new[] { Clean(Model), Length.ToString(Inv), Modified.ToString(Inv), Clean(Revit), Shapeless.ToString(Inv), Parts.Count.ToString(Inv) }
+                    .Concat(Origin.Concat(Shared).Select(one => one.ToString("R", Inv)))));
                 foreach (I2rPart part in Parts) writer.WriteLine(string.Join("\t", part.Fields().Select(Clean)));
             }
         }
@@ -95,10 +102,10 @@ namespace RevoBIM.Tools.IfcToRevit
 
         private readonly List<float> points = new List<float>(), boxes = new List<float>();
         private readonly List<sbyte> normals = new List<sbyte>();
-        private readonly List<int> owners = new List<int>(), triangles = new List<int>(), colours = new List<int>();
+        private readonly List<int> owners = new List<int>(), triangles = new List<int>(), coats = new List<int>();
         private readonly float[] lump = Empty(), own = Empty();
         private I2rPart part;
-        private int faces, colour;
+        private int faces;
         private bool drawn;
 
         // One shape's corners, and the copies made of each where faces meet at an edge.
@@ -116,8 +123,14 @@ namespace RevoBIM.Tools.IfcToRevit
             File.Delete(I2rScene.ListOf(path));
             file = new BinaryWriter(File.Create(path + ".new"));
             file.Write(Encoding.ASCII.GetBytes("RVOBIM3D"));
-            file.Write(1);
+            file.Write(2);
         }
+
+        /// <summary>Where the model lies in shared coordinates, as I2rScene.Shared has it.</summary>
+        public void Place(double[] shared) { scene.Shared = shared; }
+
+        /// <summary>A material's colour as Shape takes it. Transparency is 0 to 100, as in Revit.</summary>
+        public static int Coat(int red, int green, int blue, int transparency) { return red | green << 8 | blue << 16 | (255 - Math.Max(0, Math.Min(100, transparency)) * 255 / 100) << 24; }
 
         private static float[] Empty() { return new[] { float.MaxValue, float.MaxValue, float.MaxValue, float.MinValue, float.MinValue, float.MinValue }; }
 
@@ -129,8 +142,8 @@ namespace RevoBIM.Tools.IfcToRevit
             Empty().CopyTo(own, 0);
         }
 
-        /// <summary>A face or a mesh of the element begun: corners x, y, z after each other, triangles as places among them, colour as 0xRRGGBB.</summary>
-        public void Shape(double[] corners, int[] faceCorners, int shade)
+        /// <summary>A face or a mesh of the element begun: corners x, y, z after each other, triangles as places among them, and its material's Coat.</summary>
+        public void Shape(double[] corners, int[] faceCorners, int coat)
         {
             int count = corners.Length / 3;
             var head = new int[count];
@@ -157,8 +170,8 @@ namespace RevoBIM.Tools.IfcToRevit
                 double x = sums[index * 3], y = sums[index * 3 + 1], z = sums[index * 3 + 2], scale = 127 / Math.Max(1e-30, Math.Sqrt(x * x + y * y + z * z));
                 normals.Add((sbyte)(x * scale)); normals.Add((sbyte)(z * scale)); normals.Add((sbyte)(-y * scale)); normals.Add(0);
                 owners.Add(scene.Parts.Count);
+                coats.Add(coat);
             }
-            if (!drawn) colour = shade;
             drawn = true;
             faces += kept;
         }
@@ -195,7 +208,6 @@ namespace RevoBIM.Tools.IfcToRevit
             scene.Parts.Add(part);
             drawn = false;
             boxes.AddRange(own);
-            colours.Add(colour);
             for (int axis = 0; axis < 3; axis++) { lump[axis] = Math.Min(lump[axis], own[axis]); lump[axis + 3] = Math.Max(lump[axis + 3], own[axis + 3]); }
             return true;
         }
@@ -206,9 +218,9 @@ namespace RevoBIM.Tools.IfcToRevit
             {
                 file.Write(points.Count / 3);
                 file.Write(triangles.Count);
-                Put(lump, 4); Put(points.ToArray(), 4); Put(normals.ToArray(), 1); Put(owners.ToArray(), 4); Put(triangles.ToArray(), 4);
+                Put(lump, 4); Put(points.ToArray(), 4); Put(normals.ToArray(), 1); Put(owners.ToArray(), 4); Put(coats.ToArray(), 4); Put(triangles.ToArray(), 4);
             }
-            points.Clear(); normals.Clear(); owners.Clear(); triangles.Clear();
+            points.Clear(); normals.Clear(); owners.Clear(); coats.Clear(); triangles.Clear();
             Empty().CopyTo(lump, 0);
         }
 
@@ -227,7 +239,6 @@ namespace RevoBIM.Tools.IfcToRevit
             file.Write(scene.Parts.Count);
             file.Write(faces);
             Put(boxes.ToArray(), 4);
-            Put(colours.ToArray(), 4);
             file.Dispose();
             file = null;
             File.Delete(path);
@@ -235,6 +246,7 @@ namespace RevoBIM.Tools.IfcToRevit
             var info = new FileInfo(model);
             scene.Model = model;
             scene.Revit = revit;
+            if (away != null) scene.Origin = away;
             scene.Length = info.Length;
             scene.Modified = info.LastWriteTimeUtc.Ticks;
             scene.WriteList();

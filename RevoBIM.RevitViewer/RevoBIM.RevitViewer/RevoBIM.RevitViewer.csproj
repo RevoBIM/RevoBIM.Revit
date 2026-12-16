@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    RevoBIM Revit Viewer: Revit models in 3D without opening Revit. No library outside Revit reads the shapes in an RVT reliably, so a Revit in
+    the background writes them out once for each model (RevoBIM.Revit\Tools\IfcToRevit\I2rReview.cs), and this app shows them: several models
+    together, their categories in a list. .NET Framework 4.8, as the IFC Converter is, with which it shares its frame, its way of running
+    Revit and its three.js. Publish with tools\publish.ps1.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>RevoBIM.RevitViewer</RootNamespace>
+    <AssemblyName>RevoBIM.RevitViewer</AssemblyName>
+    <StartupObject>RevoBIM.RevitViewer.Program</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>viewer.ico</ApplicationIcon>
+    <PlatformTarget>x64</PlatformTarget>
+    <DebugType>embedded</DebugType>
+    <Version>0.1.0</Version>
+    <Product>RevoBIM Revit Viewer</Product>
+    <Company>RevoBIM LTD</Company>
+  </PropertyGroup>
+
+  <!-- Shared with the IFC Converter. -->
+  <ItemGroup>
+    <Compile Include="..\..\RevoBIM.IfcConverter\RevoBIM.IfcConverter\Batch.cs" Link="Shared\Batch.cs" />
+    <Compile Include="..\..\RevoBIM.IfcConverter\RevoBIM.IfcConverter\Estimate.cs" Link="Shared\Estimate.cs" />
+    <Compile Include="..\..\RevoBIM.IfcConverter\RevoBIM.IfcConverter\Power.cs" Link="Shared\Power.cs" />
+    <Compile Include="..\..\RevoBIM.IfcConverter\RevoBIM.IfcConverter\Scenes.cs" Link="Shared\Scenes.cs" />
+    <Compile Include="..\..\RevoBIM.IfcConverter\RevoBIM.IfcConverter\Settings.cs" Link="Shared\Settings.cs" />
+    <Compile Include="..\..\RevoBIM.IfcConverter\RevoBIM.IfcConverter\ViewerWindow.cs" Link="Shared\ViewerWindow.cs" />
+    <Page Include="..\..\RevoBIM.IfcConverter\RevoBIM.IfcConverter\Shell.xaml" Link="Shared\Shell.xaml" />
+    <Compile Include="..\..\RevoBIM.IfcConverter\RevoBIM.IfcConverter\Shell.xaml.cs" Link="Shared\Shell.xaml.cs" />
+    <None Include="..\..\RevoBIM.IfcConverter\RevoBIM.IfcConverter\Viewer\lib\three*" Link="Viewer\lib\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Shared with the add-in. All must stay free of the Revit API. -->
+  <ItemGroup>
+    <Compile Include="..\..\RevoBIM.Revit\Tools\IfcToRevit\I2rJob.cs" Link="Shared\I2rJob.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\Tools\IfcToRevit\I2rScene.cs" Link="Shared\I2rScene.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\Helpers\SystemTheme.cs" Link="Shared\SystemTheme.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\Helpers\SlowClickCounter.cs" Link="Shared\SlowClickCounter.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\UI\ModelCleanup\McuPalette.cs" Link="Shared\McuPalette.cs" />
+    <Page Include="..\..\RevoBIM.Revit\UI\ModelCleanup\Layouts\Theme.xaml" Link="Shared\Theme.xaml" />
+    <Resource Include="Resources\icon.png" Link="Shared\icon.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <Reference Include="System.Web" /><Reference Include="System.Web.Extensions" />
+    <None Include="Viewer\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

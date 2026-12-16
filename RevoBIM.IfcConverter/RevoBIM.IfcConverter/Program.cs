@@ -14,7 +14,7 @@ namespace RevoBIM.IfcConverter
 {
     /// <summary>
     /// No arguments: the window. --selftest [report]: the app's own checks, with this exe standing in for Revit; exit code 0 = passed.
-    /// --snapshot png [light|dark] [categories|words|prompt|finished|inspect]: a picture of a window with sample rows. --look ifc [out.txt]: what Inspect and match makes of a file. --view ifc png [light] [matched] [script.js...]: a picture of the 3D viewer after each script, and what the scripts came to in png.txt. --review rvt|sample png [light] [script.js...]: the same of the 3D review; sample is a made-up model. --fakerevit is the stand-in, started by the selftest only.
+    /// --snapshot png [light|dark] [categories|words|prompt|finished|inspect]: a picture of a window with sample rows. --look ifc [out.txt]: what Inspect and match makes of a file. --view ifc png [light] [matched] [script.js...]: a picture of the 3D viewer after each script, and what the scripts came to in png.txt. --fakerevit is the stand-in, started by the selftest only.
     /// </summary>
     internal static class Program
     {
@@ -26,7 +26,6 @@ namespace RevoBIM.IfcConverter
             if (args.Length > 1 && args[0] == "--snapshot") return Snapshot(args[1], args.Skip(2).ToArray());
             if (args.Length > 2 && args[0] == "--look") return Look(args[1], args[2]);
             if (args.Length > 2 && args[0] == "--view") return View(args[1], args[2], args.Skip(3).ToArray());
-            if (args.Length > 2 && args[0] == "--review") return Review(args[1], args[2], args.Skip(3).ToArray());
             var window = new MainWindow();
             window.Loaded += (s, e) => window.AddFiles(args.Where(File.Exists));
             new Application().Run(window);
@@ -46,17 +45,6 @@ namespace RevoBIM.IfcConverter
             {
                 int index = status.Item;
                 string name = job.Items[index].Source;
-                if (job.Items[index].Target.Length == 0)
-                {
-                    status.Stage = "Reading the elements";
-                    status.Phase = I2rStatus.Reviewing;
-                    status.Total = 4;
-                    for (status.Seen = 1; status.Seen <= 4; status.Seen++) { status.Write(job); Thread.Sleep(120); }
-                    MakeScene(job.Items[index].Scene, name, 40);
-                    status.Outcomes[index] = new I2rOutcome { Ok = true, Message = "read" };
-                    status.Write(job);
-                    continue;
-                }
                 status.Stage = "Importing";
                 status.Detail = "Processing 1 of 2";
                 status.Phase = I2rStatus.Geometry;
@@ -154,8 +142,6 @@ namespace RevoBIM.IfcConverter
             Estimates(Check);
             Categories(Check);
             Inspecting(Check);
-            Reviewing(Check);
-
             List<RevitInstall> revits = RevitInstall.Find();
             text.AppendLine("Revit found: " + (revits.Count == 0 ? "none" : string.Join("; ", revits.Select(r => r + " " + r.Exe))));
             text.AppendLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
@@ -368,115 +354,6 @@ namespace RevoBIM.IfcConverter
             finally { Directory.Delete(folder, true); }
         }
 
-        private static readonly string[] SampleCategories = { "Walls", "Floors", "Structural Foundations", "Structural Columns", "Pipes", "Generic Models" };
-
-        /// <summary>A made-up model: rows of boxes and round columns, a category to each row.</summary>
-        private static void MakeScene(string path, string model, int count)
-        {
-            using (var writer = new I2rSceneWriter(path))
-            {
-                for (int index = 0; index < count; index++)
-                {
-                    int kind = index % SampleCategories.Length, along = index / SampleCategories.Length;
-                    writer.Begin(new I2rPart { Id = (1000 + index).ToString(), Category = SampleCategories[kind], Family = "Family", Type = "T" + along % 3, Name = "One\t" + index, Class = "IfcWall", Level = kind < 3 ? "Level 1" : "" });
-                    double x = 5000000 + along % 40 * 10, y = 300 + kind * 12 + along / 40 * 80, high = 4 + kind * 2;
-                    if (kind == 3 || kind == 4)
-                    {
-                        var round = new List<double>();
-                        var sides = new List<int>();
-                        for (int step = 0; step < 24; step++)
-                        {
-                            double turn = step * Math.PI / 12;
-                            round.AddRange(new[] { x + 2 * Math.Cos(turn), y + 2 * Math.Sin(turn), 0, x + 2 * Math.Cos(turn), y + 2 * Math.Sin(turn), high });
-                            int a = step * 2, b = (step + 1) % 24 * 2;
-                            sides.AddRange(new[] { a, b, b + 1, a, b + 1, a + 1 });
-                        }
-                        writer.Shape(round.ToArray(), sides.ToArray(), 0x3060C0);
-                    }
-                    else if (index != 7) // one with nothing to draw
-                    {
-                        var box = new double[24];
-                        for (int corner = 0; corner < 8; corner++)
-                        {
-                            box[corner * 3] = x + ((corner & 1) > 0 ? 8 : 0);
-                            box[corner * 3 + 1] = y + ((corner & 2) > 0 ? 3 : 0);
-                            box[corner * 3 + 2] = (corner & 4) > 0 ? high : 0;
-                        }
-                        writer.Shape(box, new[] { 0, 1, 3, 0, 3, 2, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 3, 7, 1, 7, 5 }, 0xC09040);
-                    }
-                    writer.End();
-                }
-                writer.Finish(model, "2024");
-            }
-        }
-
-        private static void Reviewing(Action<string, bool> check)
-        {
-            string folder = Path.Combine(Path.GetTempPath(), "revobim_i2r_" + Guid.NewGuid().ToString("N").Substring(0, 8));
-            Directory.CreateDirectory(folder);
-            try
-            {
-                string rvt = Path.Combine(folder, "a.rvt"), path = Scenes.For(rvt);
-                File.WriteAllText(rvt, "a model");
-                check("a model not read yet has nothing to review", Scenes.Find(rvt, true, out bool touched) == null);
-                var batch = new Batch(new List<BatchRow> { new BatchRow { Source = rvt, Scene = path } }, typeof(Program).Assembly.Location, "--fakerevit", false, false) { PollMilliseconds = 50 };
-                string log = File.ReadAllText(Batch.LogPath());
-                batch.Run();
-                check("Revit is sent to read an RVT: " + batch.Rows[0].State + ", " + batch.Rows[0].Text, batch.Rows[0].State == RowState.Done && batch.Rows[0].Progress == 1);
-                check("which leaves the last conversion's log in place", File.ReadAllText(Batch.LogPath()).StartsWith(log));
-                I2rScene scene = Scenes.Find(rvt, true, out touched);
-                check("what it read comes back, with what has no shape counted apart", scene != null && !touched && scene.Parts.Count == 39 && scene.Shapeless == 1 && scene.Parts[0].Name == "One 0" && scene.Parts[0].Level == "Level 1" && scene.Revit == "2024");
-                using (var file = new BinaryReader(File.OpenRead(path)))
-                {
-                    file.ReadBytes(12);
-                    int corners = file.ReadInt32(), used = file.ReadInt32();
-                    // Boxes have sharp edges, so three copies of each corner; a round side is smooth, so one.
-                    check("corners are shared only where the shape is smooth: " + corners, corners == 26 * 24 + 13 * 48 && used == 26 * 36 + 13 * 144);
-                    float[] box = Enumerable.Range(0, 6).Select(_ => file.ReadSingle()).ToArray();
-                    check("far from nought nothing is lost, in metres with Y up: " + string.Join(" ", box.Select(one => one.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture))),
-                          Math.Abs(box[3] - box[0] - 70 * 0.3048) < 0.01 && Math.Abs(box[4] - 14 * 0.3048) < 0.001 && box[1] == 0 && box[5] <= 0.001);
-                    file.BaseStream.Seek(corners * 20 + used * 4, SeekOrigin.Current);
-                    check("the file ends where it should", file.ReadInt32() == 0 && file.ReadInt32() == 39 && file.ReadInt32() == (used / 3) && file.BaseStream.Length - file.BaseStream.Position == 39 * 28);
-                }
-                List<Dictionary<string, object>> rows = ReviewWindow.Rows(scene, 0);
-                check("its categories are listed, the biggest first: " + string.Join(", ", rows.Select(row => row["title"] + " " + row["count"])), rows.Count == 6 && (int)rows[0]["count"] == 7 && rows.Sum(row => (int)row["count"]) == 39);
-                check("Generic Models are marked, and nothing else is", rows.All(row => (int)row["lost"] == ((string)row["title"] == "Generic Models" ? (int)row["count"] : 0)));
-                check("and by type and level", ReviewWindow.Rows(scene, 1).Any(row => (string)row["title"] == "Walls: Family - T0") && ReviewWindow.Rows(scene, 3).Any(row => (string)row["title"] == "(no level)"));
-                File.SetLastWriteTimeUtc(rvt, DateTime.UtcNow.AddDays(1));
-                check("a new date alone is only remarked on", Scenes.Find(rvt, false, out touched) != null && touched);
-                File.AppendAllText(rvt, "!");
-                check("a model saved again has to be read again", Scenes.Find(rvt, true, out touched) == null);
-                File.WriteAllBytes(rvt, new byte[(1 << 22) - 5].Concat(Encoding.Unicode.GetBytes("Format: 2024\r\nBuild")).Concat(new byte[90]).ToArray());
-                check("the Revit it was saved in is found: " + Scenes.SavedIn(rvt), Scenes.SavedIn(rvt) == 2024);
-                var revits = new List<RevitInstall> { new RevitInstall { Year = "2026" }, new RevitInstall { Year = "2023" }, new RevitInstall { Year = "2024", Problem = "x" } };
-                check("the right Revit reads it", Scenes.Reader(revits, 2023).Year == "2023" && Scenes.Reader(revits, 2024).Year == "2026" && Scenes.Reader(revits, 2027) == null);
-            }
-            finally
-            {
-                Directory.Delete(folder, true);
-                if (Directory.Exists(Scenes.Folder)) Directory.Delete(Scenes.Folder, true);
-            }
-        }
-
-        private static int Review(string rvt, string png, string[] how)
-        {
-            Settings.Keep = rvt != "sample";
-            if (rvt == "sample")
-            {
-                rvt = Path.Combine(Path.GetTempPath(), "revobim sample.rvt");
-                File.WriteAllText(rvt, "a model");
-                MakeScene(Scenes.For(rvt), rvt, 1500);
-            }
-            if (!Settings.Keep) Settings.Set("theme", how.Contains("light") ? "light" : "dark");
-            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            var viewer = new ReviewWindow(() => false) { WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0, ShowActivated = false };
-            viewer.Open(new[] { rvt });
-            Watch(viewer, png, how, () => "");
-            viewer.Show();
-            app.Run();
-            return 0;
-        }
-
         /// <summary>A picture once the model is up and one after each script, and what the scripts came to.</summary>
         private static void Watch(ViewerWindow viewer, string png, string[] how, Func<string> more)
         {
@@ -500,6 +377,7 @@ namespace RevoBIM.IfcConverter
                 }
                 catch (Exception error) { log.AppendLine(error.ToString()); }
                 File.WriteAllText(png + ".txt", log.ToString());
+                viewer.Close(); // its browser has to be let go of first
                 Environment.Exit(0);
             };
         }
@@ -568,15 +446,6 @@ namespace RevoBIM.IfcConverter
             if (how.Contains("prompt"))
                 window = Prompt.Make("Memory is short.", "The largest file needs about 6.1 GB and this computer has 3.2 GB free. Revit can crash when memory runs out.", "Convert anyway", "Cancel", () => { });
             if (how.Contains("finished")) window = MainWindow.FolderPrompt(main.Sampled, () => { }, () => { });
-            if (how.Contains("review"))
-            {
-                string rvt = Path.Combine(Path.GetTempPath(), "revobim sample.rvt");
-                File.WriteAllText(rvt, "a model");
-                MakeScene(Scenes.For(rvt), rvt, 1500);
-                var review = new ReviewWindow(() => false);
-                review.Open(new[] { rvt });
-                window = review;
-            }
             if (how.Contains("narrow")) { window.Width = window.MinWidth; window.Height = window.MinHeight; }
             window.WindowStartupLocation = WindowStartupLocation.Manual;
             window.Left = -5000;
