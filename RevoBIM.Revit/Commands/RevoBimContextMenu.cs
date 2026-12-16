@@ -16,7 +16,7 @@ namespace RevoBIM.Commands
     /// RevoBIM's entries at the bottom of Revit's right-click menu, in the Project Browser and the canvas:
     /// "Open in ProSheets" always (on views it opens the Views list filtered to them), "Express Export" when sheets are selected,
     /// "Open in View Range Manager" when plan views (or sheets or viewports) are selected, and "Run Bulk Rename" when any item that
-    /// can be renamed (views, sheets, schedules, families, types) is selected. One creator builds all
+    /// can be renamed (views, sheets, schedules, families, types) is selected, and "Open CAD Link" when a linked CAD file is selected. One creator builds all
     /// of them, so the tools show once, together. Revit 2025+ only: the context menu API
     /// (IContextMenuCreator) arrived in 2025, so this file is not compiled for Revit 2024.
     ///
@@ -40,6 +40,7 @@ namespace RevoBIM.Commands
         public const string ExpressText = "Express Export";
         public const string BulkRenameText = "Run Bulk Rename";
         public const string ViewRangeText = "Open in View Range Manager";
+        public const string OpenCadText = "Open CAD Link";
         /// <summary>Passed to RegisterContextMenu as the add-in id. Stable and namespaced.</summary>
         public const string AddinId = "RevoBIM.ContextMenu";
 
@@ -69,6 +70,12 @@ namespace RevoBIM.Commands
                                      "(for a sheet, the plan views placed on it), ticked and ready to edit.");
                     menu.AddItem(range);
                 }
+                if (scan.CadLinks > 0)
+                {
+                    var cad = new CommandMenuItem(OpenCadText, typeof(OpenCadLinkCommand).FullName, assembly);
+                    cad.SetToolTip("Open the file behind each selected CAD link (DWG, DXF, DGN...) in the app Windows has for it, each file once.");
+                    menu.AddItem(cad);
+                }
                 if (scan.Renamable > 0)
                 {
                     var rename = new CommandMenuItem(BulkRenameText, typeof(BulkRenameCommand).FullName, assembly);
@@ -91,6 +98,8 @@ namespace RevoBIM.Commands
             /// <summary>Plan views, and the sheets and viewports that lead to them: what has a view range.</summary>
             public int Plans;
             public int Renamable;
+            /// <summary>Linked CAD files (DWG, DXF, DGN...): what Open CAD Link opens.</summary>
+            public int CadLinks;
         }
 
         /// <summary>
@@ -118,6 +127,7 @@ namespace RevoBIM.Commands
                     else if (element is View view && !view.IsTemplate) scan.Views++;
                     if (element is ViewSheet || element is Viewport || (element is ViewPlan plan && !plan.IsTemplate)) scan.Plans++;
                     if (BrnRevit.MakeRow(element) != null) scan.Renamable++;
+                    if (Tools.OpenCadLink.OclRevit.IsCadLink(element)) scan.CadLinks++;
                 }
                 // Families picked in the Project Browser never reach Revit's selection: look at the journal's last
                 // browser pick (its last megabyte only, this runs on every right click). A right click on a family

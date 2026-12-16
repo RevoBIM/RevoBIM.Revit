@@ -385,6 +385,21 @@ namespace RevoBIM
 
             coordination.AddItem(findInView);
 
+            // Open CAD Link (new, after RushForth Tools): opens the selected CAD links' files. Also on the Modify tab while a
+            // CAD link is selected ("CAD Link" panel, below) and, on 2025+, in the right-click menu.
+            string openCadLinkTip = "Open the file behind each selected CAD link (DWG, DXF, DGN...) in the app Windows has for it, " +
+                                    "each file once. With no CAD link selected, pick one. Ctrl + click shows the files in File Explorer " +
+                                    "instead. Relative, network and Desktop Connector paths are followed; a missing file, an import or " +
+                                    "a cloud-only link is explained, with the paths to copy.";
+            coordination.AddItem(new PushButtonData(
+                "RevoBIM_OpenCadLink", "Open CAD\nLink", dll, typeof(Commands.OpenCadLinkCommand).FullName)
+            {
+                ToolTip = openCadLinkTip,
+                AvailabilityClassName = typeof(Commands.OpenCadLinkAvailability).FullName,
+                LargeImage = Icon("OpenCadLink", 32),
+                Image = Icon("OpenCadLink", 16),
+            });
+
             // Nudge Up / Down / Settings: the pyRevit "stack3" stack, three small buttons.
             string nudgeUpTip = "Raise elements by the Nudge increment (default 50mm). " +
                                 "Select elements first to raise them all - press again to raise them again. " +
@@ -1261,6 +1276,16 @@ namespace RevoBIM
                 LargeImage = Icon("CircuitManager", 32),
                 Image = Icon("CircuitManager", 16),
             });
+            // --- "CAD Link" panel on the Modify tab, shown only while a linked CAD file is selected: Open CAD Link.
+            RibbonPanel cadPanel = app.CreateRibbonPanel(TabName, UI.Ribbon.ModifyTabPanel.CadPanelName);
+            cadPanel.AddItem(new PushButtonData(
+                "RevoBIM_OpenCadLink_Modify", "Open CAD\nLink", dll, typeof(Commands.OpenCadLinkCommand).FullName)
+            {
+                ToolTip = openCadLinkTip,
+                AvailabilityClassName = typeof(Commands.OpenCadLinkAvailability).FullName,
+                LargeImage = Icon("OpenCadLink", 32),
+                Image = Icon("OpenCadLink", 16),
+            });
             UI.Ribbon.ModifyTabPanel.Install(app, TabName);
 
             // --- About: always the last panel, on the right of the tab. Build version and release date.
@@ -1286,7 +1311,7 @@ namespace RevoBIM
 
 #if !REVIT2023 && !REVIT2024
             // Right-click menu (Revit 2025+): one creator for every RevoBIM entry, so each shows once:
-            // "Open in ProSheets", "Express Export" and, with several items selected, "Run Bulk Rename".
+            // "Open in ProSheets", "Express Export", "Run Bulk Rename" and, with a CAD link selected, "Open CAD Link".
             Commands.RevoBimContextMenu.Register(app);
 #endif
 

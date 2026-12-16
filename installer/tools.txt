@@ -12,6 +12,7 @@ Annotation|TagAll|Tag All|Tag every family or room across one view or many: pick
 Annotation|SheetNamePush|Sheet Name Push|Browse and edit sheet numbers and names, stage find/replace and prefix/suffix, and push name segments into sheet parameters.
 Annotation|BulkRename|Bulk Rename|Find and replace, prefix or suffix across the views, sheets and families selected in the Project Browser.
 Coordination|FindInView|Find in View|Select elements, then pick the view to see them in: it opens and zooms to the selection.
+Coordination|OpenCadLink|Open CAD Link|Select a linked DWG, DXF or DGN and open its file in its own app, each file once; also on the Modify tab and the right-click menu while a CAD link is selected.
 Coordination|MatchOffset|Match Offset|Take the top, middle or bottom offset off one element and put the elements you click next on the same offset; Slope matches a falling pipe run.
 Coordination|NudgeUp|Nudge Up|Raise selected elements by the Nudge increment (default 50mm).
 Coordination|NudgeDown|Nudge Down|Lower selected elements by the Nudge increment (default 50mm).

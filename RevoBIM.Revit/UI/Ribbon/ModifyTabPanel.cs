@@ -25,6 +25,7 @@ namespace RevoBIM.UI.Ribbon
     /// - "Nudge" (Nudge Up, Nudge Down): while model elements are selected.
     /// - "Electrical Wire" (Apply Wire Types, Re-Route Wires, Align Wire Ends): while a wire, an
     ///   electrical circuit, an electrical fixture or a lighting fixture is selected (built in App.cs).
+    /// - "CAD Link" (Open CAD Link): while a linked CAD file (DWG, DXF, DGN...) is selected (built in App.cs).
     ///
     /// With nothing selected, or anything else, all are hidden.
     ///
@@ -53,6 +54,8 @@ namespace RevoBIM.UI.Ribbon
         public const string CloudPanelName = "Revisions";
         /// <summary>The "Electrical Wire" panel (Apply Wire Types, Re-Route Wires, Align Wire Ends) shown for a wire, circuit or fixture.</summary>
         public const string WirePanelName = "Electrical Wire";
+        /// <summary>The "CAD Link" panel (Open CAD Link) shown while a linked CAD file is selected.</summary>
+        public const string CadPanelName = "CAD Link";
         private const string ModifyTabId = "Modify";
 
         private static string ownTab;
@@ -62,12 +65,14 @@ namespace RevoBIM.UI.Ribbon
         private static AW.RibbonPanel nudgePanel;
         private static AW.RibbonPanel cloudPanel;
         private static AW.RibbonPanel wirePanel;
+        private static AW.RibbonPanel cadPanel;
 
         // What the current selection says each panel should do.
         private static bool wantSheet;
         private static bool wantNudge;
         private static bool wantCloud;
         private static bool wantWire;
+        private static bool wantCad;
         private static string seenToken = "";
         private static bool applying;
         private static int settleLeft;
@@ -242,11 +247,29 @@ namespace RevoBIM.UI.Ribbon
                     Log("could not move the Electrical Wire panel to the Modify tab: " + err);
                 }
 
+                // Likewise the CAD Link panel.
+                try
+                {
+                    AW.RibbonPanel cad = own.Panels.FirstOrDefault(p => p.Source != null && p.Source.Title == CadPanelName);
+                    if (cad != null)
+                    {
+                        own.Panels.Remove(cad);
+                        found.Panels.Add(cad);
+                        cad.IsVisible = false;
+                        cadPanel = cad;
+                    }
+                }
+                catch (Exception err)
+                {
+                    Log("could not move the CAD Link panel to the Modify tab: " + err);
+                }
+
                 Watch(ribbon);
                 Log("moved to the Modify tab, all hidden until a selection asks for them: RevoBIM panel" +
                     (nudgePanel != null ? ", Nudge panel" : " (Nudge panel not found)") +
                     (cloudPanel != null ? ", Revisions panel" : " (Revisions panel not found)") +
-                    (wirePanel != null ? ", Electrical Wire panel" : " (Electrical Wire panel not found)"));
+                    (wirePanel != null ? ", Electrical Wire panel" : " (Electrical Wire panel not found)") +
+                    (cadPanel != null ? ", CAD Link panel" : " (CAD Link panel not found)"));
                 DumpTabs("after the move");
                 return true;
             }
@@ -309,6 +332,7 @@ namespace RevoBIM.UI.Ribbon
                 wantNudge = false;
                 wantCloud = false;
                 wantWire = false;
+                wantCad = false;
                 Settle();
             }
         }
@@ -361,7 +385,7 @@ namespace RevoBIM.UI.Ribbon
         /// </summary>
         private static void Decide(Document doc, ICollection<ElementId> ids, string source)
         {
-            int sheets = 0, views = 0, viewports = 0, clouds = 0, models = 0, other = 0, wires = 0;
+            int sheets = 0, views = 0, viewports = 0, clouds = 0, models = 0, other = 0, wires = 0, cads = 0;
             var otherKinds = new List<string>();
             if (doc != null && ids != null)
             {
@@ -371,6 +395,8 @@ namespace RevoBIM.UI.Ribbon
                     if (element == null) continue;
                     // Counted apart from the kinds below: a wire or fixture also wants the Nudge panel.
                     if (IsWireItem(element)) wires++;
+                    // A linked CAD file wants the CAD Link panel, whatever else it counts as.
+                    if (Tools.OpenCadLink.OclRevit.IsCadLink(element)) cads++;
                     // A sheet, or its title block picked in the sheet view, counts as a sheet.
                     if (element is ViewSheet || IsSheetItem(element)) sheets++;
                     else if (element is Viewport) viewports++;
@@ -394,15 +420,18 @@ namespace RevoBIM.UI.Ribbon
             bool wantedCloud = project && clouds > 0 && !wantedSheet;
             bool wantedNudge = models > 0;
             bool wantedWire = project && wires > 0;
-            bool changed = wantedSheet != wantSheet || wantedNudge != wantNudge || wantedCloud != wantCloud || wantedWire != wantWire;
+            bool wantedCad = cads > 0;
+            bool changed = wantedSheet != wantSheet || wantedNudge != wantNudge || wantedCloud != wantCloud || wantedWire != wantWire ||
+                           wantedCad != wantCad;
             wantSheet = wantedSheet;
             wantNudge = wantedNudge;
             wantCloud = wantedCloud;
             wantWire = wantedWire;
+            wantCad = wantedCad;
 
             // One line per different kind of selection, not per click.
             string kind = sheets + "/" + views + "/" + viewports + "/" + clouds + "/" + models + "/" + other + "/" + wires + "/" +
-                          string.Join(",", otherKinds);
+                          cads + "/" + string.Join(",", otherKinds);
             if (changed || kind != lastKind)
             {
                 lastKind = kind;
@@ -411,8 +440,9 @@ namespace RevoBIM.UI.Ribbon
                     source, sheets, views, viewports, clouds, models, other,
                     otherKinds.Count > 0 ? " [" + string.Join("; ", otherKinds) + "]" : "",
                     wantSheet ? "SHOWN" : "hidden", wantCloud ? "SHOWN" : "hidden", wantNudge ? "SHOWN" : "hidden",
-                    doc == null ? "" : "  doc=" + doc.Title, wires, wantWire ? "SHOWN" : "hidden"));
-                if (changed && (wantSheet || wantNudge || wantCloud || wantWire))
+                    doc == null ? "" : "  doc=" + doc.Title, wires, wantWire ? "SHOWN" : "hidden") +
+                    "  | CAD links=" + cads + " -> CAD Link panel " + (wantCad ? "SHOWN" : "hidden"));
+                if (changed && (wantSheet || wantNudge || wantCloud || wantWire || wantCad))
                     DumpTabs("when a panel is wanted");
             }
             Settle();
@@ -469,11 +499,12 @@ namespace RevoBIM.UI.Ribbon
         /// <summary>The panels that were found and moved to the Modify tab.</summary>
         private static IEnumerable<AW.RibbonPanel> Panels()
         {
-            return new[] { sheetPanel, nudgePanel, cloudPanel, wirePanel }.Where(panel => panel != null);
+            return new[] { sheetPanel, nudgePanel, cloudPanel, wirePanel, cadPanel }.Where(panel => panel != null);
         }
 
         private static bool Wanted(AW.RibbonPanel panel)
         {
+            if (ReferenceEquals(panel, cadPanel)) return wantCad;
             if (ReferenceEquals(panel, sheetPanel)) return wantSheet;
             if (ReferenceEquals(panel, cloudPanel)) return wantCloud;
             if (ReferenceEquals(panel, wirePanel)) return wantWire;
@@ -482,6 +513,7 @@ namespace RevoBIM.UI.Ribbon
 
         private static string NameOf(AW.RibbonPanel panel)
         {
+            if (ReferenceEquals(panel, cadPanel)) return CadPanelName;
             if (ReferenceEquals(panel, sheetPanel)) return PanelName;
             if (ReferenceEquals(panel, cloudPanel)) return CloudPanelName;
             if (ReferenceEquals(panel, wirePanel)) return WirePanelName;
