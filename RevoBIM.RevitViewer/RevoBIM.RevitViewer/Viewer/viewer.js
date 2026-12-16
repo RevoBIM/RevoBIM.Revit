@@ -141,7 +141,7 @@ function next() {
   document.body.dataset.ready = '';
   Object.assign(m, { first: total, count: 0, lumps: [], columns: null, hidden: false, share: 0 });
   wait();
-  const worker = m.worker = new Worker('loader.js', { type: 'module' });
+  const worker = m.worker = new Worker(m.kinds ? 'ifc.js' : 'loader.js', { type: 'module' });
   const end = () => { worker.terminate(); m.worker = null; loading = null; };
   const fail = text => { end(); drop(m); m.trouble = text; tell({ type: 'failed', key: m.key, text }); next(); };
   worker.onerror = e => fail(e.message || 'The viewer could not start');
@@ -152,31 +152,38 @@ function next() {
     else if (got.type === 'lump') add(m, got.lump);
     else if (got.type === 'failed') fail(got.text);
     else {
-      end();
+      worker.terminate(); m.worker = null;
       Object.assign(m, { count: got.count, faces: got.faces, own: got.boxes, columns: got.columns });
-      const fresh = models.size === 0;
-      models.set(m.key, m);
-      total = m.first + m.count;
-      for (let i = m.first; i < total; i++) home[i] = m;
-      const more = new Float32Array(total * 6); more.set(boxes.subarray(0, m.first * 6)); boxes = more;
-      const marks = new Uint8Array(total); marks.set(gone.subarray(0, m.first)); gone = marks;
-      for (let i = m.first; i < total; i++) if (goneKinds.has(cell(i, CATEGORY))) gone[i] = 1;
-      const tall = Math.max(1, Math.ceil(total / WIDE));
-      if (!states || states.image.height < tall) {
-        if (states) states.dispose();
-        dots = new Uint8Array(WIDE * tall * 4);
-        states = new T.DataTexture(dots, WIDE, tall, T.RGBAFormat, T.UnsignedByteType);
-        states.minFilter = states.magFilter = T.NearestFilter;
-        shared.states.value = states;
-      }
-      place(m);
-      rebuild();
-      if (fresh || !m.again) go('home', fresh);
-      tell({ type: 'loaded', key: m.key, elements: m.count });
-      next();
+      // Where an IFC lies is only known now. The app says where that is beside the first model, and then it is put up.
+      tell({ type: 'measured', key: m.key, origin: got.origin, shared: got.shared });
     }
   };
-  worker.postMessage({ url: m.url, list: m.list, first: m.first });
+  worker.postMessage({ url: m.url, list: m.list, first: m.first, kinds: m.kinds });
+}
+/** The model that was waiting to be told where it goes. */
+function putUp(m, at, how) {
+  loading = null;
+  m.at = at; m.how = how;
+  const fresh = models.size === 0;
+  models.set(m.key, m);
+  total = m.first + m.count;
+  for (let i = m.first; i < total; i++) home[i] = m;
+  const more = new Float32Array(total * 6); more.set(boxes.subarray(0, m.first * 6)); boxes = more;
+  const marks = new Uint8Array(total); marks.set(gone.subarray(0, m.first)); gone = marks;
+  for (let i = m.first; i < total; i++) if (goneKinds.has(cell(i, CATEGORY))) gone[i] = 1;
+  const tall = Math.max(1, Math.ceil(total / WIDE));
+  if (!states || states.image.height < tall) {
+    if (states) states.dispose();
+    dots = new Uint8Array(WIDE * tall * 4);
+    states = new T.DataTexture(dots, WIDE, tall, T.RGBAFormat, T.UnsignedByteType);
+    states.minFilter = states.magFilter = T.NearestFilter;
+    shared.states.value = states;
+  }
+  place(m);
+  rebuild();
+  if (fresh || !m.again) go('home', fresh);
+  tell({ type: 'loaded', key: m.key, elements: m.count });
+  next();
 }
 /** Everything asked for is on show, or could not be. */
 function settle() { wait(); document.body.dataset.ready = models.size ? 'yes' : idle.share < 1 ? '' : 'idle'; }
@@ -400,7 +407,7 @@ function fillModels() {
     const div = make('div', 'model' + (m.hidden ? ' away' : ''));
     const button = (text, title, type) => { const b = make('button', 'mini', text, title); b.onclick = e => { e.stopPropagation(); tell({ type, key: m.key }); }; return b; };
     div.append(eyeButton(m.hidden ? 'off' : 'on', m.hidden ? 'Show this model' : 'Hide this model', () => veil(m, !m.hidden)), make('span', 'name', m.name, m.about + '\nClick to zoom to it'), make('span', 'count', say(m.count)),
-      button('↻', 'Read again: have Revit read the model once more, for what was changed in it since', 'again'), button('✕', 'Take this model out of the view', 'remove'));
+      ...(m.how ? [button(m.how.split(' ')[0], 'Insertion point: ' + m.how + '. Click to change it', 'place')] : []), button('↻', 'Read again: for what was changed in the file since', 'again'), button('✕', 'Take this model out of the view', 'remove'));
     div.onclick = () => look(bounds(Array.from({ length: m.count }, (_, n) => m.first + n)), ahead().negate());
     return div;
   }));
@@ -962,7 +969,7 @@ function frame(now) {
 }
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); $('wait').hidden = false; $('wait').classList.remove('slim'); $('waitText').textContent = 'The graphics card ran out of memory. Close the viewer, then open fewer models at once.'; $('waitBar').hidden = true; });
 
-// Revit models dropped on the page: the page never learns where they are, the app does.
+// Models dropped on the page: the page never learns where they are, the app does.
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); if (host && e.dataTransfer.files.length) host.postMessageWithAdditionalObjects({ type: 'drop' }, e.dataTransfer.files); });
 
@@ -971,7 +978,8 @@ function hear(message) {
     case 'theme': document.body.classList.toggle('light', message.light); document.body.classList.toggle('dark', !message.light); break;
     case 'load': { const { type, ...m } = message; m.again = models.has(m.key); if (m.again) drop(models.get(m.key)); queue.push(m); next(); break; }
     case 'remove': remove(message.key); break;
-    case 'places': for (const one of message.places) { const m = models.get(one.key); if (m) { m.at = one.at; place(m); } } whole = bounds(null); redraw(); go('home'); break;
+    case 'places': for (const one of message.places) { const m = models.get(one.key); if (m) { m.at = one.at; if (one.how !== undefined) m.how = one.how; place(m); } } whole = bounds(null); fillModels(); redraw(); go('home'); break;
+    case 'at': if (loading && loading.key === message.key && loading.columns) putUp(loading, message.at, message.how); break;
     case 'ground': ground = message.height; showCuts(); break;
     case 'idle': idle = message; if (!loading) settle(); break;
   }

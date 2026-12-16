@@ -14,9 +14,9 @@ using RevoBIM.Tools.IfcToRevit;
 namespace RevoBIM.RevitViewer
 {
     /// <summary>
-    /// Any RVTs: the window with them. --open: the window, asking which. --selftest [report]: the app's own checks, with this exe standing in for
-    /// Revit; exit code 0 = passed. --view rvt|sample|unread|empty png [light] [big] [narrow] [script.js...]: a picture of the page after each script, and what the scripts came to
-    /// in png.txt; sample is two made-up models, unread one that the stand-in for Revit has to read while the window is open. A script that takes its time leaves its answer in window.checked. --fakerevit is the stand-in.
+    /// Any RVTs, IFCs and NWCs: the window with them. --open: the window, asking which. --navisworks: NavisReader, in a process of its own (--check compares sizes). --selftest [report]: the app's own checks, with this exe standing in for
+    /// Revit; exit code 0 = passed. --view "file|file..."|sample|ifc|unread|empty png [light] [big] [narrow] [shared|origin] [script.js...]: a picture of the page after each script, and what the scripts came to
+    /// in png.txt; sample is two made-up models, ifc one of them with an IFC appended by shared coordinates, unread one that the stand-in for Revit has to read while the window is open. A script that takes its time leaves its answer in window.checked. --fakerevit is the stand-in.
     /// </summary>
     internal static class Program
     {
@@ -26,16 +26,42 @@ namespace RevoBIM.RevitViewer
             Settings.App = "revit_viewer";
             Settings.Title = "Revit Viewer";
             if (args.Length > 0 && args[0] == "--fakerevit") return FakeRevit();
+            if (args.Length > 3 && args[0] == "--navisworks")
+            {
+                if (args.Contains("--check")) NavisReader.Check = Compare;
+                int code = NavisReader.Main(args[1], args[2], args[3]);
+                if (args.Contains("--check")) File.WriteAllText(args[3] + ".check.txt", compared + " shapes, " + wrong + " not as big as Navisworks has them, the worst by " + worst.ToString("0.0000", CultureInfo.InvariantCulture) + " ft; the furthest any reaches outside it is " + outside.ToString("0.0000", CultureInfo.InvariantCulture) + " ft");
+                return code;
+            }
             if (args.Length > 0 && args[0] == "--selftest") return SelfTest(args.Length > 1 ? args[1] : "");
             if (args.Length > 2 && args[0] == "--view") return View(args[1], args[2], args.Skip(3).ToArray());
             var window = new ViewerMain();
             window.Loaded += (s, e) => window.Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (args.Contains("--open")) window.Ask(false);
-                else window.Open(args.Where(File.Exists), false);
+                else window.Open(args.Where(File.Exists), false, InsertionPoint.Automatic);
             }));
             new Application().Run(window);
             return 0;
+        }
+
+        private static int compared, wrong;
+        private static double worst, outside;
+
+        // --navisworks ... --check: the triangles of each shape against the box Navisworks has for it.
+        private static void Compare(List<double> corners, double[] box)
+        {
+            compared++;
+            double off = 0;
+            for (int axis = 0; axis < 3; axis++)
+            {
+                double low = double.MaxValue, high = double.MinValue;
+                for (int at = axis; at < corners.Count; at += 3) { low = Math.Min(low, corners[at]); high = Math.Max(high, corners[at]); }
+                off = Math.Max(off, Math.Max(Math.Abs(low - box[axis]), Math.Abs(high - box[axis + 3])));
+                outside = Math.Max(outside, Math.Max(box[axis] - low, high - box[axis + 3]));
+            }
+            worst = Math.Max(worst, off);
+            if (off > 0.05) wrong++;
         }
 
         // What the add-in's worker does, as far as the app can see.
@@ -230,6 +256,7 @@ namespace RevoBIM.RevitViewer
             check("automatic is by shared coordinates", ViewerMain.Place(one, two, 0).SequenceEqual(at));
             I2rScene lost = Make(1700000, 630000, 0, 0, 0, 0, 0);
             check("unless those put it far off", ViewerMain.Place(one, lost, 0).SequenceEqual(ViewerMain.Place(one, lost, 2)));
+            check("IFC classes become the Revit categories they are converted to", NavisReader.Category("IfcPipeSegment") == "Pipes" && NavisReader.Category("IfcWall") == "Walls" && NavisReader.Category("IfcBuildingElementProxy") == "IfcBuildingElementProxy");
             check("the first one stays where it is", ViewerMain.Place(one, one, 1).All(v => v == 0));
         }
 
@@ -246,10 +273,32 @@ namespace RevoBIM.RevitViewer
             using (FileStream stream = File.Create(path)) encoder.Save(stream);
         }
 
+        /// <summary>
+        /// A wall and a window of glass, in millimetres, on a map: 10 m east of the first made-up model's corner, 5 m north of it and 2 m up, and turned a quarter,
+        /// so the wall's 4 m go north.
+        /// </summary>
+        private static readonly string[] SampleIfc =
+        {
+            "ISO-10303-21;", "HEADER;", "FILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');", "FILE_NAME('','',(''),(''),'','','');", "FILE_SCHEMA(('IFC4'));", "ENDSEC;", "DATA;",
+            "#1=IFCPROJECT('0000000000000000000001',$,'P',$,$,$,$,(#8),#7);", "#2=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);", "#3=IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.);", "#4=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);",
+            "#5=IFCPROJECTEDCRS('EPSG:27700',$,$,$,$,$,#4);", "#6=IFCMAPCONVERSION(#8,#5,1524000.,91.44,0.,0.,1.,$);", "#7=IFCUNITASSIGNMENT((#2,#3));",
+            "#8=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#9,$);", "#9=IFCAXIS2PLACEMENT3D(#10,$,$);", "#10=IFCCARTESIANPOINT((0.,0.,0.));",
+            "#11=IFCLOCALPLACEMENT($,#9);", "#12=IFCSITE('0000000000000000000002',$,'Site',$,$,#11,$,$,.ELEMENT.,$,$,$,$,$);", "#13=IFCBUILDING('0000000000000000000003',$,'Building',$,$,#11,$,$,.ELEMENT.,$,$,$);",
+            "#14=IFCBUILDINGSTOREY('0000000000000000000004',$,'Roof level',$,$,#11,$,$,.ELEMENT.,0.);",
+            "#15=IFCRELAGGREGATES('0000000000000000000005',$,$,$,#1,(#12));", "#16=IFCRELAGGREGATES('0000000000000000000006',$,$,$,#12,(#13));", "#17=IFCRELAGGREGATES('0000000000000000000007',$,$,$,#13,(#14));",
+            "#20=IFCCARTESIANPOINT((5000.,-10000.,2000.));", "#21=IFCAXIS2PLACEMENT3D(#20,$,$);", "#22=IFCLOCALPLACEMENT(#11,#21);", "#23=IFCCARTESIANPOINT((2000.,100.));", "#24=IFCAXIS2PLACEMENT2D(#23,$);",
+            "#25=IFCRECTANGLEPROFILEDEF(.AREA.,$,#24,4000.,200.);", "#26=IFCDIRECTION((0.,0.,1.));", "#27=IFCEXTRUDEDAREASOLID(#25,#9,#26,3000.);", "#28=IFCSHAPEREPRESENTATION(#8,'Body','SweptSolid',(#27));", "#29=IFCPRODUCTDEFINITIONSHAPE($,$,(#28));",
+            "#30=IFCWALL('0000000000000000000008',$,'Wall one',$,$,#22,#29,'4711',$);", "#31=IFCWALLTYPE('0000000000000000000009',$,'Brick 200',$,$,$,$,$,$,.STANDARD.);", "#32=IFCRELDEFINESBYTYPE('0000000000000000000010',$,$,$,(#30),#31);",
+            "#40=IFCCARTESIANPOINT((5000.,-14000.,2000.));", "#41=IFCAXIS2PLACEMENT3D(#40,$,$);", "#42=IFCLOCALPLACEMENT(#11,#41);", "#43=IFCEXTRUDEDAREASOLID(#25,#9,#26,1500.);", "#44=IFCSHAPEREPRESENTATION(#8,'Body','SweptSolid',(#43));",
+            "#45=IFCPRODUCTDEFINITIONSHAPE($,$,(#44));", "#46=IFCWINDOW('0000000000000000000011',$,'Window one',$,$,#42,#45,$,1500.,4000.,$,$,$);", "#47=IFCCOLOURRGB($,0.5,0.75,0.9);",
+            "#48=IFCSURFACESTYLERENDERING(#47,0.7,$,$,$,$,$,$,.NOTDEFINED.);", "#49=IFCSURFACESTYLE('Glass',.BOTH.,(#48));", "#50=IFCSTYLEDITEM(#43,(#49),$);",
+            "#51=IFCRELCONTAINEDINSPATIALSTRUCTURE('0000000000000000000012',$,$,$,(#30,#46),#14);", "ENDSEC;", "END-ISO-10303-21;",
+        };
+
         private static int View(string rvt, string png, string[] how)
         {
             string unread = Path.Combine(Path.GetTempPath(), "revobim sample Unread.rvt");
-            Settings.Keep = rvt != "sample" && rvt != "empty" && rvt != "unread";
+            Settings.Keep = rvt != "sample" && rvt != "ifc" && rvt != "empty" && rvt != "unread";
             var files = new List<string>();
             if (rvt == "sample")
             {
@@ -262,12 +311,27 @@ namespace RevoBIM.RevitViewer
                 MakeScene(Scenes.For(files[0]), files[0], how.Contains("big") ? 60000 : 1500, First, 0, null);
                 MakeScene(Scenes.For(files[1]), files[1], 90, Second, 60, null);
             }
-            else if (Settings.Keep) files.Add(rvt);
+            else if (rvt == "ifc")
+            {
+                foreach (string name in new[] { "Structure.rvt", "Walls.ifc" }) files.Add(Path.Combine(Path.GetTempPath(), "revobim sample " + name));
+                File.WriteAllText(files[0], "a model");
+                MakeScene(Scenes.For(files[0]), files[0], 40, First, 0, null);
+                File.WriteAllLines(files[1], SampleIfc);
+            }
+            else if (Settings.Keep) files.AddRange(rvt.Split('|'));
             if (!Settings.Keep) Settings.Set("theme", how.Contains("light") ? "light" : "dark");
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var window = new ViewerMain { WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0, ShowActivated = false };
             if (how.Contains("narrow")) { window.Width = window.MinWidth; window.Height = window.MinHeight; }
-            window.Open(files, false);
+            if (how.Contains("dialog"))
+            {
+                // Only the question, with its frame.
+                var asked = InsertionPoint.Make(new[] { "Services.ifc", "Steelwork.nwc" }, "Structure.rvt", InsertionPoint.Automatic, _ => { });
+                asked.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                asked.ContentRendered += (s, e) => { Frame(asked, png); Environment.Exit(0); };
+                asked.Show();
+                app.Run();
+            }
             var log = new StringBuilder();
             int code = 0;
             window.Loaded += async (s, e) =>
@@ -275,6 +339,7 @@ namespace RevoBIM.RevitViewer
                 try
                 {
                     Stopwatch clock = Stopwatch.StartNew();
+                    window.Open(files, false, how.Contains("origin") ? InsertionPoint.Origin : how.Contains("shared") || rvt == "ifc" ? InsertionPoint.Shared : InsertionPoint.Automatic);
                     if (rvt == "unread")
                     {
                         File.WriteAllText(unread, "a model " + Guid.NewGuid().ToString("N").Substring(0, new Random().Next(1, 30)));
@@ -282,6 +347,8 @@ namespace RevoBIM.RevitViewer
                         await window.Run(new List<BatchRow> { new BatchRow { Source = unread, Scene = Scenes.For(unread) } }, typeof(Program).Assembly.Location, "--fakerevit");
                     }
                     string trouble = rvt == "empty" ? "" : await window.Await(TimeSpan.FromMinutes(5));
+                    // Those that had to be copied or read first come one after another.
+                    while (files.Count > 1 && clock.Elapsed.TotalMinutes < 5 && await window.Try("viewer.state.models") != files.Count.ToString()) await Task.Delay(200);
                     if (rvt == "empty") await Task.Delay(4000);
                     log.AppendLine("ready after " + clock.Elapsed.TotalSeconds.ToString("0.0") + " s " + trouble).AppendLine(await window.Try("JSON.stringify(viewer.state)"));
                     await Task.Delay(600);

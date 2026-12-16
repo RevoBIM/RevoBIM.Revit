@@ -133,7 +133,7 @@ Name: "{userprograms}\RevoBIM Family Catalogue"; Filename: "{app}\CatalogueApp\R
 ; An upgrade (silent ones too) from a build that had the app but not these two tick boxes: keep the shortcut it made.
 Name: "{userprograms}\RevoBIM Family Catalogue"; Filename: "{app}\CatalogueApp\RevoBIM.Catalogue.exe"; WorkingDir: "{app}\CatalogueApp"; Comment: "Organise the RevoBIM family library"; Tasks: catalogue and not catalogue\startmenu and not catalogue\hotkey; Check: CatalogueChoicesUnknown
 Name: "{userprograms}\RevoBIM IFC Converter"; Filename: "{app}\IfcConverterApp\RevoBIM.IfcConverter.exe"; WorkingDir: "{app}\IfcConverterApp"; Comment: "Convert IFC files to Revit models"; Tasks: ifcapps
-Name: "{userprograms}\RevoBIM Revit Viewer"; Filename: "{app}\RevitViewerApp\RevoBIM.RevitViewer.exe"; WorkingDir: "{app}\RevitViewerApp"; Comment: "View Revit models in 3D"; Tasks: ifcapps
+Name: "{userprograms}\RevoBIM Revit Viewer"; Filename: "{app}\RevitViewerApp\RevoBIM.RevitViewer.exe"; WorkingDir: "{app}\RevitViewerApp"; Comment: "View Revit, IFC and NWC models in 3D"; Tasks: ifcapps
 
 [InstallDelete]
 ; The IFC Converter and Revit Viewer: an earlier copy goes first, whether they are updated or were unticked.

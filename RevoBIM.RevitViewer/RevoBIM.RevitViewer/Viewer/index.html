@@ -2,14 +2,14 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://model.example">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://model.example">
 <title>RevoBIM Revit Viewer</title>
 <link rel="stylesheet" href="viewer.css">
 <script type="module" src="viewer.js"></script>
 </head>
 <body class="dark">
 <aside id="panel">
-  <div class="head">Models <span><button id="open" title="Open Revit models in place of these">Open...</button> <button id="append" title="Add more Revit models to the view">Append...</button></span></div>
+  <div class="head">Models <span><button id="open" title="Open Revit, IFC or NWC models in place of these">Open...</button> <button id="append" title="Add more Revit, IFC or NWC models to the view, and choose their insertion point">Append...</button></span></div>
   <div id="models"></div>
   <label class="line">List by <select id="way"></select></label>
   <input id="find" type="search" placeholder="Search the list" spellcheck="false">

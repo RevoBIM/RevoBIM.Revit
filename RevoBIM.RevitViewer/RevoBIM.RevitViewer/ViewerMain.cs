@@ -1,8 +1,10 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,53 +14,57 @@ using RevoBIM.Tools.IfcToRevit;
 namespace RevoBIM.RevitViewer
 {
     /// <summary>
-    /// The app's window. The page (Viewer\viewer.js) does everything there is to do with models on show; this finds the models, has Revit read
-    /// those it has not read yet, and works out where each lies beside the first.
+    /// The app's window. The page (Viewer\viewer.js) does everything there is to do with models on show; this finds the models, has Revit read the
+    /// RVTs and Navisworks the NWCs it has not read yet, and works out where each lies beside the first. An IFC the page reads by itself.
     /// </summary>
     internal sealed class ViewerMain : ViewerWindow
     {
         private sealed class Entry
         {
             internal string Key, File;
+            /// <summary>Where the model lies. Of an IFC it is known once the page has read it.</summary>
             internal I2rScene Scene;
+            /// <summary>The IFC's copy, in the one folder the page may read from, until the page has read it.</summary>
+            internal string Copy = "";
             internal bool Touched;
+            internal int Way;
+            internal double Off;
         }
 
-        private const double Metre = 0.3048;
-        private static readonly string[] Ways = { "Automatic", "Shared coordinates", "Internal origin" };
+        private const double Metre = 0.3048, Far = 3000;
+        private const string Empty = "Open a Revit, IFC or NWC model, or drop one here.";
 
         private readonly List<Entry> models = new List<Entry>();
-        private readonly ComboBox line = new ComboBox { MinWidth = 160, ItemsSource = Ways };
-        private readonly TextBlock about = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 760, Margin = new Thickness(16, 0, 10, 0) };
+        private readonly TextBlock about = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 860, Margin = new Thickness(0, 0, 10, 0) };
         private readonly ProgressBar bar = new ProgressBar { Width = 180, Height = 10, Maximum = 1, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
         private readonly Button stop = new Button { Content = "Stop", ToolTip = "Stop reading", Margin = new Thickness(10, 0, 0, 0), Visibility = Visibility.Collapsed };
         /// <summary>The first model put up since the window was empty: the others are placed by it.</summary>
         private I2rScene frame;
+        private string frameFile = "";
         private Batch reading;
+        private Process navisworks;
         private bool asking, stopped, closed;
         private string idle = Empty;
         private double share = 1;
         private int made;
 
-        private const string Empty = "Open a Revit model, or drop one here.";
-
         internal ViewerMain() : base("RevoBIM Revit Viewer", "Revit Viewer", true)
         {
             MinWidth = 1120;
             MinHeight = 680;
-            var label = new TextBlock { Text = "Line up models by", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
-            line.SelectedIndex = Math.Max(0, Array.IndexOf(Ways, Settings.Get("line up", Ways[0])));
-            line.ToolTip = "Where appended models go. Automatic uses shared coordinates, or the internal origin when those would put a model far away from the others.";
             stop.SetResourceReference(StyleProperty, "RedGhostButton");
             about.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-            foreach (FrameworkElement one in new FrameworkElement[] { label, line, about, bar, stop }) Strip.Children.Add(one);
-            line.SelectionChanged += (s, e) =>
+            foreach (FrameworkElement one in new FrameworkElement[] { about, bar, stop }) Strip.Children.Add(one);
+            Strip.Visibility = Visibility.Collapsed;
+            stop.Click += (s, e) => { stopped = true; reading?.Stop(); End(navisworks); };
+            Closed += (s, e) =>
             {
-                Settings.Set("line up", Ways[line.SelectedIndex]);
-                if (models.Count > 1) Send(new { type = "places", places = models.Select(one => new { key = one.Key, at = At(one.Scene) }) });
+                closed = stopped = true;
+                reading?.StopAndWait();
+                End(navisworks);
+                foreach (Entry one in models) Forget(one);
             };
-            stop.Click += (s, e) => { stopped = true; reading?.Stop(); };
-            Closed += (s, e) => { closed = stopped = true; reading?.StopAndWait(); };
+            Clear();
         }
 
         protected override string Models { get { Directory.CreateDirectory(Scenes.Folder); return Scenes.Folder; } }
@@ -68,59 +74,174 @@ namespace RevoBIM.RevitViewer
 
         internal void Ask(bool append)
         {
-            var dialog = new Microsoft.Win32.OpenFileDialog { Title = append ? "Choose the Revit models to append" : "Choose the Revit models to open", Filter = "Revit models (*.rvt)|*.rvt", Multiselect = true };
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = append ? "Choose the models to append" : "Choose the models to open", Multiselect = true,
+                Filter = "Models (*.rvt, *.ifc, *.nwc)|*.rvt;*.ifc;*.nwc|Revit models (*.rvt)|*.rvt|IFC files (*.ifc)|*.ifc|Navisworks cache files (*.nwc)|*.nwc",
+            };
             if (dialog.ShowDialog(this) == true) Open(dialog.FileNames, append);
         }
 
         private static bool Same(string one, string other) { return string.Equals(one, other, StringComparison.OrdinalIgnoreCase); }
+        private static bool Is(string file, string kind) { return Same(Path.GetExtension(file), kind); }
 
-        /// <summary>Shows those that Revit has read already, and has it read the others.</summary>
-        internal void Open(IEnumerable<string> files, bool append)
+        /// <summary>Shows those that can be shown at once, and has the others read. way: how they are lined up, or -1 to ask when there is anything to line up.</summary>
+        internal void Open(IEnumerable<string> files, bool append, int way = -1)
         {
-            List<string> all = files.Where(file => Same(Path.GetExtension(file), ".rvt")).Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if (all.Count == 0) return;
+            List<string> given = files.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            List<string> all = given.Where(file => Is(file, ".rvt") || Is(file, ".ifc") || Is(file, ".nwc")).ToList();
+            if (append) all.RemoveAll(file => models.Any(one => Same(one.File, file)));
+            string other = string.Join(", ", given.Where(file => !Is(file, ".rvt") && !Is(file, ".ifc") && !Is(file, ".nwc")).Select(Path.GetFileName));
+            if (all.Count == 0)
+            {
+                if (other.Length > 0) Status(other + " cannot be shown. The viewer opens RVT, IFC and NWC files.");
+                return;
+            }
+            bool beside = append && models.Count > 0;
+            if (way < 0)
+            {
+                way = InsertionPoint.Automatic;
+                if (beside || all.Count > 1)
+                {
+                    way = InsertionPoint.Ask(this, beside ? all : all.Skip(1).ToList(), beside ? frameFile : all[0]);
+                    if (way < 0) return;
+                }
+            }
             if (!append) foreach (Entry one in models.ToList()) Remove(one);
             var unread = new List<string>();
-            foreach (string file in all.Where(file => !models.Any(one => Same(one.File, file)))) if (!Show(file)) unread.Add(file);
+            foreach (string file in all) if (!Show(file, way)) unread.Add(file);
             About();
-            if (unread.Count > 0) Read(unread, false);
+            if (unread.Count > 0) Read(unread, false, way);
         }
 
         private void Remove(Entry one)
         {
             models.Remove(one);
+            Forget(one);
             if (models.Count == 0) frame = null;
             Send(new { type = "remove", key = one.Key });
             About();
         }
 
-        private bool Show(string file)
+        /// <summary>False when the model has to be read first.</summary>
+        private bool Show(string file, int way)
         {
-            I2rScene scene = Scenes.Find(file, false, out bool touched);
-            if (scene == null) return false;
+            bool ifc = Is(file, ".ifc"), touched = false;
+            I2rScene scene = ifc ? null : Scenes.Find(file, false, out touched);
+            if (!ifc && scene == null) return false;
             Entry one = models.FirstOrDefault(entry => Same(entry.File, file));
-            if (one == null) models.Add(one = new Entry { Key = "m" + ++made, File = file });
+            if (one == null) models.Add(one = new Entry { Key = "m" + ++made, File = file, Way = way });
             one.Scene = scene;
             one.Touched = touched;
             // Read again and alone: nothing is left of what it was placed by.
-            if (frame == null || models.Count == 1) { frame = scene; Ground(); }
-            Put(one);
+            if (models.Count == 1) frame = null;
+            if (ifc) Bring(one);
+            else Put(one);
             return true;
+        }
+
+        /// <summary>Copies an IFC to where the page may read it. The model itself is only ever read.</summary>
+        private async void Bring(Entry one)
+        {
+            string copy = Path.Combine(Models, "viewer_" + Process.GetCurrentProcess().Id + "_" + one.Key + "_" + Guid.NewGuid().ToString("N").Substring(0, 6) + ".ifc"), trouble = "";
+            if (models.Count == 1) Status("Opening " + Path.GetFileName(one.File), 0);
+            await Task.Run(() =>
+            {
+                try
+                {
+                    using (var from = new FileStream(one.File, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20, FileOptions.SequentialScan))
+                    using (FileStream to = File.Create(copy)) from.CopyTo(to, 1 << 20);
+                }
+                catch (Exception error) { trouble = error.Message; }
+            });
+            if (trouble.Length > 0 || closed || !models.Contains(one))
+            {
+                Delete(copy);
+                if (closed || !models.Remove(one)) return;
+                Send(new { type = "remove", key = one.Key });
+                if (models.Count == 0) frame = null;
+                Status(Path.GetFileName(one.File) + " could not be opened. " + trouble);
+                return;
+            }
+            Forget(one);
+            one.Copy = copy;
+            Put(one);
+            About();
+        }
+
+        private static void Delete(string file)
+        {
+            try { File.Delete(file); }
+            catch (IOException) { /* the page still has it: Clear takes it another time */ }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private static void Forget(Entry one)
+        {
+            if (one.Copy.Length > 0) Delete(one.Copy);
+            one.Copy = "";
+        }
+
+        /// <summary>Copies left by a viewer that did not end as it should.</summary>
+        private void Clear()
+        {
+            try { foreach (string copy in Directory.GetFiles(Models, "viewer_*.ifc")) if (File.GetLastWriteTimeUtc(copy) < DateTime.UtcNow.AddHours(-6)) Delete(copy); }
+            catch (IOException error) { Trace.WriteLine(error); }
         }
 
         private void Ground() { if (frame != null) Send(new { type = "ground", height = frame.Origin[2] * Metre }); }
 
+        /// <summary>By IFC class in capitals: its name as it is spelt, and the Revit category it becomes when converted.</summary>
+        private static readonly Dictionary<string, string[]> Kinds = I2rMap.Classes.Select(one => one.Class).Concat(new[] { "IfcElementAssembly", "IfcSite", "IfcGeographicElement", "IfcCivilElement", "IfcAnnotation", "IfcVirtualElement", "IfcDistributionPort" })
+            .Distinct().ToDictionary(name => name.ToUpperInvariant(), name => new[] { name, NavisReader.Category(name) });
+
         private void Put(Entry one)
         {
+            string name = Path.GetFileNameWithoutExtension(one.File);
+            if (Is(one.File, ".ifc"))
+            {
+                if (one.Copy.Length > 0) Send(new { type = "load", key = one.Key, name, url = Address(one.Copy), kinds = Kinds, about = one.File });
+                return;
+            }
             Send(new
             {
-                type = "load", key = one.Key, name = Path.GetFileNameWithoutExtension(one.File), url = Address(one.Scene.Path), list = Address(I2rScene.ListOf(one.Scene.Path)), at = At(one.Scene),
-                about = one.File + "\nRead by Revit " + one.Scene.Revit + (one.Scene.Shapeless > 0 ? ". " + one.Scene.Shapeless.ToString("N0") + " elements have nothing to draw" : "") +
+                type = "load", key = one.Key, name, url = Address(one.Scene.Path), list = Address(I2rScene.ListOf(one.Scene.Path)),
+                about = one.File + "\nRead by " + (one.Scene.Revit.StartsWith("Navisworks") ? "" : "Revit ") + one.Scene.Revit + (one.Scene.Shapeless > 0 ? ". " + one.Scene.Shapeless.ToString("N0") + " elements have nothing to draw" : "") +
                         (one.Touched ? "\nIts date has changed since. Read again if you saved it." : ""),
             });
         }
 
-        private double[] At(I2rScene scene) { return Place(frame, scene, line.SelectedIndex); }
+        // ============================================================ where they go
+
+        /// <summary>The page has read a model and waits to be told where it goes.</summary>
+        private void Measured(Entry one, Dictionary<string, object> message)
+        {
+            double[] Numbers(string name) { return ((IEnumerable)message[name]).Cast<object>().Select(Convert.ToDouble).ToArray(); }
+            if (one.Scene == null) one.Scene = new I2rScene { Origin = Numbers("origin"), Shared = Numbers("shared") };
+            Forget(one);
+            if (frame == null) { frame = one.Scene; frameFile = one.File; Ground(); }
+            Send(new { type = "at", key = one.Key, at = At(one), how = How(one) });
+            About();
+        }
+
+        private double[] At(Entry one)
+        {
+            double[] at = Place(frame, one.Scene, one.Way);
+            one.Off = Math.Sqrt(at[0] * at[0] + at[1] * at[1] + at[2] * at[2]);
+            return at;
+        }
+
+        /// <summary>The first model has no insertion point: it is what the others are put beside.</summary>
+        private string How(Entry one) { return Same(one.File, frameFile) ? "" : InsertionPoint.Name(one.Way); }
+
+        private void Move(Entry one)
+        {
+            int way = InsertionPoint.Ask(this, new[] { one.File }, frameFile, one.Way);
+            if (way < 0 || one.Scene == null || !models.Contains(one)) return;
+            one.Way = way;
+            Send(new { type = "places", places = new[] { new { key = one.Key, at = At(one), how = How(one) } } });
+            About();
+        }
 
         /// <summary>
         /// Where a model goes beside the first one, whose corner of the world the page uses: x, y (up) and z in metres, and the turn seen from above.
@@ -131,53 +252,56 @@ namespace RevoBIM.RevitViewer
             if (first == other) return new double[4];
             double[] a = first.Shared, b = other.Shared, o = other.Origin, f = first.Origin;
             var inner = new[] { (o[0] - f[0]) * Metre, (o[2] - f[2]) * Metre, (f[1] - o[1]) * Metre, 0 };
-            if (way == 2) return inner;
+            if (way == InsertionPoint.Origin) return inner;
             // Into shared coordinates by the one, and out of them by the other.
             double east = b[0] + b[3] * o[0] - b[4] * o[1] - a[0], north = b[1] + b[4] * o[0] + b[3] * o[1] - a[1], height = b[2] + o[2] - a[2];
             double x = a[3] * east + a[4] * north, y = a[3] * north - a[4] * east;
             var shared = new[] { (x - f[0]) * Metre, (height - f[2]) * Metre, (f[1] - y) * Metre, Math.Atan2(b[4], b[3]) - Math.Atan2(a[4], a[3]) };
-            double Far(double[] at) { return Math.Sqrt(at[0] * at[0] + at[1] * at[1] + at[2] * at[2]); }
-            return way == 0 && Far(shared) > 3000 && Far(inner) < Far(shared) ? inner : shared;
+            double Off(double[] at) { return Math.Sqrt(at[0] * at[0] + at[1] * at[1] + at[2] * at[2]); }
+            return way == InsertionPoint.Automatic && Off(shared) > Far && Off(inner) < Off(shared) ? inner : shared;
         }
 
-        // ============================================================ having Revit read some
+        // ============================================================ having Revit and Navisworks read some
 
         private void Status(string text, double part = 1)
         {
-            about.Text = about.ToolTip as string == text ? about.Text : text;
-            about.ToolTip = text;
+            about.Text = text;
+            about.ToolTip = text.Length > 0 ? text : null;
             bar.Value = part;
             idle = text.Length == 0 ? Empty : text;
             share = part;
             Send(new { type = "idle", text = idle, share });
+            Line();
         }
 
         /// <summary>The line over the model, when nothing is under way.</summary>
         private void About()
         {
-            if (reading != null || asking) return;
-            List<string> touched = models.Where(one => one.Touched).Select(one => Path.GetFileName(one.File)).ToList();
-            Status(touched.Count > 0 ? "The date of " + string.Join(", ", touched) + " has changed since it was read. Use its read again button if you saved it." : "");
+            if (reading != null || navisworks != null || asking) return;
+            string touched = string.Join(", ", models.Where(one => one.Touched).Select(one => Path.GetFileName(one.File)));
+            Entry far = models.FirstOrDefault(one => one.Scene != null && one.Off > Far);
+            Status(far != null ? Path.GetFileName(far.File) + " is " + (far.Off / 1000).ToString("N0") + " km from the first model. Try the other insertion point: click " + InsertionPoint.Name(far.Way).Split(' ')[0] + " beside its name." :
+                   touched.Length > 0 ? "The date of " + touched + " has changed since it was read. Use its read again button if you saved it." : "");
         }
+
+        /// <summary>The strip is only there when it has something to say.</summary>
+        private void Line() { Strip.Visibility = about.Text.Length > 0 || stop.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed; }
 
         private void Busy(bool on)
         {
             asking = on;
-            bar.Visibility = stop.Visibility = on && reading != null ? Visibility.Visible : Visibility.Collapsed;
+            bar.Visibility = stop.Visibility = on && (reading != null || navisworks != null) ? Visibility.Visible : Visibility.Collapsed;
+            Line();
         }
 
-        /// <summary>Starts a Revit on copies of the models, after asking. Each one is shown as soon as it has been read.</summary>
-        private async void Read(List<string> files, bool known)
+        private static string And(string one, string other) { return one.Length == 0 || other.Length == 0 ? one + other : one + " " + other; }
+
+        /// <summary>NWCs by Navisworks, which takes seconds, and then RVTs by a Revit on copies of them, after asking. Each one is shown as soon as it has been read.</summary>
+        private async void Read(List<string> files, bool known, int way)
         {
-            if (reading != null || asking)
+            if (reading != null || navisworks != null || asking)
             {
-                Prompt.Ask(this, "Revit is still reading a model.", "Add the next one when it has finished.", "Close");
-                return;
-            }
-            string names = string.Join("\n", files.Take(8).Select(Path.GetFileName)) + (files.Count > 8 ? "\nand " + (files.Count - 8) + " more" : "");
-            if (Batch.AnyRunning())
-            {
-                Prompt.Ask(this, "Revit is busy converting or reading other files.", "It has to read this first:\n" + names + "\n\nTwo Revits at once would slow both down. Open it again when the other has finished.", "Close");
+                Prompt.Ask(this, "Another model is still being read.", "Add the next one when it has finished.", "Close");
                 return;
             }
             asking = true;
@@ -185,29 +309,12 @@ namespace RevoBIM.RevitViewer
             string trouble = "";
             try
             {
-                var years = new Dictionary<string, int>();
-                await Task.Run(() => { foreach (string file in files) { try { years[file] = Scenes.SavedIn(file); } catch (Exception) { years[file] = 0; } } });
-                if (closed) return;
-                List<RevitInstall> revits = RevitInstall.Find();
-                var groups = files.GroupBy(file => Scenes.Reader(revits, years[file])).ToList();
-                foreach (var none in groups.Where(group => group.Key == null))
-                    trouble = string.Join(", ", none.Select(Path.GetFileName)) + " cannot be read: that needs Revit " + none.Max(file => years[file]) + " or later on this computer, with the RevoBIM add-in " + I2rJob.FirstAddin + " or later.";
-                groups.RemoveAll(group => group.Key == null);
-                if (groups.Count == 0) return;
-                if (!Prompt.Ask(this, known ? "Read this model again?" : files.Count == 1 ? "Revit has to read this model first." : "Revit has to read these models first.",
-                    names + "\n\nRevit " + string.Join(" and ", groups.Select(group => group.Key.Year).OrderBy(year => year)) + " is started in the background, opens " + (files.Count == 1 ? "a copy and hands its" : "copies and hands their") +
-                    " shapes over. That takes a minute or more for each, by its size. After that " + (files.Count == 1 ? "it opens" : "they open") + " here at once, until saved again. The models themselves are not changed." +
-                    (trouble.Length > 0 ? "\n\n" + trouble : ""), "Read", "Cancel")) return;
-                await Task.Run(() => Scenes.Tidy());
-                foreach (var group in groups)
-                {
-                    if (stopped || closed) break;
-                    List<BatchRow> rows = group.Select(file => new BatchRow { Source = file, Scene = Scenes.For(file) }).ToList();
-                    await Run(rows, group.Key.Exe, "/nosplash");
-                    foreach (BatchRow row in rows.Where(row => row.State == RowState.Failed)) trouble += (trouble.Length > 0 ? " " : "") + Path.GetFileName(row.Source) + " could not be read: " + row.Text;
-                }
+                List<string> caches = files.Where(file => Is(file, ".nwc")).ToList(), rvts = files.Where(file => Is(file, ".rvt")).ToList();
+                if (caches.Count > 0) trouble = await Caches(caches, way);
+                Busy(true);
+                if (rvts.Count > 0 && !stopped && !closed) trouble = And(trouble, await Rvts(rvts, known, way));
             }
-            catch (Exception error) { trouble = error.Message; }
+            catch (Exception error) { trouble = And(trouble, error.Message); }
             finally
             {
                 Busy(false);
@@ -215,7 +322,39 @@ namespace RevoBIM.RevitViewer
             }
         }
 
-        internal async Task Run(List<BatchRow> rows, string exe, string arguments)
+        private async Task<string> Rvts(List<string> files, bool known, int way)
+        {
+            string trouble = "", names = string.Join("\n", files.Take(8).Select(Path.GetFileName)) + (files.Count > 8 ? "\nand " + (files.Count - 8) + " more" : "");
+            if (Batch.AnyRunning())
+            {
+                Prompt.Ask(this, "Revit is busy converting or reading other files.", "It has to read this first:\n" + names + "\n\nTwo Revits at once would slow both down. Open it again when the other has finished.", "Close");
+                return "";
+            }
+            var years = new Dictionary<string, int>();
+            await Task.Run(() => { foreach (string file in files) { try { years[file] = Scenes.SavedIn(file); } catch (Exception) { years[file] = 0; } } });
+            if (closed) return "";
+            List<RevitInstall> revits = RevitInstall.Find();
+            var groups = files.GroupBy(file => Scenes.Reader(revits, years[file])).ToList();
+            foreach (var none in groups.Where(group => group.Key == null))
+                trouble = string.Join(", ", none.Select(Path.GetFileName)) + " cannot be read: that needs Revit " + none.Max(file => years[file]) + " or later on this computer, with the RevoBIM add-in " + I2rJob.FirstAddin + " or later.";
+            groups.RemoveAll(group => group.Key == null);
+            if (groups.Count == 0) return trouble;
+            if (!Prompt.Ask(this, known ? "Read this model again?" : files.Count == 1 ? "Revit has to read this model first." : "Revit has to read these models first.",
+                names + "\n\nRevit " + string.Join(" and ", groups.Select(group => group.Key.Year).OrderBy(year => year)) + " is started in the background, opens " + (files.Count == 1 ? "a copy and hands its" : "copies and hands their") +
+                " shapes over. That takes a minute or more for each, by its size. After that " + (files.Count == 1 ? "it opens" : "they open") + " here at once, until saved again. The models themselves are not changed." +
+                (trouble.Length > 0 ? "\n\n" + trouble : ""), "Read", "Cancel")) return trouble;
+            await Task.Run(() => Scenes.Tidy());
+            foreach (var group in groups)
+            {
+                if (stopped || closed) break;
+                List<BatchRow> rows = group.Select(file => new BatchRow { Source = file, Scene = Scenes.For(file) }).ToList();
+                await Run(rows, group.Key.Exe, "/nosplash", way);
+                foreach (BatchRow row in rows.Where(row => row.State == RowState.Failed)) trouble = And(trouble, Path.GetFileName(row.Source) + " could not be read: " + row.Text);
+            }
+            return trouble;
+        }
+
+        internal async Task Run(List<BatchRow> rows, string exe, string arguments, int way = InsertionPoint.Automatic)
         {
             var over = new TaskCompletionSource<bool>();
             var up = new HashSet<BatchRow>();
@@ -225,7 +364,7 @@ namespace RevoBIM.RevitViewer
             {
                 if (closed) { over.TrySetResult(false); return; }
                 foreach (BatchRow row in rows.Where(row => row.State == RowState.Done && up.Add(row)))
-                    if (!Show(row.Source)) { row.State = RowState.Failed; row.Text = "its file changed while it was read"; }
+                    if (!Show(row.Source, way)) { row.State = RowState.Failed; row.Text = "its file changed while it was read"; }
                 if (!mine.Running) { over.TrySetResult(true); return; }
                 BatchRow now = rows.FirstOrDefault(row => row.State == RowState.Running);
                 Status(now == null || now.Text.Length == 0 ? mine.Headline : Path.GetFileName(now.Source) + ": " + char.ToLowerInvariant(now.Text[0]) + now.Text.Substring(1), (rows.Count(row => row.State == RowState.Done || row.State == RowState.Failed) + (now == null ? 0 : now.Progress)) / rows.Count);
@@ -234,6 +373,52 @@ namespace RevoBIM.RevitViewer
             mine.Start();
             await over.Task;
             reading = null;
+        }
+
+        private async Task<string> Caches(List<string> files, int way)
+        {
+            string home = NavisReader.Home(), trouble = "";
+            if (home.Length == 0)
+            {
+                Prompt.Ask(this, "NWC files need Navisworks.", "Only Navisworks can read an NWC, and it was not found on this computer. It has to be Navisworks Manage or Simulate: the free Navisworks Freedom cannot do it.\n\n" +
+                    "The RVT or IFC the NWC was made from can be opened instead.", "Close");
+                return "";
+            }
+            await Task.Run(() => Scenes.Tidy());
+            for (int index = 0; index < files.Count && !stopped && !closed; index++)
+            {
+                string file = files[index], scene = Scenes.For(file), name = Path.GetFileName(file), said = "";
+                var start = new ProcessStartInfo(typeof(ViewerMain).Assembly.Location, "--navisworks \"" + home + "\" \"" + file + "\" \"" + scene + "\"")
+                    { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8 };
+                using (Process process = navisworks = Process.Start(start))
+                {
+                    Busy(true);
+                    void Tell(double part) { if (!closed) Status("Navisworks " + NavisReader.Year(home) + " is reading " + name, (index + part) / files.Count); }
+                    Tell(0);
+                    for (string line = await process.StandardOutput.ReadLineAsync(); line != null; line = await process.StandardOutput.ReadLineAsync())
+                    {
+                        if (line.StartsWith("trouble ")) said = line.Substring(8);
+                        else if (line.StartsWith("share ") && double.TryParse(line.Substring(6), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double part)) Tell(part);
+                    }
+                    await Task.Run(() => process.WaitForExit());
+                    navisworks = null;
+                    if (process.ExitCode != 0)
+                    {
+                        Delete(scene + ".new");
+                        if (!stopped) trouble = And(trouble, name + " could not be read: " + (said.Length > 0 ? said : "Navisworks stopped (" + process.ExitCode + ")") + ".");
+                        continue;
+                    }
+                }
+                if (!closed && !Show(file, way)) trouble = And(trouble, name + " could not be read: its file changed while it was read.");
+            }
+            return trouble;
+        }
+
+        private static void End(Process process)
+        {
+            try { process?.Kill(); }
+            catch (InvalidOperationException) { }
+            catch (System.ComponentModel.Win32Exception) { }
         }
 
         // ============================================================ to and from the page
@@ -255,15 +440,19 @@ namespace RevoBIM.RevitViewer
                 case "open": Later(() => Ask(false)); break;
                 case "append": Later(() => Ask(true)); break;
                 case "drop": if (message.TryGetValue("files", out object files)) Later(() => Open((string[])files, true)); break;
+                case "measured": if (one != null) Measured(one, message); break;
+                case "place": if (one != null) Later(() => Move(one)); break;
                 case "remove": if (one != null) Remove(one); break;
                 case "again":
                     if (one == null) break;
-                    if (File.Exists(one.File)) Later(() => Read(new List<string> { one.File }, true));
-                    else Later(() => Prompt.Ask(this, "This model is not there any more.", one.File, "Close"));
+                    if (!File.Exists(one.File)) Later(() => Prompt.Ask(this, "This model is not there any more.", one.File, "Close"));
+                    else if (Is(one.File, ".ifc")) Show(one.File, one.Way);
+                    else Later(() => Read(new List<string> { one.File }, true, one.Way));
                     break;
                 case "failed":
                     if (one == null) break;
                     models.Remove(one);
+                    Forget(one);
                     if (models.Count == 0) frame = null;
                     Status(Path.GetFileName(one.File) + " could not be shown. " + message["text"]);
                     break;

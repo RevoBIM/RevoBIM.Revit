@@ -19,10 +19,12 @@ $report = Join-Path ([IO.Path]::GetTempPath()) ('RevoBIM_RevitViewer_' + [Guid]:
 $run = Start-Process $exe -ArgumentList '--selftest', "`"$report.txt`"" -Wait -PassThru
 if (Test-Path "$report.txt") { Get-Content "$report.txt" | Write-Host }
 if ($run.ExitCode -ne 0) { throw 'RevoBIM Revit Viewer selftest failed' }
-$run = Start-Process $exe -ArgumentList '--view', 'sample', "`"$report.png`"", "`"$(Join-Path $project 'Tests\check.js')`"" -Wait -PassThru
-if (Test-Path "$report.png.txt") { Get-Content "$report.png.txt" | Write-Host }
-Remove-Item "$report*" -Confirm:$false
-if ($run.ExitCode -ne 0) { throw 'The checks of the Revit Viewer page failed' }
+foreach ($test in @('sample', 'check.js'), @('ifc', 'check-ifc.js')) {
+    $run = Start-Process $exe -ArgumentList '--view', $test[0], "`"$report.png`"", "`"$(Join-Path $project ('Tests\' + $test[1]))`"" -Wait -PassThru
+    if (Test-Path "$report.png.txt") { Get-Content "$report.png.txt" | Write-Host }
+    Remove-Item "$report*" -Confirm:$false
+    if ($run.ExitCode -ne 0) { throw "The checks of the Revit Viewer page failed ($($test[1]))" }
+}
 
 # The exe, what its page runs on, and the page.
 function Copy-App($from, $to) {
@@ -44,7 +46,7 @@ if ($Deploy) {
     $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'RevoBIM Revit Viewer.lnk'))
     $shortcut.TargetPath = Join-Path $app 'RevoBIM.RevitViewer.exe'
     $shortcut.WorkingDirectory = $app
-    $shortcut.Description = 'View Revit models in 3D without opening Revit'
+    $shortcut.Description = 'View Revit, IFC and NWC models in 3D'
     $shortcut.Save()
     Write-Host "Deployed -> $app"
 }
