@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using Autodesk.Revit.Attributes;
@@ -50,6 +50,11 @@ namespace RevoBIM.Commands
                 }
 
                 I2rResult result = I2rConvert.Run(data.Application, source, target);
+                if (result.Error != null)
+                {
+                    Failed(result);
+                    return Result.Cancelled;
+                }
                 Finish(data.Application, result);
                 return Result.Succeeded;
             }
@@ -58,11 +63,26 @@ namespace RevoBIM.Commands
                 new TaskDialog(I2rConvert.ToolName)
                 {
                     MainInstruction = "The IFC file was not converted.",
-                    MainContent = error.Message + "\n\nIf the conversion had started, a report is beside the place the model was to be saved.",
+                    MainContent = error.Message,
                     ExpandedContent = error.ToString(),
                 }.Show();
                 return Result.Failed;
             }
+        }
+
+        private static void Failed(I2rResult result)
+        {
+            var dialog = new TaskDialog(I2rConvert.ToolName)
+            {
+                MainInstruction = "The IFC file was not converted.",
+                MainContent = result.Error.Message + "\n\nSave your work and restart Revit before trying again: a failed import can leave it unstable.",
+                ExpandedContent = "Report: " + result.ReportPath + "\nRunning log: " + I2rConvert.DebugPath(),
+                CommonButtons = TaskDialogCommonButtons.Close,
+            };
+            dialog.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, "Open the debug report",
+                                  "What each way of importing did, with the lines from Revit's journal and its importer's log.");
+            if (dialog.Show() == TaskDialogResult.CommandLink1 && result.ReportPath.Length > 0)
+                Process.Start(new ProcessStartInfo(result.ReportPath) { UseShellExecute = true });
         }
 
         private static void Finish(UIApplication uiapp, I2rResult result)

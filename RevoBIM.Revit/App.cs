@@ -21,6 +21,13 @@ namespace RevoBIM
                 return Result.Succeeded;
             }
 
+            // And one started by the RevoBIM IFC Converter app (Tools\IfcToRevit), in the same way.
+            if (Tools.IfcToRevit.I2rWorker.IsWorker())
+            {
+                Tools.IfcToRevit.I2rWorker.Start(app);
+                return Result.Succeeded;
+            }
+
             try { app.CreateRibbonTab(TabName); } catch (Exception) { /* tab already exists */ }
 
             // Addin Manager's dockable pane: Revit only accepts a registration while it is starting up.

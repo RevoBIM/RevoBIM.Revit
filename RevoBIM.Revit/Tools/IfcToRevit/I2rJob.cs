@@ -1,0 +1,218 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+
+namespace RevoBIM.Tools.IfcToRevit
+{
+    /// <summary>One IFC to convert, and the RVT it becomes.</summary>
+    public sealed class I2rItem
+    {
+        public string Source = "";
+        public string Target = "";
+    }
+
+    /// <summary>What became of one item.</summary>
+    public sealed class I2rOutcome
+    {
+        public bool Ok;
+        public string Message = "";
+        public string Report = "";
+    }
+
+    /// <summary>
+    /// A conversion job: a folder that the RevoBIM IFC Converter app (RevoBIM.IfcConverter) writes and the Revit it starts reads.
+    /// job.txt is what to do, status.txt how it is going (rewritten by Revit), log.txt the running log. Plain key=value text.
+    /// Compiled into both the add-in and the app, so it must never reference the Revit API.
+    /// </summary>
+    public sealed class I2rJob
+    {
+        /// <summary>Set only on the Revit the app starts: the job folder it was started for.</summary>
+        public const string EnvironmentName = "REVOBIM_I2R_JOB";
+
+        /// <summary>The first add-in version that knows what to do with a job. An older one would just open as an ordinary Revit.</summary>
+        public static readonly Version FirstAddin = new Version(0, 128, 0);
+
+        private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+        public string Folder = "";
+        /// <summary>Leave Revit's window up while it works, instead of on the taskbar.</summary>
+        public bool Show;
+        public List<I2rItem> Items = new List<I2rItem>();
+
+        public string JobPath { get { return Path.Combine(Folder, "job.txt"); } }
+        public string StatusPath { get { return Path.Combine(Folder, "status.txt"); } }
+        public string LogPath { get { return Path.Combine(Folder, "log.txt"); } }
+
+        public static string Root()
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevoBIM", "IfcToRevitJobs");
+        }
+
+        public void Write()
+        {
+            Directory.CreateDirectory(Folder);
+            var values = new Dictionary<string, string> { ["show"] = Show ? "1" : "0", ["items"] = Items.Count.ToString(Inv) };
+            for (int index = 0; index < Items.Count; index++)
+            {
+                values["item." + index.ToString(Inv) + ".source"] = Items[index].Source;
+                values["item." + index.ToString(Inv) + ".target"] = Items[index].Target;
+            }
+            WriteStore(JobPath, values);
+        }
+
+        public static I2rJob Read(string folder)
+        {
+            var job = new I2rJob { Folder = folder };
+            Dictionary<string, string> values = ReadStore(job.JobPath);
+            if (values == null) throw new InvalidDataException("The job file could not be read: " + job.JobPath);
+            job.Show = Get(values, "show") == "1";
+            int count = Number(Get(values, "items"));
+            for (int index = 0; index < count; index++)
+            {
+                job.Items.Add(new I2rItem
+                {
+                    Source = Get(values, "item." + index.ToString(Inv) + ".source"),
+                    Target = Get(values, "item." + index.ToString(Inv) + ".target"),
+                });
+            }
+            return job;
+        }
+
+        public void Log(string text)
+        {
+            try { File.AppendAllText(LogPath, DateTime.Now.ToString("HH:mm:ss", Inv) + "  " + text + "\r\n", new UTF8Encoding(false)); }
+            catch (Exception) { /* a log that cannot be written never stops a conversion */ }
+        }
+
+        internal static string Get(Dictionary<string, string> values, string key)
+        {
+            return values.TryGetValue(key, out string value) ? value : "";
+        }
+
+        internal static int Number(string text)
+        {
+            return int.TryParse(text, NumberStyles.Integer, Inv, out int value) ? value : 0;
+        }
+
+        // Values can hold line breaks (an error message), so those and the backslash are written as \n, \r and \\.
+        internal static void WriteStore(string path, Dictionary<string, string> values)
+        {
+            File.WriteAllLines(path, values.Select(pair => pair.Key + "=" +
+                (pair.Value ?? "").Replace("\\", "\\\\").Replace("\r", "\\r").Replace("\n", "\\n")), new UTF8Encoding(false));
+        }
+
+        /// <summary>Null when there is no such file, or it is being written.</summary>
+        internal static Dictionary<string, string> ReadStore(string path)
+        {
+            try
+            {
+                var values = new Dictionary<string, string>(StringComparer.Ordinal);
+                string[] lines;
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var reader = new StreamReader(stream, Encoding.UTF8))
+                    lines = reader.ReadToEnd().Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+                foreach (string line in lines)
+                {
+                    int at = line.IndexOf('=');
+                    if (at <= 0) continue;
+                    var value = new StringBuilder();
+                    for (int index = at + 1; index < line.Length; index++)
+                    {
+                        char c = line[index];
+                        if (c == '\\' && index + 1 < line.Length)
+                        {
+                            char next = line[++index];
+                            value.Append(next == 'n' ? '\n' : next == 'r' ? '\r' : next);
+                        }
+                        else value.Append(c);
+                    }
+                    values[line.Substring(0, at)] = value.ToString();
+                }
+                return values;
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+    }
+
+    /// <summary>How the Revit doing the job is getting on.</summary>
+    public sealed class I2rStatus
+    {
+        public const string Starting = "starting";
+        public const string Converting = "converting";
+        /// <summary>Nothing more will be done by this Revit. Items without an outcome need another one.</summary>
+        public const string Done = "done";
+
+        public string State = Starting;
+        public int Item;
+        /// <summary>The stage the conversion is at.</summary>
+        public string Stage = "";
+        /// <summary>Revit's own status bar line, which the importer fills with what it is on.</summary>
+        public string Detail = "";
+        public string Error = "";
+        public Dictionary<int, I2rOutcome> Outcomes = new Dictionary<int, I2rOutcome>();
+
+        /// <summary>Written beside the real file and swapped in, so the app never reads half of one.</summary>
+        public void Write(I2rJob job)
+        {
+            var values = new Dictionary<string, string>
+            {
+                ["state"] = State,
+                ["item"] = Item.ToString(CultureInfo.InvariantCulture),
+                ["stage"] = Stage,
+                ["detail"] = Detail,
+                ["error"] = Error,
+            };
+            foreach (var pair in Outcomes)
+            {
+                string at = "outcome." + pair.Key.ToString(CultureInfo.InvariantCulture) + ".";
+                values[at + "ok"] = pair.Value.Ok ? "1" : "0";
+                values[at + "message"] = pair.Value.Message;
+                values[at + "report"] = pair.Value.Report;
+            }
+            string fresh = job.StatusPath + ".new";
+            for (int attempt = 0; attempt < 10; attempt++)
+            {
+                try
+                {
+                    I2rJob.WriteStore(fresh, values);
+                    if (File.Exists(job.StatusPath)) File.Replace(fresh, job.StatusPath, null);
+                    else File.Move(fresh, job.StatusPath);
+                    return;
+                }
+                catch (Exception) { Thread.Sleep(20); } // the app is reading it
+            }
+        }
+
+        /// <summary>Null when there is nothing readable yet.</summary>
+        public static I2rStatus Read(I2rJob job)
+        {
+            Dictionary<string, string> values = I2rJob.ReadStore(job.StatusPath);
+            if (values == null || !values.ContainsKey("state")) return null;
+            var status = new I2rStatus
+            {
+                State = I2rJob.Get(values, "state"),
+                Item = I2rJob.Number(I2rJob.Get(values, "item")),
+                Stage = I2rJob.Get(values, "stage"),
+                Detail = I2rJob.Get(values, "detail"),
+                Error = I2rJob.Get(values, "error"),
+            };
+            for (int index = 0; index < job.Items.Count; index++)
+            {
+                string at = "outcome." + index.ToString(CultureInfo.InvariantCulture) + ".";
+                if (!values.ContainsKey(at + "ok")) continue;
+                status.Outcomes[index] = new I2rOutcome
+                {
+                    Ok = values[at + "ok"] == "1",
+                    Message = I2rJob.Get(values, at + "message"),
+                    Report = I2rJob.Get(values, at + "report"),
+                };
+            }
+            return status;
+        }
+    }
+}

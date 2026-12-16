@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -20,6 +20,14 @@ namespace RevoBIM.Tools.IfcToRevit
         public string RvtPath = "";
         public string ReportPath = "";
         public int Elements, GenericBefore, GenericAfter, Moved, Failed, Unresolved, ValuesLost;
+        /// <summary>Why there is no RVT to show for it, or null.</summary>
+        public Exception Error;
+
+        public string Summary()
+        {
+            return Elements + " elements, " + Moved + " moved to another category, Generic Models " + GenericBefore + " -> " + GenericAfter +
+                   ", no rule for " + Unresolved + (Failed > 0 ? ", could not move " + Failed : "");
+        }
     }
 
     /// <summary>
@@ -30,7 +38,7 @@ namespace RevoBIM.Tools.IfcToRevit
     public sealed class I2rConvert
     {
         public const string ToolName = "IFC to Revit (test)";
-        public const string Version = "0.1.0";
+        public const string Version = "0.2.0";
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -41,72 +49,121 @@ namespace RevoBIM.Tools.IfcToRevit
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private readonly Dictionary<string, int> warnings = new Dictionary<string, int>();
 
-        private I2rConvert(UIApplication uiapp, string source, string target)
+        private readonly List<string> debug = new List<string>();
+        private readonly Action<string> stage, log;
+
+        private I2rConvert(UIApplication uiapp, string source, string target, Action<string> stage, Action<string> log)
         {
+            this.stage = stage;
+            this.log = log;
             this.uiapp = uiapp;
             this.source = source;
             result.RvtPath = target;
             result.ReportPath = Path.Combine(Path.GetDirectoryName(target), Path.GetFileNameWithoutExtension(target) + "_IFC report.txt");
         }
 
-        /// <summary>Throws with the reason when there is no RVT to show for it. The report is written either way.</summary>
-        public static I2rResult Run(UIApplication uiapp, string source, string target)
+        /// <summary>The running log of the last run, written as it goes, so it is there even if Revit goes down with it.</summary>
+        public static string DebugPath() { return Path.Combine(RevoBuild.DataDir(), "ifc_to_revit_debug.txt"); }
+
+        /// <summary>Never throws: a failure is in the result's Error. The report is written either way.</summary>
+        /// <param name="stage">Told each stage in a few words, for showing.</param>
+        /// <param name="log">Given every line of the log as it is written.</param>
+        public static I2rResult Run(UIApplication uiapp, string source, string target, Action<string> stage = null, Action<string> log = null)
         {
-            var run = new I2rConvert(uiapp, source, target);
-            try { run.Go(); }
+            var run = new I2rConvert(uiapp, source, target, stage, log);
+            try
+            {
+                Directory.CreateDirectory(RevoBuild.DataDir());
+                File.WriteAllText(DebugPath(), run.Header(), new UTF8Encoding(true));
+            }
+            catch (Exception) { }
+            string journal = Text(() => uiapp.Application.RecordingJournalFilename);
+            long from = I2rDebug.Length(journal);
+            List<Entry> entries = null;
+            try { run.Go(ref entries); }
             catch (Exception error)
             {
+                run.result.Error = error;
                 run.Note("STOPPED: " + error);
-                run.WriteReport(null);
-                throw;
             }
+            run.Note("journal: " + journal);
+            List<string> lines = I2rDebug.Journal(journal, from);
+            run.debug.Add("REVIT'S JOURNAL, THE LINES THAT TELL OF TROUBLE (" + lines.Count + ")");
+            run.debug.AddRange(lines.Select(line => "  " + line));
+            run.WriteReport(entries);
             return run.result;
+        }
+
+        private void Stage(string text)
+        {
+            Note("== " + text);
+            try { if (stage != null) stage(text); }
+            catch (Exception) { }
         }
 
         private void Note(string text)
         {
-            notes.Append(clock.Elapsed.TotalSeconds.ToString("0.0", Inv).PadLeft(7)).Append("s  ").Append(text).Append("\r\n");
+            string memory = "";
+            try { using (Process me = Process.GetCurrentProcess()) memory = (me.WorkingSet64 / 1073741824.0).ToString("0.0", Inv) + " GB"; }
+            catch (Exception) { }
+            string line = clock.Elapsed.TotalSeconds.ToString("0.0", Inv).PadLeft(7) + "s " + memory.PadLeft(8) + "  " + text;
+            notes.Append(line).Append("\r\n");
+            try { File.AppendAllText(DebugPath(), line + "\r\n", new UTF8Encoding(false)); }
+            catch (Exception) { }
+            try { if (log != null) log(line); }
+            catch (Exception) { }
         }
 
-        private void Go()
+        private void Go(ref List<Entry> entries)
         {
             var app = uiapp.Application;
             Note(source + " (" + (new FileInfo(source).Length / 1048576.0).ToString("0.0", Inv) + " MB), schema " + Schema(source));
-            Note("IFC template: " + Text(() => app.DefaultIFCProjectTemplate) + " | category table: " + Text(() => app.ImportIFCCategoryTable));
+            Note("to: " + result.RvtPath);
+            Note("IFC template: " + Text(() => app.DefaultIFCProjectTemplate) + " | project template: " + Text(() => app.DefaultProjectTemplate) +
+                 " | category table: " + Text(() => app.ImportIFCCategoryTable));
+            Note("open in this Revit: " + app.Documents.Size);
 
             // The importer writes a log and a shared parameter file beside the IFC, so it is given a copy to do that to.
-            string work = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevoBIM", "IfcToRevit",
-                                       Guid.NewGuid().ToString("N").Substring(0, 8));
+            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevoBIM", "IfcToRevit");
+            ClearOld(root);
+            string work = Path.Combine(root, Guid.NewGuid().ToString("N").Substring(0, 8));
             string sharedParameters = Text(() => app.SharedParametersFilename);
             Document doc = null;
-            List<Entry> entries = null;
             app.FailuresProcessing += OnFailures;
             try
             {
-                Directory.CreateDirectory(work);
-                string copy = Path.Combine(work, Path.GetFileName(source));
-                File.Copy(source, copy, true);
-                File.SetAttributes(copy, FileAttributes.Normal);
                 using (new DialogGuard(uiapp, Note))
                 {
-                    doc = Open(copy);
-                    Note("imported: \"" + doc.Title + "\"");
+                    doc = Import(work);
+                    Stage("Reading the elements");
                     entries = Collect(doc);
                     Decide(doc, entries);
+                    Stage("Putting categories right");
                     Recategorise(doc, entries);
                     Add3DView(doc);
+                    Stage("Saving the model");
                     Save(doc);
-                    WriteReport(entries);
                 }
             }
             finally
             {
                 app.FailuresProcessing -= OnFailures;
                 try { if (doc != null && doc.IsValidObject) doc.Close(false); }
-                catch (Exception) { }
+                catch (Exception error) { Note("the model would not close: " + error.Message); }
                 try { app.SharedParametersFilename = sharedParameters; }
                 catch (Exception) { }
                 try { Directory.Delete(work, true); }
+                catch (Exception) { }
+            }
+        }
+
+        /// <summary>Working folders left by a Revit that went down. One still in use is locked and stays.</summary>
+        private static void ClearOld(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (string folder in Directory.GetDirectories(root))
+            {
+                try { if (Directory.GetLastWriteTimeUtc(folder) < DateTime.UtcNow.AddDays(-2)) Directory.Delete(folder, true); }
                 catch (Exception) { }
             }
         }
@@ -146,27 +203,39 @@ namespace RevoBIM.Tools.IfcToRevit
 
         // ============================================================ import
 
-        private Document Open(string path)
+        /// <summary>Each way of importing in turn, until one gives a model. Every one gets a folder and a copy of the IFC to itself.</summary>
+        private Document Import(string work)
         {
-            using (var options = new IFCImportOptions())
+            var problems = new List<string>();
+            I2rImport.Route[] routes = new I2rImport(uiapp.Application, Note).Routes();
+            for (int index = 0; index < routes.Length; index++)
             {
-                options.Action = IFCImportAction.Open;
-                options.Intent = IFCImportIntent.Reference;
-                options.ForceImport = true;
+                I2rImport.Route route = routes[index];
+                Stage("Importing " + route.Label + " (way " + (index + 1) + " of " + routes.Length + ")");
+                string folder = Path.Combine(work, route.Key);
+                Directory.CreateDirectory(folder);
+                string copy = Path.Combine(folder, Path.GetFileName(source));
+                File.Copy(source, copy, true);
+                File.SetAttributes(copy, FileAttributes.Normal);
+                Document doc = null;
                 try
                 {
-                    // Otherwise a system, an assembly or a zone gets a second copy of everything in it, as one shape.
-                    options.SetExtraOptions(new Dictionary<string, string>
-                    {
-                        ["CreateDuplicateContainerGeometry"] = "false",
-                        ["CreateDuplicateZoneGeometry"] = "false",
-                    });
+                    doc = route.Import(copy);
+                    Note("imported: \"" + doc.Title + "\"");
                 }
-                catch (Exception error) { Note("extra import options not taken: " + error.Message); }
-                Document doc = uiapp.Application.OpenIFCDocument(path, options);
-                if (doc == null) throw new InvalidOperationException("Revit returned no model for this IFC file.");
-                return doc;
+                catch (Exception error)
+                {
+                    Note("THIS WAY FAILED: " + error);
+                    problems.Add(route.Label + ": " + error.Message.Trim());
+                }
+                string keep = Path.Combine(RevoBuild.DataDir(), "logs", "ifc_to_revit_importer_" + route.Key + ".html");
+                List<string> lines = I2rDebug.ImporterLog(folder, keep, out string kept);
+                debug.Add("REVIT'S IMPORTER LOG, " + route.Label.ToUpperInvariant() + (kept.Length > 0 ? " - whole log: " + kept : " - none was written"));
+                debug.AddRange(lines.Select(line => "  " + line));
+                debug.Add("");
+                if (doc != null) return doc;
             }
+            throw new InvalidOperationException("Revit's importer could not make a model of this IFC file.\n\n" + string.Join("\n", problems));
         }
 
         // ============================================================ reading
@@ -395,8 +464,7 @@ namespace RevoBIM.Tools.IfcToRevit
         {
             try
             {
-                Assembly library = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "RevitAPIIFC") ??
-                    Assembly.LoadFrom(Path.Combine(Path.GetDirectoryName(typeof(Document).Assembly.Location), "RevitAPIIFC.dll"));
+                Assembly library = I2rImport.Library("RevitAPIIFC");
                 Type utils = library.GetType("Autodesk.Revit.DB.IFC.ImporterIFCUtils");
                 MethodInfo method = utils == null ? null : utils.GetMethods(BindingFlags.Public | BindingFlags.Static).FirstOrDefault(m =>
                 {
@@ -582,12 +650,20 @@ namespace RevoBIM.Tools.IfcToRevit
 
         // ============================================================ the report
 
+        private string Header()
+        {
+            return ToolName + " " + Version + " | Revit " + uiapp.Application.VersionNumber + " build " + uiapp.Application.VersionBuild + "\r\n" +
+                   RevoBuild.Info() + "\r\n" + DateTime.Now.ToString("yyyy-MM-dd HH:mm", Inv) + "\r\n";
+        }
+
         private void WriteReport(List<Entry> entries)
         {
-            var text = new StringBuilder();
-            text.AppendLine(ToolName + " " + Version + " | Revit " + uiapp.Application.VersionNumber + " build " + uiapp.Application.VersionBuild);
-            text.AppendLine(RevoBuild.Info());
-            text.AppendLine(DateTime.Now.ToString("yyyy-MM-dd HH:mm", Inv));
+            var text = new StringBuilder(Header());
+            if (result.Error != null)
+            {
+                text.AppendLine().AppendLine("NOT CONVERTED: " + result.Error.Message);
+                entries = null; // stopped part way, so nothing in them is settled
+            }
             if (entries != null)
             {
                 foreach (Entry entry in entries) entry.AfterName = entry.Moved ? entry.Target.Name : entry.BeforeName;
@@ -628,6 +704,8 @@ namespace RevoBIM.Tools.IfcToRevit
                 text.AppendLine().AppendLine("REVIT'S WARNINGS");
                 foreach (var pair in warnings.OrderByDescending(p => p.Value).Take(30)) text.AppendLine("  " + pair.Value.ToString(Inv).PadLeft(6) + "  " + pair.Key);
             }
+            text.AppendLine();
+            foreach (string line in debug) text.AppendLine(line);
             if (entries != null)
             {
                 // Every value on a few elements, for seeing what a rule could go by.
