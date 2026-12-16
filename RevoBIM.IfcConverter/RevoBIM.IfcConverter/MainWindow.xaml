@@ -90,6 +90,8 @@
                     <DockPanel Margin="0,0,0,10">
                         <Button x:Name="CategoriesButton" DockPanel.Dock="Right" Style="{DynamicResource OrangeButton}" Content="Categories..."
                                 ToolTip="Choose the Revit category for each IFC class, and for words in names, systems, layers and materials"/>
+                        <Button x:Name="InspectButton" DockPanel.Dock="Right" Style="{DynamicResource OrangeButton}" Content="Inspect and match..." Margin="0,0,6,0"
+                                ToolTip="Look into the selected file: its own groups and properties, and the Revit category each should have"/>
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="AddButton" Style="{DynamicResource BaseButton}" Content="Add IFC files" Margin="0,0,6,0"/>
                             <Button x:Name="RemoveButton" Style="{DynamicResource BaseButton}" Content="Remove selected" Margin="0,0,6,0" ToolTip="Take the selected files off the list (Delete)"/>

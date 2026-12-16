@@ -31,7 +31,7 @@
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <TextBlock Style="{DynamicResource Muted}" Margin="0,0,0,8"
-                               Text="For telling apart things that share a class, such as a proxy called Fire Damper. If any of the words is there, the element gets that category, whatever its class. Separate words with commas. The first rule that fits is used, and these come before the class list."/>
+                               Text="For telling apart things that share a class, such as a proxy called Fire Damper. If any of the words is there, the element gets that category, whatever its class. Separate words with commas. The first rule that fits is used. These come before the class list, and after what you matched in Inspect and match. Group looks at the names above an element in the file's tree."/>
                     <Grid Grid.Row="1" Margin="10,0,24,4">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/><ColumnDefinition Width="250"/><ColumnDefinition Width="108"/></Grid.ColumnDefinitions>
                         <TextBlock Text="Look in" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"/>

@@ -14,7 +14,7 @@ namespace RevoBIM.IfcConverter
 {
     /// <summary>
     /// No arguments: the window. --selftest [report]: the app's own checks, with this exe standing in for Revit; exit code 0 = passed.
-    /// --snapshot png [light|dark] [categories|words|prompt|finished]: a picture of a window with sample rows. --fakerevit is the stand-in, started by the selftest only.
+    /// --snapshot png [light|dark] [categories|words|prompt|finished|inspect]: a picture of a window with sample rows. --look ifc [out.txt]: what Inspect and match makes of a file. --fakerevit is the stand-in, started by the selftest only.
     /// </summary>
     internal static class Program
     {
@@ -24,6 +24,7 @@ namespace RevoBIM.IfcConverter
             if (args.Length > 0 && args[0] == "--fakerevit") return FakeRevit();
             if (args.Length > 0 && args[0] == "--selftest") return SelfTest(args.Length > 1 ? args[1] : "");
             if (args.Length > 1 && args[0] == "--snapshot") return Snapshot(args[1], args.Skip(2).ToArray());
+            if (args.Length > 2 && args[0] == "--look") return Look(args[1], args[2]);
             var window = new MainWindow();
             window.AddFiles(args.Where(File.Exists));
             new Application().Run(window);
@@ -139,6 +140,7 @@ namespace RevoBIM.IfcConverter
             Order(Check);
             Estimates(Check);
             Categories(Check);
+            Inspecting(Check);
 
             List<RevitInstall> revits = RevitInstall.Find();
             text.AppendLine("Revit found: " + (revits.Count == 0 ? "none" : string.Join("; ", revits.Select(r => r + " " + r.Exe))));
@@ -235,6 +237,86 @@ namespace RevoBIM.IfcConverter
             finally { Directory.Delete(folder, true); }
         }
 
+        // Two buildings, each with headings of no use as a class, and a property only some have. The wall's record is over two lines.
+        private static readonly string[] SampleIfc =
+        {
+            "ISO-10303-21;", "#1=IFCPROJECT('0000000000000000000001',#9,'P',$,$,$,$,(#8),#7);", "#2=IFCSITE('0000000000000000000002',#9,'Site',$,$,#6,$,$,.ELEMENT.,$,$,$,$,$);",
+            "#10=IFCBUILDINGELEMENTPROXY('0000000000000000000010',#9,'UBA_Structure for switchgear building',$,$,#6,$,$,$);",
+            "#11=IFCBUILDINGELEMENTPROXY('0000000000000000000011',#9,'SF_Structural Walls',$,$,#6,$,$,$);",
+            "#12=IFCBUILDINGELEMENTPROXY('0000000000000000000012',#9,'SM_Joints, and the rest',$,$,#6,$,$,$);",
+            "#20=IFCSLAB('0000000000000000000020',#9,'B0 ''SF001'' NL01 Pour Lifts',$,$,", "#6,#5,$,.NOTDEFINED.);",
+            "#21=IFCBUILDINGELEMENTPROXY('0000000000000000000021',#9,'Z\\X2\\00E9\\X0\\ro\\X\\B0 \\S\\i',$,$,#6,#5,$,$);", "#22=IFCSLAB('0000000000000000000022',#9,'Deck',$,$,#6,#5,$,$);",
+            "#23=IFCOPENINGELEMENT('0000000000000000000023',#9,'Hole',$,$,#6,#5,$);",
+            "#30=IFCRELAGGREGATES('0000000000000000000030',#9,$,$,#1,(#2));", "#31=IFCRELCONTAINEDINSPATIALSTRUCTURE('0000000000000000000031',#9,$,$,(#10,#22),#2);",
+            "#32=IFCRELAGGREGATES('0000000000000000000032',#9,$,$,#10,(#11,#12));", "#33=IFCRELAGGREGATES('0000000000000000000033',#9,$,$,#11,(#20));",
+            "#34=IFCRELAGGREGATES('0000000000000000000034',#9,$,$,#12,(#21));",
+            "#40=IFCPROPERTYSINGLEVALUE('CM_Class',$,IFCLABEL('SLAB, (thick) | deep'),$);", "#41=IFCPROPERTYSINGLEVALUE('CM_Class',$,IFCLABEL('JOINT'),$);",
+            "#42=IFCPROPERTYSINGLEVALUE('Length',$,IFCLENGTHMEASURE(2.5),$);",
+            "#43=IFCPROPERTYSET('0000000000000000000043',#9,'CM',$,(#40,#42));", "#44=IFCPROPERTYSET('0000000000000000000044',#9,'CM',$,(#41));",
+            "#45=IFCRELDEFINESBYPROPERTIES('0000000000000000000045',#9,$,$,(#22),#43);", "#46=IFCSLABTYPE('0000000000000000000046',#9,'Type J',$,$,(#44),$,$,$,.FLOOR.);",
+            "#47=IFCRELDEFINESBYTYPE('0000000000000000000047',#9,$,$,(#21),#46);", "#48=IFCMATERIAL('Concrete');", "#49=IFCMATERIALLAYER(#48,0.2,$);", "#50=IFCMATERIALLAYERSET((#49),$);",
+            "#51=IFCRELASSOCIATESMATERIAL('0000000000000000000051',#9,$,$,(#20),#50);",
+        };
+
+        private static void Inspecting(Action<string, bool> check)
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "revobim_i2r_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                string ifc = Path.Combine(folder, "a.ifc"), rules = Path.Combine(folder, "rules.txt");
+                File.WriteAllLines(ifc, SampleIfc);
+                I2rModel model = I2rModel.Read(ifc);
+                I2rElement wall = model.ByGuid["0000000000000000000020"], joint = model.ByGuid["0000000000000000000021"], deck = model.ByGuid["0000000000000000000022"];
+                check("only things with a shape are offered, and no openings: " + model.Elements.Count, model.Elements.Count == 3);
+                check("a record over two lines, with quotes in its name: " + wall.Name, wall.Name == "B0 'SF001' NL01 Pour Lifts");
+                check("the file's own letters are read: " + joint.Name, joint.Name == "Z\u00e9ro\u00b0 \u00e9");
+                check("the tree: " + string.Join(" < ", wall.Tree()), string.Join(" < ", wall.Tree()) == "SF_Structural Walls < UBA_Structure for switchgear building < Site");
+                check("properties of the element, of its type, and material", deck.Value("CM_Class") == "SLAB, (thick) | deep" && joint.Value("cm_class") == "JOINT" && joint.TypeName == "Type J" && wall.Material == "Concrete" && deck.Value("Length") == "");
+                check("suggestions: one meaning is offered, two are not", I2rSuggest.For("SF_Structural Walls") == "OST_Walls" && I2rSuggest.For("SH_Structural Pilling") == "OST_StructuralFoundation" &&
+                      I2rSuggest.For("Frame (beams, columns and slabs)") == "" && I2rSuggest.For("UBA_Structure for switchgear building") == "" && I2rSuggest.For("Curtain Wall Mullions") == "OST_CurtainWallMullions" &&
+                      I2rSuggest.For("INTERNAL WALL") == "OST_Walls" && I2rSuggest.For("Pipe Fittings") == "OST_PipeFitting" && I2rSuggest.For("Columns") == "OST_Columns");
+
+                File.WriteAllLines(rules, new[] { "name: deck | Roofs", "class: IfcWall | OST_Walls" });
+                var window = new InspectWindow(rules, new[] { ifc }, null);
+                window.LoadNow(ifc);
+                window.Pretend("Tree level 3", "SF_Structural Walls", "Walls");
+                window.Pretend("CM_Class", "SLAB, (thick) | deep", "Floors");
+                window.Pretend("CM_Class", "JOINT", "Generic Models");
+                window.Pretend("Tree level 3", "SM_Joints, and the rest", "Structural Connections");
+                check("matches show at once: " + window.Grouped, window.Grouped == "Tree level 3: SF_Structural Walls 1 Walls, SM_Joints, and the rest 1 Structural Connections, (nothing given) 1 Floors");
+                I2rMap.Save(rules, window.Rules());
+                var problems = new List<string>();
+                List<I2rRuleLine> saved = I2rMap.Load(rules, problems);
+                check("matches are saved ahead of the other rules, and read back: " + string.Join("; ", saved), problems.Count == 0 && saved.Count == 6 && saved[4].ToString() == "name: deck | Roofs");
+                check("the categories window leaves them alone", string.Join(";", new CategoriesWindow(rules, new Dictionary<string, int>()).Rules().Take(4)) == string.Join(";", saved.Take(4)));
+
+                // As the add-in does it.
+                var engine = new I2rRules();
+                engine.Read(File.ReadAllLines(rules));
+                string Goes(I2rElement element) { return engine.Decide(new I2rFacts { Class = element.Class, Name = element.Name, Element = element }, true).Target; }
+                check("the converter goes by the same: " + Goes(wall) + ", " + Goes(joint) + ", " + Goes(deck), engine.Problems.Count == 0 && Goes(wall) == "OST_Walls" && Goes(joint) == "OST_StructConnections" && Goes(deck) == "OST_Floors");
+                check("a heading is never moved by the words in it", Goes(model.ByGuid["0000000000000000000010"]) == "");
+                window.Pretend("Tree level 3", "SF_Structural Walls", "Not matched");
+                check("a match can be taken away", window.Rules().Count == 5);
+            }
+            finally { Directory.Delete(folder, true); }
+        }
+
+        private static int Look(string ifc, string report)
+        {
+            Settings.Keep = false;
+            Stopwatch clock = Stopwatch.StartNew();
+            string rules = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            var window = new InspectWindow(rules, new[] { ifc }, null);
+            window.LoadNow(ifc);
+            string text = clock.Elapsed.TotalSeconds.ToString("0.0") + " s, " + (Process.GetCurrentProcess().PeakWorkingSet64 >> 20) + " MB\r\n" + window.WaysText + "\r\n\r\n" + window.Summary + "\r\n" + window.Grouped.Replace(", ", "\r\n  ");
+            clock.Restart();
+            window.TakeAll();
+            File.WriteAllText(report, text + "\r\n\r\nWITH THE SUGGESTIONS (" + clock.ElapsedMilliseconds + " ms)\r\n" + window.Summary + "\r\n" + window.Grouped.Replace(", ", "\r\n  "));
+            return 0;
+        }
+
         private static int Snapshot(string path, string[] how)
         {
             Settings.Keep = false;
@@ -251,6 +333,16 @@ namespace RevoBIM.IfcConverter
                 File.Delete(rules);
                 if (how.Contains("words")) categories.Tabs.SelectedIndex = 1;
                 window = categories;
+            }
+            if (how.Contains("inspect"))
+            {
+                string ifc = how.FirstOrDefault(File.Exists);
+                string rules = Path.GetTempFileName();
+                var inspect = new InspectWindow(rules, new[] { ifc }, null);
+                File.Delete(rules);
+                inspect.LoadNow(ifc);
+                if (how.Contains("matched")) inspect.TakeAll();
+                window = inspect;
             }
             if (how.Contains("prompt"))
                 window = Prompt.Make("Memory is short.", "The largest file needs about 6.1 GB and this computer has 3.2 GB free. Revit can crash when memory runs out.", "Convert anyway", "Cancel", () => { });

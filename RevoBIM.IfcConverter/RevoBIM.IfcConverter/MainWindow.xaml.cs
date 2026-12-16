@@ -104,6 +104,7 @@ namespace RevoBIM.IfcConverter
             ArmOrder();
             ClearButton.Click += (s, e) => { rows.Clear(); Update(); };
             CategoriesButton.Click += (s, e) => Categories();
+            InspectButton.Click += (s, e) => Inspect();
             FolderButton.Click += (s, e) => ChooseFolder();
             BesideButton.Click += (s, e) => SaveTo("");
             FullBox.Click += (s, e) => Settings.Set("full", FullBox.IsChecked == true ? "1" : "0");
@@ -192,6 +193,12 @@ namespace RevoBIM.IfcConverter
                 counts[pair.Key] = count + pair.Value;
             }
             new CategoriesWindow(I2rMap.UserFile(), counts) { Owner = this }.ShowDialog();
+        }
+
+        private void Inspect()
+        {
+            RowView first = Selected() ?? rows.FirstOrDefault();
+            if (first != null) new InspectWindow(I2rMap.UserFile(), rows.Select(row => row.Row.Source), first.Row.Source) { Owner = this }.ShowDialog();
         }
 
         private void SaveTo(string path)
@@ -306,6 +313,7 @@ namespace RevoBIM.IfcConverter
             UpButton.IsEnabled = DownButton.IsEnabled = rows.Count > 1 && selected.Any(CanMove);
             StartButton.IsEnabled = !busy && rows.Count > 0 && revit != null && revit.Problem.Length == 0;
             StopButton.IsEnabled = busy;
+            InspectButton.IsEnabled = rows.Count > 0;
             ReportButton.IsEnabled = Selected() != null && File.Exists(Selected().Row.Report);
             OpenFolderButton.IsEnabled = Selected() != null && Selected().Row.Target.Length > 0;
             LogButton.IsEnabled = File.Exists(Batch.LogPath());

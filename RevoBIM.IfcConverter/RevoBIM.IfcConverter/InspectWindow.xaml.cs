@@ -1,0 +1,445 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using RevoBIM.Tools.IfcToRevit;
+
+namespace RevoBIM.IfcConverter
+{
+    /// <summary>The groups and properties matched so far, in the order of the rules file. The other rules are carried along untouched.</summary>
+    internal sealed class Matches
+    {
+        private readonly List<I2rRuleLine> lines = new List<I2rRuleLine>();
+        internal readonly List<I2rRuleLine> Others;
+
+        internal Matches(IEnumerable<I2rRuleLine> rules)
+        {
+            List<I2rRuleLine> all = rules.ToList();
+            lines.AddRange(all.Where(Whole));
+            Others = all.Where(rule => !Whole(rule)).ToList();
+        }
+
+        private static bool Whole(I2rRuleLine rule) { return rule.Field == I2rMap.Exact && I2rMap.ExactParts(rule, out _, out _); }
+        internal int Count { get { return lines.Count; } }
+
+        private I2rRuleLine Find(string property, string value)
+        {
+            return lines.FirstOrDefault(line => I2rMap.ExactParts(line, out string key, out string text) &&
+                                                string.Equals(key, property, StringComparison.OrdinalIgnoreCase) && string.Equals(text, value, StringComparison.OrdinalIgnoreCase));
+        }
+
+        internal string Get(string property, string value) { return Find(property, value)?.Target ?? ""; }
+
+        /// <summary>A property new to the list goes to its end, so it fills the gaps the earlier ones left. "" takes a match away.</summary>
+        internal void Set(string property, string value, string target)
+        {
+            I2rRuleLine line = Find(property, value);
+            if (target.Length == 0) { if (line != null) lines.Remove(line); }
+            else if (line != null) line.Target = target;
+            else lines.Add(I2rMap.ExactLine(property, value, target));
+        }
+
+        internal List<I2rRuleLine> Rules() { return lines.Concat(Others).ToList(); }
+        internal IEnumerable<I2rRuleLine> Mine { get { return lines; } }
+    }
+
+    public partial class InspectWindow : Window
+    {
+        /// <summary>A category as the lists offer it.</summary>
+        public sealed class Pick
+        {
+            public string Name = "", Value = "";
+            public override string ToString() { return Name; }
+        }
+
+        private sealed class Thing
+        {
+            internal I2rElement Element;
+            /// <summary>Where it goes without any match, and where it goes now. "" is Generic Models.</summary>
+            internal string Otherwise = "", Now = "";
+            internal bool Matched;
+        }
+
+        private sealed class WayItem
+        {
+            internal I2rModel.Way Way;
+            internal string Text = "";
+            public override string ToString() { return Text; }
+        }
+
+        public sealed class GroupRow : INotifyPropertyChanged
+        {
+            internal InspectWindow Window;
+            internal string Property = "", Value = "", Suggestion = "";
+            internal List<object> Members = new List<object>();
+            private Pick choice;
+
+            public event PropertyChangedEventHandler PropertyChanged;
+            public string Title { get { return Value.Length > 0 ? Value : "(nothing given)"; } }
+            public string Number { get { return Members.Count.ToString("N0"); } }
+            public string Classes { get; internal set; } = "";
+            public string ClassesTip { get; internal set; } = "";
+            public string Now { get; internal set; } = "";
+            public string NowTip { get; internal set; } = "";
+            public List<Pick> Picks { get { return Window.picks; } }
+            public Visibility CanMatch { get { return Value.Length > 0 ? Visibility.Visible : Visibility.Hidden; } }
+            public Visibility HintShown { get { return Open ? Visibility.Visible : Visibility.Hidden; } }
+            public string Hint { get { return I2rMap.Label(Suggestion); } }
+            internal bool Open { get { return Value.Length > 0 && Suggestion.Length > 0 && (choice == null || choice.Value.Length == 0); } }
+            public Pick Choice
+            {
+                get { return choice; }
+                set
+                {
+                    // A list scrolled out of sight can hand back nothing.
+                    if (value == null || value == choice) return;
+                    choice = value;
+                    Window.Chosen(this);
+                }
+            }
+            internal void Start(Pick first) { choice = first; }
+            internal void Refresh() { PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("")); }
+        }
+
+        private readonly string path;
+        private readonly List<string> files;
+        private readonly Matches matches;
+        private readonly I2rRules other = new I2rRules();
+        private readonly List<Pick> picks = new List<Pick> { new Pick { Name = "Not matched" } };
+        private I2rModel model;
+        private List<Thing> things = new List<Thing>();
+        private List<GroupRow> groups = new List<GroupRow>();
+        private string before;
+        private int reading;
+        private bool together;
+
+        internal InspectWindow(string path, IEnumerable<string> files, string first)
+        {
+            this.path = path;
+            this.files = files.ToList();
+            InitializeComponent();
+            Shell.Dress(this, "Inspect and match", false);
+
+            string trouble = "";
+            List<I2rRuleLine> rules;
+            try { rules = I2rMap.Load(path, null); }
+            catch (Exception error)
+            {
+                // Saving over a file that could not be read would lose what is in it.
+                rules = new List<I2rRuleLine>();
+                trouble = "Your rules could not be read, so nothing can be saved: " + error.Message;
+            }
+            matches = new Matches(rules);
+            other.Read(matches.Others.Select(rule => rule.ToString()));
+            picks.AddRange(I2rMap.Categories.Select(category => new Pick { Name = category.Key, Value = category.Value }));
+            before = Now();
+
+            foreach (string file in this.files) FileBox.Items.Add(Path.GetFileName(file));
+            FileBox.SelectionChanged += (s, e) => Load();
+            WayBox.SelectionChanged += (s, e) => Group();
+            GenericBox.Click += (s, e) => Group();
+            SearchBox.TextChanged += (s, e) => Show();
+            GroupList.SelectionChanged += (s, e) => Samples();
+            SampleList.SelectionChanged += (s, e) => Facts();
+            FactList.SelectionChanged += (s, e) => GroupByButton.IsEnabled = WayFor() != null;
+            FactList.MouseDoubleClick += (s, e) => GroupBy();
+            GroupByButton.Click += (s, e) => GroupBy();
+            HintsButton.Click += (s, e) => TakeAll();
+            SaveButton.IsEnabled = trouble.Length == 0;
+            SaveButton.Click += (s, e) => Save();
+            CancelButton.Click += (s, e) => Close();
+            Closing += (s, e) =>
+            {
+                if (before != Now() && SaveButton.IsEnabled && !Prompt.Ask(this, "Leave without saving?", "Your matches have not been saved.", "Leave", "Go back")) e.Cancel = true;
+            };
+            Cover();
+            if (trouble.Length > 0) CoverText.Text = trouble;
+            if (this.files.Count == 0) MessageText.Text = "Add an IFC file to the list first.";
+            else if (first != null) FileBox.SelectedIndex = Math.Max(0, this.files.FindIndex(file => file.Equals(first, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        private string Now() { return string.Join("\n", matches.Rules()); }
+
+        // ============================================================ the file
+
+        private async void Load()
+        {
+            int mine = ++reading;
+            string file = files[FileBox.SelectedIndex];
+            Take(null, null, null);
+            MessageText.Text = "Reading " + Path.GetFileName(file) + "...";
+            try
+            {
+                var read = await Task.Run(() => Prepare(file));
+                if (mine != reading) return; // another file was chosen meanwhile
+                Take(read.Item1, read.Item2, read.Item3);
+                MessageText.Text = model == null ? "Only .ifc files can be looked into. Unzip this one, or export it as .ifc." : things.Count == 0 ? "Nothing with a shape was found in this file." : "";
+            }
+            catch (Exception error) { if (mine == reading) MessageText.Text = "This file could not be read: " + error.Message; }
+        }
+
+        private Tuple<I2rModel, List<Thing>, List<I2rModel.Way>> Prepare(string file)
+        {
+            I2rModel read = I2rModel.Read(file);
+            if (read == null) return Tuple.Create((I2rModel)null, new List<Thing>(), new List<I2rModel.Way>());
+            var all = read.Elements.Select(element =>
+            {
+                I2rDecision decision = other.Decide(new I2rFacts
+                {
+                    Class = element.Class, TypeClass = element.TypeClass, Name = element.Name, TypeName = element.TypeName, ObjectType = element.ObjectType,
+                    Description = element.Description, System = element.System, Material = element.Material, Element = element,
+                }, true);
+                return new Thing { Element = element, Otherwise = Tidy(decision.Target) };
+            }).ToList();
+            return Tuple.Create(read, all, read.Ways());
+        }
+
+        /// <summary>For the selftest and the snapshot: the same, at once.</summary>
+        internal void LoadNow(string file)
+        {
+            var read = Prepare(file);
+            Take(read.Item1, read.Item2, read.Item3);
+            MessageText.Text = "";
+        }
+
+        private void Take(I2rModel read, List<Thing> all, List<I2rModel.Way> ways)
+        {
+            model = read;
+            things = all ?? new List<Thing>();
+            WayBox.Items.Clear();
+            groups = new List<GroupRow>();
+            GroupList.ItemsSource = null;
+            foreach (I2rModel.Way way in ways ?? new List<I2rModel.Way>())
+            {
+                string share = things.Count == 0 ? "" : way.Covered == things.Count ? "all elements" : Math.Max(1, Math.Round(way.Covered * 100.0 / things.Count)).ToString("0") + "% of elements";
+                WayBox.Items.Add(new WayItem { Way = way, Text = way.Title + "   (" + way.Values + " groups, " + share + ")" });
+            }
+            Settle();
+            I2rModel.Way best = ways == null ? null : I2rModel.Best(ways);
+            if (best != null) WayBox.SelectedItem = WayBox.Items.Cast<WayItem>().First(item => item.Way == best);
+            WayBox.IsEnabled = WayBox.Items.Count > 0;
+        }
+
+        private static string Tidy(string target)
+        {
+            if (target.Length == 0) return "";
+            string name = I2rMap.Label(target);
+            return name == "Generic Models" ? "" : name;
+        }
+
+        /// <summary>Where every element goes, as the rules now stand.</summary>
+        private void Settle()
+        {
+            var rules = new I2rRules();
+            rules.Read(matches.Mine.Select(rule => rule.ToString()));
+            foreach (Thing thing in things)
+            {
+                I2rDecision decision = rules.Match(thing.Element);
+                thing.Matched = decision != null;
+                thing.Now = decision == null ? thing.Otherwise : Tidy(decision.Target);
+            }
+            Cover();
+        }
+
+        private void Cover()
+        {
+            if (things.Count == 0)
+            {
+                CoverText.Text = matches.Count == 0 ? "" : matches.Count + (matches.Count == 1 ? " match" : " matches") + " saved so far";
+                SplitText.Text = "";
+                return;
+            }
+            int matched = things.Count(thing => thing.Matched), generic = things.Count(thing => thing.Now.Length == 0);
+            CoverText.Text = things.Count.ToString("N0") + " elements: " + matched.ToString("N0") + " by your matches, " + things.Count(thing => !thing.Matched && thing.Now.Length > 0).ToString("N0") +
+                             " by other rules and IFC class, " + generic.ToString("N0") + " in Generic Models";
+            SplitText.Text = Split(things.Select(thing => thing.Now), 20);
+            SplitText.ToolTip = SplitText.Text;
+        }
+
+        private static string Split(IEnumerable<string> names, int most)
+        {
+            return string.Join(", ", names.GroupBy(name => name).OrderByDescending(group => group.Count()).Take(most)
+                .Select(group => (group.Key.Length > 0 ? group.Key : "Generic Models") + " " + group.Count().ToString("N0")));
+        }
+
+        // ============================================================ the groups
+
+        private I2rModel.Way Way { get { return (WayBox.SelectedItem as WayItem)?.Way; } }
+
+        private void Group()
+        {
+            if (Way == null) return;
+            var found = new Dictionary<string, GroupRow>(StringComparer.OrdinalIgnoreCase);
+            foreach (Thing thing in things)
+            {
+                if (GenericBox.IsChecked == true && thing.Now.Length > 0) continue;
+                string value = Way.Of(thing.Element);
+                if (!found.TryGetValue(value, out GroupRow row))
+                {
+                    found[value] = row = new GroupRow { Window = this, Property = Way.Key, Value = value, Suggestion = I2rSuggest.For(value) };
+                    row.Start(PickFor(value.Length == 0 ? "" : matches.Get(Way.Key, value)));
+                }
+                row.Members.Add(thing);
+            }
+            groups = found.Values.OrderBy(row => row.Value.Length == 0).ThenByDescending(row => row.Members.Count).ThenBy(row => row.Value, StringComparer.OrdinalIgnoreCase).ToList();
+            foreach (GroupRow row in groups)
+            {
+                var classes = row.Members.Cast<Thing>().GroupBy(thing => thing.Element.Class).OrderByDescending(group => group.Count()).ToList();
+                row.Classes = string.Join(", ", classes.Select(group => group.Key));
+                row.ClassesTip = string.Join("\n", classes.Select(group => group.Key + "  " + group.Count().ToString("N0")));
+                Say(row);
+            }
+            Show();
+        }
+
+        private Pick PickFor(string target)
+        {
+            if (target.Length == 0) return picks[0];
+            Pick pick = picks.Skip(1).FirstOrDefault(one => one.Value.Equals(target, StringComparison.OrdinalIgnoreCase) || one.Name.Equals(target, StringComparison.OrdinalIgnoreCase));
+            if (pick == null) picks.Add(pick = new Pick { Name = target, Value = target }); // one typed into the file
+            return pick;
+        }
+
+        private static void Say(GroupRow row)
+        {
+            List<string> ends = row.Members.Cast<Thing>().Select(thing => thing.Now).ToList();
+            var first = ends.GroupBy(name => name).OrderByDescending(group => group.Count()).ToList();
+            string name = first[0].Key.Length > 0 ? first[0].Key : "Generic Models";
+            row.Now = first.Count == 1 ? name : name + " +" + (first.Count - 1);
+            row.NowTip = Split(ends, 30).Replace(", ", "\n");
+        }
+
+        private void Show()
+        {
+            string search = SearchBox.Text.Trim();
+            List<GroupRow> shown = groups.Where(row => search.Length == 0 || row.Title.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            GroupList.ItemsSource = shown;
+            HintsButton.IsEnabled = shown.Any(row => row.Open);
+            if (things.Count > 0) MessageText.Text = shown.Count > 0 ? "" : groups.Count > 0 ? "No group has that in its name." : GenericBox.IsChecked == true ? "Nothing is left in Generic Models." : "";
+            if (shown.Count > 0) GroupList.SelectedIndex = 0; else Samples();
+        }
+
+        private void Chosen(GroupRow row)
+        {
+            matches.Set(row.Property, row.Value, row.Choice.Value);
+            if (!together) After();
+        }
+
+        private void After()
+        {
+            Settle();
+            foreach (GroupRow row in groups) { Say(row); row.Refresh(); }
+            HintsButton.IsEnabled = ((List<GroupRow>)GroupList.ItemsSource ?? new List<GroupRow>()).Any(row => row.Open);
+        }
+
+        private void TakeHint(object sender, RoutedEventArgs e)
+        {
+            if (((FrameworkElement)sender).DataContext is GroupRow row) row.Choice = PickFor(row.Suggestion);
+        }
+
+        internal void TakeAll()
+        {
+            together = true;
+            foreach (GroupRow row in (List<GroupRow>)GroupList.ItemsSource) if (row.Open) row.Choice = PickFor(row.Suggestion);
+            together = false;
+            After();
+        }
+
+        // The wheel moves the list, never the category under the pointer.
+        private void ComboWheel(object sender, MouseWheelEventArgs e)
+        {
+            var combo = (ComboBox)sender;
+            if (combo.IsDropDownOpen) return;
+            e.Handled = true;
+            ((UIElement)VisualTreeHelper.GetParent(combo)).RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = MouseWheelEvent, Source = combo });
+        }
+
+        // ============================================================ one group, one element
+
+        private const int MostSamples = 300;
+
+        private void Samples()
+        {
+            var row = GroupList.SelectedItem as GroupRow;
+            SampleHead.Text = row == null ? "Elements in the group" : row.Title + (row.Members.Count > MostSamples ? " (first " + MostSamples + ")" : "");
+            SampleList.ItemsSource = row == null ? null : row.Members.Cast<Thing>().Take(MostSamples).Select(thing => new SampleRow { Element = thing.Element }).ToList();
+            if (row != null) SampleList.SelectedIndex = 0; else Facts();
+        }
+
+        private sealed class SampleRow
+        {
+            internal I2rElement Element;
+            public string Name { get { return Element.Name.Length > 0 ? Element.Name : "(no name)"; } }
+        }
+
+        private sealed class Fact
+        {
+            internal string Property = "";
+            internal int Level = -1;
+            public string Key { get; internal set; }
+            public string Value { get; internal set; }
+        }
+
+        private void Facts()
+        {
+            I2rElement element = (SampleList.SelectedItem as SampleRow)?.Element;
+            var facts = new List<Fact>();
+            if (element != null)
+            {
+                List<string> down = element.Tree().Reverse().ToList();
+                for (int level = 0; level < down.Count; level++) facts.Add(new Fact { Key = "Tree level " + (level + 1), Value = down[level], Property = I2rModel.TreeKey, Level = level });
+                facts.Add(new Fact { Key = "IFC class", Value = element.Class });
+                foreach (var pair in new[] { new[] { "Type name", I2rModel.TypeKey }, new[] { "Object type", I2rModel.ObjectTypeKey }, new[] { "Material", I2rModel.MaterialKey }, new[] { "System", I2rModel.SystemKey } })
+                    if (element.Value(pair[1]).Length > 0) facts.Add(new Fact { Key = pair[0], Value = element.Value(pair[1]), Property = pair[1] });
+                facts.AddRange(element.Properties().OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase).Select(pair => new Fact { Key = pair.Key, Value = pair.Value, Property = pair.Key }));
+            }
+            FactList.ItemsSource = facts;
+            GroupByButton.IsEnabled = false;
+        }
+
+        private WayItem WayFor()
+        {
+            var fact = FactList.SelectedItem as Fact;
+            return fact == null || fact.Property.Length == 0 ? null : WayBox.Items.Cast<WayItem>().FirstOrDefault(item =>
+                string.Equals(item.Way.Key, fact.Property, StringComparison.OrdinalIgnoreCase) && (fact.Level < 0 || item.Way.Level == fact.Level));
+        }
+
+        private void GroupBy()
+        {
+            WayItem way = WayFor();
+            if (way != null) WayBox.SelectedItem = way;
+        }
+
+        // ============================================================ saving
+
+        private void Save()
+        {
+            try { I2rMap.Save(path, matches.Rules()); }
+            catch (Exception error)
+            {
+                Prompt.Ask(this, "The matches could not be saved.", error.Message, "Close");
+                return;
+            }
+            before = Now();
+            Close();
+        }
+
+        // ============================================================ for the selftest
+
+        internal string Summary { get { return CoverText.Text; } }
+        internal List<I2rRuleLine> Rules() { return matches.Rules(); }
+        internal void Pretend(string property, string value, string category)
+        {
+            WayBox.SelectedItem = WayBox.Items.Cast<WayItem>().First(item => item.Way.Title == property);
+            groups.First(row => row.Value == value).Choice = picks.First(pick => pick.Name == category);
+        }
+        internal string Grouped { get { return Way.Title + ": " + string.Join(", ", groups.Select(row => row.Title + " " + row.Members.Count + " " + row.Now)); } }
+        internal string WaysText { get { return string.Join("\n", WayBox.Items.Cast<WayItem>().Select(item => item.Text + "  suggested " + item.Way.Suggested.ToString("0.00"))); } }
+    }
+}

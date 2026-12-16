@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using RevoBIM.Helpers;
 using RevoBIM.Tools.IfcExport;
 
 namespace RevoBIM.Tools.IfcToRevit
@@ -21,12 +20,15 @@ namespace RevoBIM.Tools.IfcToRevit
         public string System = "";
         public string Layer = "";
         public string Material = "";
+        /// <summary>The same thing as the IFC file has it, with its tree and properties. Null when the file could not be read or has no such thing.</summary>
+        public I2rElement Element;
 
         internal IEnumerable<string> Field(string field)
         {
             switch (field)
             {
                 case "class": return new[] { Class, TypeClass };
+                case "group": return Element == null ? new string[0] : Element.Tree();
                 case "system": return new[] { System };
                 case "layer": return new[] { Layer };
                 case "material": return new[] { Material };
@@ -47,8 +49,8 @@ namespace RevoBIM.Tools.IfcToRevit
     }
 
     /// <summary>
-    /// Which Revit category an imported IFC element belongs in. In order: the user's own rules (any element), then for elements
-    /// Revit left in Generic Models an exact IFC class, then words in the name. No Revit API in here.
+    /// Which Revit category an imported IFC element belongs in. In order: the groups and properties the user matched, the user's other
+    /// rules (any element), then for elements Revit left in Generic Models an exact IFC class, then words in the name. No Revit API in here.
     /// </summary>
     public sealed class I2rRules
     {
@@ -63,7 +65,10 @@ namespace RevoBIM.Tools.IfcToRevit
         private readonly Dictionary<string, string> mineByClass = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>Lines of the user's file that could not be read.</summary>
         public readonly List<string> Problems = new List<string>();
-        public int MineCount { get { return mine.Count + mineByClass.Count; } }
+        // Property to value to category. The properties in the order they first come in the file: that is the order they are tried in.
+        private readonly List<string> exactOrder = new List<string>();
+        private readonly Dictionary<string, Dictionary<string, string>> exact = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+        public int MineCount { get { return mine.Count + mineByClass.Count + exact.Values.Sum(values => values.Count); } }
 
         public static string UserFile() { return I2rMap.UserFile(); }
 
@@ -87,6 +92,17 @@ namespace RevoBIM.Tools.IfcToRevit
         {
             foreach (I2rRuleLine line in I2rMap.Parse(lines, Problems))
             {
+                if (line.Field == I2rMap.Exact)
+                {
+                    if (!I2rMap.ExactParts(line, out string property, out string value)) { Problems.Add(line.ToString()); continue; }
+                    if (!exact.TryGetValue(property, out var values))
+                    {
+                        exact[property] = values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        exactOrder.Add(property);
+                    }
+                    if (!values.ContainsKey(value)) values[value] = line.Target;
+                    continue;
+                }
                 if (line.Field == "class")
                 {
                     foreach (string name in line.Words.Split(',').Select(Plain).Where(name => name.Length > 0))
@@ -164,6 +180,8 @@ namespace RevoBIM.Tools.IfcToRevit
             "IfcVirtualElement", "IfcDistributionPort",
         };
 
+        public const string Heading = "a heading in the file's tree, with no shape of its own";
+
         public static bool IsContainer(string ifcClass) { return Containers.Contains(Plain(ifcClass)); }
 
         /// <summary>"IfcPipeSegmentType.RIGIDSEGMENT" to "IfcPipeSegment".</summary>
@@ -177,10 +195,30 @@ namespace RevoBIM.Tools.IfcToRevit
 
         // ============================================================ deciding
 
+        /// <summary>By the properties in their order; in the tree, the nearest name that was matched. Null when none was.</summary>
+        public I2rDecision Match(I2rElement element)
+        {
+            if (element == null) return null;
+            foreach (string property in exactOrder)
+            {
+                Dictionary<string, string> values = exact[property];
+                foreach (string value in property == I2rModel.TreeKey ? element.Tree() : new[] { element.Value(property) })
+                    if (value.Length > 0 && values.TryGetValue(value, out string target))
+                        return new I2rDecision { Target = target, Why = "your match: " + property + " = " + value };
+            }
+            return null;
+        }
+
+        /// <summary>A heading in the file's tree made of a class that says nothing: no shape, only other things under it.</summary>
+        public static bool IsHeading(I2rElement element) { return element != null && !element.Shape && element.HasParts && Vague.Contains(Plain(element.Class)); }
+
         public I2rDecision Decide(I2rFacts facts, bool generic)
         {
             string own = Plain(facts.Class), typed = Plain(facts.TypeClass);
             if (Containers.Contains(own)) return new I2rDecision { Why = "a container (" + own + ")" };
+            if (IsHeading(facts.Element)) return new I2rDecision { Why = Heading };
+            I2rDecision matched = Match(facts.Element);
+            if (matched != null) return matched;
 
             foreach (UserRule rule in mine)
                 foreach (string text in facts.Field(rule.Field))

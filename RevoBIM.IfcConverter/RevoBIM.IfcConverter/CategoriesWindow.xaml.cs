@@ -35,7 +35,7 @@ namespace RevoBIM.IfcConverter
 
         private static readonly KeyValuePair<string, string>[] Fields =
         {
-            new KeyValuePair<string, string>("Name", "name"), new KeyValuePair<string, string>("System", "system"), new KeyValuePair<string, string>("Layer", "layer"),
+            new KeyValuePair<string, string>("Name", "name"), new KeyValuePair<string, string>("Group", "group"), new KeyValuePair<string, string>("System", "system"), new KeyValuePair<string, string>("Layer", "layer"),
             new KeyValuePair<string, string>("Material", "material"), new KeyValuePair<string, string>("Anything", "any"),
         };
 
@@ -43,6 +43,8 @@ namespace RevoBIM.IfcConverter
         private readonly List<ClassRow> classes = new List<ClassRow>();
         private readonly List<KeyValuePair<TextBlock, List<ClassRow>>> groups = new List<KeyValuePair<TextBlock, List<ClassRow>>>();
         private readonly List<WordRow> words = new List<WordRow>();
+        /// <summary>From the Inspect and match window. Kept as they are.</summary>
+        private readonly List<I2rRuleLine> matched;
         private string before;
 
         internal CategoriesWindow(string path, Dictionary<string, int> counts)
@@ -61,6 +63,7 @@ namespace RevoBIM.IfcConverter
                 SaveButton.IsEnabled = false;
                 trouble = "Your rules could not be read: " + error.Message;
             }
+            matched = rules.Where(rule => rule.Field == I2rMap.Exact).ToList();
             var chosen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (I2rRuleLine rule in rules.Where(rule => rule.Field == "class"))
                 foreach (string name in rule.Words.Split(',').Select(word => word.Trim()).Where(word => word.Length > 0))
@@ -82,7 +85,7 @@ namespace RevoBIM.IfcConverter
                 }
                 groups.Add(new KeyValuePair<TextBlock, List<ClassRow>>(heading, mine));
             }
-            foreach (I2rRuleLine rule in rules.Where(rule => rule.Field != "class")) AddWords(rule, words.Count);
+            foreach (I2rRuleLine rule in rules.Where(rule => rule.Field != "class" && rule.Field != I2rMap.Exact)) AddWords(rule, words.Count);
 
             InFilesBox.IsEnabled = counts.Count > 0;
             InFilesBox.Click += (s, e) => Filter();
@@ -261,17 +264,17 @@ namespace RevoBIM.IfcConverter
         {
             int changed = classes.Count(row => row.Chosen.Length > 0);
             StatusText.Text = (changed == 0 ? "Every class on Standard" : changed + (changed == 1 ? " class changed" : " classes changed")) + ", " +
-                              words.Count + (words.Count == 1 ? " word rule" : " word rules");
+                              words.Count + (words.Count == 1 ? " word rule" : " word rules") + (matched.Count > 0 ? ", " + matched.Count + " from Inspect and match" : "");
             NoWords.Visibility = words.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        /// <summary>Word rules in their order, then one line for each category that classes were given.</summary>
+        /// <summary>What was matched, word rules in their order, then one line for each category that classes were given.</summary>
         internal List<I2rRuleLine> Rules()
         {
-            var rules = words.Select(row => new I2rRuleLine
+            var rules = matched.Concat(words.Select(row => new I2rRuleLine
             {
                 Field = (string)((ComboBoxItem)row.Field.SelectedItem).Tag, Words = row.Words.Text.Replace("|", " ").Replace("\r", " ").Replace("\n", " ").Trim(), Target = row.Target,
-            }).ToList();
+            })).ToList();
             rules.AddRange(classes.Where(row => row.Chosen.Length > 0).GroupBy(row => row.Chosen)
                 .Select(group => new I2rRuleLine { Field = "class", Words = string.Join(", ", group.Select(row => row.Class)), Target = group.Key }));
             return rules;

@@ -9,9 +9,9 @@ namespace RevoBIM.Tools.IfcToRevit
     /// <summary>One line of the user's file: where to look, for what, and the Revit category it means.</summary>
     public sealed class I2rRuleLine
     {
-        /// <summary>name, class, system, layer, material or any.</summary>
+        /// <summary>name, group, class, system, layer, material, any, or exact.</summary>
         public string Field = "name";
-        /// <summary>Words or phrases with commas between them; for class, IFC class names.</summary>
+        /// <summary>Words or phrases with commas between them; for class, IFC class names; for exact, "property = value", as it stands.</summary>
         public string Words = "";
         /// <summary>OST_... or a category name as Revit shows it.</summary>
         public string Target = "";
@@ -26,7 +26,20 @@ namespace RevoBIM.Tools.IfcToRevit
     /// </summary>
     public static class I2rMap
     {
-        public static readonly string[] Fields = { "name", "class", "system", "layer", "material", "any" };
+        public static readonly string[] Fields = { "name", "group", "class", "system", "layer", "material", "any", Exact };
+        /// <summary>One value of one property, or one name in the tree (I2rModel.TreeKey). The app's Inspect and match window writes these.</summary>
+        public const string Exact = "exact";
+
+        public static I2rRuleLine ExactLine(string property, string value, string target) { return new I2rRuleLine { Field = Exact, Words = property + " = " + value, Target = target }; }
+
+        /// <summary>The two halves of an exact rule. False if it has not got them.</summary>
+        public static bool ExactParts(I2rRuleLine line, out string property, out string value)
+        {
+            int at = line.Words.IndexOf(" = ", StringComparison.Ordinal);
+            property = at < 0 ? "" : line.Words.Substring(0, at).Trim();
+            value = at < 0 ? "" : line.Words.Substring(at + 3).Trim();
+            return property.Length > 0 && value.Length > 0;
+        }
 
         /// <summary>A heading, then "category: classes". An empty category is one that only its name or its type can settle.</summary>
         private static readonly string[] Text =
@@ -131,9 +144,11 @@ namespace RevoBIM.Tools.IfcToRevit
         public const string Starter =
             "# RevoBIM IFC to Revit - your own category rules. The RevoBIM IFC Converter's Categories window edits this file.\r\n" +
             "# One rule a line:   where: words, more words | Revit category\r\n" +
-            "#   where   name (name, type or description), class, system, layer, material or any. Left out, it is name.\r\n" +
+            "#   where   name (name, type or description), group (a name above it in the file's tree), class, system, layer, material or any.\r\n" +
+            "#           Left out, it is name.\r\n" +
             "#   words   whole words or phrases, separated by commas. Any one is enough. For class, IFC class names.\r\n" +
-            "# These come before the built-in rules and apply to every element. The first that fits is used; class rules are tried last.\r\n";
+            "#   exact: property = value | category   is one whole value, from the Inspect and match window. (tree) is a name in the file's tree.\r\n" +
+            "# These come before the built-in rules and apply to every element: exact ones first, then words, the first that fits, then classes.\r\n";
 
         /// <summary>The usable rules in the lines. problems is given the ones that are not.</summary>
         public static List<I2rRuleLine> Parse(IEnumerable<string> lines, List<string> problems)
@@ -180,6 +195,12 @@ namespace RevoBIM.Tools.IfcToRevit
         // ============================================================ what is in a file
 
         public static bool IsProduct(string ifcClass) { return Products.ContainsKey(ifcClass.ToUpperInvariant()); }
+
+        /// <summary>IfcSlab for IFCSLAB. One that is not listed only has its start put right.</summary>
+        public static string Spelling(string upper)
+        {
+            return Products.TryGetValue(upper, out string name) ? name : upper == "IFCPROJECT" ? "IfcProject" : upper.Length > 4 ? "Ifc" + upper[3] + upper.Substring(4).ToLowerInvariant() : upper;
+        }
 
         /// <summary>How many of each class of thing an .ifc holds, read straight through its text. Empty for .ifczip and .ifcxml.</summary>
         public static Dictionary<string, int> Scan(string path)

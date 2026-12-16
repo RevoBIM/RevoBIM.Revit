@@ -19,13 +19,14 @@ namespace RevoBIM.Tools.IfcToRevit
     {
         public string RvtPath = "";
         public string ReportPath = "";
-        public int Elements, GenericBefore, GenericAfter, Moved, Failed, Unresolved, ValuesLost;
+        public int Elements, GenericBefore, GenericAfter, Moved, Failed, Unresolved, ValuesLost, Headings;
         /// <summary>Why there is no RVT to show for it, or null.</summary>
         public Exception Error;
 
         public string Summary()
         {
             return Elements + " elements, " + Moved + " moved to another category, Generic Models " + GenericBefore + " -> " + GenericAfter +
+                   (Headings > 0 ? " (" + Headings + " of them only headings from the IFC's tree)" : "") +
                    ", no rule for " + Unresolved + (Failed > 0 ? ", could not move " + Failed : "");
         }
     }
@@ -49,7 +50,7 @@ namespace RevoBIM.Tools.IfcToRevit
     public sealed class I2rConvert
     {
         public const string ToolName = "IFC to Revit (test)";
-        public const string Version = "0.3.1";
+        public const string Version = "0.4.0";
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -337,6 +338,7 @@ namespace RevoBIM.Tools.IfcToRevit
                     entries.Add(new Entry { Id = element.Id, Before = element.Category.Id, BeforeName = element.Category.Name, Facts = facts });
                 }
             }
+            ReadTree(doc, entries);
             Note(entries.Count + " imported shapes, " + types.Count + " types; IFC class read on " + entries.Count(e => e.Facts.Class.Length > 0) +
                  ", type class on " + entries.Count(e => e.Facts.TypeClass.Length > 0) + ", system on " + entries.Count(e => e.Facts.System.Length > 0) +
                  ", object type on " + entries.Count(e => e.Facts.ObjectType.Length > 0));
@@ -349,6 +351,38 @@ namespace RevoBIM.Tools.IfcToRevit
                 if (counts.Count > 0) Note("not plain shapes: " + string.Join(", ", counts.Select(g => g.Key + " x" + g.Count())));
             }
             return entries;
+        }
+
+        /// <summary>Each shape is joined to the same thing in the IFC's own text, for its tree and properties: Revit keeps only the name just above it.</summary>
+        private void ReadTree(Document doc, List<Entry> entries)
+        {
+            try
+            {
+                I2rModel model = I2rModel.Read(source);
+                if (model == null)
+                {
+                    Note("the tree and properties can only be read from an .ifc, so groups and properties that were matched are not used");
+                    return;
+                }
+                foreach (Entry entry in entries)
+                {
+                    Element element = doc.GetElement(entry.Id);
+                    string guid = First(Read(element, "IfcGUID"), Read(element, BuiltInParameter.IFC_GUID));
+                    if (guid.Length > 0) model.ByGuid.TryGetValue(guid, out entry.Facts.Element);
+                }
+                List<Entry> headings = entries.Where(e => I2rRules.IsHeading(e.Facts.Element)).ToList();
+                result.Headings = headings.Count;
+                int drawn = 0;
+                foreach (Entry entry in headings)
+                {
+                    var shape = new List<GeometryObject>();
+                    Flatten(doc.GetElement(entry.Id).get_Geometry(new Options()), shape);
+                    if (shape.Count > 0) drawn++;
+                }
+                Note("the IFC's text: " + model.ByGuid.Count + " things, " + model.Elements.Count + " with a shape; found for " + entries.Count(e => e.Facts.Element != null) + " of " +
+                     entries.Count + "; headings in the tree " + headings.Count + ", of which Revit gave a shape " + drawn);
+            }
+            catch (Exception error) { Note("THE IFC'S TREE AND PROPERTIES COULD NOT BE READ, so groups and properties that were matched are not used: " + error); }
         }
 
         private static string First(string one, string two) { return one.Length > 0 ? one : two ?? ""; }
@@ -717,6 +751,7 @@ namespace RevoBIM.Tools.IfcToRevit
                 text.AppendLine("  Imported elements            " + result.Elements);
                 text.AppendLine("  Generic Models before        " + result.GenericBefore);
                 text.AppendLine("  Generic Models after         " + result.GenericAfter);
+                text.AppendLine("    only headings of the tree  " + result.Headings);
                 text.AppendLine("  Moved to another category    " + result.Moved);
                 text.AppendLine("  Could not be moved           " + result.Failed);
                 text.AppendLine("  Still generic, no rule       " + result.Unresolved);
@@ -731,7 +766,7 @@ namespace RevoBIM.Tools.IfcToRevit
                 foreach (var group in entries.Where(e => e.Moved).GroupBy(e => e.TargetName + "  <-  " + e.Decision.Why).OrderByDescending(g => g.Count()))
                     text.AppendLine("  " + group.Count().ToString(Inv).PadLeft(6) + "  " + group.Key + "   e.g. " + Label(group.First()));
 
-                text.AppendLine().AppendLine("STILL GENERIC, NO RULE (write a rule for these in " + I2rRules.UserFile() + ")");
+                text.AppendLine().AppendLine("STILL GENERIC, NO RULE (match these in the RevoBIM IFC Converter, Inspect and match)");
                 Groups(text, entries.Where(e => e.Decision.Unresolved && !e.Moved), e => e.Decision.Why);
 
                 text.AppendLine().AppendLine("LEFT IN GENERIC MODELS ON PURPOSE");
@@ -759,7 +794,8 @@ namespace RevoBIM.Tools.IfcToRevit
                 {
                     text.AppendLine("  " + Label(entry) + "  [" + entry.BeforeName + " -> " + entry.AfterName + "]  class " + entry.Facts.Class +
                                     ", type " + entry.Facts.TypeName + " (" + entry.Facts.TypeClass + "), object type " + entry.Facts.ObjectType +
-                                    ", system " + entry.Facts.System + ", layer " + entry.Facts.Layer + ", material " + entry.Facts.Material);
+                                    ", system " + entry.Facts.System + ", layer " + entry.Facts.Layer + ", material " + entry.Facts.Material +
+                                    ", tree " + (entry.Facts.Element == null ? "not found" : string.Join(" < ", entry.Facts.Element.Tree())));
                     if (entry.Values != null)
                         foreach (Value value in entry.Values.Take(60))
                             text.AppendLine("      " + value.Name + " = " + Convert.ToString(value.Content, Inv));
