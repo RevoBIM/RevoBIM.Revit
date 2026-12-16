@@ -41,6 +41,7 @@ namespace RevoBIM.Commands
         public const string BulkRenameText = "Run Bulk Rename";
         public const string ViewRangeText = "Open in View Range Manager";
         public const string OpenCadText = "Open CAD Link";
+        public const string OpenCadFolderText = "Open CAD File Folder";
         /// <summary>Passed to RegisterContextMenu as the add-in id. Stable and namespaced.</summary>
         public const string AddinId = "RevoBIM.ContextMenu";
 
@@ -75,6 +76,9 @@ namespace RevoBIM.Commands
                     var cad = new CommandMenuItem(OpenCadText, typeof(OpenCadLinkCommand).FullName, assembly);
                     cad.SetToolTip("Open the file behind each selected CAD link (DWG, DXF, DGN...) in the app Windows has for it, each file once.");
                     menu.AddItem(cad);
+                    var folder = new CommandMenuItem(OpenCadFolderText, typeof(OpenCadFileFolderCommand).FullName, assembly);
+                    folder.SetToolTip("Open File Explorer at the folder of each selected CAD link's file, with the file selected.");
+                    menu.AddItem(folder);
                 }
                 if (scan.Renamable > 0)
                 {

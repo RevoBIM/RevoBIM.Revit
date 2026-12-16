@@ -51,7 +51,7 @@ namespace RevoBIM.Tools.OpenCadLink
     /// </summary>
     public static class OclCore
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
         public const string Title = "RevoBIM Open CAD Link";
 
         /// <summary>Above this many distinct files the user is asked before they are all opened.</summary>

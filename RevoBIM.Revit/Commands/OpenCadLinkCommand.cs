@@ -21,6 +21,11 @@ namespace RevoBIM.Commands
     [Transaction(TransactionMode.ReadOnly)]
     public class OpenCadLinkCommand : IExternalCommand
     {
+        /// <summary>True for Open CAD File Folder: show the files in File Explorer rather than open them.</summary>
+        protected virtual bool FolderMode => false;
+
+        private string ToolName => FolderMode ? "Open CAD File Folder" : "Open CAD Link";
+
         public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
         {
             var log = new List<string>();
@@ -34,8 +39,9 @@ namespace RevoBIM.Commands
                     return Result.Cancelled;
                 }
                 Document doc = uidoc.Document;
-                bool folders = CtrlHeld();
-                log.Add("model: " + doc.Title + " | " + (folders ? "Ctrl held: show in folder" : "open the files"));
+                bool folders = FolderMode || CtrlHeld();
+                log.Add(ToolName + " | model: " + doc.Title + " | " +
+                        (FolderMode ? "show in folder" : folders ? "Ctrl held: show in folder" : "open the files"));
 
                 ICollection<ElementId> ids = uidoc.Selection.GetElementIds();
                 List<OclSource> sources = OclRevit.Read(doc, ids);
@@ -48,7 +54,7 @@ namespace RevoBIM.Commands
                     try
                     {
                         picked = uidoc.Selection.PickObject(ObjectType.Element, new OclRevit.CadFilter(),
-                            "Open CAD Link: pick a linked CAD file in the view (Esc to cancel)");
+                            ToolName + ": pick a linked CAD file in the view (Esc to cancel)");
                     }
                     catch (Autodesk.Revit.Exceptions.OperationCanceledException)
                     {
@@ -67,12 +73,16 @@ namespace RevoBIM.Commands
                     log.AddRange(OclCore.Describe(source));
                 }
                 List<string> files = OclCore.DistinctFiles(sources);
+                // Folders: one File Explorer window per folder, not per file.
+                if (folders)
+                    files = files.GroupBy(f => System.IO.Path.GetDirectoryName(f), StringComparer.OrdinalIgnoreCase)
+                                 .Select(group => group.First()).ToList();
 
                 if (files.Count > OclCore.AskAbove)
                 {
                     var ask = new TaskDialog(OclCore.Title)
                     {
-                        MainInstruction = (folders ? "Show " : "Open ") + files.Count + " CAD files?",
+                        MainInstruction = folders ? "Open " + files.Count + " File Explorer windows?" : "Open " + files.Count + " CAD files?",
                         MainContent = string.Join("\n", files.Select(f => System.IO.Path.GetFileName(f))),
                         CommonButtons = TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No,
                         DefaultButton = TaskDialogResult.Yes,
@@ -105,7 +115,7 @@ namespace RevoBIM.Commands
             {
                 log.Add("FAILED while " + stage + ": " + err);
                 OclCore.WriteLog(log);
-                TaskDialog.Show(OclCore.Title, "Open CAD Link failed while " + stage + ".\n\n" + err.Message +
+                TaskDialog.Show(OclCore.Title, ToolName + " failed while " + stage + ".\n\n" + err.Message +
                                                "\n\nDetails: " + OclCore.LogPath());
                 return Result.Failed;
             }
@@ -166,6 +176,16 @@ namespace RevoBIM.Commands
                 return false;
             }
         }
+    }
+
+    /// <summary>
+    /// Open CAD File Folder: Open CAD Link's flow, but each selected CAD link's file is shown, selected, in File Explorer
+    /// (one window per folder). A missing file's dialog offers the nearest folder that is there.
+    /// </summary>
+    [Transaction(TransactionMode.ReadOnly)]
+    public class OpenCadFileFolderCommand : OpenCadLinkCommand
+    {
+        protected override bool FolderMode => true;
     }
 
     /// <summary>Open CAD Link's buttons: enabled whenever a model (project or family) is open.</summary>

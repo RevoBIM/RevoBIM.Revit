@@ -399,6 +399,17 @@ namespace RevoBIM
                 LargeImage = Icon("OpenCadLink", 32),
                 Image = Icon("OpenCadLink", 16),
             });
+            string openCadFolderTip = "Open File Explorer at the folder of each selected CAD link's file (DWG, DXF, DGN...), with the " +
+                                      "file selected; one window per folder. With no CAD link selected, pick one. The same paths are " +
+                                      "followed as Open CAD Link; a missing file offers the nearest folder that is there.";
+            coordination.AddItem(new PushButtonData(
+                "RevoBIM_OpenCadFolder", "Open CAD\nFile Folder", dll, typeof(Commands.OpenCadFileFolderCommand).FullName)
+            {
+                ToolTip = openCadFolderTip,
+                AvailabilityClassName = typeof(Commands.OpenCadLinkAvailability).FullName,
+                LargeImage = Icon("OpenCadFolder", 32),
+                Image = Icon("OpenCadFolder", 16),
+            });
 
             // Nudge Up / Down / Settings: the pyRevit "stack3" stack, three small buttons.
             string nudgeUpTip = "Raise elements by the Nudge increment (default 50mm). " +
@@ -1285,6 +1296,14 @@ namespace RevoBIM
                 AvailabilityClassName = typeof(Commands.OpenCadLinkAvailability).FullName,
                 LargeImage = Icon("OpenCadLink", 32),
                 Image = Icon("OpenCadLink", 16),
+            });
+            cadPanel.AddItem(new PushButtonData(
+                "RevoBIM_OpenCadFolder_Modify", "Open CAD\nFile Folder", dll, typeof(Commands.OpenCadFileFolderCommand).FullName)
+            {
+                ToolTip = openCadFolderTip,
+                AvailabilityClassName = typeof(Commands.OpenCadLinkAvailability).FullName,
+                LargeImage = Icon("OpenCadFolder", 32),
+                Image = Icon("OpenCadFolder", 16),
             });
             UI.Ribbon.ModifyTabPanel.Install(app, TabName);
 
