@@ -19,14 +19,14 @@ namespace RevoBIM.Tools.IfcToRevit
     {
         public string RvtPath = "";
         public string ReportPath = "";
-        public int Elements, GenericBefore, GenericAfter, Moved, Failed, Unresolved, ValuesLost, Headings;
+        public int Elements, GenericBefore, GenericAfter, Moved, Failed, Unresolved, ValuesLost, Headings, Holes, Dropped;
         /// <summary>Why there is no RVT to show for it, or null.</summary>
         public Exception Error;
 
         public string Summary()
         {
             return Elements + " elements, " + Moved + " moved to another category, Generic Models " + GenericBefore + " -> " + GenericAfter +
-                   (Headings > 0 ? " (" + Headings + " of them only headings from the IFC's tree)" : "") +
+                   (Headings + Holes > 0 ? " (" + (Headings + Holes) + " of them only tree headings and holes)" : "") + (Dropped > 0 ? ", " + Dropped + " tree headings and holes left out" : "") +
                    ", no rule for " + Unresolved + (Failed > 0 ? ", could not move " + Failed : "");
         }
     }
@@ -50,7 +50,7 @@ namespace RevoBIM.Tools.IfcToRevit
     public sealed class I2rConvert
     {
         public const string ToolName = "IFC to Revit (test)";
-        public const string Version = "0.4.0";
+        public const string Version = "0.5.0";
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -63,11 +63,14 @@ namespace RevoBIM.Tools.IfcToRevit
 
         private readonly List<string> debug = new List<string>();
         private readonly I2rHooks hooks;
+        private readonly I2rOptions options;
         private string phase = "";
         private int total;
+        private I2rModel model;
 
-        private I2rConvert(UIApplication uiapp, string source, string target, I2rHooks hooks)
+        private I2rConvert(UIApplication uiapp, string source, string target, I2rHooks hooks, I2rOptions options)
         {
+            this.options = options ?? new I2rOptions();
             this.hooks = hooks ?? new I2rHooks();
             this.uiapp = uiapp;
             this.source = source;
@@ -79,9 +82,9 @@ namespace RevoBIM.Tools.IfcToRevit
         public static string DebugPath() { return Path.Combine(RevoBuild.DataDir(), "ifc_to_revit_debug.txt"); }
 
         /// <summary>Never throws: a failure is in the result's Error. The report is written either way.</summary>
-        public static I2rResult Run(UIApplication uiapp, string source, string target, I2rHooks hooks = null)
+        public static I2rResult Run(UIApplication uiapp, string source, string target, I2rHooks hooks = null, I2rOptions options = null)
         {
-            var run = new I2rConvert(uiapp, source, target, hooks);
+            var run = new I2rConvert(uiapp, source, target, hooks, options);
             try
             {
                 Directory.CreateDirectory(RevoBuild.DataDir());
@@ -179,6 +182,7 @@ namespace RevoBIM.Tools.IfcToRevit
                     Decide(doc, entries);
                     Stage("Putting categories right", I2rStatus.Sorting);
                     Recategorise(doc, entries);
+                    LeaveOut(doc, entries);
                     Add3DView(doc);
                     Stage("Saving the model", I2rStatus.Saving);
                     Save(doc);
@@ -292,7 +296,7 @@ namespace RevoBIM.Tools.IfcToRevit
             public string TargetName = "";
             public List<Value> Values;
             public string Error = "";
-            public bool Moved;
+            public bool Moved, Dropped;
         }
 
         private struct Value
@@ -358,7 +362,7 @@ namespace RevoBIM.Tools.IfcToRevit
         {
             try
             {
-                I2rModel model = I2rModel.Read(source);
+                model = I2rModel.Read(source);
                 if (model == null)
                 {
                     Note("the tree and properties can only be read from an .ifc, so groups and properties that were matched are not used");
@@ -371,7 +375,6 @@ namespace RevoBIM.Tools.IfcToRevit
                     if (guid.Length > 0) model.ByGuid.TryGetValue(guid, out entry.Facts.Element);
                 }
                 List<Entry> headings = entries.Where(e => I2rRules.IsHeading(e.Facts.Element)).ToList();
-                result.Headings = headings.Count;
                 int drawn = 0;
                 foreach (Entry entry in headings)
                 {
@@ -414,6 +417,7 @@ namespace RevoBIM.Tools.IfcToRevit
                 bool isGeneric = entry.Before == generic;
                 if (isGeneric) result.GenericBefore++;
                 entry.Decision = rules.Decide(entry.Facts, isGeneric);
+                if (entry.Decision.Guessed) CheckSize(doc, entry);
                 string name = entry.Decision.Target;
                 if (name.Length == 0) continue;
                 if (!targets.TryGetValue(name, out Category category))
@@ -434,7 +438,78 @@ namespace RevoBIM.Tools.IfcToRevit
             Note("to move: " + entries.Count(e => e.Target != null) + ", no rule for: " + result.Unresolved);
         }
 
+        // Big things by their nature. A "COLUMN" the size of a hand is a fixing that was given the name of what it is cast into.
+        private static readonly HashSet<string> Big = new HashSet<string> { "OST_Walls", "OST_Floors", "OST_Columns", "OST_StructuralColumns", "OST_StructuralFraming",
+                                                                             "OST_StructuralFoundation", "OST_Roofs", "OST_Stairs", "OST_Ramps" };
+        private const double Small = 0.3 / 0.3048;
+
+        private static void CheckSize(Document doc, Entry entry)
+        {
+            if (!Big.Contains(entry.Decision.Target)) return;
+            BoundingBoxXYZ box = doc.GetElement(entry.Id).get_BoundingBox(null);
+            if (box == null) return;
+            XYZ size = box.Max - box.Min;
+            if (Math.Max(size.X, Math.Max(size.Y, size.Z)) >= Small) return;
+            entry.Decision = new I2rDecision { Target = "OST_StructConnections", Why = "worked out: under 300 mm every way, so a fixing and not " + I2rMap.Label(entry.Decision.Target) };
+        }
+
+        /// <summary>The next best where a Revit does not let an imported shape be in a category.</summary>
+        private static readonly Dictionary<string, string> NextBest = new Dictionary<string, string>
+        {
+            { "OST_StructConnections", "OST_StructuralFraming" }, { "OST_StructuralStiffener", "OST_StructuralFraming" }, { "OST_CurtainWallPanels", "OST_Walls" },
+            { "OST_CurtainWallMullions", "OST_StructuralFraming" }, { "OST_StairsRailing", "OST_Stairs" },
+        };
+
+        /// <summary>Takes out what only repeats other elements. A heading goes only when Revit has a shape for every part under it.</summary>
+        private void LeaveOut(Document doc, List<Entry> entries)
+        {
+            try
+            {
+                List<Entry> headings = entries.Where(e => I2rRules.IsHeading(e.Facts.Element)).ToList();
+                List<Entry> holes = entries.Where(e => I2rRules.IsVoid(e.Facts.Element == null ? e.Facts.Class : e.Facts.Element.Class)).ToList();
+                result.Headings = headings.Count;
+                result.Holes = holes.Count;
+                var keep = new HashSet<I2rElement>();
+                var shapes = new HashSet<I2rElement>(entries.Where(e => e.Facts.Element != null && e.Facts.Element.Shape && doc.GetElement(e.Id).get_BoundingBox(null) != null).Select(e => e.Facts.Element));
+                if (model != null)
+                    foreach (I2rElement part in model.Elements.Where(part => !shapes.Contains(part)))
+                        for (I2rElement above = part.Above; above != null && keep.Add(above); above = above.Above) { }
+                int needed = headings.Count(e => keep.Contains(e.Facts.Element));
+                var going = new List<Entry>();
+                if (options.DropHeadings) going.AddRange(headings.Where(e => !keep.Contains(e.Facts.Element)));
+                if (options.DropHoles) going.AddRange(holes);
+                Note("headings " + headings.Count + " (" + needed + " kept because Revit shows no shape for something under them), holes " + holes.Count + ", leaving out " + going.Count);
+                if (going.Count == 0) return;
+                using (var transaction = new Transaction(doc, "RevoBIM: IFC headings and holes"))
+                {
+                    transaction.Start();
+                    var ids = new HashSet<ElementId>(going.Select(e => e.Id));
+                    // Their types can go with them; another element never may.
+                    var known = new HashSet<ElementId>(entries.Select(e => e.Id));
+                    int others = doc.Delete(ids).Count(id => !ids.Contains(id) && known.Contains(id));
+                    if (others > 0)
+                    {
+                        transaction.RollBack();
+                        Note("NOTHING WAS LEFT OUT: Revit would have taken " + others + " other elements with them");
+                        return;
+                    }
+                    if (transaction.Commit() != TransactionStatus.Committed) { Note("NOTHING WAS LEFT OUT: Revit undid it"); return; }
+                }
+                foreach (Entry entry in going) entry.Dropped = true;
+                result.Dropped = going.Count;
+                result.Headings = headings.Count(e => !e.Dropped);
+                result.Holes = holes.Count(e => !e.Dropped);
+            }
+            catch (Exception error) { Note("HEADINGS AND HOLES COULD NOT BE LEFT OUT: " + error); }
+        }
+
         private static Category FindCategory(Document doc, string name)
+        {
+            Category category = Usable(doc, name);
+            return category == null && NextBest.TryGetValue(name, out string next) ? Usable(doc, next) : category;
+        }
+
+        private static Category Usable(Document doc, string name)
         {
             Category category = null;
             try
@@ -745,13 +820,15 @@ namespace RevoBIM.Tools.IfcToRevit
             }
             if (entries != null)
             {
-                foreach (Entry entry in entries) entry.AfterName = entry.Moved ? entry.TargetName : entry.BeforeName;
+                foreach (Entry entry in entries) entry.AfterName = entry.Dropped ? "(left out)" : entry.Moved ? entry.TargetName : entry.BeforeName;
 
                 text.AppendLine().AppendLine("SUMMARY");
                 text.AppendLine("  Imported elements            " + result.Elements);
                 text.AppendLine("  Generic Models before        " + result.GenericBefore);
                 text.AppendLine("  Generic Models after         " + result.GenericAfter);
                 text.AppendLine("    only headings of the tree  " + result.Headings);
+                text.AppendLine("    only holes                 " + result.Holes);
+                text.AppendLine("  Left out (headings, holes)   " + result.Dropped);
                 text.AppendLine("  Moved to another category    " + result.Moved);
                 text.AppendLine("  Could not be moved           " + result.Failed);
                 text.AppendLine("  Still generic, no rule       " + result.Unresolved);
@@ -769,8 +846,8 @@ namespace RevoBIM.Tools.IfcToRevit
                 text.AppendLine().AppendLine("STILL GENERIC, NO RULE (match these in the RevoBIM IFC Converter, Inspect and match)");
                 Groups(text, entries.Where(e => e.Decision.Unresolved && !e.Moved), e => e.Decision.Why);
 
-                text.AppendLine().AppendLine("LEFT IN GENERIC MODELS ON PURPOSE");
-                Groups(text, entries.Where(e => e.BeforeName == e.AfterName && e.Decision.Target.Length == 0 && !e.Decision.Unresolved &&
+                text.AppendLine().AppendLine("LEFT OUT, OR IN GENERIC MODELS ON PURPOSE");
+                Groups(text, entries.Where(e => (e.Dropped || e.BeforeName == e.AfterName) && e.Decision.Target.Length == 0 && !e.Decision.Unresolved &&
                                                 e.Decision.Why != "Revit's own mapping"), e => e.Decision.Why);
 
                 text.AppendLine().AppendLine("COULD NOT BE MOVED");

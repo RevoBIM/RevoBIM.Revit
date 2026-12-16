@@ -139,7 +139,11 @@
                     <StackPanel Grid.Row="1" Grid.ColumnSpan="6" Orientation="Horizontal" Margin="0,8,0,0">
                         <CheckBox x:Name="FullBox" Content="Full power" Margin="0,3,28,3"
                                   ToolTip="Revit comes first for the processor, Windows may not slow it down while it is minimised, and the computer does not go to sleep. Untick if the computer feels slow."/>
-                        <CheckBox x:Name="ShowBox" Content="Keep Revit's window up while it works" ToolTip="Otherwise it goes to the taskbar once it has loaded"/>
+                        <CheckBox x:Name="ShowBox" Content="Keep Revit's window up while it works" Margin="0,3,28,3" ToolTip="Otherwise it goes to the taskbar once it has loaded"/>
+                        <CheckBox x:Name="HeadingsBox" Content="Leave out tree headings" Margin="0,3,28,3"
+                                  ToolTip="Groups in the IFC's tree, such as &quot;Structural Walls&quot;, have no shape of their own. Revit still makes an element of each, often a copy of what is under it, and puts it in Generic Models."/>
+                        <CheckBox x:Name="HolesBox" Content="Leave out holes" Margin="0,3,0,3"
+                                  ToolTip="Openings come in as solids in Generic Models as well as being cut out of the walls and floors. Untick to keep the solids, for example to check builders' work."/>
                     </StackPanel>
                 </Grid>
             </Border>

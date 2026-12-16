@@ -101,7 +101,7 @@ namespace RevoBIM.Tools.IfcToRevit
                             Status.Total = total;
                             Write();
                         },
-                    });
+                    }, job.Options);
                     Status.Outcomes[index] = new I2rOutcome
                     {
                         Ok = result.Error == null,

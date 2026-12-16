@@ -243,7 +243,7 @@ namespace RevoBIM.Tools.IfcToRevit
             foreach (I2rElement thing in things.Values)
             {
                 ByGuid[thing.Guid] = thing;
-                if (thing.Shape && !I2rRules.IsContainer(thing.Class)) Elements.Add(thing);
+                if (thing.Shape && !I2rRules.IsContainer(thing)) Elements.Add(thing);
             }
             things.Clear();
             values.Clear();
@@ -389,6 +389,9 @@ namespace RevoBIM.Tools.IfcToRevit
             /// <summary>The share of the elements that a category can be suggested for, from 0 to 1.</summary>
             public double Suggested;
 
+            /// <summary>Nearly a value for every element, such as a number of its own: no use for matching.</summary>
+            public bool Single { get { return Values > 12 && Values * 4 > Covered; } }
+
             public string Of(I2rElement element)
             {
                 if (Key != TreeKey) return element.Value(Key);
@@ -438,11 +441,11 @@ namespace RevoBIM.Tools.IfcToRevit
             List<Way> tree = levels.Select((found, level) => Make(TreeKey, level, "Tree level " + (level + 1), found)).Where(way => way.Values > 1 && way.Values <= MostValues).ToList();
             IEnumerable<Way> properties = counts.Where(pair => pair.Value.Count > 1 && pair.Value.Count <= MostValues && pair.Key.IndexOf(" = ", StringComparison.Ordinal) < 0 && pair.Key.Length > 0)
                 .Select(pair => Make(pair.Key, 0, names.TryGetValue(pair.Key, out string title) ? title : pair.Key, pair.Value));
-            return tree.Concat(properties.OrderByDescending(way => way.Suggested).ThenByDescending(way => way.Covered).ThenBy(way => way.Title, StringComparer.OrdinalIgnoreCase)).ToList();
+            return tree.Concat(properties.OrderBy(way => way.Single).ThenByDescending(way => way.Suggested).ThenByDescending(way => way.Covered).ThenBy(way => way.Title, StringComparer.OrdinalIgnoreCase)).ToList();
         }
 
         /// <summary>The way to show first: the one that explains itself best, with the tree given the benefit of the doubt.</summary>
-        public static Way Best(List<Way> ways) { return ways.OrderByDescending(way => way.Suggested * (way.Key == TreeKey ? 1.2 : 1)).FirstOrDefault(); }
+        public static Way Best(List<Way> ways) { return ways.OrderByDescending(way => way.Suggested * (way.Key == TreeKey ? 1.2 : 1) * (way.Single ? 0.1 : 1)).FirstOrDefault(); }
     }
 
     /// <summary>The Revit category a group's name points to, for offering to the user. Never applied by itself.</summary>
@@ -451,7 +454,10 @@ namespace RevoBIM.Tools.IfcToRevit
         // One of these settles it.
         private static readonly List<IfcFamilyRules.FamilyRule> Particular = IfcFamilyRules.Parse(
             string.Join(";", I2rMap.Categories.Where(c => c.Key != "Generic Models" && c.Key.Contains(" ")).Select(c => c.Key.TrimEnd('s') + " | " + c.Value)) + ";" +
-            "curtain wall, curtain panel | OST_CurtainWallPanels;" +
+            "curtain wall, curtain panel, curtain mesh, cladding | OST_CurtainWallPanels;" +
+            "floor drain, floor drains, gully, gulley | OST_PlumbingFixtures;" +
+            "bolt assembly, lifting socket, lifting anchor, end anchor, anchor bolt, shear stud, base plate, end plate, gusset, cleat | OST_StructConnections;" +
+            "stair steel | OST_Stairs;" +
             "cable ladder, cable basket, trunking | OST_CableTray;" +
             "air terminal, diffuser, grille, louvre | OST_DuctTerminal;" +
             "luminaire, light fitting, lighting | OST_LightingFixtures");
@@ -459,14 +465,16 @@ namespace RevoBIM.Tools.IfcToRevit
         // Two of these pointing different ways ("beams, columns and slabs") settle nothing.
         private static readonly List<IfcFamilyRules.FamilyRule> General = IfcFamilyRules.Parse(
             "wall, partition, blockwork | OST_Walls;" +
-            "slab, floor, screed, topping | OST_Floors;" +
+            "slab, floor, screed, topping, grating | OST_Floors;" +
             "foundation, footing, pile, piling, pilling, pile cap, raft, ground beam | OST_StructuralFoundation;" +
             "column, pillar, stanchion | OST_StructuralColumns;" +
-            "beam, joist, purlin, truss, bracing, lintel, rafter, girder | OST_StructuralFraming;" +
+            "beam, joist, purlin, truss, bracing, lintel, rafter, girder, steelwork | OST_StructuralFraming;" +
+            "plate, bolt, cutpart, weld, screw, washer, nut, embedment | OST_StructConnections;" +
+            "vessel, tank, storage equipment | OST_MechanicalEquipment;" +
             "rebar, reinforcement | OST_Rebar;" +
-            "stair, staircase, stairs | OST_Stairs;" +
+            "stair, staircase, stairs, stringer, tread, step | OST_Stairs;" +
             "ramp | OST_Ramps;" +
-            "roof, roofing | OST_Roofs;" +
+            "roof, roofing, flashing | OST_Roofs;" +
             "ceiling | OST_Ceilings;" +
             "door | OST_Doors;" +
             "window | OST_Windows;" +
@@ -475,6 +483,49 @@ namespace RevoBIM.Tools.IfcToRevit
             "pipe, pipework | OST_PipeCurves;" +
             "conduit | OST_Conduit;" +
             "sprinkler | OST_Sprinklers");
+
+        /// <summary>The category a property names outright, as an export from Revit does: "Floors", "Floors: Slab Edges". "" for any other.</summary>
+        public static string Named(string value)
+        {
+            int colon = value.IndexOf(':');
+            if (colon >= 0) value = value.Substring(0, colon).Trim();
+            return value.Length == 0 ? "" : Labels.TryGetValue(value, out string category) ? category : "";
+        }
+
+        private static readonly Dictionary<string, string> Labels = I2rMap.Categories.Where(c => c.Key != "Generic Models").ToDictionary(c => c.Key, c => c.Value, StringComparer.OrdinalIgnoreCase);
+
+        // Properties that say what a thing is, not where it is or when it is built.
+        private static readonly string[] Telling = { "class", "category", "type", "family", "element", "component", "equipment", "object", "function", "uniclass", "omniclass", "composition", "asset" };
+        private static readonly string[] Misleading = { "room", "area", "level", "zone", "location", "activity", "phase", "host", "id" };
+
+        /// <summary>What most of its telling properties point to. "" when they say nothing, or disagree evenly.</summary>
+        public static string Vote(I2rElement element)
+        {
+            var votes = new Dictionary<string, int>();
+            foreach (var pair in element.Properties())
+            {
+                if (!IsTelling(pair.Key)) continue;
+                string one = For(pair.Value);
+                if (one.Length == 0) continue;
+                votes.TryGetValue(one, out int count);
+                votes[one] = count + 1;
+            }
+            var order = votes.OrderByDescending(vote => vote.Value).ToList();
+            return order.Count == 0 || order.Count > 1 && order[0].Value == order[1].Value ? "" : order[0].Key;
+        }
+
+        private static readonly Dictionary<string, bool> Told = new Dictionary<string, bool>(StringComparer.Ordinal);
+
+        private static bool IsTelling(string property)
+        {
+            lock (Told)
+            {
+                if (Told.TryGetValue(property, out bool telling)) return telling;
+                string[] words = IfcFamilyRules.Normal(property, true).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                telling = words.Any(Telling.Contains) && !words.Skip(1).Any(Misleading.Contains);
+                return Told[property] = telling;
+            }
+        }
 
         private static readonly Dictionary<string, string> Known = new Dictionary<string, string>(StringComparer.Ordinal);
 

@@ -52,7 +52,8 @@ namespace RevoBIM.Tools.IfcToRevit
             "OST_Doors: IfcDoor IfcDoorStandardCase", "OST_Windows: IfcWindow IfcWindowStandardCase", "OST_Stairs: IfcStair IfcStairFlight",
             "OST_Ramps: IfcRamp IfcRampFlight", "OST_StairsRailing: IfcRailing", "OST_CurtainWallPanels: IfcCurtainWall",
             "OST_Furniture: IfcFurniture IfcFurnishingElement IfcSystemFurnitureElement", "OST_SpecialityEquipment: IfcTransportElement",
-            ": IfcCovering IfcPlate IfcPlateStandardCase IfcBuildingElementPart IfcMechanicalFastener IfcFastener IfcDiscreteAccessory",
+            "OST_StructConnections: IfcMechanicalFastener IfcFastener",
+            ": IfcCovering IfcPlate IfcPlateStandardCase IfcBuildingElementPart IfcDiscreteAccessory",
 
             "Pipework and plumbing",
             "OST_PipeCurves: IfcPipeSegment", "OST_PipeFitting: IfcPipeFitting",
@@ -81,7 +82,7 @@ namespace RevoBIM.Tools.IfcToRevit
         };
 
         // Imported as shapes too, though nothing is to be done with them, so they are part of the count.
-        private const string Others = "IfcOpeningElement IfcOpeningStandardCase IfcDistributionPort IfcSpace IfcElementAssembly IfcVirtualElement " +
+        private const string Others = "IfcOpeningElement IfcOpeningStandardCase IfcVoidingFeature IfcDistributionPort IfcSpace IfcElementAssembly IfcVirtualElement " +
                                       "IfcGeographicElement IfcCivilElement IfcAnnotation";
 
         public sealed class ClassDefault

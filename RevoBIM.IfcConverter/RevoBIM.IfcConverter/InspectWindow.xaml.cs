@@ -78,11 +78,13 @@ namespace RevoBIM.IfcConverter
             internal InspectWindow Window;
             internal string Property = "", Value = "", Suggestion = "";
             internal List<object> Members = new List<object>();
+            /// <summary>All of the group, where the search shows only some.</summary>
+            internal int Whole;
             private Pick choice;
 
             public event PropertyChangedEventHandler PropertyChanged;
             public string Title { get { return Value.Length > 0 ? Value : "(nothing given)"; } }
-            public string Number { get { return Members.Count.ToString("N0"); } }
+            public string Number { get { return Members.Count < Whole ? Members.Count.ToString("N0") + " of " + Whole.ToString("N0") : Members.Count.ToString("N0"); } }
             public string Classes { get; internal set; } = "";
             public string ClassesTip { get; internal set; } = "";
             public string Now { get; internal set; } = "";
@@ -117,7 +119,17 @@ namespace RevoBIM.IfcConverter
         private List<GroupRow> groups = new List<GroupRow>();
         private string before;
         private int reading;
-        private bool together;
+        private bool together, filling, readable = true;
+        private readonly HashSet<int> visited = new HashSet<int>();
+        // The way the user chose to group by, kept from one model to the next.
+        private I2rModel.Way wanted;
+        private string sort = "number";
+        private bool down = true;
+        private readonly System.Windows.Threading.DispatcherTimer typing = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        // The model after this one, read while this one is looked at.
+        private int aheadOf = -1;
+        private Task<Tuple<I2rModel, List<Thing>, List<I2rModel.Way>>> ahead;
+        private const string Everything = "All", Nothing = "(none)";
 
         internal InspectWindow(string path, IEnumerable<string> files, string first)
         {
@@ -141,24 +153,42 @@ namespace RevoBIM.IfcConverter
             before = Now();
 
             foreach (string file in this.files) FileBox.Items.Add(Path.GetFileName(file));
-            FileBox.SelectionChanged += (s, e) => Load();
-            WayBox.SelectionChanged += (s, e) => Group();
+            FileBox.SelectionChanged += (s, e) => { if (!filling) Load(); };
+            WayBox.SelectionChanged += (s, e) =>
+            {
+                if (filling) return;
+                wanted = Way;
+                Group();
+            };
             GenericBox.Click += (s, e) => Group();
-            SearchBox.TextChanged += (s, e) => Show();
+            typing.Tick += (s, e) => { typing.Stop(); Group(); };
+            SearchBox.TextChanged += (s, e) => { typing.Stop(); if (!filling) typing.Start(); };
+            GroupFilter.TextChanged += (s, e) => { if (!filling) Show(); };
+            foreach (ComboBox filter in Filters) filter.SelectionChanged += (s, e) => { if (!filling) Show(); };
+            ClearButton.Click += (s, e) => ClearFilters();
+            Sorts(SortGroup, "group", false);
+            Sorts(SortNumber, "number", true);
+            Sorts(SortClasses, "classes", false);
+            Sorts(SortNow, "now", false);
+            Sorts(SortChoice, "choice", false);
+            Sorts(SortHint, "hint", false);
+            NextButton.Click += (s, e) => FileBox.SelectedIndex = (FileBox.SelectedIndex + 1) % this.files.Count;
+            Closed += (s, e) => { ahead = null; reading++; };
             GroupList.SelectionChanged += (s, e) => Samples();
             SampleList.SelectionChanged += (s, e) => Facts();
             FactList.SelectionChanged += (s, e) => GroupByButton.IsEnabled = WayFor() != null;
             FactList.MouseDoubleClick += (s, e) => GroupBy();
             GroupByButton.Click += (s, e) => GroupBy();
             HintsButton.Click += (s, e) => TakeAll();
-            SaveButton.IsEnabled = trouble.Length == 0;
+            readable = trouble.Length == 0;
             SaveButton.Click += (s, e) => Save();
             CancelButton.Click += (s, e) => Close();
             Closing += (s, e) =>
             {
-                if (before != Now() && SaveButton.IsEnabled && !Prompt.Ask(this, "Leave without saving?", "Your matches have not been saved.", "Leave", "Go back")) e.Cancel = true;
+                if (before != Now() && readable && !Prompt.Ask(this, "Leave without saving?", "Your matches have not been saved.", "Leave", "Go back")) e.Cancel = true;
             };
             Cover();
+            Visits();
             if (trouble.Length > 0) CoverText.Text = trouble;
             if (this.files.Count == 0) MessageText.Text = "Add an IFC file to the list first.";
             else if (first != null) FileBox.SelectedIndex = Math.Max(0, this.files.FindIndex(file => file.Equals(first, StringComparison.OrdinalIgnoreCase)));
@@ -170,18 +200,53 @@ namespace RevoBIM.IfcConverter
 
         private async void Load()
         {
-            int mine = ++reading;
-            string file = files[FileBox.SelectedIndex];
+            int mine = ++reading, index = FileBox.SelectedIndex;
+            string file = files[index];
             Take(null, null, null);
             MessageText.Text = "Reading " + Path.GetFileName(file) + "...";
+            NextButton.IsEnabled = false;
             try
             {
-                var read = await Task.Run(() => Prepare(file));
+                var task = aheadOf == index && ahead != null ? ahead : Task.Run(() => Prepare(file));
+                ahead = null;
+                var read = await task;
                 if (mine != reading) return; // another file was chosen meanwhile
                 Take(read.Item1, read.Item2, read.Item3);
                 MessageText.Text = model == null ? "Only .ifc files can be looked into. Unzip this one, or export it as .ifc." : things.Count == 0 ? "Nothing with a shape was found in this file." : "";
             }
             catch (Exception error) { if (mine == reading) MessageText.Text = "This file could not be read: " + error.Message; }
+            if (mine != reading) return;
+            visited.Add(index);
+            Visits();
+            ReadAhead((index + 1) % files.Count);
+        }
+
+        private void ReadAhead(int next)
+        {
+            try
+            {
+                // Two big models at once would fill the memory.
+                if (visited.Contains(next) || new FileInfo(files[next]).Length > 150L << 20) return;
+                string file = files[next];
+                aheadOf = next;
+                ahead = Task.Run(() => Prepare(file));
+                ahead.ContinueWith(task => task.Exception, TaskContinuationOptions.OnlyOnFaulted); // it is told when its turn comes
+            }
+            catch (IOException) { }
+        }
+
+        /// <summary>Saving waits until every model has been looked at.</summary>
+        private void Visits()
+        {
+            int left = files.Count - visited.Count;
+            SaveButton.IsEnabled = readable && files.Count > 0 && left == 0;
+            SaveButton.ToolTip = !readable ? "Your rules file could not be read" : left > 0 ? "Look at every model first: " + left + " to go" : "Save the matches for all the models";
+            NextButton.Visibility = files.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            NextButton.IsEnabled = files.Count > 1;
+            VisitText.Visibility = files.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            VisitText.Text = "Model " + (FileBox.SelectedIndex + 1) + " of " + files.Count + (left > 0 ? ", " + left + " still to look at" : ", all looked at");
+            string waiting = string.Join("\n", files.Where((file, index) => !visited.Contains(index)).Take(30).Select(Path.GetFileName));
+            VisitText.ToolTip = waiting.Length > 0 ? "Still to look at:\n" + waiting : null;
         }
 
         private Tuple<I2rModel, List<Thing>, List<I2rModel.Way>> Prepare(string file)
@@ -203,15 +268,21 @@ namespace RevoBIM.IfcConverter
         /// <summary>For the selftest and the snapshot: the same, at once.</summary>
         internal void LoadNow(string file)
         {
+            filling = true;
+            FileBox.SelectedIndex = files.IndexOf(file);
+            filling = false;
+            visited.Add(FileBox.SelectedIndex);
             var read = Prepare(file);
             Take(read.Item1, read.Item2, read.Item3);
             MessageText.Text = "";
+            Visits();
         }
 
         private void Take(I2rModel read, List<Thing> all, List<I2rModel.Way> ways)
         {
             model = read;
             things = all ?? new List<Thing>();
+            filling = true;
             WayBox.Items.Clear();
             groups = new List<GroupRow>();
             GroupList.ItemsSource = null;
@@ -221,9 +292,11 @@ namespace RevoBIM.IfcConverter
                 WayBox.Items.Add(new WayItem { Way = way, Text = way.Title + "   (" + way.Values + " groups, " + share + ")" });
             }
             Settle();
-            I2rModel.Way best = ways == null ? null : I2rModel.Best(ways);
+            I2rModel.Way best = ways == null ? null : (wanted == null ? null : ways.FirstOrDefault(way => way.Key == wanted.Key && way.Level == wanted.Level)) ?? I2rModel.Best(ways);
             if (best != null) WayBox.SelectedItem = WayBox.Items.Cast<WayItem>().First(item => item.Way == best);
             WayBox.IsEnabled = WayBox.Items.Count > 0;
+            filling = false;
+            Group();
         }
 
         private static string Tidy(string target)
@@ -257,7 +330,7 @@ namespace RevoBIM.IfcConverter
             }
             int matched = things.Count(thing => thing.Matched), generic = things.Count(thing => thing.Now.Length == 0);
             CoverText.Text = things.Count.ToString("N0") + " elements: " + matched.ToString("N0") + " by your matches, " + things.Count(thing => !thing.Matched && thing.Now.Length > 0).ToString("N0") +
-                             " by other rules and IFC class, " + generic.ToString("N0") + " in Generic Models";
+                             " placed for you, " + generic.ToString("N0") + " in Generic Models";
             SplitText.Text = Split(things.Select(thing => thing.Now), 20);
             SplitText.ToolTip = SplitText.Text;
         }
@@ -274,12 +347,22 @@ namespace RevoBIM.IfcConverter
 
         private void Group()
         {
-            if (Way == null) return;
+            typing.Stop();
+            if (Way == null)
+            {
+                HintsButton.IsEnabled = false;
+                return;
+            }
+            var finder = new Finder(SearchBox.Text);
+            var whole = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var found = new Dictionary<string, GroupRow>(StringComparer.OrdinalIgnoreCase);
             foreach (Thing thing in things)
             {
-                if (GenericBox.IsChecked == true && thing.Now.Length > 0) continue;
                 string value = Way.Of(thing.Element);
+                whole.TryGetValue(value, out int count);
+                whole[value] = count + 1;
+                if (GenericBox.IsChecked == true && thing.Now.Length > 0) continue;
+                if (!finder.Empty && !finder.Finds(thing.Element, thing.Now.Length > 0 ? thing.Now : "Generic Models")) continue;
                 if (!found.TryGetValue(value, out GroupRow row))
                 {
                     found[value] = row = new GroupRow { Window = this, Property = Way.Key, Value = value, Suggestion = I2rSuggest.For(value) };
@@ -290,12 +373,92 @@ namespace RevoBIM.IfcConverter
             groups = found.Values.OrderBy(row => row.Value.Length == 0).ThenByDescending(row => row.Members.Count).ThenBy(row => row.Value, StringComparer.OrdinalIgnoreCase).ToList();
             foreach (GroupRow row in groups)
             {
+                row.Whole = whole[row.Value];
                 var classes = row.Members.Cast<Thing>().GroupBy(thing => thing.Element.Class).OrderByDescending(group => group.Count()).ToList();
                 row.Classes = string.Join(", ", classes.Select(group => group.Key));
                 row.ClassesTip = string.Join("\n", classes.Select(group => group.Key + "  " + group.Count().ToString("N0")));
                 Say(row);
             }
+            FillFilters();
             Show();
+        }
+
+        // ============================================================ filters and order
+
+        private ComboBox[] Filters { get { return new[] { ClassFilter, NowFilter, ChoiceFilter, HintFilter }; } }
+
+        private static IEnumerable<string> Classed(GroupRow row) { return row.Members.Cast<Thing>().Select(thing => thing.Element.Class).Distinct(); }
+        private static IEnumerable<string> Ends(GroupRow row) { return row.Members.Cast<Thing>().Select(thing => thing.Now.Length > 0 ? thing.Now : "Generic Models").Distinct(); }
+
+        /// <summary>What each column holds just now. A filter already on stays on, also when nothing here has it.</summary>
+        private void FillFilters()
+        {
+            filling = true;
+            Fill(ClassFilter, groups.SelectMany(Classed), false);
+            Fill(NowFilter, groups.SelectMany(Ends), false);
+            Fill(ChoiceFilter, groups.Where(row => row.Choice.Value.Length > 0).Select(row => row.Choice.Name), true);
+            Fill(HintFilter, groups.Where(row => row.Suggestion.Length > 0).Select(row => row.Hint), true);
+            filling = false;
+        }
+
+        private static void Fill(ComboBox combo, IEnumerable<string> values, bool none)
+        {
+            string chosen = combo.SelectedItem as string ?? Everything;
+            var all = new List<string> { Everything };
+            if (none) all.Add(Nothing);
+            all.AddRange(values.Distinct().OrderBy(value => value, StringComparer.OrdinalIgnoreCase));
+            if (!all.Contains(chosen)) all.Add(chosen);
+            combo.ItemsSource = all;
+            combo.SelectedItem = chosen;
+        }
+
+        private static bool Passes(ComboBox combo, Func<IEnumerable<string>> values)
+        {
+            string chosen = combo.SelectedItem as string ?? Everything;
+            return chosen == Everything || (chosen == Nothing ? !values().Any() : values().Contains(chosen));
+        }
+
+        private static IEnumerable<string> One(string text) { return text.Length > 0 ? new[] { text } : new string[0]; }
+
+        private bool Passes(GroupRow row)
+        {
+            string name = GroupFilter.Text.Trim();
+            return (name.Length == 0 || row.Title.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0) && Passes(ClassFilter, () => Classed(row)) && Passes(NowFilter, () => Ends(row)) &&
+                   Passes(ChoiceFilter, () => One(row.Choice.Value.Length > 0 ? row.Choice.Name : "")) && Passes(HintFilter, () => One(row.Suggestion.Length > 0 ? row.Hint : ""));
+        }
+
+        private bool Filtered { get { return GroupFilter.Text.Trim().Length > 0 || SearchBox.Text.Trim().Length > 0 || Filters.Any(filter => (filter.SelectedItem as string ?? Everything) != Everything); } }
+
+        private void ClearFilters()
+        {
+            filling = true;
+            SearchBox.Text = GroupFilter.Text = "";
+            foreach (ComboBox filter in Filters) filter.SelectedItem = Everything;
+            filling = false;
+            Group();
+        }
+
+        private void Sorts(Button head, string by, bool downFirst)
+        {
+            string name = (string)head.Content;
+            head.Click += (s, e) =>
+            {
+                down = sort == by ? !down : downFirst;
+                sort = by;
+                foreach (Button one in new[] { SortGroup, SortNumber, SortClasses, SortNow, SortChoice, SortHint }) one.Content = ((string)one.Content).TrimEnd(' ', '\u25B2', '\u25BC');
+                head.Content = name + (down ? " \u25BC" : " \u25B2");
+                Show();
+            };
+        }
+
+        private List<GroupRow> Sorted(IEnumerable<GroupRow> rows)
+        {
+            // Blanks stay at the end whichever way round it is.
+            Func<GroupRow, string> text = row => sort == "classes" ? row.Classes : sort == "now" ? row.Now : sort == "choice" ? (row.Choice.Value.Length > 0 ? row.Choice.Name : "") :
+                                                 sort == "hint" ? (row.Suggestion.Length > 0 ? row.Hint : "") : row.Value;
+            if (sort == "number") return (down ? rows.OrderByDescending(row => row.Members.Count) : rows.OrderBy(row => row.Members.Count)).ToList();
+            IOrderedEnumerable<GroupRow> order = rows.OrderBy(row => text(row).Length == 0);
+            return (down ? order.ThenByDescending(text, StringComparer.OrdinalIgnoreCase) : order.ThenBy(text, StringComparer.OrdinalIgnoreCase)).ToList();
         }
 
         private Pick PickFor(string target)
@@ -317,11 +480,11 @@ namespace RevoBIM.IfcConverter
 
         private void Show()
         {
-            string search = SearchBox.Text.Trim();
-            List<GroupRow> shown = groups.Where(row => search.Length == 0 || row.Title.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            List<GroupRow> shown = Sorted(groups.Where(Passes));
+            ClearButton.IsEnabled = Filtered;
             GroupList.ItemsSource = shown;
             HintsButton.IsEnabled = shown.Any(row => row.Open);
-            if (things.Count > 0) MessageText.Text = shown.Count > 0 ? "" : groups.Count > 0 ? "No group has that in its name." : GenericBox.IsChecked == true ? "Nothing is left in Generic Models." : "";
+            if (things.Count > 0) MessageText.Text = shown.Count > 0 ? "" : Filtered ? "Nothing fits the search and filters. Use Clear to take them off." : GenericBox.IsChecked == true ? "Nothing is left in Generic Models." : "";
             if (shown.Count > 0) GroupList.SelectedIndex = 0; else Samples();
         }
 
@@ -335,6 +498,7 @@ namespace RevoBIM.IfcConverter
         {
             Settle();
             foreach (GroupRow row in groups) { Say(row); row.Refresh(); }
+            FillFilters(); // the rows stay where they are until a filter is next used
             HintsButton.IsEnabled = ((List<GroupRow>)GroupList.ItemsSource ?? new List<GroupRow>()).Any(row => row.Open);
         }
 
@@ -367,7 +531,8 @@ namespace RevoBIM.IfcConverter
         private void Samples()
         {
             var row = GroupList.SelectedItem as GroupRow;
-            SampleHead.Text = row == null ? "Elements in the group" : row.Title + (row.Members.Count > MostSamples ? " (first " + MostSamples + ")" : "");
+            SampleHead.Text = row == null ? "Elements in the group" : row.Title + (row.Members.Count < row.Whole ? " (" + row.Number + ", but a category goes to all)" : row.Members.Count > MostSamples ? " (first " + MostSamples + ")" : "");
+            SampleHead.ToolTip = SampleHead.Text;
             SampleList.ItemsSource = row == null ? null : row.Members.Cast<Thing>().Take(MostSamples).Select(thing => new SampleRow { Element = thing.Element }).ToList();
             if (row != null) SampleList.SelectedIndex = 0; else Facts();
         }
@@ -432,6 +597,20 @@ namespace RevoBIM.IfcConverter
 
         // ============================================================ for the selftest
 
+        internal bool CanSave { get { return SaveButton.IsEnabled; } }
+        internal string Filter(string words, string ifcClass = null, string ends = null, string name = null)
+        {
+            ClearFilters();
+            filling = true;
+            SearchBox.Text = words;
+            GroupFilter.Text = name ?? "";
+            filling = false;
+            Group();
+            if (ifcClass != null) ClassFilter.SelectedItem = ifcClass;
+            if (ends != null) NowFilter.SelectedItem = ends;
+            return string.Join(", ", ((List<GroupRow>)GroupList.ItemsSource).Select(row => row.Title + " " + row.Number));
+        }
+        internal void ClickSort(string by) { down = by != sort ? by == "number" : !down; sort = by; Show(); }
         internal string Summary { get { return CoverText.Text; } }
         internal List<I2rRuleLine> Rules() { return matches.Rules(); }
         internal void Pretend(string property, string value, string category)

@@ -93,6 +93,10 @@ namespace RevoBIM.IfcConverter
             FolderBox.Text = folder.Length > 0 ? folder : Beside;
             FullBox.IsChecked = Settings.Get("full", "1") == "1";
             ShowBox.IsChecked = Settings.Get("show") == "1";
+            HeadingsBox.IsChecked = Settings.Get("drop headings", "1") == "1";
+            HolesBox.IsChecked = Settings.Get("drop holes", "1") == "1";
+            HeadingsBox.Click += (s, e) => Settings.Set("drop headings", HeadingsBox.IsChecked == true ? "1" : "0");
+            HolesBox.Click += (s, e) => Settings.Set("drop holes", HolesBox.IsChecked == true ? "1" : "0");
             List<RevitInstall> revits = RevitInstall.Find();
             RevitBox.ItemsSource = revits;
             string year = Settings.Get("revit");
@@ -249,7 +253,10 @@ namespace RevoBIM.IfcConverter
             if (chosen.Count == 0) chosen = rows.ToList();
             if (!Prepare(chosen)) return;
             foreach (RowView view in chosen) view.Row.Reset();
-            batch = new Batch(chosen.Select(view => view.Row).ToList(), revit.Exe, "/nosplash", ShowBox.IsChecked == true, FullBox.IsChecked == true);
+            batch = new Batch(chosen.Select(view => view.Row).ToList(), revit.Exe, "/nosplash", ShowBox.IsChecked == true, FullBox.IsChecked == true)
+            {
+                Options = new I2rOptions { DropHeadings = HeadingsBox.IsChecked == true, DropHoles = HolesBox.IsChecked == true },
+            };
             Batch mine = batch;
             bool offered = false;
             batch.Changed = () => Dispatcher.BeginInvoke(new Action(() =>
@@ -307,7 +314,7 @@ namespace RevoBIM.IfcConverter
             List<RowView> selected = List.SelectedItems.Cast<RowView>().ToList();
             var revit = RevitBox.SelectedItem as RevitInstall;
             EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            FolderButton.IsEnabled = BesideButton.IsEnabled = RevitBox.IsEnabled = ShowBox.IsEnabled = FullBox.IsEnabled = !busy;
+            FolderButton.IsEnabled = BesideButton.IsEnabled = RevitBox.IsEnabled = ShowBox.IsEnabled = FullBox.IsEnabled = HeadingsBox.IsEnabled = HolesBox.IsEnabled = !busy;
             ClearButton.IsEnabled = !busy && rows.Count > 0;
             RemoveButton.IsEnabled = selected.Any(row => row.Removable);
             UpButton.IsEnabled = DownButton.IsEnabled = rows.Count > 1 && selected.Any(CanMove);

@@ -117,6 +117,7 @@ namespace RevoBIM.IfcConverter
 
         private readonly string exe, arguments;
         private readonly bool show, full;
+        internal I2rOptions Options = new I2rOptions();
         private readonly Stopwatch whole = new Stopwatch();
         private readonly object gate = new object();
         private volatile List<BatchRow> rows;
@@ -298,7 +299,7 @@ namespace RevoBIM.IfcConverter
                 job = new I2rJob
                 {
                     Folder = Path.Combine(I2rJob.Root(), DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N").Substring(0, 6)),
-                    Show = show,
+                    Show = show, Options = Options,
                     Items = given.Select(row => new I2rItem { Source = row.Source, Target = row.Target }).ToList(),
                     Queue = Enumerable.Range(0, given.Count).ToList(),
                 };

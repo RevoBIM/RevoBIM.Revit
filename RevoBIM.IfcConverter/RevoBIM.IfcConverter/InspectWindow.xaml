@@ -8,10 +8,24 @@
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
+        <Style x:Key="SortButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="ToolTip" Value="Click to sort by this column, and again to turn it round"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button"><Border Background="Transparent"><TextBlock x:Name="Words" Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"/></Border>
+                        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Words" Property="Foreground" Value="{DynamicResource TextBrush}"/></Trigger></ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <DataTemplate x:Key="GroupTemplate">
             <Grid Margin="0,3" Background="Transparent">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/><ColumnDefinition Width="74"/><ColumnDefinition Width="150"/><ColumnDefinition Width="160"/><ColumnDefinition Width="200"/><ColumnDefinition Width="150"/>
+                    <ColumnDefinition Width="*"/><ColumnDefinition Width="106"/><ColumnDefinition Width="140"/><ColumnDefinition Width="150"/><ColumnDefinition Width="200"/><ColumnDefinition Width="150"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,0"/>
                 <TextBlock Grid.Column="1" Text="{Binding Number}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0"/>
@@ -38,30 +52,38 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="350"/></Grid.ColumnDefinitions>
             <TextBlock Style="{DynamicResource Muted}" Grid.ColumnSpan="2" Margin="0,0,0,10"
-                       Text="For a model whose IFC classes say little. Choose what to group its elements by, then give each group a Revit category. Tick Only what is still generic and group by something else to deal with the rest. Where an element is matched in more than one way, the way you matched first is used."/>
+                       Text="Most elements are placed for you, from their class, names, tree and properties: see Ends up in. To change that, choose what to group the elements by and give a group a Revit category. Where an element is matched in more than one way, the way you matched first is used. Go through every model with Next model, then save."/>
             <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,0,0,10">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="190"/>
+                    <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="1.1*"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="File" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBlock Text="Model" VerticalAlignment="Center" Margin="0,0,8,0"/>
                 <ComboBox x:Name="FileBox" Grid.Column="1"/>
                 <TextBlock Text="Group by" Grid.Column="2" VerticalAlignment="Center" Margin="16,0,8,0"/>
                 <ComboBox x:Name="WayBox" Grid.Column="3"/>
                 <CheckBox x:Name="GenericBox" Grid.Column="4" Content="Only what is still generic" VerticalAlignment="Center" Margin="16,0"/>
-                <TextBox x:Name="SearchBox" Grid.Column="5" Tag="Search groups"/>
+                <TextBox x:Name="SearchBox" Grid.Column="5" Tag="Search everything"
+                         ToolTip="Any words: names, IFC classes, the tree, materials, property values and categories. Every word has to be there; put &quot;words in quotes&quot; to keep them together."/>
             </Grid>
             <Grid Grid.Row="2">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <Grid Margin="9,0,22,5">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/><ColumnDefinition Width="74"/><ColumnDefinition Width="150"/><ColumnDefinition Width="160"/><ColumnDefinition Width="200"/><ColumnDefinition Width="150"/>
+                        <ColumnDefinition Width="*"/><ColumnDefinition Width="106"/><ColumnDefinition Width="140"/><ColumnDefinition Width="150"/><ColumnDefinition Width="200"/><ColumnDefinition Width="150"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="Group" Style="{StaticResource Head}"/>
-                    <TextBlock Grid.Column="1" Text="Elements" Style="{StaticResource Head}" HorizontalAlignment="Right" Margin="0,0,16,0"/>
-                    <TextBlock Grid.Column="2" Text="IFC classes" Style="{StaticResource Head}"/>
-                    <TextBlock Grid.Column="3" Text="Ends up in" Style="{StaticResource Head}" ToolTip="Where the elements go with the rules as they now stand"/>
-                    <TextBlock Grid.Column="4" Text="Revit category" Style="{StaticResource Head}"/>
-                    <TextBlock Grid.Column="5" Text="Suggested" Style="{StaticResource Head}" Margin="8,0,0,0"/>
+                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                    <Button x:Name="SortGroup" Content="Group" Style="{StaticResource SortButton}"/>
+                    <Button x:Name="SortNumber" Grid.Column="1" Content="Elements" Style="{StaticResource SortButton}" HorizontalAlignment="Right" Margin="0,0,16,0"/>
+                    <Button x:Name="SortClasses" Grid.Column="2" Content="IFC classes" Style="{StaticResource SortButton}"/>
+                    <Button x:Name="SortNow" Grid.Column="3" Content="Ends up in" Style="{StaticResource SortButton}"/>
+                    <Button x:Name="SortChoice" Grid.Column="4" Content="Revit category" Style="{StaticResource SortButton}"/>
+                    <Button x:Name="SortHint" Grid.Column="5" Content="Suggested" Style="{StaticResource SortButton}" Margin="8,0,0,0"/>
+                    <TextBox x:Name="GroupFilter" Grid.Row="1" Tag="Filter" Margin="0,4,10,0"/>
+                    <Button x:Name="ClearButton" Grid.Row="1" Grid.Column="1" Style="{DynamicResource BaseButton}" Content="Clear" Padding="4,0" Margin="0,4,10,0" ToolTip="Take off every filter and the search"/>
+                    <ComboBox x:Name="ClassFilter" Grid.Row="1" Grid.Column="2" Margin="0,4,10,0"/>
+                    <ComboBox x:Name="NowFilter" Grid.Row="1" Grid.Column="3" Margin="0,4,10,0"/>
+                    <ComboBox x:Name="ChoiceFilter" Grid.Row="1" Grid.Column="4" Margin="0,4,0,0"/>
+                    <ComboBox x:Name="HintFilter" Grid.Row="1" Grid.Column="5" Margin="8,4,0,0"/>
                 </Grid>
                 <ListBox x:Name="GroupList" Grid.Row="1" ItemTemplate="{StaticResource GroupTemplate}" ScrollViewer.VerticalScrollBarVisibility="Visible" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          VirtualizingPanel.ScrollUnit="Pixel"/>
@@ -69,7 +91,7 @@
             </Grid>
             <Grid Grid.Row="2" Grid.Column="1" Margin="12,0,0,0">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="2*"/><RowDefinition Height="Auto"/><RowDefinition Height="3*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <TextBlock x:Name="SampleHead" Text="Elements in the group" Style="{StaticResource Head}" TextTrimming="CharacterEllipsis" Margin="2,0,0,5"/>
+                <TextBlock x:Name="SampleHead" Text="Elements in the group" Style="{StaticResource Head}" TextWrapping="Wrap" MaxHeight="50" Margin="2,0,0,5"/>
                 <ListBox x:Name="SampleList" Grid.Row="1" DisplayMemberPath="Name" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
                 <TextBlock Grid.Row="2" Text="What the IFC says about it" Style="{StaticResource Head}" Margin="2,10,0,5"/>
                 <ListBox x:Name="FactList" Grid.Row="3" ItemTemplate="{StaticResource FactTemplate}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel"/>
@@ -82,9 +104,11 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="HintsButton" Style="{DynamicResource OrangeButton}" Content="Use all suggestions" Margin="0,0,8,0" ToolTip="Give every group shown the category suggested for it, where you have not chosen one"/>
                     <Button x:Name="CancelButton" Style="{DynamicResource BaseButton}" Content="Cancel" IsCancel="True" MinWidth="90" Margin="0,0,8,0"/>
-                    <Button x:Name="SaveButton" Style="{DynamicResource GreenButton}" Content="Save" MinWidth="110"/>
+                    <Button x:Name="NextButton" Style="{DynamicResource BaseButton}" Content="Next model" MinWidth="110" Margin="0,0,8,0"/>
+                    <Button x:Name="SaveButton" Style="{DynamicResource GreenButton}" Content="Save" MinWidth="110" ToolTipService.ShowOnDisabled="True"/>
                 </StackPanel>
                 <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="VisitText" Foreground="{DynamicResource OrangeBrush}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,2"/>
                     <TextBlock x:Name="CoverText" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="SplitText" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                 </StackPanel>

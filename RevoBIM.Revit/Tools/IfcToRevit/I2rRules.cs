@@ -46,6 +46,8 @@ namespace RevoBIM.Tools.IfcToRevit
         public string Why = "";
         /// <summary>Nothing matched, as opposed to something that belongs in Generic Models. These are the ones to look at.</summary>
         public bool Unresolved;
+        /// <summary>Worked out from names and properties, so its size is looked at before it is believed.</summary>
+        public bool Guessed;
     }
 
     /// <summary>
@@ -135,12 +137,13 @@ namespace RevoBIM.Tools.IfcToRevit
             { "IfcSwitchingDevice", "OST_ElectricalEquipment" },
             { "IfcOutlet.DATAOUTLET", "OST_DataDevices" }, { "IfcCommunicationsAppliance.NETWORKAPPLIANCE", "OST_DataDevices" },
             { "IfcAudioVisualAppliance.CAMERA", "OST_SecurityDevices" }, { "IfcCableSegment.BUSBARSEGMENT", "OST_ElectricalEquipment" },
-            { "IfcBuildingElementProxy", Keep }, { "IfcDiscreteAccessory", Keep },
+            { "IfcBuildingElementProxy", Keep }, { "IfcDiscreteAccessory", Keep }, // unless Guess knows better
         };
 
         // Before the export tools' list, which has no need of these: there the Revit category has already said so.
         private static readonly List<IfcFamilyRules.FamilyRule> First = IfcFamilyRules.Parse(
-            "sprinkler | OST_Sprinklers");
+            "sprinkler | OST_Sprinklers;" +
+            "lifting socket, lifting anchor, end anchor, anchor bolt | OST_StructConnections"); // not an electrical socket
 
         // After it, so "pipe support" and "fire damper, duct mounted" are caught by the more particular word.
         private static readonly List<IfcFamilyRules.FamilyRule> Last = IfcFamilyRules.Parse(
@@ -169,20 +172,33 @@ namespace RevoBIM.Tools.IfcToRevit
             "IfcDistributionElement", "IfcDistributionFlowElement", "IfcDistributionControlElement", "IfcFlowSegment", "IfcFlowFitting",
             "IfcFlowTerminal", "IfcFlowController", "IfcFlowMovingDevice", "IfcFlowStorageDevice", "IfcFlowTreatmentDevice",
             "IfcEnergyConversionDevice", "IfcElectricalElement", "IfcEquipmentElement", "IfcController", "IfcSensor", "IfcActuator",
-            "IfcUnitaryControlElement", "IfcDistributionChamberElement", "IfcCableSegment", "IfcCableFitting",
+            "IfcUnitaryControlElement", "IfcDistributionChamberElement", "IfcCableSegment", "IfcCableFitting", Assembly,
         };
 
-        // Not things in themselves: their shapes repeat what is inside them.
+        // Either a heading over its parts or, from some programs, a thing with a shape of its own.
+        private const string Assembly = "IfcElementAssembly";
+
+        // Holes, already cut out of what they are in.
+        private static readonly HashSet<string> Voids = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "IfcOpeningElement", "IfcOpeningStandardCase", "IfcVoidingFeature" };
+
+        // Not things in themselves.
         private static readonly HashSet<string> Containers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "IfcProject", "IfcSite", "IfcBuilding", "IfcBuildingStorey", "IfcSpace", "IfcZone", "IfcSpatialZone", "IfcSystem",
-            "IfcDistributionSystem", "IfcBuildingSystem", "IfcGroup", "IfcElementAssembly", "IfcOpeningElement", "IfcGrid", "IfcAnnotation",
+            "IfcDistributionSystem", "IfcBuildingSystem", "IfcGroup", "IfcGrid", "IfcAnnotation",
             "IfcVirtualElement", "IfcDistributionPort",
         };
 
         public const string Heading = "a heading in the file's tree, with no shape of its own";
 
-        public static bool IsContainer(string ifcClass) { return Containers.Contains(Plain(ifcClass)); }
+        public static bool IsVoid(string ifcClass) { return Voids.Contains(Plain(ifcClass)); }
+
+        private static bool IsContainer(string own, I2rElement element)
+        {
+            return Containers.Contains(own) || Voids.Contains(own) || own.Equals(Assembly, StringComparison.OrdinalIgnoreCase) && (element == null || !element.Shape);
+        }
+
+        public static bool IsContainer(I2rElement element) { return IsContainer(Plain(element.Class), element); }
 
         /// <summary>"IfcPipeSegmentType.RIGIDSEGMENT" to "IfcPipeSegment".</summary>
         public static string Plain(string ifcClass)
@@ -215,8 +231,8 @@ namespace RevoBIM.Tools.IfcToRevit
         public I2rDecision Decide(I2rFacts facts, bool generic)
         {
             string own = Plain(facts.Class), typed = Plain(facts.TypeClass);
-            if (Containers.Contains(own)) return new I2rDecision { Why = "a container (" + own + ")" };
             if (IsHeading(facts.Element)) return new I2rDecision { Why = Heading };
+            if (IsContainer(own, facts.Element)) return new I2rDecision { Why = (Voids.Contains(own) ? "a hole (" : "a container (") + own + ")" };
             I2rDecision matched = Match(facts.Element);
             if (matched != null) return matched;
 
@@ -236,8 +252,7 @@ namespace RevoBIM.Tools.IfcToRevit
                 if (ByClass.TryGetValue(name, out string category))
                     return new I2rDecision { Target = category, Why = "class " + name };
 
-            if (!Vague.Contains(own))
-                return new I2rDecision { Unresolved = true, Why = "no rule for " + own };
+            if (!Vague.Contains(own)) return Guess(facts, own) ?? new I2rDecision { Unresolved = true, Why = "no rule for " + own };
 
             foreach (var list in new[] { First, IfcFamilyRules.BuiltIn, Last })
                 foreach (string text in new[] { facts.Name, facts.TypeName, facts.ObjectType })
@@ -246,6 +261,11 @@ namespace RevoBIM.Tools.IfcToRevit
                     IfcFamilyRules.FamilyRule rule = IfcFamilyRules.Find(list, text);
                     if (rule == null) continue;
                     string target = CategoryFor(rule.Class);
+                    if (target.Length == 0)
+                    {
+                        I2rDecision better = Guess(facts, own);
+                        if (better != null) return better;
+                    }
                     if (list == Last && Fittings.ContainsKey(target) &&
                         (own.EndsWith("Fitting", StringComparison.OrdinalIgnoreCase) || Hit(FittingWords, facts.Name) || Hit(FittingWords, facts.TypeName)))
                         target = Fittings[target];
@@ -254,8 +274,66 @@ namespace RevoBIM.Tools.IfcToRevit
             // A sensor or a controller whose name says nothing more: the likeliest place for its class.
             if (ByPredefined.TryGetValue(own, out string likely) && likely.Length > 0)
                 return new I2rDecision { Target = likely, Why = "class " + own };
-            return new I2rDecision { Unresolved = true, Why = "nothing in its name matched" };
+            return Guess(facts, own) ?? new I2rDecision { Unresolved = true, Why = "nothing in its name, tree or properties matched" };
         }
+
+        // A plate is a connection plate unless one of these is near it.
+        private static readonly List<IfcFamilyRules.FamilyRule> PlateWords = IfcFamilyRules.Parse(
+            "curtain wall, curtain panel, curtain mesh, cladding, glazed, glazing, system panel | OST_CurtainWallPanels;" +
+            "railing, handrail, balustrade | OST_StairsRailing;" +
+            "grating, open mesh | OST_Floors;" +
+            "stair, tread, stringer | OST_Stairs");
+
+        // The building codes of the KKS numbering, "UXY_Access ramp": where a thing is, not what it is.
+        private static bool IsPlace(string name) { return name.Length > 4 && name[0] == 'U' && name[3] == '_' && char.IsUpper(name[1]) && char.IsUpper(name[2]); }
+
+        /// <summary>The last resort for what would stay in Generic Models: what the file says around it. Null when that is nothing.</summary>
+        private static I2rDecision Guess(I2rFacts facts, string own)
+        {
+            I2rElement element = facts.Element;
+            List<string> names = new[] { facts.Name, facts.TypeName, facts.ObjectType }.Where(text => !string.IsNullOrWhiteSpace(text)).ToList();
+            List<string> tree = element == null ? new List<string>() : element.Tree().Where(name => !IsPlace(name)).ToList();
+
+            if (own.StartsWith("IfcPlate", StringComparison.OrdinalIgnoreCase))
+            {
+                for (I2rElement above = element == null ? null : element.Above; above != null; above = above.Above)
+                    if (Plain(above.Class).Equals("IfcCurtainWall", StringComparison.OrdinalIgnoreCase)) return Guessed("OST_CurtainWallPanels", "a plate in a curtain wall");
+                foreach (string text in names.Concat(tree))
+                {
+                    IfcFamilyRules.FamilyRule rule = IfcFamilyRules.Find(PlateWords, text);
+                    if (rule != null) return Guessed(rule.Class, "a plate, and: " + rule.Words);
+                }
+                return Guessed("OST_StructConnections", "a plate");
+            }
+
+            if (element != null)
+            {
+                string category = I2rSuggest.Named(element.Value("Category"));
+                if (category.Length > 0) return Guessed(category, "property Category");
+            }
+            foreach (string text in names)
+            {
+                string one = I2rSuggest.For(text);
+                if (one.Length > 0) return Guessed(one, "its name says so");
+            }
+            foreach (string text in tree)
+            {
+                string one = I2rSuggest.For(text);
+                if (one.Length > 0) return Guessed(one, "the tree: " + text);
+            }
+            if (element != null)
+            {
+                string one = I2rSuggest.Named(element.Value("Original Category"));
+                if (one.Length == 0) one = I2rSuggest.Vote(element);
+                if (one.Length > 0) return Guessed(one, "its properties");
+                // A layer or a piece of something is that thing.
+                if (own.Equals("IfcBuildingElementPart", StringComparison.OrdinalIgnoreCase) && element.Above != null && ByClass.TryGetValue(Plain(element.Above.Class), out one))
+                    return Guessed(one, "a part of " + element.Above.Class);
+            }
+            return own.Equals("IfcDiscreteAccessory", StringComparison.OrdinalIgnoreCase) ? Guessed("OST_StructConnections", "class " + own) : null;
+        }
+
+        private static I2rDecision Guessed(string target, string why) { return new I2rDecision { Target = target, Why = "worked out: " + why, Guessed = true }; }
 
         private static bool Hit(IfcFamilyRules.FamilyRule rule, string text)
         {

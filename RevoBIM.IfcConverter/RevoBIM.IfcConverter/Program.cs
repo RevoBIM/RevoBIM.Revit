@@ -296,7 +296,23 @@ namespace RevoBIM.IfcConverter
                 engine.Read(File.ReadAllLines(rules));
                 string Goes(I2rElement element) { return engine.Decide(new I2rFacts { Class = element.Class, Name = element.Name, Element = element }, true).Target; }
                 check("the converter goes by the same: " + Goes(wall) + ", " + Goes(joint) + ", " + Goes(deck), engine.Problems.Count == 0 && Goes(wall) == "OST_Walls" && Goes(joint) == "OST_StructConnections" && Goes(deck) == "OST_Floors");
+                string Auto(string ifcClass, string name, string heading = "", bool shape = true)
+                {
+                    var above = new I2rElement { Class = "IfcBuildingElementProxy", Name = heading };
+                    return new I2rRules().Decide(new I2rFacts { Class = ifcClass, Name = name, Element = new I2rElement { Class = ifcClass, Name = name, Shape = shape, Above = above } }, true).Target;
+                }
+                check("bolts, plates and fixings find a place", Auto("IfcMechanicalFastener", "Bolt assembly") == "OST_StructConnections" && Auto("IfcPlate", "PR12(?)", "SL_Structural Assemblies") == "OST_StructConnections" &&
+                      Auto("IfcPlate", "DRAAGSTAAF", "MB_Grating") == "OST_Floors" && Auto("IfcPlate", "H12", "ST_Stair Steel") == "OST_Stairs" && Auto("IfcPlate", "PANEL_COLT", "KB_Curtain Mesh Panels") == "OST_CurtainWallPanels");
+                check("an assembly with a shape is a thing, one without is not", Auto("IfcElementAssembly", "LIFTING SOCKET") == "OST_StructConnections" && Auto("IfcElementAssembly", "WAVED END ANCHOR") == "OST_StructConnections" && Auto("IfcElementAssembly", "BEAM", "", false) == "");
+                check("the tree settles what the name does not, but a building's name never does", Auto("IfcBuildingElementProxy", "NK01 Pours", "SG_Structural Foundations") == "OST_StructuralFoundation" && Auto("IfcBuildingElementProxy", "X1", "UXY_Access ramp") == "");
+                check("ducts and valves still go by their names", Auto("IfcBuildingElementProxy", "Fire Damper") == "OST_DuctAccessory" && Auto("IfcVoidingFeature", "COLUMN") == "");
                 check("a heading is never moved by the words in it", Goes(model.ByGuid["0000000000000000000010"]) == "");
+                check("search looks in names, tree, properties and categories: " + window.Filter("sf001 walls") + " / " + window.Filter("joint") + " / " + window.Filter("\"(thick) | deep\"") + " / " + window.Filter("nowhere"),
+                      window.Filter("sf001 walls") == "SF_Structural Walls 1" && window.Filter("JOINT") == "SM_Joints, and the rest 1" && window.Filter("\"(thick) | deep\"") == "(nothing given) 1" && window.Filter("nowhere") == "");
+                check("columns filter together", window.Filter("", "IfcSlab") == "SF_Structural Walls 1, (nothing given) 1" && window.Filter("", "IfcSlab", "Walls") == "SF_Structural Walls 1" && window.Filter("", null, null, "joints") == "SM_Joints, and the rest 1");
+                window.Filter("");
+                window.ClickSort("group");
+                check("save waits until every model has been looked at", window.CanSave && !new InspectWindow(rules, new[] { ifc, ifc + "2" }, null).CanSave);
                 window.Pretend("Tree level 3", "SF_Structural Walls", "Not matched");
                 check("a match can be taken away", window.Rules().Count == 5);
             }
@@ -336,11 +352,14 @@ namespace RevoBIM.IfcConverter
             }
             if (how.Contains("inspect"))
             {
-                string ifc = how.FirstOrDefault(File.Exists);
+                string[] ifcs = how.Where(File.Exists).ToArray();
+                if (ifcs.Length == 0) return 2;
+                string words = how.FirstOrDefault(one => one.StartsWith("find:"));
                 string rules = Path.GetTempFileName();
-                var inspect = new InspectWindow(rules, new[] { ifc }, null);
+                var inspect = new InspectWindow(rules, ifcs, null);
                 File.Delete(rules);
-                inspect.LoadNow(ifc);
+                inspect.LoadNow(ifcs[0]);
+                if (words != null) inspect.Filter(words.Substring(5));
                 if (how.Contains("matched")) inspect.TakeAll();
                 window = inspect;
             }

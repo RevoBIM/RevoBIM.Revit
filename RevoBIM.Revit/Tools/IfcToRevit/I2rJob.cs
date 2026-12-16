@@ -15,6 +15,15 @@ namespace RevoBIM.Tools.IfcToRevit
         public string Target = "";
     }
 
+    /// <summary>What to leave out of the model. Both only repeat what is already there.</summary>
+    public sealed class I2rOptions
+    {
+        /// <summary>Headings of the file's tree that have no shape of their own in the IFC.</summary>
+        public bool DropHeadings = true;
+        /// <summary>The solids of holes, which are already cut out of the walls and floors.</summary>
+        public bool DropHoles = true;
+    }
+
     /// <summary>What became of one item.</summary>
     public sealed class I2rOutcome
     {
@@ -34,13 +43,14 @@ namespace RevoBIM.Tools.IfcToRevit
         public const string EnvironmentName = "REVOBIM_I2R_JOB";
 
         /// <summary>The first add-in version that knows what to do with a job. An older one would just open as an ordinary Revit.</summary>
-        public static readonly Version FirstAddin = new Version(0, 132, 0);
+        public static readonly Version FirstAddin = new Version(0, 133, 0);
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         public string Folder = "";
         /// <summary>Leave Revit's window up while it works, instead of on the taskbar.</summary>
         public bool Show;
+        public I2rOptions Options = new I2rOptions();
         /// <summary>Only ever added to: an item keeps its number for as long as the job lasts.</summary>
         public List<I2rItem> Items = new List<I2rItem>();
         /// <summary>The numbers of the items to do, in order. The app may change it while Revit works, under Lock.</summary>
@@ -58,7 +68,7 @@ namespace RevoBIM.Tools.IfcToRevit
         public void Write()
         {
             Directory.CreateDirectory(Folder);
-            var values = new Dictionary<string, string> { ["show"] = Show ? "1" : "0", ["items"] = Items.Count.ToString(Inv),
+            var values = new Dictionary<string, string> { ["show"] = Show ? "1" : "0", ["headings"] = Options.DropHeadings ? "drop" : "keep", ["holes"] = Options.DropHoles ? "drop" : "keep", ["items"] = Items.Count.ToString(Inv),
                                                              ["queue"] = string.Join(",", Queue.Select(index => index.ToString(Inv))) };
             for (int index = 0; index < Items.Count; index++)
             {
@@ -74,6 +84,8 @@ namespace RevoBIM.Tools.IfcToRevit
             Dictionary<string, string> values = ReadStore(job.JobPath);
             if (values == null) throw new InvalidDataException("The job file could not be read: " + job.JobPath);
             job.Show = Get(values, "show") == "1";
+            job.Options.DropHeadings = Get(values, "headings") != "keep";
+            job.Options.DropHoles = Get(values, "holes") != "keep";
             int count = Number(Get(values, "items"));
             for (int index = 0; index < count; index++)
             {
