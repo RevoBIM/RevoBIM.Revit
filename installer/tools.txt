@@ -27,6 +27,7 @@ Coordination|ClashAnalysis|Clash Analysis|Clash tests between categories and fam
 Coordination|UnhideInView|Unhide in View|List the elements and categories hidden in the open view (and any views you tick) and unhide what you tick.
 Coordination|Arcade|RevoBIM Arcade|Pacman, Tetris and Snake, in its own window.
 FAB Automation|HangerAutomation|Hanger Automation|Fabrication and family hangers: place, size, re-align and extend hangers on duct runs.
+FAB Automation|FabConnect|FAB Connect|Click two fabrication parts that sit close but will not connect, and they are joined into one run.
 Management|ExcelForRevit|Excel for Revit|Edit a schedule in a spreadsheet grid, then apply it in one transaction.
 Management|FilterManager|Filter Manager|Edit every view filter, see them all in a table, and push them between view templates.
 Management|ModelCleanup|Model Cleanup|Save a detached copy and strip it ready to send.
