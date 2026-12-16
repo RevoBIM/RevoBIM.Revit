@@ -144,6 +144,7 @@ namespace RevoBIM.IfcConverter
                 }
                 else e.Cancel = true;
             };
+            Closed += (s, e) => { if (Busy) batch.StopAndWait(); };
             Update();
         }
 

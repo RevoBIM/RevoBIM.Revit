@@ -40,6 +40,10 @@ namespace RevoBIM.IfcConverter
             I2rJob job = I2rJob.Read(folder);
             if (job.Items.Any(item => item.Source.Contains("neverstarts"))) return 3;
             if (job.Items.Any(item => item.Source.Contains("hangs"))) Thread.Sleep(60000);
+            string work = I2rJob.NewWork();
+            Directory.CreateDirectory(work);
+            var copy = File.Create(Path.Combine(work, "stand-in.rvt")); // held open, as Revit does
+            File.SetAttributes(copy.Name, FileAttributes.ReadOnly);
             var status = new I2rStatus();
             while (job.Next(status))
             {
@@ -73,6 +77,8 @@ namespace RevoBIM.IfcConverter
                 status.Write(job);
                 if (!ok) break;
             }
+            copy.Dispose();
+            I2rJob.ClearWork(Process.GetCurrentProcess().Id);
             status.State = I2rStatus.Done;
             status.Write(job);
             return 0;
@@ -92,6 +98,11 @@ namespace RevoBIM.IfcConverter
             {
                 return new Batch(names.Select(name => new BatchRow { Source = @"C:\a=b\" + name + ".ifc", Target = @"C:\out\new\" + name + ".rvt" }).ToList(),
                                  typeof(Program).Assembly.Location, "--fakerevit", false, true) { PollMilliseconds = 50 };
+            }
+            int Copies()
+            {
+                string root = Path.GetDirectoryName(I2rJob.NewWork());
+                return Directory.Exists(root) ? Directory.GetFiles(root, "stand-in.rvt", SearchOption.AllDirectories).Length : 0;
             }
             string States(Batch batch) { return string.Join(",", batch.Rows.Select(row => row.State)); }
 
@@ -115,6 +126,7 @@ namespace RevoBIM.IfcConverter
             Check("a converted file has nothing to go", one.Rows[0].Made == 200 && one.Rows[0].Elements == 200);
             Check("Revit is started at high priority", File.ReadAllText(Batch.LogPath()).Contains("priority High"));
             Check("a bad file and a crash cost only themselves: " + States(one), States(one) == "Done,Failed,Failed,Done");
+            Check("a crash leaves no temporary copy: " + Copies(), Copies() == 0);
             Check("a message survives its line break, backslash and equals sign", one.Rows[1].Text == "two\nlines \\ and = a sign");
             Check("a crash says what Revit was doing: " + one.Rows[2].Text, one.Rows[2].Text.Contains("Processing 1 of 2"));
             Check("the report's path comes back", one.Rows[0].Report == "r0");
@@ -132,9 +144,11 @@ namespace RevoBIM.IfcConverter
             Batch four = Make("slow", "good");
             four.Start();
             for (int wait = 0; wait < 200 && four.Rows[0].State != RowState.Running; wait++) Thread.Sleep(50);
+            Check("a file being converted has a temporary copy: " + Copies(), Copies() == 1);
             four.Stop();
             for (int wait = 0; wait < 200 && four.Running; wait++) Thread.Sleep(50);
             Check("Stop stops everything left: " + States(four), !four.Running && States(four) == "Stopped,Stopped");
+            Check("and leaves no temporary copy: " + Copies(), Copies() == 0);
             Check("no stand-in left running", Process.GetProcessesByName("RevoBIM.IfcConverter").Count(one => one.MainModule.FileName == Process.GetCurrentProcess().MainModule.FileName) == 1); // the installed one may be open
 
             Queue(Check, Make);

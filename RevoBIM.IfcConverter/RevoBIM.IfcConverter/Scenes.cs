@@ -52,6 +52,12 @@ namespace RevoBIM.IfcConverter
             try
             {
                 if (!Directory.Exists(Folder)) return;
+                // Half written when its Revit was stopped. One being written is locked.
+                foreach (string half in Directory.GetFiles(Folder, "*.r3d.new"))
+                {
+                    try { File.Delete(half); }
+                    catch (IOException) { }
+                }
                 long sum = 0;
                 foreach (FileInfo file in new DirectoryInfo(Folder).GetFiles("*.r3d*").OrderByDescending(one => one.LastWriteTimeUtc))
                 {

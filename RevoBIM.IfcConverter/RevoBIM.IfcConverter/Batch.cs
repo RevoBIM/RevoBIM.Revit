@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -131,6 +131,7 @@ namespace RevoBIM.IfcConverter
         private bool over;
         private Process process;
         private volatile bool stopping;
+        private Thread thread;
 
         internal Batch(List<BatchRow> rows, string exe, string arguments, bool show, bool full)
         {
@@ -170,7 +171,15 @@ namespace RevoBIM.IfcConverter
         internal void Start()
         {
             Running = true;
-            new Thread(Run) { IsBackground = true, Name = "IFC batch" }.Start();
+            thread = new Thread(Run) { IsBackground = true, Name = "IFC batch" };
+            thread.Start();
+        }
+
+        /// <summary>For an app that is closing: what the stopped Revit left is cleared away first.</summary>
+        internal void StopAndWait()
+        {
+            Stop();
+            thread?.Join(15000);
         }
 
         internal void Stop()
@@ -310,6 +319,7 @@ namespace RevoBIM.IfcConverter
         private string OneRevit()
         {
             ClearOld();
+            I2rJob.ClearLeft();
             I2rJob job;
             lock (gate)
             {
@@ -448,10 +458,23 @@ namespace RevoBIM.IfcConverter
                 catch (Exception) { Log("Revit's side wrote no log: the add-in did not load, or did not see the job"); }
                 try { Directory.Delete(job.Folder, true); }
                 catch (Exception) { }
+                Clear(revit);
                 lock (gate) process = null;
                 revit.Dispose();
             }
             return problem;
+        }
+
+        /// <summary>A Revit that was stopped or went down could not clear its copies away, nor a half written scene.</summary>
+        private void Clear(Process revit)
+        {
+            try
+            {
+                if (!revit.WaitForExit(5000)) return; // what it has is cleared before the next one starts
+                if (!I2rJob.ClearWork(revit.Id)) Log("some temporary copies are still in use; they go next time");
+                foreach (BatchRow row in given.Where(row => row.Scene.Length > 0)) File.Delete(row.Scene + ".new");
+            }
+            catch (Exception error) { Log("the temporary copies could not be cleared: " + error.Message); }
         }
 
         private void Kill()

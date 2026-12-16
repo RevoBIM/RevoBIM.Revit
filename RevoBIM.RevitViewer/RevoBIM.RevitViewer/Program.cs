@@ -44,6 +44,9 @@ namespace RevoBIM.RevitViewer
             string folder = Environment.GetEnvironmentVariable(I2rJob.EnvironmentName) ?? "";
             if (folder.Length == 0) return 1;
             I2rJob job = I2rJob.Read(folder);
+            string work = I2rJob.NewWork();
+            Directory.CreateDirectory(work);
+            File.WriteAllText(Path.Combine(work, "stand-in.rvt"), "a copy");
             var status = new I2rStatus();
             while (job.Next(status))
             {
@@ -51,6 +54,11 @@ namespace RevoBIM.RevitViewer
                 status.Stage = "Reading the elements";
                 status.Phase = I2rStatus.Reviewing;
                 status.Total = 4;
+                if (job.Items[index].Source.Contains("slow"))
+                {
+                    status.Write(job);
+                    using (File.Create(job.Items[index].Scene + ".new")) Thread.Sleep(60000);
+                }
                 for (status.Seen = 1; status.Seen <= 4; status.Seen++) { status.Write(job); Thread.Sleep(120); }
                 bool ok = !job.Items[index].Source.Contains("bad");
                 if (ok) MakeScene(job.Items[index].Scene, job.Items[index].Source, 40, First, 0, null);
@@ -58,6 +66,7 @@ namespace RevoBIM.RevitViewer
                 status.Write(job);
                 if (!ok) break;
             }
+            I2rJob.ClearWork(Process.GetCurrentProcess().Id);
             status.State = I2rStatus.Done;
             status.Write(job);
             return 0;
@@ -153,6 +162,15 @@ namespace RevoBIM.RevitViewer
                 string states = string.Join(",", batch.Rows.Select(row => row.State));
                 check("Revit is sent to read RVTs, and one it cannot read costs only itself: " + states, states == "Done,Failed,Done");
                 check("while it reads, the converter can see that a Revit is at work, and not after", told && !Batch.AnyRunning());
+                string slow = Path.Combine(folder, "slow.rvt"), half = Scenes.For(slow) + ".new", copies = Path.GetDirectoryName(I2rJob.NewWork());
+                File.WriteAllText(slow, "a model");
+                int Copies() { return Directory.GetFiles(copies, "stand-in.rvt", SearchOption.AllDirectories).Length; }
+                var halted = new Batch(new List<BatchRow> { new BatchRow { Source = slow, Scene = Scenes.For(slow) } }, typeof(Program).Assembly.Location, "--fakerevit", false, false) { PollMilliseconds = 50 };
+                halted.Start();
+                for (int wait = 0; wait < 200 && !File.Exists(half); wait++) Thread.Sleep(50);
+                bool had = File.Exists(half) && Copies() == 1;
+                halted.StopAndWait();
+                check("a read that is stopped, or the app closed, leaves no copy and no half written shapes", had && !halted.Running && halted.Rows[0].State == RowState.Stopped && !File.Exists(half) && Copies() == 0);
                 I2rScene scene = Scenes.Find(rvt, true, out touched);
                 check("what it read comes back, with what has no shape counted apart", scene != null && !touched && scene.Parts.Count == 39 && scene.Shapeless == 1 && scene.Parts[0].Name == "One 0" && scene.Parts[0].Level == "Level 1" && scene.Revit == "2024");
                 check("and where it lies: " + string.Join(" ", scene.Origin), scene.Origin[0] == 5000000 && scene.Origin[1] == 300 && scene.Shared[3] == 1);

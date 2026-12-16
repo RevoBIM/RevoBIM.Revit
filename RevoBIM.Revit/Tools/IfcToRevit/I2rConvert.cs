@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -50,7 +50,7 @@ namespace RevoBIM.Tools.IfcToRevit
     public sealed class I2rConvert
     {
         public const string ToolName = "IFC to Revit";
-        public const string Version = "0.9.0";
+        public const string Version = "0.9.1";
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -168,9 +168,8 @@ namespace RevoBIM.Tools.IfcToRevit
             catch (Exception error) { Note("the file could not be counted: " + error.Message); }
 
             // The importer writes a log and a shared parameter file beside the IFC, so it is given a copy to do that to.
-            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevoBIM", "IfcToRevit");
-            ClearOld(root);
-            string work = Path.Combine(root, Guid.NewGuid().ToString("N").Substring(0, 8));
+            I2rJob.ClearLeft();
+            string work = I2rJob.NewWork();
             string sharedParameters = Text(() => app.SharedParametersFilename);
             Document doc = null;
             app.FailuresProcessing += OnFailures;
@@ -199,17 +198,6 @@ namespace RevoBIM.Tools.IfcToRevit
                 try { app.SharedParametersFilename = sharedParameters; }
                 catch (Exception) { }
                 try { Directory.Delete(work, true); }
-                catch (Exception) { }
-            }
-        }
-
-        /// <summary>Working folders left by a Revit that went down. One still in use is locked and stays.</summary>
-        private static void ClearOld(string root)
-        {
-            if (!Directory.Exists(root)) return;
-            foreach (string folder in Directory.GetDirectories(root))
-            {
-                try { if (Directory.GetLastWriteTimeUtc(folder) < DateTime.UtcNow.AddDays(-2)) Directory.Delete(folder, true); }
                 catch (Exception) { }
             }
         }

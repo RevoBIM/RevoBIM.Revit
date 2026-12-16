@@ -1,5 +1,6 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -65,6 +66,62 @@ namespace RevoBIM.Tools.IfcToRevit
         public static string Root()
         {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevoBIM", "IfcToRevitJobs");
+        }
+
+        private static string WorkRoot()
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevoBIM", "IfcToRevit");
+        }
+
+        /// <summary>A folder for a Revit's temporary copies, not made yet. It starts with the number of the process, so that what is left can be told from what is in use.</summary>
+        public static string NewWork()
+        {
+            return Path.Combine(WorkRoot(), Process.GetCurrentProcess().Id.ToString(Inv) + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        }
+
+        /// <summary>Deletes the copies of a Revit that has just ended. Windows can hold them for a moment longer. False when some are still there.</summary>
+        public static bool ClearWork(int process)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                string[] left = Directory.Exists(WorkRoot()) ? Directory.GetDirectories(WorkRoot(), process.ToString(Inv) + "-*") : new string[0];
+                if (left.Length == 0) return true;
+                if (attempt == 20) return false;
+                if (attempt > 0) Thread.Sleep(250);
+                foreach (string folder in left) Drop(folder);
+            }
+        }
+
+        /// <summary>Copies left by a Revit, or an app, that went down. Those with no process number are from before 0.137.1 and go after two days.</summary>
+        public static void ClearLeft()
+        {
+            try
+            {
+                if (!Directory.Exists(WorkRoot())) return;
+                foreach (string folder in Directory.GetDirectories(WorkRoot()))
+                {
+                    string[] name = Path.GetFileName(folder).Split('-');
+                    if (name.Length == 2 && int.TryParse(name[0], NumberStyles.None, Inv, out int process) ? !Runs(process) : Directory.GetLastWriteTimeUtc(folder) < DateTime.UtcNow.AddDays(-2)) Drop(folder);
+                }
+            }
+            catch (Exception) { }
+        }
+
+        private static bool Runs(int process)
+        {
+            try { using (Process.GetProcessById(process)) return true; }
+            catch (ArgumentException) { return false; }
+            catch (Exception) { return true; }
+        }
+
+        private static void Drop(string folder)
+        {
+            try
+            {
+                foreach (string file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+                Directory.Delete(folder, true);
+            }
+            catch (Exception) { }
         }
 
         public void Write()

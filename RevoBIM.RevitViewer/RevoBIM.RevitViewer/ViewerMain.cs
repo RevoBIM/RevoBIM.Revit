@@ -58,7 +58,7 @@ namespace RevoBIM.RevitViewer
                 if (models.Count > 1) Send(new { type = "places", places = models.Select(one => new { key = one.Key, at = At(one.Scene) }) });
             };
             stop.Click += (s, e) => { stopped = true; reading?.Stop(); };
-            Closed += (s, e) => { closed = stopped = true; reading?.Stop(); };
+            Closed += (s, e) => { closed = stopped = true; reading?.StopAndWait(); };
         }
 
         protected override string Models { get { Directory.CreateDirectory(Scenes.Folder); return Scenes.Folder; } }

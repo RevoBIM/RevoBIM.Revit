@@ -27,7 +27,7 @@ namespace RevoBIM.Tools.IfcToRevit
         public static I2rOutcome Run(UIApplication uiapp, string source, string scene, I2rHooks hooks)
         {
             var app = uiapp.Application;
-            string work = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevoBIM", "IfcToRevit", Guid.NewGuid().ToString("N").Substring(0, 8));
+            string work = I2rJob.NewWork();
             Document doc = null;
             EventHandler<FailuresProcessingEventArgs> quiet = (sender, args) => { try { args.GetFailuresAccessor().DeleteAllWarnings(); } catch (Exception) { } };
             app.FailuresProcessing += quiet;
