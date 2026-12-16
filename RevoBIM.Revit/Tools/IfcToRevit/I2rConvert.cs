@@ -1,0 +1,676 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Events;
+using Autodesk.Revit.DB.IFC;
+using Autodesk.Revit.UI;
+using RevoBIM.Helpers;
+
+namespace RevoBIM.Tools.IfcToRevit
+{
+    /// <summary>What one conversion came to.</summary>
+    public sealed class I2rResult
+    {
+        public string RvtPath = "";
+        public string ReportPath = "";
+        public int Elements, GenericBefore, GenericAfter, Moved, Failed, Unresolved, ValuesLost;
+    }
+
+    /// <summary>
+    /// One IFC to one RVT: Revit's own importer in its reference mode (accurate fixed shapes), then each element's category put right
+    /// by I2rRules, then saved with a report. TEST TOOL: the report is written to show whether recategorising works on imported shapes.
+    /// Nothing open in Revit is touched: the import makes a document of its own, closed again at the end.
+    /// </summary>
+    public sealed class I2rConvert
+    {
+        public const string ToolName = "IFC to Revit (test)";
+        public const string Version = "0.1.0";
+
+        private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+        private readonly UIApplication uiapp;
+        private readonly string source;
+        private readonly I2rResult result = new I2rResult();
+        private readonly StringBuilder notes = new StringBuilder();
+        private readonly Stopwatch clock = Stopwatch.StartNew();
+        private readonly Dictionary<string, int> warnings = new Dictionary<string, int>();
+
+        private I2rConvert(UIApplication uiapp, string source, string target)
+        {
+            this.uiapp = uiapp;
+            this.source = source;
+            result.RvtPath = target;
+            result.ReportPath = Path.Combine(Path.GetDirectoryName(target), Path.GetFileNameWithoutExtension(target) + "_IFC report.txt");
+        }
+
+        /// <summary>Throws with the reason when there is no RVT to show for it. The report is written either way.</summary>
+        public static I2rResult Run(UIApplication uiapp, string source, string target)
+        {
+            var run = new I2rConvert(uiapp, source, target);
+            try { run.Go(); }
+            catch (Exception error)
+            {
+                run.Note("STOPPED: " + error);
+                run.WriteReport(null);
+                throw;
+            }
+            return run.result;
+        }
+
+        private void Note(string text)
+        {
+            notes.Append(clock.Elapsed.TotalSeconds.ToString("0.0", Inv).PadLeft(7)).Append("s  ").Append(text).Append("\r\n");
+        }
+
+        private void Go()
+        {
+            var app = uiapp.Application;
+            Note(source + " (" + (new FileInfo(source).Length / 1048576.0).ToString("0.0", Inv) + " MB), schema " + Schema(source));
+            Note("IFC template: " + Text(() => app.DefaultIFCProjectTemplate) + " | category table: " + Text(() => app.ImportIFCCategoryTable));
+
+            // The importer writes a log and a shared parameter file beside the IFC, so it is given a copy to do that to.
+            string work = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevoBIM", "IfcToRevit",
+                                       Guid.NewGuid().ToString("N").Substring(0, 8));
+            string sharedParameters = Text(() => app.SharedParametersFilename);
+            Document doc = null;
+            List<Entry> entries = null;
+            app.FailuresProcessing += OnFailures;
+            try
+            {
+                Directory.CreateDirectory(work);
+                string copy = Path.Combine(work, Path.GetFileName(source));
+                File.Copy(source, copy, true);
+                File.SetAttributes(copy, FileAttributes.Normal);
+                using (new DialogGuard(uiapp, Note))
+                {
+                    doc = Open(copy);
+                    Note("imported: \"" + doc.Title + "\"");
+                    entries = Collect(doc);
+                    Decide(doc, entries);
+                    Recategorise(doc, entries);
+                    Add3DView(doc);
+                    Save(doc);
+                    WriteReport(entries);
+                }
+            }
+            finally
+            {
+                app.FailuresProcessing -= OnFailures;
+                try { if (doc != null && doc.IsValidObject) doc.Close(false); }
+                catch (Exception) { }
+                try { app.SharedParametersFilename = sharedParameters; }
+                catch (Exception) { }
+                try { Directory.Delete(work, true); }
+                catch (Exception) { }
+            }
+        }
+
+        private static string Text(Func<string> read)
+        {
+            try { return read() ?? ""; }
+            catch (Exception error) { return "(" + error.Message + ")"; }
+        }
+
+        private static string Schema(string path)
+        {
+            try
+            {
+                if (!path.EndsWith(".ifc", StringComparison.OrdinalIgnoreCase)) return "?";
+                string line = File.ReadLines(path).Take(60).FirstOrDefault(l => l.Contains("FILE_SCHEMA"));
+                return line == null ? "?" : line.Trim();
+            }
+            catch (Exception) { return "?"; }
+        }
+
+        private void OnFailures(object sender, FailuresProcessingEventArgs args)
+        {
+            try
+            {
+                FailuresAccessor accessor = args.GetFailuresAccessor();
+                foreach (FailureMessageAccessor message in accessor.GetFailureMessages())
+                {
+                    string text = message.GetSeverity() + ": " + message.GetDescriptionText();
+                    warnings.TryGetValue(text, out int count);
+                    warnings[text] = count + 1;
+                }
+                accessor.DeleteAllWarnings();
+            }
+            catch (Exception) { }
+        }
+
+        // ============================================================ import
+
+        private Document Open(string path)
+        {
+            using (var options = new IFCImportOptions())
+            {
+                options.Action = IFCImportAction.Open;
+                options.Intent = IFCImportIntent.Reference;
+                options.ForceImport = true;
+                try
+                {
+                    // Otherwise a system, an assembly or a zone gets a second copy of everything in it, as one shape.
+                    options.SetExtraOptions(new Dictionary<string, string>
+                    {
+                        ["CreateDuplicateContainerGeometry"] = "false",
+                        ["CreateDuplicateZoneGeometry"] = "false",
+                    });
+                }
+                catch (Exception error) { Note("extra import options not taken: " + error.Message); }
+                Document doc = uiapp.Application.OpenIFCDocument(path, options);
+                if (doc == null) throw new InvalidOperationException("Revit returned no model for this IFC file.");
+                return doc;
+            }
+        }
+
+        // ============================================================ reading
+
+        private sealed class Entry
+        {
+            public ElementId Id;
+            public ElementId Before;
+            public string BeforeName = "";
+            public string AfterName = "";
+            public I2rFacts Facts;
+            public I2rDecision Decision;
+            public Category Target;
+            public List<Value> Values;
+            public string Error = "";
+            public bool Moved;
+        }
+
+        private struct Value
+        {
+            public Definition Definition;
+            public ElementId Id;
+            public object Content;
+        }
+
+        private List<Entry> Collect(Document doc)
+        {
+            var entries = new List<Entry>();
+            var types = new Dictionary<ElementId, string[]>();
+            using (var collector = new FilteredElementCollector(doc).OfClass(typeof(DirectShape)))
+            {
+                foreach (Element element in collector)
+                {
+                    if (element.Category == null) continue;
+                    var facts = new I2rFacts
+                    {
+                        Class = Read(element, BuiltInParameter.IFC_EXPORT_ELEMENT_AS),
+                        Name = First(Read(element, "IfcName"), element.Name),
+                        ObjectType = Read(element, "ObjectTypeOverride"),
+                        Description = Read(element, "IfcDescription"),
+                        System = Read(element, "IfcSystem"),
+                        Layer = Read(element, "IfcPresentationLayer"),
+                        Material = Read(element, "IfcMaterial"),
+                    };
+                    ElementId typeId = element.GetTypeId();
+                    if (typeId != null && typeId != ElementId.InvalidElementId)
+                    {
+                        if (!types.TryGetValue(typeId, out string[] type))
+                        {
+                            Element found = doc.GetElement(typeId);
+                            type = found == null ? new[] { "", "" }
+                                : new[] { found.Name, Read(found, BuiltInParameter.IFC_EXPORT_ELEMENT_TYPE_AS) };
+                            types[typeId] = type;
+                        }
+                        facts.TypeName = type[0];
+                        facts.TypeClass = type[1];
+                    }
+                    entries.Add(new Entry { Id = element.Id, Before = element.Category.Id, BeforeName = element.Category.Name, Facts = facts });
+                }
+            }
+            Note(entries.Count + " imported shapes, " + types.Count + " types; IFC class read on " + entries.Count(e => e.Facts.Class.Length > 0) +
+                 ", type class on " + entries.Count(e => e.Facts.TypeClass.Length > 0) + ", system on " + entries.Count(e => e.Facts.System.Length > 0) +
+                 ", object type on " + entries.Count(e => e.Facts.ObjectType.Length > 0));
+
+            // What else came in, in case an import does not make plain shapes of everything.
+            using (var others = new FilteredElementCollector(doc).WhereElementIsNotElementType())
+            {
+                var counts = others.Where(e => !(e is DirectShape) && e.Category != null && e.Category.CategoryType == CategoryType.Model && e.Location != null)
+                                   .GroupBy(e => e.GetType().Name + " / " + e.Category.Name).OrderByDescending(g => g.Count()).Take(15).ToList();
+                if (counts.Count > 0) Note("not plain shapes: " + string.Join(", ", counts.Select(g => g.Key + " x" + g.Count())));
+            }
+            return entries;
+        }
+
+        private static string First(string one, string two) { return one.Length > 0 ? one : two ?? ""; }
+
+        private static string Read(Element element, BuiltInParameter id)
+        {
+            Parameter parameter = element.get_Parameter(id);
+            return parameter == null || parameter.StorageType != StorageType.String ? "" : (parameter.AsString() ?? "").Trim();
+        }
+
+        private static string Read(Element element, string name)
+        {
+            Parameter parameter = element.LookupParameter(name);
+            return parameter == null || parameter.StorageType != StorageType.String ? "" : (parameter.AsString() ?? "").Trim();
+        }
+
+        // ============================================================ deciding
+
+        private void Decide(Document doc, List<Entry> entries)
+        {
+            I2rRules rules = I2rRules.Load();
+            Note("your rules: " + rules.MineCount + " from " + I2rRules.UserFile());
+            foreach (string problem in rules.Problems) Note("YOUR RULE NOT READ: " + problem);
+
+            ElementId generic = new ElementId(BuiltInCategory.OST_GenericModel);
+            var targets = new Dictionary<string, Category>(StringComparer.OrdinalIgnoreCase);
+            foreach (Entry entry in entries)
+            {
+                bool isGeneric = entry.Before == generic;
+                if (isGeneric) result.GenericBefore++;
+                entry.Decision = rules.Decide(entry.Facts, isGeneric);
+                string name = entry.Decision.Target;
+                if (name.Length == 0) continue;
+                if (!targets.TryGetValue(name, out Category category))
+                {
+                    category = FindCategory(doc, name);
+                    if (category == null) Note("CATEGORY NOT USABLE: \"" + name + "\" is not in this model, or cannot hold an imported shape");
+                    targets[name] = category;
+                }
+                if (category == null) entry.Error = "category " + name + " cannot be used";
+                else if (category.Id != entry.Before) entry.Target = category;
+            }
+            result.Elements = entries.Count;
+            result.Unresolved = entries.Count(e => e.Decision.Unresolved);
+            Note("to move: " + entries.Count(e => e.Target != null) + ", no rule for: " + result.Unresolved);
+        }
+
+        private static Category FindCategory(Document doc, string name)
+        {
+            Category category = null;
+            try
+            {
+                if (name.StartsWith("OST_", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (Enum.TryParse(name, true, out BuiltInCategory id)) category = Category.GetCategory(doc, id);
+                }
+                else
+                {
+                    foreach (Category one in doc.Settings.Categories)
+                        if (string.Equals(one.Name, name, StringComparison.OrdinalIgnoreCase)) { category = one; break; }
+                }
+                return category != null && DirectShape.IsValidCategoryId(category.Id, doc) ? category : null;
+            }
+            catch (Exception) { return null; }
+        }
+
+        // ============================================================ moving
+
+        private void Recategorise(Document doc, List<Entry> entries)
+        {
+            List<Entry> moving = entries.Where(e => e.Target != null).ToList();
+            if (moving.Count == 0) return;
+            foreach (Entry entry in moving) entry.Values = Values(doc.GetElement(entry.Id));
+            Note("values noted on the elements to move: " + moving.Sum(e => e.Values.Count));
+
+            BindParameters(doc, moving);
+            MethodInfo update = UpdateMethod();
+
+            using (var transaction = new Transaction(doc, "RevoBIM: IFC categories"))
+            {
+                transaction.Start();
+                int refused = 0;
+                if (update != null)
+                {
+                    foreach (Entry entry in moving)
+                    {
+                        try { update.Invoke(null, new object[] { doc.GetElement(entry.Id), entry.Target.Id }); }
+                        catch (Exception error)
+                        {
+                            refused++;
+                            entry.Error = (error.InnerException ?? error).Message;
+                        }
+                    }
+                    doc.Regenerate();
+                }
+                foreach (Entry entry in moving) entry.Moved = InTarget(doc, entry);
+                int direct = moving.Count(e => e.Moved);
+                Note("changed in place: " + direct + " of " + moving.Count + ", refused: " + refused);
+
+                // No such function (Revit 2023), or it did not take: the same shape made again in the right category.
+                int remade = 0;
+                foreach (Entry entry in moving.Where(e => !e.Moved))
+                {
+                    try
+                    {
+                        Remake(doc, entry);
+                        entry.Error = "";
+                        remade++;
+                    }
+                    catch (Exception error) { entry.Error = (entry.Error.Length > 0 ? entry.Error + " / " : "") + "remake: " + error.Message; }
+                }
+                if (remade > 0)
+                {
+                    doc.Regenerate();
+                    foreach (Entry entry in moving.Where(e => !e.Moved)) entry.Moved = InTarget(doc, entry);
+                }
+                Note("made again in the new category: " + remade);
+
+                int restored = 0;
+                foreach (Entry entry in moving.Where(e => e.Moved)) restored += Restore(doc.GetElement(entry.Id), entry);
+                Note("values put back: " + restored + ", lost: " + result.ValuesLost);
+
+                if (transaction.Commit() != TransactionStatus.Committed)
+                {
+                    foreach (Entry entry in moving)
+                    {
+                        entry.Moved = false;
+                        entry.Error = "Revit undid the change";
+                    }
+                    Note("THE CATEGORY CHANGES WERE ROLLED BACK BY REVIT");
+                }
+            }
+            result.Moved = moving.Count(e => e.Moved);
+            result.Failed = moving.Count - result.Moved;
+
+            // A type keeps the category it was made in, which is worth knowing before schedules by type are relied on.
+            int mismatch = 0;
+            foreach (Entry entry in moving.Where(e => e.Moved))
+            {
+                Element type = doc.GetElement(doc.GetElement(entry.Id).GetTypeId());
+                if (type != null && type.Category != null && type.Category.Id != entry.Target.Id) mismatch++;
+            }
+            Note("moved elements whose type is still in another category: " + mismatch);
+        }
+
+        private static bool InTarget(Document doc, Entry entry)
+        {
+            Element element = doc.GetElement(entry.Id);
+            return element != null && element.Category != null && element.Category.Id == entry.Target.Id;
+        }
+
+        /// <summary>ImporterIFCUtils.UpdateDirectShapeCategory(DirectShape, ElementId), Revit 2024 on. Looked up, so Revit 2023 runs without it.</summary>
+        private MethodInfo UpdateMethod()
+        {
+            try
+            {
+                Assembly library = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "RevitAPIIFC") ??
+                    Assembly.LoadFrom(Path.Combine(Path.GetDirectoryName(typeof(Document).Assembly.Location), "RevitAPIIFC.dll"));
+                Type utils = library.GetType("Autodesk.Revit.DB.IFC.ImporterIFCUtils");
+                MethodInfo method = utils == null ? null : utils.GetMethods(BindingFlags.Public | BindingFlags.Static).FirstOrDefault(m =>
+                {
+                    ParameterInfo[] p = m.GetParameters();
+                    return m.Name == "UpdateDirectShapeCategory" && p.Length == 2 &&
+                           p[0].ParameterType.IsAssignableFrom(typeof(DirectShape)) && p[1].ParameterType == typeof(ElementId);
+                });
+                Note("recategorise function: " + (method == null ? "not in this Revit" : method.ToString()));
+                return method;
+            }
+            catch (Exception error)
+            {
+                Note("recategorise function could not be reached: " + error.Message);
+                return null;
+            }
+        }
+
+        private static void Remake(Document doc, Entry entry)
+        {
+            var old = (DirectShape)doc.GetElement(entry.Id);
+            var shape = new List<GeometryObject>();
+            Flatten(old.get_Geometry(new Options { DetailLevel = ViewDetailLevel.Fine }), shape);
+            if (shape.Count == 0) throw new InvalidOperationException("it has no geometry to copy");
+            DirectShape made = DirectShape.CreateElement(doc, entry.Target.Id);
+            try
+            {
+                made.ApplicationId = old.ApplicationId;
+                made.ApplicationDataId = old.ApplicationDataId;
+                made.SetShape(shape);
+                try { made.Name = old.Name; }
+                catch (Exception) { }
+                doc.Delete(old.Id);
+                entry.Id = made.Id;
+            }
+            catch (Exception)
+            {
+                doc.Delete(made.Id);
+                throw;
+            }
+        }
+
+        private static void Flatten(GeometryElement geometry, List<GeometryObject> into)
+        {
+            if (geometry == null) return;
+            foreach (GeometryObject one in geometry)
+            {
+                if (one is GeometryInstance instance) Flatten(instance.GetInstanceGeometry(), into);
+                else if (one is Solid solid) { if (solid.Faces.Size > 0) into.Add(solid); }
+                else if (one is Mesh || one is Curve) into.Add(one);
+            }
+        }
+
+        // ============================================================ parameter values
+
+        private static List<Value> Values(Element element)
+        {
+            var values = new List<Value>();
+            foreach (Parameter parameter in element.Parameters)
+            {
+                if (parameter.IsReadOnly || !parameter.HasValue) continue;
+                object content = Content(parameter);
+                if (content == null || (content as string) == "") continue;
+                values.Add(new Value { Definition = parameter.Definition, Id = parameter.Id, Content = content });
+            }
+            return values;
+        }
+
+        private static object Content(Parameter parameter)
+        {
+            switch (parameter.StorageType)
+            {
+                case StorageType.String: return parameter.AsString();
+                case StorageType.Integer: return parameter.AsInteger();
+                case StorageType.Double: return parameter.AsDouble();
+                default: return null;
+            }
+        }
+
+        /// <summary>The importer gives a parameter only to the categories it met, so the new ones are added or the IFC data would go.</summary>
+        private void BindParameters(Document doc, List<Entry> moving)
+        {
+            var needed = new Dictionary<ElementId, Dictionary<ElementId, Category>>();
+            foreach (Entry entry in moving)
+                foreach (Value value in entry.Values)
+                {
+                    if (value.Id.Value < 0) continue; // Revit's own
+                    if (!needed.TryGetValue(value.Id, out var categories)) needed[value.Id] = categories = new Dictionary<ElementId, Category>();
+                    categories[entry.Target.Id] = entry.Target;
+                }
+
+            var found = new List<KeyValuePair<InternalDefinition, ElementBinding>>();
+            DefinitionBindingMapIterator iterator = doc.ParameterBindings.ForwardIterator();
+            while (iterator.MoveNext())
+            {
+                if (iterator.Key is InternalDefinition definition && needed.ContainsKey(definition.Id) && iterator.Current is InstanceBinding binding)
+                    found.Add(new KeyValuePair<InternalDefinition, ElementBinding>(definition, binding));
+            }
+
+            int widened = 0, failed = 0;
+            using (var transaction = new Transaction(doc, "RevoBIM: IFC parameters on the new categories"))
+            {
+                transaction.Start();
+                foreach (var pair in found)
+                {
+                    bool changed = false;
+                    foreach (Category category in needed[pair.Key.Id].Values)
+                        if (category.AllowsBoundParameters && !pair.Value.Categories.Contains(category)) changed |= pair.Value.Categories.Insert(category);
+                    if (!changed) continue;
+                    try
+                    {
+#if REVIT2023
+                        bool ok = doc.ParameterBindings.ReInsert(pair.Key, pair.Value, pair.Key.ParameterGroup);
+#else
+                        bool ok = doc.ParameterBindings.ReInsert(pair.Key, pair.Value, pair.Key.GetGroupTypeId());
+#endif
+                        if (ok) widened++; else failed++;
+                    }
+                    catch (Exception) { failed++; }
+                }
+                transaction.Commit();
+            }
+            Note("parameters in use: " + needed.Count + ", given to the new categories: " + widened + ", could not be: " + failed);
+        }
+
+        private int Restore(Element element, Entry entry)
+        {
+            int restored = 0;
+            foreach (Value value in entry.Values)
+            {
+                Parameter parameter = null;
+                try { parameter = element.get_Parameter(value.Definition); }
+                catch (Exception) { }
+                if (parameter == null) { result.ValuesLost++; continue; }
+                if (parameter.HasValue && Equals(Content(parameter), value.Content)) continue;
+                bool ok = false;
+                try
+                {
+                    if (!parameter.IsReadOnly)
+                    {
+                        if (value.Content is string text) ok = parameter.Set(text);
+                        else if (value.Content is int whole) ok = parameter.Set(whole);
+                        else if (value.Content is double number) ok = parameter.Set(number);
+                    }
+                }
+                catch (Exception) { }
+                if (ok) restored++; else result.ValuesLost++;
+            }
+            return restored;
+        }
+
+        // ============================================================ finishing
+
+        private void Add3DView(Document doc)
+        {
+            try
+            {
+                if (new FilteredElementCollector(doc).OfClass(typeof(View3D)).Cast<View3D>().Any(v => !v.IsTemplate)) return;
+                ViewFamilyType type = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>()
+                    .FirstOrDefault(t => t.ViewFamily == ViewFamily.ThreeDimensional);
+                if (type == null) return;
+                using (var transaction = new Transaction(doc, "RevoBIM: 3D view"))
+                {
+                    transaction.Start();
+                    View3D.CreateIsometric(doc, type.Id);
+                    transaction.Commit();
+                }
+            }
+            catch (Exception error) { Note("no 3D view could be added: " + error.Message); }
+        }
+
+        private void Save(Document doc)
+        {
+            var options = new SaveAsOptions { OverwriteExistingFile = true, MaximumBackups = 1, Compact = true };
+            DateTime started = DateTime.UtcNow.AddSeconds(-5);
+            doc.SaveAs(result.RvtPath, options);
+            // Revit can answer its own "could not save" question without throwing.
+            var file = new FileInfo(result.RvtPath);
+            if (!file.Exists || file.LastWriteTimeUtc < started) throw new IOException("Revit did not write " + result.RvtPath);
+            Note("saved: " + result.RvtPath + " (" + (file.Length / 1048576.0).ToString("0.0", Inv) + " MB)");
+            ElementId generic = new ElementId(BuiltInCategory.OST_GenericModel);
+            result.GenericAfter = new FilteredElementCollector(doc).OfClass(typeof(DirectShape)).Count(e => e.Category != null && e.Category.Id == generic);
+        }
+
+        // ============================================================ the report
+
+        private void WriteReport(List<Entry> entries)
+        {
+            var text = new StringBuilder();
+            text.AppendLine(ToolName + " " + Version + " | Revit " + uiapp.Application.VersionNumber + " build " + uiapp.Application.VersionBuild);
+            text.AppendLine(RevoBuild.Info());
+            text.AppendLine(DateTime.Now.ToString("yyyy-MM-dd HH:mm", Inv));
+            if (entries != null)
+            {
+                foreach (Entry entry in entries) entry.AfterName = entry.Moved ? entry.Target.Name : entry.BeforeName;
+
+                text.AppendLine().AppendLine("SUMMARY");
+                text.AppendLine("  Imported elements            " + result.Elements);
+                text.AppendLine("  Generic Models before        " + result.GenericBefore);
+                text.AppendLine("  Generic Models after         " + result.GenericAfter);
+                text.AppendLine("  Moved to another category    " + result.Moved);
+                text.AppendLine("  Could not be moved           " + result.Failed);
+                text.AppendLine("  Still generic, no rule       " + result.Unresolved);
+                text.AppendLine("  Parameter values lost        " + result.ValuesLost);
+
+                text.AppendLine().AppendLine("CATEGORIES (before -> after)");
+                foreach (string name in entries.SelectMany(e => new[] { e.BeforeName, e.AfterName }).Distinct().OrderBy(n => n))
+                    text.AppendLine("  " + name.PadRight(32) + entries.Count(e => e.BeforeName == name).ToString(Inv).PadLeft(8) + " -> " +
+                                    entries.Count(e => e.AfterName == name).ToString(Inv).PadLeft(8));
+
+                text.AppendLine().AppendLine("WHAT MOVED, AND WHY");
+                foreach (var group in entries.Where(e => e.Moved).GroupBy(e => e.Target.Name + "  <-  " + e.Decision.Why).OrderByDescending(g => g.Count()))
+                    text.AppendLine("  " + group.Count().ToString(Inv).PadLeft(6) + "  " + group.Key + "   e.g. " + Label(group.First()));
+
+                text.AppendLine().AppendLine("STILL GENERIC, NO RULE (write a rule for these in " + I2rRules.UserFile() + ")");
+                Groups(text, entries.Where(e => e.Decision.Unresolved && !e.Moved), e => e.Decision.Why);
+
+                text.AppendLine().AppendLine("LEFT IN GENERIC MODELS ON PURPOSE");
+                Groups(text, entries.Where(e => e.BeforeName == e.AfterName && e.Decision.Target.Length == 0 && !e.Decision.Unresolved &&
+                                                e.Decision.Why != "Revit's own mapping"), e => e.Decision.Why);
+
+                text.AppendLine().AppendLine("COULD NOT BE MOVED");
+                foreach (var group in entries.Where(e => e.Error.Length > 0 && !e.Moved).GroupBy(e => e.Error).OrderByDescending(g => g.Count()).Take(30))
+                    text.AppendLine("  " + group.Count().ToString(Inv).PadLeft(6) + "  " + group.Key + "   e.g. " + Label(group.First()));
+            }
+
+            text.AppendLine().AppendLine("LOG").Append(notes);
+            if (warnings.Count > 0)
+            {
+                text.AppendLine().AppendLine("REVIT'S WARNINGS");
+                foreach (var pair in warnings.OrderByDescending(p => p.Value).Take(30)) text.AppendLine("  " + pair.Value.ToString(Inv).PadLeft(6) + "  " + pair.Key);
+            }
+            if (entries != null)
+            {
+                // Every value on a few elements, for seeing what a rule could go by.
+                text.AppendLine().AppendLine("SAMPLES");
+                foreach (Entry entry in entries.Where(e => e.Values != null && e.Moved).Take(2).Concat(entries.Where(e => e.Decision.Unresolved).Take(3)))
+                {
+                    text.AppendLine("  " + Label(entry) + "  [" + entry.BeforeName + " -> " + entry.AfterName + "]  class " + entry.Facts.Class +
+                                    ", type " + entry.Facts.TypeName + " (" + entry.Facts.TypeClass + "), object type " + entry.Facts.ObjectType +
+                                    ", system " + entry.Facts.System + ", layer " + entry.Facts.Layer + ", material " + entry.Facts.Material);
+                    if (entry.Values != null)
+                        foreach (Value value in entry.Values.Take(60))
+                            text.AppendLine("      " + value.Definition.Name + " = " + Convert.ToString(value.Content, Inv));
+                }
+            }
+            try { File.WriteAllText(result.ReportPath, text.ToString(), new UTF8Encoding(true)); }
+            catch (Exception)
+            {
+                result.ReportPath = Path.Combine(RevoBuild.DataDir(), "ifc_to_revit_report.txt");
+                try
+                {
+                    Directory.CreateDirectory(RevoBuild.DataDir());
+                    File.WriteAllText(result.ReportPath, text.ToString(), new UTF8Encoding(true));
+                }
+                catch (Exception) { result.ReportPath = ""; }
+            }
+        }
+
+        private static void Groups(StringBuilder text, IEnumerable<Entry> entries, Func<Entry, string> why)
+        {
+            var groups = entries.GroupBy(e => (e.Facts.Class.Length > 0 ? e.Facts.Class : "(no class)") + " | " + Stem(e.Facts.Name) +
+                                              (e.Facts.System.Length > 0 ? " | system " + e.Facts.System : "") + "   - " + why(e))
+                                .OrderByDescending(g => g.Count()).ToList();
+            foreach (var group in groups.Take(80)) text.AppendLine("  " + group.Count().ToString(Inv).PadLeft(6) + "  " + group.Key);
+            if (groups.Count > 80) text.AppendLine("  and " + (groups.Count - 80) + " more kinds");
+        }
+
+        /// <summary>A name without the element number Revit's exporter puts on the end, so the same thing groups together.</summary>
+        private static string Stem(string name)
+        {
+            int colon = name.LastIndexOf(':');
+            return colon > 0 && name.Substring(colon + 1).Trim().All(char.IsDigit) ? name.Substring(0, colon) : name;
+        }
+
+        private static string Label(Entry entry) { return "\"" + entry.Facts.Name + "\" (id " + entry.Id.Value.ToString(Inv) + ")"; }
+    }
+}
