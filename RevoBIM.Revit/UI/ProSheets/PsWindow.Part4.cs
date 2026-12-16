@@ -406,6 +406,7 @@ namespace RevoBIM.UI.ProSheets
                     ("IfcImportSettingsButton", ImportIfcSettings),
                     ("IfcExportSettingsButton", ExportIfcSettings),
                     ("IfcSaveProjectButton", SaveIfcToProject),
+                    ("IfcRulesButton", EditIfcRules),
                     ("BackButton", GoBack),
                     ("NextButton", GoNext),
                     ("ExportButton", StartExport),

@@ -57,6 +57,7 @@ namespace RevoBIM.Tools.IfcExport
 
         // Ours, beside Autodesk's: their dialog skips a name it does not know.
         private const string ClassesName = "RevoBIMCorrectClasses";
+        private const string FamilyRulesName = "RevoBIMFamilyRules";
 
         // About the setup or the session, not about the export.
         private static readonly HashSet<string> NotOptions = new HashSet<string>(StringComparer.Ordinal)
@@ -66,7 +67,7 @@ namespace RevoBIM.Tools.IfcExport
             Flags.Select(f => f.Name).Concat(Texts.Select(t => t.Name)).Concat(NotOptions).Concat(new[]
             {
                 "IFCVersion", "IFCFileType", "ActivePhaseId", "SpaceBoundaries", "ExportLinkedFiles", "TessellationLevelOfDetail",
-                "SitePlacement", ClassesName,
+                "SitePlacement", ClassesName, FamilyRulesName,
             }), StringComparer.Ordinal);
 
         // The older storage formats used a few other names.
@@ -157,6 +158,7 @@ namespace RevoBIM.Tools.IfcExport
             foreach (var item in Texts) values[item.Key] = text(item.Name);
             bool correct;
             values["ifc.mep_classes"] = !bool.TryParse(text(ClassesName), out correct) || correct ? "1" : "0";
+            values[IfcFamilyRules.Key] = text(FamilyRulesName);
 
             values["ifc.version"] = VersionKey(text("IFCVersion"));
             int number;
@@ -240,6 +242,7 @@ namespace RevoBIM.Tools.IfcExport
             if (!(separate && (before == "2" || before == "3")))
                 set("ExportLinkedFiles", linkedIsNumber ? (separate ? "1" : "0") : yes(separate));
             set(ClassesName, yes(PsConfig.GetBool(values, "ifc.mep_classes", true)));
+            set(FamilyRulesName, IfcJson.Quote(PsConfig.GetText(values, IfcFamilyRules.Key, "")));
             set("IsBuiltIn", "false");
             set("IsInSession", "false");
             return output;

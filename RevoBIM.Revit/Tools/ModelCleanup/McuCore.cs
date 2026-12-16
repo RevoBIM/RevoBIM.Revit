@@ -56,7 +56,7 @@ namespace RevoBIM.Tools.ModelCleanup
     /// </summary>
     public static class McuCore
     {
-        public const string Version = "2.1.0";
+        public const string Version = "2.2.0";
         public const string ToolName = "Model Cleanup";
         public const int SettingsVersion = 2;
         public static readonly CultureInfo Inv = CultureInfo.InvariantCulture;

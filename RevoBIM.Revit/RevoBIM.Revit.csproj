@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.123.0</Version>
+    <Version>0.124.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -391,6 +391,11 @@
     <Page Remove="UI\RayCast\Layouts\**" />
     <None Remove="UI\RayCast\Layouts\**" />
     <EmbeddedResource Include="UI\RayCast\Layouts\*.xaml" LogicalName="RevoBIM.UI.RayCast.Layouts.%(Filename)%(Extension)" />
+    <!-- IFC family rules editor, opened from Pro Sheets and Model Cleanup. It uses Transfer Single's Theme.xaml.
+         Embedded as RevoBIM.UI.IfcExport.Layouts.<file>. -->
+    <Page Remove="UI\IfcExport\Layouts\**" />
+    <None Remove="UI\IfcExport\Layouts\**" />
+    <EmbeddedResource Include="UI\IfcExport\Layouts\*.xaml" LogicalName="RevoBIM.UI.IfcExport.Layouts.%(Filename)%(Extension)" />
     <!-- Click to RVT Element: the pyRevit layouts verbatim (window, settings dialog, theme), loaded at runtime by
        UI\ClickToRvt\C2rWindow.cs. Embedded as RevoBIM.UI.ClickToRvt.Layouts.<file>. -->
     <Page Remove="UI\ClickToRvt\Layouts\**" />

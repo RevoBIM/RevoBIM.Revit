@@ -619,6 +619,7 @@ namespace RevoBIM.Tools.ProSheets
                 Debug(string.Format(Inv, "IFC: version {0}, correct MEP classes {1}, project mapping \"{2}\"",
                                     version, correct ? "on" : "off", mapping));
                 var classes = new IfcClasses.Session(doc, Debug);
+                var families = new IfcFamilyRules.Session(doc, Debug);
                 try
                 {
                     using (var transaction = new Transaction(doc, "RevoBIM IFC export"))
@@ -633,12 +634,20 @@ namespace RevoBIM.Tools.ProSheets
                                 Flag(profile, "ifc.material_psets", false), Flag(profile, "ifc.schedule_psets", false),
                                 Flag(profile, "ifc.base_quantities", false),
                             });
+                            if (correct)
+                                families.Apply(Flag(profile, "ifc.visible_only", true) ? job.ElementId : null,
+                                               Text(profile, IfcFamilyRules.Key, ""), IfcClasses.IsIfc4(version));
                             doc.Export(folder, baseName, options);
                         }
                         finally
                         {
+                            families.Restore();
                             classes.Restore();
-                            transaction.Commit();
+                            // As Revit's own IFC export does: nothing is kept unless the GUIDs are to be stored on the elements.
+                            if (Flag(profile, "ifc.store_guid", false))
+                                transaction.Commit();
+                            else if (transaction.GetStatus() == TransactionStatus.Started)
+                                transaction.RollBack();
                         }
                     }
                 }
@@ -657,6 +666,8 @@ namespace RevoBIM.Tools.ProSheets
                                        landed ? "" : "Revit reported no error but no file appeared"));
                 if (classes.Problem.Length > 0)
                     log.Add("The MEP classes could not be corrected, so Revit's own were used: " + classes.Problem);
+                if (families.Problem.Length > 0)
+                    log.Add(families.Problem);
                 IfcClasses.Tally tally = landed ? IfcClasses.Count(target) : null;
                 if (tally != null)
                 {
@@ -665,7 +676,7 @@ namespace RevoBIM.Tools.ProSheets
                     {
                         Debug("IFC: with no class (IfcBuildingElementProxy): " + tally.ProxyText(200));
                         log.Add(string.Format(Inv, "{0}: {1} of {2} elements have no IFC class of their own. Most: {3}. " +
-                                                   "Set \"Export to IFC As\" on those types to give them one.",
+                                                   "Add a family rule for them on the IFC page to give them one.",
                                               Basename(target), tally.ProxyCount, tally.Total, tally.ProxyText(5)));
                     }
                 }

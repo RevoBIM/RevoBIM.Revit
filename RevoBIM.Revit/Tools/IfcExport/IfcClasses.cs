@@ -392,7 +392,8 @@ namespace RevoBIM.Tools.IfcExport
             int count;
             tally.Classes.TryGetValue(name, out count);
             tally.Classes[name] = count + 1;
-            if (name != "IFCBUILDINGELEMENTPROXY") return;
+            // a builder's work opening is meant to be a proxy: IFC has no closer class for it
+            if (name != "IFCBUILDINGELEMENTPROXY" || line.Contains(".PROVISIONFORVOID.")) return;
             string label = ElementName(line, open + 25);
             tally.Proxies.TryGetValue(label, out count);
             tally.Proxies[label] = count + 1;

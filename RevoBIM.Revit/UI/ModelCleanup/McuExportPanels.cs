@@ -252,6 +252,7 @@ namespace RevoBIM.UI.ModelCleanup
             Picks("IfcDetailCombo", "ifc.detail", PsExport.IfcDetailLevels.Select(v => v.Key).ToList());
             find.Combo("IfcSetupCombo").SelectionChanged += McuUi.SafeSelection(window, (s, a) => OnSetup(), owner.Theme, "IFC setup");
             find.Button("IfcSaveProjectButton").Click += McuUi.Safe(window, (s, a) => OnSaveToProject(), owner.Theme, "IFC save to project");
+            find.Button("IfcRulesButton").Click += McuUi.Safe(window, (s, a) => OnRules(), owner.Theme, "IFC family rules");
             find.Check("ExportIfcCheck").Click += McuUi.Safe(window, (s, a) => UpdateEnabled(), owner.Theme, "IFC enable");
             list = new McuExportViews(owner, "Ifc",
                 (views, primary, stem) => McuNwc.Summary(views, primary, stem, "IFC", PsExport.IfcExtension(settings)));
@@ -352,6 +353,21 @@ namespace RevoBIM.UI.ModelCleanup
             FillSetups();
             ShowSettings();
             list.UpdateSummary();
+        }
+
+        private void OnRules()
+        {
+            List<string> names = null;
+            // The window is modal inside a job, so the model can be read here.
+            try { names = IfcFamilyRules.NamesInUse(doc); }
+            catch (Exception error) { Log("IFC family rules: the names could not be read - " + FormatException(error)); }
+            string before = settings.Get(IfcFamilyRules.Key);
+            string edited = IfcExport.IfcRulesWindow.Edit(owner.Window, before, names, owner.Theme.Resolved, "Model Cleanup",
+                                                          "RevoBIM.Resources.ModelCleanup.icon.png", McuCore.Version, Log);
+            if (edited == null || edited == before) return;
+            Edit(IfcFamilyRules.Key, edited);
+            Edit("ifc.mep_classes", "1");
+            ShowSettings();
         }
 
         private void OnSaveToProject()

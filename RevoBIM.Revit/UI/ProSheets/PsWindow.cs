@@ -367,6 +367,9 @@ namespace RevoBIM.UI.ProSheets
             public Dictionary<string, string> IfcPhases = new Dictionary<string, string>(StringComparer.Ordinal);
             /// <summary>What the chosen project setup holds that this page has no control for (IfcSetups.ExtraKey).</summary>
             public string IfcExtra = "";
+
+            /// <summary>The family rules of these settings, as stored (IfcFamilyRules.Key).</summary>
+            public string IfcFamilyRules = "";
             public List<string> PrinterList = new List<string>();
             public string PreferredPrinter = "";
             public bool NativePdf;
@@ -572,7 +575,7 @@ namespace RevoBIM.UI.ProSheets
                 "NwcLightsCheck", "NwcFacetingBox", "NwcCustomNameButton",
                 "NwcAvailableNote",
                 // IFC
-                "IfcSetupCombo", "IfcClassesCheck", "IfcSaveProjectButton", "IfcVersionCombo", "IfcFileTypeCombo",
+                "IfcSetupCombo", "IfcClassesCheck", "IfcSaveProjectButton", "IfcRulesButton", "IfcVersionCombo", "IfcFileTypeCombo",
                 "IfcPhaseCombo", "IfcSpaceBoundCombo", "IfcOriginCombo",
                 "IfcSplitCheck", "IfcSteelCheck", "IfcHeaderButton",
                 "IfcAddressButton", "IfcLinkedCombo", "Ifc2dCheck",

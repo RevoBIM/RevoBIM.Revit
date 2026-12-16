@@ -490,6 +490,8 @@
                                                     <TextBlock Text="Detail" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
                                                     <ComboBox x:Name="IfcDetailCombo" Grid.Column="1" ToolTip="How finely curved geometry is drawn. Higher makes larger files."/>
                                                 </Grid>
+                                                <Button x:Name="IfcRulesButton" Style="{DynamicResource BaseButton}" Content="Family rules..." Margin="78,6,0,2"
+                                                        ToolTip="Choose the IFC class by family name, such as attenuator, fan coil or fire damper. Used when Correct MEP classes is ticked."/>
                                                 <StackPanel x:Name="IfcOptionsPanel" Margin="0,4,0,0"/>
                                                 <TextBlock Style="{DynamicResource Muted}" Margin="0,8,0,0" TextWrapping="Wrap"
                                                            Text="The other values come with the setup. Edit them on the IFC page of Pro Sheets."/>

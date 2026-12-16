@@ -346,6 +346,7 @@ namespace RevoBIM.UI.ProSheets
             {
                 WriteFields(values, IfcFields);
                 IfcExtra = PsConfig.GetText(values, Tools.IfcExport.IfcSetups.ExtraKey, "");
+                IfcFamilyRules = PsConfig.GetText(values, Tools.IfcExport.IfcFamilyRules.Key, "");
                 if (values.ContainsKey("ifc.phase"))
                 {
                     string phase = PsConfig.GetText(values, "ifc.phase", "");
@@ -364,6 +365,7 @@ namespace RevoBIM.UI.ProSheets
                 profile["ifc.phase"] = phase == IfcDefaultPhase ? "" : phase;
                 profile["ifc.phase_id"] = IfcPhases.TryGetValue(phase ?? "", out string phaseId) ? phaseId : "";
                 profile[Tools.IfcExport.IfcSetups.ExtraKey] = IfcExtra;
+                profile[Tools.IfcExport.IfcFamilyRules.Key] = IfcFamilyRules;
                 return profile;
             }
 
@@ -812,6 +814,40 @@ namespace RevoBIM.UI.ProSheets
                 {
                     Say("That IFC setup could not be written.");
                 }
+            }
+
+            /// <summary>The family rules of these settings. The names in the model are read first, on Revit's thread, to show what each rule finds.</summary>
+            public void EditIfcRules(object sender = null, RoutedEventArgs args = null)
+            {
+                void Open(List<string> names)
+                {
+                    string edited = IfcExport.IfcRulesWindow.Edit(Window, IfcFamilyRules, names, ThemeName,
+                                                                  "Pro Sheets Exporter", "RevoBIM.Resources.ProSheetsExporter.icon.png",
+                                                                  PsVersion.Version, PsExport.Debug);
+                    if (edited == null || edited == IfcFamilyRules)
+                        return;
+                    IfcFamilyRules = edited;
+                    if (C("IfcClassesCheck") is ToggleButton classes)
+                        classes.IsChecked = true;
+                    Say("Family rules set. Save the setup to keep them for next time.");
+                }
+
+                void Job(UIApplication uiapp)
+                {
+                    List<string> names = null;
+                    try
+                    {
+                        names = Tools.IfcExport.IfcFamilyRules.NamesInUse(Doc);
+                    }
+                    catch (Exception error)
+                    {
+                        PsExport.Debug("IFC family rules: the names could not be read - " + error);
+                    }
+                    OnUi(() => Open(names));
+                }
+
+                if (Queue(Job))
+                    Say("Reading the family names in the model...");
             }
 
             /// <summary>Keep the page's settings in the model, where Revit's own IFC dialog and everybody on the project see them.</summary>

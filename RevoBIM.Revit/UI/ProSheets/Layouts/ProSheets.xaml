@@ -1454,6 +1454,9 @@
                             <CheckBox x:Name="IfcClassesCheck" Margin="0,11,0,0"
                                       Content="Correct MEP classes"
                                       ToolTip="Gives a proper IFC class to services categories that Revit exports as general proxies: mechanical and electrical equipment, sockets, light switches, duct accessories, data and security devices, fabrication parts. Categories you have mapped yourself, and Export to IFC As on a type, are respected. The model is not changed."/>
+                            <Button x:Name="IfcRulesButton" Content="Family Rules..."
+                                    HorizontalAlignment="Stretch" Margin="0,9,0,0"
+                                    ToolTip="Choose the IFC class by family name, such as attenuator, fan coil or fire damper. Used when Correct MEP classes is ticked."/>
                             <CheckBox x:Name="IfcBackgroundCheck" Margin="0,11,0,0"
                                       Content="Export in the background (trial)"
                                       ToolTip="A second Revit exports a copy of the model, so this one stays free to work in. The copy is the model as last saved. It needs enough memory to have the model open twice."/>
