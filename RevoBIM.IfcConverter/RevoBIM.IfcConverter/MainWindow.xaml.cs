@@ -36,6 +36,10 @@ namespace RevoBIM.IfcConverter
                     : Classes == null && Row.State == RowState.Waiting ? ", counting the elements" : "");
             }
         }
+        /// <summary>Its number in the queue, or nothing.</summary>
+        public string Place { get; internal set; } = "";
+        internal bool Removable = true;
+        public Visibility RemoveShown { get { return Removable ? Visibility.Visible : Visibility.Hidden; } }
         public string State { get { return Row.State.ToString(); } }
         public double Progress { get { return Row.Progress; } }
         public string Percent { get { return Row.State == RowState.Waiting ? "" : Math.Floor(Row.Progress * 100).ToString("0") + "%"; } }
@@ -97,7 +101,7 @@ namespace RevoBIM.IfcConverter
                                     revits.FirstOrDefault(r => r.Problem.Length == 0) ?? revits.FirstOrDefault();
 
             AddButton.Click += (s, e) => Add();
-            RemoveButton.Click += (s, e) => { foreach (RowView row in List.SelectedItems.Cast<RowView>().ToList()) rows.Remove(row); Update(); };
+            ArmOrder();
             ClearButton.Click += (s, e) => { rows.Clear(); Update(); };
             CategoriesButton.Click += (s, e) => Categories();
             FolderButton.Click += (s, e) => ChooseFolder();
@@ -120,10 +124,10 @@ namespace RevoBIM.IfcConverter
             };
             DragOver += (s, e) =>
             {
-                e.Effects = !Busy && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+                e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
                 e.Handled = true;
             };
-            Drop += (s, e) => { if (!Busy && e.Data.GetData(DataFormats.FileDrop) is string[] files) AddFiles(files); };
+            Drop += (s, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] files) AddFiles(files); };
             Closing += (s, e) =>
             {
                 if (!Busy) return;
@@ -148,6 +152,7 @@ namespace RevoBIM.IfcConverter
 
         internal void AddFiles(IEnumerable<string> files)
         {
+            var added = new List<RowView>();
             foreach (string file in files)
             {
                 string kind = Path.GetExtension(file).ToLowerInvariant();
@@ -155,6 +160,7 @@ namespace RevoBIM.IfcConverter
                 if (rows.Any(row => string.Equals(row.Row.Source, file, StringComparison.OrdinalIgnoreCase))) continue;
                 var view = new RowView(new BatchRow { Source = file });
                 rows.Add(view);
+                added.Add(view);
                 Task.Run(() =>
                 {
                     Dictionary<string, int> classes;
@@ -167,6 +173,12 @@ namespace RevoBIM.IfcConverter
                         Update();
                     }));
                 });
+            }
+            // While files convert, new ones join the end of the queue once they have somewhere to go.
+            if (Busy && added.Count > 0)
+            {
+                if (Prepare(added)) Requeue();
+                else foreach (RowView view in added) rows.Remove(view);
             }
             Update();
         }
@@ -195,14 +207,11 @@ namespace RevoBIM.IfcConverter
                 if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK) SaveTo(dialog.SelectedPath);
         }
 
-        private void Begin()
+        /// <summary>Where each file is to be saved, and the questions that go with it. False when the user thinks better of it.</summary>
+        private bool Prepare(List<RowView> chosen)
         {
-            var revit = RevitBox.SelectedItem as RevitInstall;
-            if (revit == null || Busy) return;
-            // Everything not yet converted goes again; with nothing left, everything does.
-            List<RowView> chosen = rows.Where(row => row.Row.State != RowState.Done).ToList();
-            if (chosen.Count == 0) chosen = rows.ToList();
-            var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var taken = new HashSet<string>(Busy ? batch.Rows.Select(row => row.Target) : new string[0], StringComparer.OrdinalIgnoreCase);
+            var targets = new List<string>();
             foreach (RowView view in chosen)
             {
                 string into = folder.Length > 0 ? folder : Path.GetDirectoryName(view.Row.Source);
@@ -210,15 +219,28 @@ namespace RevoBIM.IfcConverter
                 string target = Path.Combine(into, name + ".rvt");
                 // Two files of one name from different folders, going to the same place.
                 for (int number = 2; !taken.Add(target); number++) target = Path.Combine(into, name + " (" + number + ").rvt");
-                view.Row.Target = target;
+                targets.Add(target);
             }
+            // A Revit already at work has its memory, so that is only asked at the start.
             double needed = Power.MemoryFor(chosen.Max(view => view.Row.Megabytes)), free = Power.FreeMemory();
-            if (free > 0 && free < needed && !Prompt.Ask(this, "Memory is short.",
+            if (!Busy && free > 0 && free < needed && !Prompt.Ask(this, "Memory is short.",
                 "The largest file needs about " + needed.ToString("0.0") + " GB and this computer has " + free.ToString("0.0") + " GB free. Revit can crash when memory runs out.\n\n" +
-                "Close other Revits and heavy programs first, and leave the computer alone while this runs.", "Convert anyway", "Cancel")) return;
-            List<string> existing = chosen.Select(view => view.Row.Target).Where(File.Exists).ToList();
+                "Close other Revits and heavy programs first, and leave the computer alone while this runs.", "Convert anyway", "Cancel")) return false;
+            List<string> existing = targets.Where(File.Exists).ToList();
             if (existing.Count > 0 && !Prompt.Ask(this, existing.Count == 1 ? "This model already exists and will be replaced." : "These models already exist and will be replaced.",
-                string.Join("\n", existing.Take(10)) + (existing.Count > 10 ? "\nand " + (existing.Count - 10) + " more" : ""), "Replace", "Cancel")) return;
+                string.Join("\n", existing.Take(10)) + (existing.Count > 10 ? "\nand " + (existing.Count - 10) + " more" : ""), "Replace", "Cancel")) return false;
+            for (int index = 0; index < chosen.Count; index++) chosen[index].Row.Target = targets[index];
+            return true;
+        }
+
+        private void Begin()
+        {
+            var revit = RevitBox.SelectedItem as RevitInstall;
+            if (revit == null || Busy) return;
+            // Everything not yet converted goes again; with nothing left, everything does.
+            List<RowView> chosen = rows.Where(row => row.Row.State != RowState.Done).ToList();
+            if (chosen.Count == 0) chosen = rows.ToList();
+            if (!Prepare(chosen)) return;
             foreach (RowView view in chosen) view.Row.Reset();
             batch = new Batch(chosen.Select(view => view.Row).ToList(), revit.Exe, "/nosplash", ShowBox.IsChecked == true, FullBox.IsChecked == true);
             Batch mine = batch;
@@ -273,13 +295,15 @@ namespace RevoBIM.IfcConverter
 
         internal void Update()
         {
-            foreach (RowView row in rows) row.Refresh();
+            Number();
             bool busy = Busy;
+            List<RowView> selected = List.SelectedItems.Cast<RowView>().ToList();
             var revit = RevitBox.SelectedItem as RevitInstall;
             EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            AddButton.IsEnabled = FolderButton.IsEnabled = BesideButton.IsEnabled = RevitBox.IsEnabled = ShowBox.IsEnabled = FullBox.IsEnabled = !busy;
+            FolderButton.IsEnabled = BesideButton.IsEnabled = RevitBox.IsEnabled = ShowBox.IsEnabled = FullBox.IsEnabled = !busy;
             ClearButton.IsEnabled = !busy && rows.Count > 0;
-            RemoveButton.IsEnabled = !busy && List.SelectedItems.Count > 0;
+            RemoveButton.IsEnabled = selected.Any(row => row.Removable);
+            UpButton.IsEnabled = DownButton.IsEnabled = rows.Count > 1 && selected.Any(CanMove);
             StartButton.IsEnabled = !busy && rows.Count > 0 && revit != null && revit.Problem.Length == 0;
             StopButton.IsEnabled = busy;
             ReportButton.IsEnabled = Selected() != null && File.Exists(Selected().Row.Report);

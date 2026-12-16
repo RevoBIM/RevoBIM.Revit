@@ -34,14 +34,17 @@ namespace RevoBIM.Tools.IfcToRevit
         public const string EnvironmentName = "REVOBIM_I2R_JOB";
 
         /// <summary>The first add-in version that knows what to do with a job. An older one would just open as an ordinary Revit.</summary>
-        public static readonly Version FirstAddin = new Version(0, 130, 0);
+        public static readonly Version FirstAddin = new Version(0, 131, 0);
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         public string Folder = "";
         /// <summary>Leave Revit's window up while it works, instead of on the taskbar.</summary>
         public bool Show;
+        /// <summary>Only ever added to: an item keeps its number for as long as the job lasts.</summary>
         public List<I2rItem> Items = new List<I2rItem>();
+        /// <summary>The numbers of the items to do, in order. The app may change it while Revit works, under Lock.</summary>
+        public List<int> Queue = new List<int>();
 
         public string JobPath { get { return Path.Combine(Folder, "job.txt"); } }
         public string StatusPath { get { return Path.Combine(Folder, "status.txt"); } }
@@ -55,7 +58,8 @@ namespace RevoBIM.Tools.IfcToRevit
         public void Write()
         {
             Directory.CreateDirectory(Folder);
-            var values = new Dictionary<string, string> { ["show"] = Show ? "1" : "0", ["items"] = Items.Count.ToString(Inv) };
+            var values = new Dictionary<string, string> { ["show"] = Show ? "1" : "0", ["items"] = Items.Count.ToString(Inv),
+                                                             ["queue"] = string.Join(",", Queue.Select(index => index.ToString(Inv))) };
             for (int index = 0; index < Items.Count; index++)
             {
                 values["item." + index.ToString(Inv) + ".source"] = Items[index].Source;
@@ -79,7 +83,43 @@ namespace RevoBIM.Tools.IfcToRevit
                     Target = Get(values, "item." + index.ToString(Inv) + ".target"),
                 });
             }
+            job.Queue = Get(values, "queue").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(Number).Where(index => index < count).ToList();
             return job;
+        }
+
+        /// <summary>Held by one side at a time, while the queue is changed or the next item taken from it.</summary>
+        public IDisposable Lock()
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                try { return new FileStream(Path.Combine(Folder, "lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+                catch (IOException)
+                {
+                    if (attempt >= 250 || !Directory.Exists(Folder)) throw;
+                    Thread.Sleep(20);
+                }
+            }
+        }
+
+        /// <summary>Revit's side: the next item in the queue as it now stands, with the status saying so. False when there is nothing left.</summary>
+        public bool Next(I2rStatus status)
+        {
+            using (Lock())
+            {
+                I2rJob now = Read(Folder);
+                Items = now.Items;
+                Queue = now.Queue;
+                int at = Queue.FindIndex(index => !status.Outcomes.ContainsKey(index));
+                status.State = at < 0 ? I2rStatus.Done : I2rStatus.Converting;
+                if (at >= 0)
+                {
+                    status.Item = Queue[at];
+                    status.Stage = status.Detail = status.Phase = "";
+                    status.Seen = status.Made = status.Total = 0;
+                }
+                status.Write(this);
+                return at >= 0;
+            }
         }
 
         public void Log(string text)

@@ -104,7 +104,8 @@ namespace RevoBIM.IfcConverter
         internal TimeSpan StartLimit = TimeSpan.FromMinutes(10);
         internal int PollMilliseconds = 500;
 
-        internal readonly List<BatchRow> Rows;
+        /// <summary>Replaced whole when it changes, never altered, as two threads read it.</summary>
+        internal List<BatchRow> Rows { get { return rows; } }
         /// <summary>What is going on, for the line under the list.</summary>
         internal string Headline = "";
         internal bool Running { get; private set; }
@@ -118,12 +119,17 @@ namespace RevoBIM.IfcConverter
         private readonly bool show, full;
         private readonly Stopwatch whole = new Stopwatch();
         private readonly object gate = new object();
+        private volatile List<BatchRow> rows;
+        // The job that the running Revit has, and the rows its items are. Changed only while holding gate.
+        private I2rJob live;
+        private volatile List<BatchRow> given = new List<BatchRow>();
+        private bool over;
         private Process process;
         private volatile bool stopping;
 
         internal Batch(List<BatchRow> rows, string exe, string arguments, bool show, bool full)
         {
-            Rows = rows;
+            this.rows = rows;
             this.exe = exe;
             this.arguments = arguments;
             this.show = show;
@@ -157,6 +163,51 @@ namespace RevoBIM.IfcConverter
             Kill();
         }
 
+        /// <summary>
+        /// The rows still to be converted, in their order, while the batch runs: new ones are taken in, those left out are dropped.
+        /// Returns a row that Revit had just begun, which cannot be dropped any more, or null. False from taken: the batch had ended.
+        /// </summary>
+        internal BatchRow Rearrange(List<BatchRow> waiting, out bool taken)
+        {
+            lock (gate)
+            {
+                taken = !over && !stopping;
+                if (!taken) return null;
+                BatchRow begun = null;
+                if (live != null)
+                {
+                    using (live.Lock())
+                    {
+                        I2rStatus status = I2rStatus.Read(live);
+                        if (status != null && status.State == I2rStatus.Converting && status.Item < given.Count) begun = given[status.Item];
+                        var all = given.ToList();
+                        foreach (BatchRow row in waiting.Where(row => !all.Contains(row)))
+                        {
+                            all.Add(row);
+                            live.Items.Add(new I2rItem { Source = row.Source, Target = row.Target });
+                        }
+                        live.Queue = waiting.Where(row => row != begun).Select(row => all.IndexOf(row)).ToList();
+                        live.Write();
+                        given = all;
+                    }
+                }
+                List<BatchRow> kept = rows.Where(row => row == begun || row.State != RowState.Waiting).ToList();
+                rows = kept.Concat(waiting.Where(row => !kept.Contains(row))).ToList();
+                Log("queue now: " + string.Join(", ", waiting.Where(row => row != begun).Select(row => Path.GetFileName(row.Source))));
+                return begun;
+            }
+        }
+
+        private bool AnyWaiting()
+        {
+            lock (gate)
+            {
+                bool any = !stopping && rows.Any(row => row.State == RowState.Waiting);
+                over = !any;
+                return any;
+            }
+        }
+
         internal void Run()
         {
             Running = true;
@@ -166,13 +217,12 @@ namespace RevoBIM.IfcConverter
                 ", " + exe + ", " + Rows.Count + " file(s)", true);
             try
             {
-                List<BatchRow> waiting;
-                while (!stopping && (waiting = Rows.Where(row => row.State == RowState.Waiting).ToList()).Count > 0)
+                while (AnyWaiting())
                 {
-                    string problem = OneRevit(waiting);
+                    string problem = OneRevit();
                     // It got nowhere at all, so another would do the same.
-                    if (!stopping && waiting.All(row => row.State == RowState.Waiting || row.State == RowState.Running))
-                        Fail(waiting, problem.Length > 0 ? problem : "Revit finished without converting anything.");
+                    if (!stopping && given.All(row => row.State == RowState.Waiting || row.State == RowState.Running))
+                        Fail(given.Where(row => Rows.Contains(row)), problem.Length > 0 ? problem : "Revit finished without converting anything.");
                 }
             }
             catch (Exception error)
@@ -180,6 +230,7 @@ namespace RevoBIM.IfcConverter
                 Log("failed: " + error);
                 Fail(Rows.Where(row => row.State == RowState.Waiting || row.State == RowState.Running), error.Message);
             }
+            lock (gate) over = true;
             if (stopping)
                 foreach (BatchRow row in Rows.Where(row => row.State == RowState.Waiting || row.State == RowState.Running))
                 {
@@ -237,26 +288,37 @@ namespace RevoBIM.IfcConverter
         }
 
         /// <summary>One Revit, given every waiting row. Returns what went wrong with Revit itself, or "".</summary>
-        private string OneRevit(List<BatchRow> rows)
+        private string OneRevit()
         {
             ClearOld();
-            var job = new I2rJob
+            I2rJob job;
+            lock (gate)
             {
-                Folder = Path.Combine(I2rJob.Root(), DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N").Substring(0, 6)),
-                Show = show,
-                Items = rows.Select(row => new I2rItem { Source = row.Source, Target = row.Target }).ToList(),
-            };
-            job.Write();
+                given = rows.Where(row => row.State == RowState.Waiting).ToList();
+                job = new I2rJob
+                {
+                    Folder = Path.Combine(I2rJob.Root(), DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N").Substring(0, 6)),
+                    Show = show,
+                    Items = given.Select(row => new I2rItem { Source = row.Source, Target = row.Target }).ToList(),
+                    Queue = Enumerable.Range(0, given.Count).ToList(),
+                };
+                job.Write();
+                live = job;
+            }
             Process revit;
             var start = new ProcessStartInfo(exe, arguments) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) };
             start.EnvironmentVariables[I2rJob.EnvironmentName] = job.Folder;
             lock (gate)
             {
-                if (stopping) return "";
+                if (stopping)
+                {
+                    live = null;
+                    return "";
+                }
                 revit = process = Process.Start(start);
             }
             string power = full ? ", " + Power.Full(revit) : "";
-            Log("started Revit, process " + revit.Id + power + ", for " + rows.Count + " file(s), job " + job.Folder);
+            Log("started Revit, process " + revit.Id + power + ", for " + given.Count + " file(s), job " + job.Folder);
             var clock = Stopwatch.StartNew();
             var onItem = new Stopwatch();
             int current = -1;
@@ -269,10 +331,11 @@ namespace RevoBIM.IfcConverter
                 {
                     // Asked before the file is read: a run that finishes in between is seen as finished next time, never as a crash.
                     bool gone = revit.HasExited;
-                    I2rStatus status = I2rStatus.Read(job) ?? new I2rStatus();
+                    I2rStatus status;
+                    lock (gate) status = I2rStatus.Read(job) ?? new I2rStatus();
                     foreach (var pair in status.Outcomes)
                     {
-                        BatchRow row = rows[pair.Key];
+                        BatchRow row = given[pair.Key];
                         if (row.State == RowState.Done || row.State == RowState.Failed) continue;
                         row.State = pair.Value.Ok ? RowState.Done : RowState.Failed;
                         row.Text = pair.Value.Message;
@@ -291,7 +354,7 @@ namespace RevoBIM.IfcConverter
                         }
                         Log((pair.Value.Ok ? "converted " : "FAILED ") + row.Source + ": " + row.Text);
                     }
-                    if (status.State == I2rStatus.Converting && status.Item < rows.Count)
+                    if (status.State == I2rStatus.Converting && status.Item < given.Count)
                     {
                         if (current != status.Item)
                         {
@@ -299,10 +362,10 @@ namespace RevoBIM.IfcConverter
                             if (current < 0 && clock.Elapsed.TotalSeconds > 5) Estimate.StartSeconds = clock.Elapsed.TotalSeconds;
                             current = status.Item;
                             onItem.Restart();
-                            estimate = new Estimate(rows[current].Megabytes);
+                            estimate = new Estimate(given[current].Megabytes);
                             last = 0;
                         }
-                        BatchRow row = rows[current];
+                        BatchRow row = given[current];
                         if (row.State == RowState.Waiting || row.State == RowState.Running)
                         {
                             row.State = RowState.Running;
@@ -335,8 +398,8 @@ namespace RevoBIM.IfcConverter
                     if (gone)
                     {
                         problem = "Revit closed before it finished.";
-                        if (current >= 0 && rows[current].State == RowState.Running && !stopping)
-                            Fail(new[] { rows[current] }, "Revit closed while converting this file. It was: " + status.Stage + (status.Detail.Length > 0 ? " - " + status.Detail : ""));
+                        if (current >= 0 && given[current].State == RowState.Running && !stopping)
+                            Fail(new[] { given[current] }, "Revit closed while converting this file. It was: " + status.Stage + (status.Detail.Length > 0 ? " - " + status.Detail : ""));
                         break;
                     }
                     if (status.State == I2rStatus.Starting && clock.Elapsed > StartLimit)
@@ -351,6 +414,7 @@ namespace RevoBIM.IfcConverter
             }
             finally
             {
+                lock (gate) live = null;
                 if (problem.Length > 0) Log(problem);
                 try { Log("---- Revit's side\r\n" + File.ReadAllText(job.LogPath) + "----"); }
                 catch (Exception) { Log("Revit's side wrote no log: the add-in did not load, or did not see the job"); }

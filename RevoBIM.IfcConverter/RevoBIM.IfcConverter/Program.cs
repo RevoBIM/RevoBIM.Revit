@@ -38,11 +38,11 @@ namespace RevoBIM.IfcConverter
             I2rJob job = I2rJob.Read(folder);
             if (job.Items.Any(item => item.Source.Contains("neverstarts"))) return 3;
             if (job.Items.Any(item => item.Source.Contains("hangs"))) Thread.Sleep(60000);
-            var status = new I2rStatus { State = I2rStatus.Converting };
-            for (int index = 0; index < job.Items.Count; index++)
+            var status = new I2rStatus();
+            while (job.Next(status))
             {
+                int index = status.Item;
                 string name = job.Items[index].Source;
-                status.Item = index;
                 status.Stage = "Importing";
                 status.Detail = "Processing 1 of 2";
                 status.Phase = I2rStatus.Geometry;
@@ -135,6 +135,8 @@ namespace RevoBIM.IfcConverter
             Check("Stop stops everything left: " + States(four), !four.Running && States(four) == "Stopped,Stopped");
             Check("no stand-in left running", Process.GetProcessesByName("RevoBIM.IfcConverter").Length == 1);
 
+            Queue(Check, Make);
+            Order(Check);
             Estimates(Check);
             Categories(Check);
 
@@ -143,6 +145,46 @@ namespace RevoBIM.IfcConverter
             text.AppendLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
             if (report.Length > 0) File.WriteAllText(report, text.ToString());
             return failed == 0 ? 0 : 1;
+        }
+
+        private static void Queue(Action<string, bool> check, Func<string[], Batch> make)
+        {
+            Batch batch = make(new[] { "first", "second", "third", "fourth" });
+            List<BatchRow> rows = batch.Rows;
+            BatchRow extra = make(new[] { "extra" }).Rows[0];
+            var order = new List<string>();
+            batch.Changed = () =>
+            {
+                BatchRow now = batch.Rows.FirstOrDefault(row => row.State == RowState.Running);
+                string name = now == null ? "" : Path.GetFileNameWithoutExtension(now.Source);
+                if (name.Length > 0 && !order.Contains(name)) order.Add(name);
+            };
+            batch.Start();
+            for (int wait = 0; wait < 200 && rows[0].State != RowState.Running; wait++) Thread.Sleep(20);
+            // Fourth before second, third gone, one more in between; and the first left out, though it has begun.
+            BatchRow begun = batch.Rearrange(new List<BatchRow> { rows[3], extra, rows[1] }, out bool taken);
+            for (int wait = 0; wait < 400 && batch.Running; wait++) Thread.Sleep(50);
+            check("files added, removed and re-ordered while converting: " + string.Join(",", order), taken && string.Join(",", order) == "first,fourth,extra,second");
+            check("a file already begun cannot be taken out", begun == rows[0] && rows[0].State == RowState.Done);
+            check("a removed file is left alone: " + batch.Headline, rows[2].State == RowState.Waiting && batch.Headline == "4 of 4 converted.");
+            batch.Rearrange(new List<BatchRow> { rows[2] }, out taken);
+            check("a file added once the batch has ended is not taken as queued", !taken);
+
+            Batch again = make(new[] { "bad", "one", "two" });
+            List<BatchRow> three = again.Rows;
+            again.Start();
+            for (int wait = 0; wait < 200 && three[0].State != RowState.Running; wait++) Thread.Sleep(20);
+            again.Rearrange(new List<BatchRow> { three[2], three[1] }, out taken);
+            var finished = new List<BatchRow>();
+            again.Changed = () => finished.AddRange(three.Where(row => row.State == RowState.Done && !finished.Contains(row)));
+            for (int wait = 0; wait < 400 && again.Running; wait++) Thread.Sleep(50);
+            check("the new order holds in the next Revit, after a failure", finished.SequenceEqual(new[] { three[2], three[1] }) && three[0].State == RowState.Failed);
+        }
+
+        private static void Order(Action<string, bool> check)
+        {
+            var window = new MainWindow();
+            check("moving and removing rows: " + window.TryOrder(), window.TryOrder() == "d,b,c / d,c");
         }
 
         private static void Estimates(Action<string, bool> check)
@@ -233,6 +275,23 @@ namespace RevoBIM.IfcConverter
 
     public partial class MainWindow
     {
+        /// <summary>For the selftest: a, b, c, d with the last moved up three times and b and c up once; then b taken out.</summary>
+        internal string TryOrder()
+        {
+            rows.Clear();
+            foreach (string name in new[] { "a", "b", "c", "d" }) rows.Add(new RowView(new BatchRow { Source = @"C:\x\" + name + ".ifc" }));
+            List.SelectedItems.Add(rows[3]);
+            for (int step = 0; step < 4; step++) MoveSelected(-1);
+            List.SelectedItems.Clear();
+            List.SelectedItems.Add(rows[2]);
+            List.SelectedItems.Add(rows[3]);
+            MoveSelected(-1);
+            Remove(new List<RowView> { rows.First(row => row.File == "a.ifc") });
+            string order = string.Join(",", rows.Select(row => row.File.Replace(".ifc", "")));
+            Remove(new List<RowView> { rows[1] });
+            return order + " / " + string.Join(",", rows.Select(row => row.File.Replace(".ifc", "")));
+        }
+
         internal Batch Sampled { get { return batch; } }
 
         internal void Sample()
@@ -245,6 +304,8 @@ namespace RevoBIM.IfcConverter
             rows.Add(new RowView(new BatchRow { Source = @"C:\IFC\Structure.ifc", Megabytes = 41, State = RowState.Failed, Took = TimeSpan.FromSeconds(60), Elements = 3120, Made = 900, Progress = 0.4,
                                                 Text = "Revit closed while converting this file." }) { Classes = none });
             rows.Add(new RowView(new BatchRow { Source = @"C:\IFC\Electrical.ifc", Megabytes = 22.4, Elements = 4012 }) { Classes = none });
+            rows.Add(new RowView(new BatchRow { Source = @"C:\IFC\Public health.ifc", Megabytes = 61.2, Elements = 7125 }) { Classes = none });
+            List.SelectedIndex = 4;
             batch = new Batch(rows.Select(row => row.Row).ToList(), "", "", false, false);
             batch.Pretend("Converting Mechanical services, level 2 and the plant room above.ifc", 0.61, 152);
             Update();

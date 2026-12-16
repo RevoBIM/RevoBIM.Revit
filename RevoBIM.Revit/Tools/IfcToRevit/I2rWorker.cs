@@ -76,14 +76,13 @@ namespace RevoBIM.Tools.IfcToRevit
         {
             job = I2rJob.Read(folder);
             if (!job.Show) IfxNative.Minimise(uiapp.MainWindowHandle);
-            Status.State = I2rStatus.Converting;
             using (new IfxStatusBar(uiapp.MainWindowHandle, OnStatusBar, job.Log))
             {
-                for (int index = 0; index < job.Items.Count; index++)
+                // Asked for one at a time: the app can add, remove and re-order what has not been started.
+                while (Next())
                 {
+                    int index = Status.Item;
                     I2rItem item = job.Items[index];
-                    Status.Item = index;
-                    Status.Detail = "";
                     job.Log("---- " + Path.GetFileName(item.Source));
                     I2rResult result = I2rConvert.Run(uiapp, item.Source, item.Target, new I2rHooks
                     {
@@ -127,6 +126,8 @@ namespace RevoBIM.Tools.IfcToRevit
             SinceWrite.Restart();
             Write();
         }
+
+        private static bool Next() { lock (Status) return job.Next(Status); }
 
         // The importer is watched from a thread of its own.
         private static void Write() { lock (Status) Status.Write(job); }
