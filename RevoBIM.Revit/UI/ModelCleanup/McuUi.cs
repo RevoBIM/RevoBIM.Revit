@@ -486,9 +486,10 @@ namespace RevoBIM.UI.ModelCleanup
         /// back to Revit's own dialog if the themed one cannot open - a confirm step that fails must never
         /// read as a silent no.
         /// </summary>
-        public static object Prompt(Window owner, string title, string message, List<McuButton> buttons, McuThemeState theme)
+        public static object Prompt(Window owner, string title, string message, List<McuButton> buttons, McuThemeState theme,
+                                    FrameworkElement extra = null)
         {
-            return PromptCore(owner, title, message, buttons, theme, null, "").Value;
+            return PromptCore(owner, title, message, buttons, theme, null, "", extra).Value;
         }
 
         /// <summary>The same with a text box. Returns (value, text).</summary>
@@ -511,7 +512,7 @@ namespace RevoBIM.UI.ModelCleanup
         }
 
         private static (object Value, string Text) PromptCore(Window owner, string title, string message,
-            List<McuButton> buttons, McuThemeState theme, string inputText, string inputHint)
+            List<McuButton> buttons, McuThemeState theme, string inputText, string inputHint, FrameworkElement extra = null)
         {
             if (buttons == null || buttons.Count == 0) buttons = new List<McuButton> { new McuButton("OK", true, "GreenButton") };
             try
@@ -529,6 +530,8 @@ namespace RevoBIM.UI.ModelCleanup
                     box.Text = inputText;
                     box.Tag = inputHint;
                 }
+                // under the message, such as a list to tick
+                if (extra != null) ((Panel)box.Parent).Children.Add(extra);
                 var drawer = new McuDrawer(window, find.Get<Border>("HeaderBar"), find.Get<Grid>("RootGrid"),
                                            find.Button("ShrinkButton"), null, null);
                 SetOwner(window, owner);

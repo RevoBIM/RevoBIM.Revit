@@ -967,6 +967,7 @@ namespace RevoBIM.UI.ModelCleanup
                 { ("counts", string.Join(", ", counts.Counts.Select(p => p.Key + "=" + p.Value))) });
             if (!Ask("Clean Up", text, "Clean Up")) return;
             BeginBusy("Cleaning...");
+            exported.Clear();
             var runTemplate = new Dictionary<string, string>(template);
             runTemplate["export_nwc"] = BoolText(nwcOn);
             runTemplate[McuIfc.OnKey] = BoolText(ifcOn);
@@ -1003,6 +1004,7 @@ namespace RevoBIM.UI.ModelCleanup
             find.Text("CleanupResultText").Text = result;
             if (debug.Enabled) result += ". Debug report written";
             EndBusy("Clean Up done. " + result + ".", report.RefusedCount() > 0 ? "warn" : "ok");
+            OfferReview(runSaved ? targetPath : "");
         }
 
         /// <summary>(folder, model name) for the NWC and IFC files: the detached copy's folder. An ACC or never-saved model has no folder, so ask for one.</summary>
@@ -1046,6 +1048,7 @@ namespace RevoBIM.UI.ModelCleanup
                 EndBusy(kind + " export failed - nothing was removed", "fail");
                 throw;
             }
+            exported.AddRange(written.Select(w => w.Path));
             foreach (var item in written) Say(kind + " written: " + item.Path + "  (" + item.View + ")");
             foreach (var item in failures) Say(kind + " not written for " + item.View + ": " + item.Reason);
             foreach (string note in notes) Say(note);
@@ -1057,6 +1060,7 @@ namespace RevoBIM.UI.ModelCleanup
             if (answer as bool? != true)
             {
                 EndBusy("Stopped after the " + kind + " export - nothing was removed", "warn");
+                OfferReview("");
                 return false;
             }
             return true;
