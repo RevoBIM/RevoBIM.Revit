@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
@@ -25,24 +25,25 @@ namespace RevoBIM.IfcConverter
             Others = all.Where(rule => !Whole(rule)).ToList();
         }
 
-        private static bool Whole(I2rRuleLine rule) { return rule.Field == I2rMap.Exact && I2rMap.ExactParts(rule, out _, out _); }
+        private static bool Whole(I2rRuleLine rule) { return (rule.Field == I2rMap.Exact || rule.Field == I2rMap.Rest) && I2rMap.ExactParts(rule, out _, out _); }
         internal int Count { get { return lines.Count; } }
 
-        private I2rRuleLine Find(string property, string value)
+        private I2rRuleLine Find(string property, string value, bool rest)
         {
-            return lines.FirstOrDefault(line => I2rMap.ExactParts(line, out string key, out string text) &&
+            return lines.FirstOrDefault(line => line.Field == I2rMap.Rest == rest && I2rMap.ExactParts(line, out string key, out string text) &&
                                                 string.Equals(key, property, StringComparison.OrdinalIgnoreCase) && string.Equals(text, value, StringComparison.OrdinalIgnoreCase));
         }
 
-        internal string Get(string property, string value) { return Find(property, value)?.Target ?? ""; }
+        /// <param name="rest">The match that is only for the elements nothing else places.</param>
+        internal string Get(string property, string value, bool rest = false) { return Find(property, value, rest)?.Target ?? ""; }
 
         /// <summary>A property new to the list goes to its end, so it fills the gaps the earlier ones left. "" takes a match away.</summary>
-        internal void Set(string property, string value, string target)
+        internal void Set(string property, string value, string target, bool rest = false)
         {
-            I2rRuleLine line = Find(property, value);
+            I2rRuleLine line = Find(property, value, rest);
             if (target.Length == 0) { if (line != null) lines.Remove(line); }
             else if (line != null) line.Target = target;
-            else lines.Add(I2rMap.ExactLine(property, value, target));
+            else lines.Add(I2rMap.ExactLine(property, value, target, rest));
         }
 
         internal List<I2rRuleLine> Rules() { return lines.Concat(Others).ToList(); }
@@ -64,6 +65,10 @@ namespace RevoBIM.IfcConverter
             /// <summary>Where it goes without any match, and where it goes now. "" is Generic Models.</summary>
             internal string Otherwise = "", Now = "";
             internal bool Matched;
+            /// <summary>No rule places it, so a match for the rest may.</summary>
+            internal bool Open;
+            /// <summary>Nothing gives it a category. One the user put in Generic Models is not lost.</summary>
+            internal bool Lost { get { return Open && !Matched; } }
         }
 
         private sealed class WayItem
@@ -89,7 +94,27 @@ namespace RevoBIM.IfcConverter
             public string ClassesTip { get; internal set; } = "";
             public string Now { get; internal set; } = "";
             public string NowTip { get; internal set; } = "";
-            public List<Pick> Picks { get { return Window.picks; } }
+            /// <summary>The categories, with what it means here to choose none of them first.</summary>
+            public List<Pick> Picks
+            {
+                get
+                {
+                    int lost = LostCount;
+                    if (lost == 0 && Rest == null) return Window.picks;
+                    if (own != null) return own;
+                    own = new List<Pick> { lost == 0 ? Window.picks[0] : new Pick { Name = lost < Members.Count ? lost.ToString("N0") + " not matched" : "Not matched" } };
+                    if (Rest != null) own.Add(Rest);
+                    own.AddRange(Window.picks.Skip(1));
+                    return own;
+                }
+            }
+            private List<Pick> own;
+            /// <summary>The choice that stands for a match of only the elements nothing else places.</summary>
+            internal Pick Rest;
+            internal int LostCount { get { return Members.Cast<Thing>().Count(thing => thing.Lost); } }
+            public Visibility Lost { get { return LostCount > 0 ? Visibility.Visible : Visibility.Collapsed; } }
+            /// <summary>Its place among all the groups, whatever is filtered: the 3D viewer's colours go by it.</summary>
+            internal int Order;
             public Visibility CanMatch { get { return Value.Length > 0 ? Visibility.Visible : Visibility.Hidden; } }
             public Visibility HintShown { get { return Open ? Visibility.Visible : Visibility.Hidden; } }
             public string Hint { get { return I2rMap.Label(Suggestion); } }
@@ -106,14 +131,24 @@ namespace RevoBIM.IfcConverter
                 }
             }
             internal void Start(Pick first) { choice = first; }
-            internal void Refresh() { PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("")); }
+            internal void Refresh()
+            {
+                own = null;
+                Window.Begin(this);
+                // The list before what is chosen from it.
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Picks)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(""));
+            }
         }
 
         private readonly string path;
         private readonly List<string> files;
         private readonly Matches matches;
         private readonly I2rRules other = new I2rRules();
-        private readonly List<Pick> picks = new List<Pick> { new Pick { Name = "Not matched" } };
+        private readonly List<Pick> picks = new List<Pick> { new Pick { Name = "Automatic" } };
+        /// <summary>Only the elements without a category are shown, and a choice is for those alone.</summary>
+        private bool lostOnly, restOnly;
+        private Viewer3D viewer;
         private I2rModel model;
         private List<Thing> things = new List<Thing>();
         private List<GroupRow> groups = new List<GroupRow>();
@@ -160,7 +195,8 @@ namespace RevoBIM.IfcConverter
                 wanted = Way;
                 Group();
             };
-            GenericBox.Click += (s, e) => Group();
+            LostButton.Click += (s, e) => { lostOnly = !lostOnly; Group(); };
+            ViewerButton.Click += (s, e) => OpenViewer();
             typing.Tick += (s, e) => { typing.Stop(); Group(); };
             SearchBox.TextChanged += (s, e) => { typing.Stop(); if (!filling) typing.Start(); };
             GroupFilter.TextChanged += (s, e) => { if (!filling) Show(); };
@@ -173,7 +209,7 @@ namespace RevoBIM.IfcConverter
             Sorts(SortChoice, "choice", false);
             Sorts(SortHint, "hint", false);
             NextButton.Click += (s, e) => FileBox.SelectedIndex = (FileBox.SelectedIndex + 1) % this.files.Count;
-            Closed += (s, e) => { ahead = null; reading++; };
+            Closed += (s, e) => { viewer?.Close(); ahead = null; reading++; };
             GroupList.SelectionChanged += (s, e) => Samples();
             SampleList.SelectionChanged += (s, e) => Facts();
             FactList.SelectionChanged += (s, e) => GroupByButton.IsEnabled = WayFor() != null;
@@ -260,7 +296,7 @@ namespace RevoBIM.IfcConverter
                     Class = element.Class, TypeClass = element.TypeClass, Name = element.Name, TypeName = element.TypeName, ObjectType = element.ObjectType,
                     Description = element.Description, System = element.System, Material = element.Material, Element = element,
                 }, true);
-                return new Thing { Element = element, Otherwise = Tidy(decision.Target) };
+                return new Thing { Element = element, Otherwise = Tidy(decision.Target), Open = decision.Open };
             }).ToList();
             return Tuple.Create(read, all, read.Ways());
         }
@@ -313,7 +349,7 @@ namespace RevoBIM.IfcConverter
             rules.Read(matches.Mine.Select(rule => rule.ToString()));
             foreach (Thing thing in things)
             {
-                I2rDecision decision = rules.Match(thing.Element);
+                I2rDecision decision = rules.Match(thing.Element) ?? (thing.Open ? rules.Rest(thing.Element) : null);
                 thing.Matched = decision != null;
                 thing.Now = decision == null ? thing.Otherwise : Tidy(decision.Target);
             }
@@ -322,15 +358,21 @@ namespace RevoBIM.IfcConverter
 
         private void Cover()
         {
+            ViewerButton.IsEnabled = things.Count > 0;
             if (things.Count == 0)
             {
+                LostButton.Content = "Not matched";
+                LostButton.IsEnabled = lostOnly;
                 CoverText.Text = matches.Count == 0 ? "" : matches.Count + (matches.Count == 1 ? " match" : " matches") + " saved so far";
                 SplitText.Text = "";
                 return;
             }
+            int lost = things.Count(thing => thing.Lost);
+            LostButton.Content = lostOnly ? "Show everything" : lost > 0 ? "Not matched (" + lost.ToString("N0") + ")" : "All matched";
+            LostButton.IsEnabled = lostOnly || lost > 0;
             int matched = things.Count(thing => thing.Matched), generic = things.Count(thing => thing.Now.Length == 0);
             CoverText.Text = things.Count.ToString("N0") + " elements: " + matched.ToString("N0") + " by your matches, " + things.Count(thing => !thing.Matched && thing.Now.Length > 0).ToString("N0") +
-                             " placed for you, " + generic.ToString("N0") + " in Generic Models";
+                             " placed for you, " + generic.ToString("N0") + " in Generic Models" + (lost > 0 && lost < generic ? ", " + lost.ToString("N0") + " of them not matched" : "");
             SplitText.Text = Split(things.Select(thing => thing.Now), 20);
             SplitText.ToolTip = SplitText.Text;
         }
@@ -361,18 +403,26 @@ namespace RevoBIM.IfcConverter
                 string value = Way.Of(thing.Element);
                 whole.TryGetValue(value, out int count);
                 whole[value] = count + 1;
-                if (GenericBox.IsChecked == true && thing.Now.Length > 0) continue;
+                if (lostOnly && !thing.Lost) continue;
                 if (!finder.Empty && !finder.Finds(thing.Element, thing.Now.Length > 0 ? thing.Now : "Generic Models")) continue;
                 if (!found.TryGetValue(value, out GroupRow row))
                 {
                     found[value] = row = new GroupRow { Window = this, Property = Way.Key, Value = value, Suggestion = I2rSuggest.For(value) };
-                    row.Start(PickFor(value.Length == 0 ? "" : matches.Get(Way.Key, value)));
+                    row.Order = -1;
                 }
                 row.Members.Add(thing);
             }
             groups = found.Values.OrderBy(row => row.Value.Length == 0).ThenByDescending(row => row.Members.Count).ThenBy(row => row.Value, StringComparer.OrdinalIgnoreCase).ToList();
+            // The most elements first, over the whole model, so a colour stays with its group.
+            int order = 0;
+            foreach (var pair in whole.OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                if (found.TryGetValue(pair.Key, out GroupRow row)) row.Order = order;
+                order++;
+            }
             foreach (GroupRow row in groups)
             {
+                Begin(row);
                 row.Whole = whole[row.Value];
                 var classes = row.Members.Cast<Thing>().GroupBy(thing => thing.Element.Class).OrderByDescending(group => group.Count()).ToList();
                 row.Classes = string.Join(", ", classes.Select(group => group.Key));
@@ -465,8 +515,21 @@ namespace RevoBIM.IfcConverter
         {
             if (target.Length == 0) return picks[0];
             Pick pick = picks.Skip(1).FirstOrDefault(one => one.Value.Equals(target, StringComparison.OrdinalIgnoreCase) || one.Name.Equals(target, StringComparison.OrdinalIgnoreCase));
-            if (pick == null) picks.Add(pick = new Pick { Name = target, Value = target }); // one typed into the file
+            if (pick == null) 
+picks.Add(pick = new Pick { Name = target, Value = target }); // one typed into the file
             return pick;
+        }
+
+        private const string RestMark = "rest:";
+
+        /// <summary>The choice a group has in the matches as they stand.</summary>
+        private void Begin(GroupRow row)
+        {
+            string all = row.Value.Length == 0 ? "" : matches.Get(row.Property, row.Value), some = row.Value.Length == 0 ? "" : matches.Get(row.Property, row.Value, true);
+            // Among only the not matched, a match for the rest is simply their category.
+            row.Rest = some.Length > 0 && !lostOnly && all.Length == 0 ? new Pick { Name = I2rMap.Label(some) + ", only the rest", Value = RestMark + some } : null;
+            string target = all.Length > 0 ? all : lostOnly ? some : "";
+            row.Start(target.Length > 0 ? PickFor(target) : row.Rest ?? row.Picks[0]);
         }
 
         private static void Say(GroupRow row)
@@ -484,13 +547,21 @@ namespace RevoBIM.IfcConverter
             ClearButton.IsEnabled = Filtered;
             GroupList.ItemsSource = shown;
             HintsButton.IsEnabled = shown.Any(row => row.Open);
-            if (things.Count > 0) MessageText.Text = shown.Count > 0 ? "" : Filtered ? "Nothing fits the search and filters. Use Clear to take them off." : GenericBox.IsChecked == true ? "Nothing is left in Generic Models." : "";
+            if (things.Count > 0) MessageText.Text = shown.Count > 0 ? "" : Filtered ? "Nothing fits the search and filters. Use Clear to take them off." : lostOnly ? "Every element has a category." : "";
+            viewer?.Groups();
             if (shown.Count > 0) GroupList.SelectedIndex = 0; else Samples();
         }
 
         private void Chosen(GroupRow row)
         {
-            matches.Set(row.Property, row.Value, row.Choice.Value);
+            string target = row.Choice.Value;
+            if (target.StartsWith(RestMark, StringComparison.Ordinal)) return;
+            if (lostOnly || restOnly) matches.Set(row.Property, row.Value, target, true);
+            else
+            {
+                matches.Set(row.Property, row.Value, target);
+                matches.Set(row.Property, row.Value, "", true);
+            }
             if (!together) After();
         }
 
@@ -498,6 +569,7 @@ namespace RevoBIM.IfcConverter
         {
             Settle();
             foreach (GroupRow row in groups) { Say(row); row.Refresh(); }
+            viewer?.Update();
             FillFilters(); // the rows stay where they are until a filter is next used
             HintsButton.IsEnabled = ((List<GroupRow>)GroupList.ItemsSource ?? new List<GroupRow>()).Any(row => row.Open);
         }
@@ -524,6 +596,47 @@ namespace RevoBIM.IfcConverter
             ((UIElement)VisualTreeHelper.GetParent(combo)).RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = MouseWheelEvent, Source = combo });
         }
 
+        // ============================================================ the 3D viewer
+
+        private void OpenViewer()
+        {
+            if (viewer != null) { viewer.Activate(); return; }
+            viewer = new Viewer3D(this) { Owner = this };
+            viewer.Closed += (s, e) => viewer = null;
+            viewer.Show();
+        }
+
+        internal string ShownFile { get { return FileBox.SelectedIndex < 0 || things.Count == 0 ? "" : files[FileBox.SelectedIndex]; } }
+        internal List<string> WayTitles { get { return WayBox.Items.Cast<WayItem>().Select(item => item.Way.Title + " (" + item.Way.Values + ")").ToList(); } }
+        internal int WayIndex { get { return WayBox.SelectedIndex; } set { if (value >= 0 && value < WayBox.Items.Count) WayBox.SelectedIndex = value; } }
+        internal IEnumerable<Pick> Choices { get { return picks.Skip(1); } }
+        internal List<GroupRow> Shown { get { return (List<GroupRow>)GroupList.ItemsSource ?? new List<GroupRow>(); } }
+        internal IEnumerable<int> Numbers(GroupRow row) { return row.Members.Cast<Thing>().Select(thing => thing.Element.Id); }
+
+        internal IEnumerable<int> LostNumbers(GroupRow row) { return row.Members.Cast<Thing>().Where(thing => thing.Lost).Select(thing => thing.Element.Id); }
+
+        /// <summary>"" takes the choice away again.</summary>
+        /// <param name="rest">Only for the elements of the groups that nothing else places.</param>
+        internal void Choose(ICollection<string> values, string target, bool rest = false)
+        {
+            together = true;
+            restOnly = rest;
+            foreach (GroupRow row in groups.Where(row => row.Value.Length > 0 && values.Contains(row.Value)).ToList())
+                if (row.Choice.Value != target) row.Choice = target.Length == 0 ? row.Picks[0] : PickFor(target);
+            together = restOnly = false;
+            After();
+        }
+
+        internal List<string[]> FactsOf(int id, out string name)
+        {
+            Thing thing = things.FirstOrDefault(one => one.Element.Id == id);
+            name = thing == null ? "#" + id : thing.Element.Name.Length > 0 ? thing.Element.Name : "(no name)";
+            if (thing == null) return new List<string[]> { new[] { "", "Not among the elements that are matched" } };
+            var facts = new List<string[]> { new[] { "Ends up in", thing.Now.Length > 0 ? thing.Now : thing.Lost ? "Generic Models, not matched" : "Generic Models" } };
+            facts.AddRange(FactsOf(thing.Element).Select(fact => new[] { fact.Key, fact.Value }));
+            return facts;
+        }
+
         // ============================================================ one group, one element
 
         private const int MostSamples = 300;
@@ -531,7 +644,7 @@ namespace RevoBIM.IfcConverter
         private void Samples()
         {
             var row = GroupList.SelectedItem as GroupRow;
-            SampleHead.Text = row == null ? "Elements in the group" : row.Title + (row.Members.Count < row.Whole ? " (" + row.Number + ", but a category goes to all)" : row.Members.Count > MostSamples ? " (first " + MostSamples + ")" : "");
+            SampleHead.Text = row == null ? "Elements in the group" : row.Title + (row.Members.Count < row.Whole ? " (" + row.Number + (lostOnly ? ", a category goes to the not matched only)" : ", but a category goes to all)") : row.Members.Count > MostSamples ? " (first " + MostSamples + ")" : "");
             SampleHead.ToolTip = SampleHead.Text;
             SampleList.ItemsSource = row == null ? null : row.Members.Cast<Thing>().Take(MostSamples).Select(thing => new SampleRow { Element = thing.Element }).ToList();
             if (row != null) SampleList.SelectedIndex = 0; else Facts();
@@ -553,19 +666,23 @@ namespace RevoBIM.IfcConverter
 
         private void Facts()
         {
-            I2rElement element = (SampleList.SelectedItem as SampleRow)?.Element;
+            FactList.ItemsSource = FactsOf((SampleList.SelectedItem as SampleRow)?.Element);
+            GroupByButton.IsEnabled = false;
+        }
+
+        private static List<Fact> FactsOf(I2rElement element)
+        {
             var facts = new List<Fact>();
             if (element != null)
             {
                 List<string> down = element.Tree().Reverse().ToList();
                 for (int level = 0; level < down.Count; level++) facts.Add(new Fact { Key = "Tree level " + (level + 1), Value = down[level], Property = I2rModel.TreeKey, Level = level });
-                facts.Add(new Fact { Key = "IFC class", Value = element.Class });
+                facts.Add(new Fact { Key = "IFC class", Value = element.Class, Property = I2rModel.ClassKey });
                 foreach (var pair in new[] { new[] { "Type name", I2rModel.TypeKey }, new[] { "Object type", I2rModel.ObjectTypeKey }, new[] { "Material", I2rModel.MaterialKey }, new[] { "System", I2rModel.SystemKey } })
                     if (element.Value(pair[1]).Length > 0) facts.Add(new Fact { Key = pair[0], Value = element.Value(pair[1]), Property = pair[1] });
                 facts.AddRange(element.Properties().OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase).Select(pair => new Fact { Key = pair.Key, Value = pair.Value, Property = pair.Key }));
             }
-            FactList.ItemsSource = facts;
-            GroupByButton.IsEnabled = false;
+            return facts;
         }
 
         private WayItem WayFor()
@@ -597,6 +714,8 @@ namespace RevoBIM.IfcConverter
 
         // ============================================================ for the selftest
 
+        internal void Watch(Viewer3D shown) { viewer = shown; }
+        internal void OnlyLost(bool only) { lostOnly = only; Group(); }
         internal bool CanSave { get { return SaveButton.IsEnabled; } }
         internal string Filter(string words, string ifcClass = null, string ends = null, string name = null)
         {
@@ -616,7 +735,7 @@ namespace RevoBIM.IfcConverter
         internal void Pretend(string property, string value, string category)
         {
             WayBox.SelectedItem = WayBox.Items.Cast<WayItem>().First(item => item.Way.Title == property);
-            groups.First(row => row.Value == value).Choice = picks.First(pick => pick.Name == category);
+            Choose(new[] { value }, picks.Skip(1).FirstOrDefault(pick => pick.Name == category)?.Value ?? "");
         }
         internal string Grouped { get { return Way.Title + ": " + string.Join(", ", groups.Select(row => row.Title + " " + row.Members.Count + " " + row.Now)); } }
         internal string WaysText { get { return string.Join("\n", WayBox.Items.Cast<WayItem>().Select(item => item.Text + "  suggested " + item.Way.Suggested.ToString("0.00"))); } }

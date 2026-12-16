@@ -19,13 +19,23 @@ $run = Start-Process $exe -ArgumentList '--selftest', "`"$report`"" -Wait -PassT
 if (Test-Path $report) { Get-Content $report | Write-Host; Remove-Item $report -Confirm:$false }
 if ($run.ExitCode -ne 0) { throw 'RevoBIM IFC Converter selftest failed' }
 
-New-Item -ItemType Directory -Force $out | Out-Null
-Copy-Item (Join-Path $bin 'RevoBIM.IfcConverter.exe*') $out -Force
+# The exe, what the 3D viewer runs on, and the viewer's own page.
+function Copy-App($from, $to) {
+    New-Item -ItemType Directory -Force $to | Out-Null
+    foreach ($name in 'RevoBIM.IfcConverter.exe', 'RevoBIM.IfcConverter.exe.config', 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.Wpf.dll', 'WebView2Loader.dll') {
+        $file = Join-Path $from $name
+        if (-not (Test-Path $file)) { $file = Join-Path $from ('runtimes\win-x64\native\' + $name) }
+        Copy-Item $file $to -Force
+    }
+    $page = Join-Path $to 'Viewer'
+    if (Test-Path $page) { Remove-Item $page -Recurse -Force -Confirm:$false }
+    Copy-Item (Join-Path $from 'Viewer') $page -Recurse -Force
+}
+Copy-App $bin $out
 Write-Host "Published -> $out"
 if ($Deploy) {
     $app = Join-Path $env:APPDATA 'RevoBIM\IfcConverterApp'
-    New-Item -ItemType Directory -Force $app | Out-Null
-    Copy-Item (Join-Path $out 'RevoBIM.IfcConverter.exe*') $app -Force
+    Copy-App $out $app
     $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'RevoBIM IFC Converter (test).lnk'))
     $shortcut.TargetPath = Join-Path $app 'RevoBIM.IfcConverter.exe'
     $shortcut.WorkingDirectory = $app

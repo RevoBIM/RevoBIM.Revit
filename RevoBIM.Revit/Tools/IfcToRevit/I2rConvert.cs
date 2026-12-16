@@ -50,7 +50,7 @@ namespace RevoBIM.Tools.IfcToRevit
     public sealed class I2rConvert
     {
         public const string ToolName = "IFC to Revit (test)";
-        public const string Version = "0.5.0";
+        public const string Version = "0.6.0";
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -416,6 +416,12 @@ namespace RevoBIM.Tools.IfcToRevit
             {
                 bool isGeneric = entry.Before == generic;
                 if (isGeneric) result.GenericBefore++;
+                if (isGeneric && Stray(doc, entry))
+                {
+                    strays.Add(entry);
+                    entry.Decision = new I2rDecision { Why = "only lines, with no name or number from the IFC" };
+                    continue;
+                }
                 entry.Decision = rules.Decide(entry.Facts, isGeneric);
                 if (entry.Decision.Guessed) CheckSize(doc, entry);
                 string name = entry.Decision.Target;
@@ -436,6 +442,19 @@ namespace RevoBIM.Tools.IfcToRevit
             result.Elements = entries.Count;
             result.Unresolved = entries.Count(e => e.Decision.Unresolved);
             Note("to move: " + entries.Count(e => e.Target != null) + ", no rule for: " + result.Unresolved);
+        }
+
+        private readonly List<Entry> strays = new List<Entry>();
+
+        /// <summary>Where an element has lines beside its solids, Revit makes a second shape of some of them that nothing in the file answers to.</summary>
+        private bool Stray(Document doc, Entry entry)
+        {
+            if (model == null || entry.Facts.Element != null || entry.Facts.Class.Length > 0) return false;
+            var shape = new List<GeometryObject>();
+            Flatten(doc.GetElement(entry.Id).get_Geometry(new Options { DetailLevel = ViewDetailLevel.Fine }), shape);
+            bool lines = shape.Count > 0 && shape.All(one => one is Curve);
+            Note("a shape with no IFC number, id " + entry.Id.Value.ToString(Inv) + ": " + (shape.Count == 0 ? "nothing in it" : string.Join(", ", shape.GroupBy(one => one.GetType().Name).Select(g => g.Key + " x" + g.Count()))) + (lines ? "" : ", kept"));
+            return lines;
         }
 
         // Big things by their nature. A "COLUMN" the size of a hand is a fixing that was given the name of what it is cast into.
@@ -467,7 +486,7 @@ namespace RevoBIM.Tools.IfcToRevit
             {
                 List<Entry> headings = entries.Where(e => I2rRules.IsHeading(e.Facts.Element)).ToList();
                 List<Entry> holes = entries.Where(e => I2rRules.IsVoid(e.Facts.Element == null ? e.Facts.Class : e.Facts.Element.Class)).ToList();
-                result.Headings = headings.Count;
+                result.Headings = headings.Count + strays.Count;
                 result.Holes = holes.Count;
                 var keep = new HashSet<I2rElement>();
                 var shapes = new HashSet<I2rElement>(entries.Where(e => e.Facts.Element != null && e.Facts.Element.Shape && doc.GetElement(e.Id).get_BoundingBox(null) != null).Select(e => e.Facts.Element));
@@ -477,8 +496,9 @@ namespace RevoBIM.Tools.IfcToRevit
                 int needed = headings.Count(e => keep.Contains(e.Facts.Element));
                 var going = new List<Entry>();
                 if (options.DropHeadings) going.AddRange(headings.Where(e => !keep.Contains(e.Facts.Element)));
+                if (options.DropHeadings) going.AddRange(strays);
                 if (options.DropHoles) going.AddRange(holes);
-                Note("headings " + headings.Count + " (" + needed + " kept because Revit shows no shape for something under them), holes " + holes.Count + ", leaving out " + going.Count);
+                Note("stray lines " + strays.Count + ", headings " + headings.Count + " (" + needed + " kept because Revit shows no shape for something under them), holes " + holes.Count + ", leaving out " + going.Count);
                 if (going.Count == 0) return;
                 using (var transaction = new Transaction(doc, "RevoBIM: IFC headings and holes"))
                 {
@@ -497,7 +517,7 @@ namespace RevoBIM.Tools.IfcToRevit
                 }
                 foreach (Entry entry in going) entry.Dropped = true;
                 result.Dropped = going.Count;
-                result.Headings = headings.Count(e => !e.Dropped);
+                result.Headings = headings.Count(e => !e.Dropped) + strays.Count(e => !e.Dropped);
                 result.Holes = holes.Count(e => !e.Dropped);
             }
             catch (Exception error) { Note("HEADINGS AND HOLES COULD NOT BE LEFT OUT: " + error); }

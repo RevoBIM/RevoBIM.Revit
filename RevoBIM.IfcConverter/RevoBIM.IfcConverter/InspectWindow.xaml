@@ -22,12 +22,19 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="GroupName" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Style.Triggers><DataTrigger Binding="{Binding Lost}" Value="Visible"><Setter Property="Foreground" Value="{DynamicResource RedBrush}"/></DataTrigger></Style.Triggers>
+        </Style>
         <DataTemplate x:Key="GroupTemplate">
             <Grid Margin="0,3" Background="Transparent">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/><ColumnDefinition Width="106"/><ColumnDefinition Width="140"/><ColumnDefinition Width="150"/><ColumnDefinition Width="200"/><ColumnDefinition Width="150"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <Border Grid.ColumnSpan="6" Margin="-6,-5" CornerRadius="3" BorderThickness="4,0,0,0" BorderBrush="{DynamicResource RedBrush}" Visibility="{Binding Lost}" IsHitTestVisible="False">
+                    <Rectangle Fill="{DynamicResource RedBrush}" Opacity="0.16"/>
+                </Border>
+                <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,0" Style="{StaticResource GroupName}"/>
                 <TextBlock Grid.Column="1" Text="{Binding Number}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0"/>
                 <TextBlock Grid.Column="2" Text="{Binding Classes}" ToolTip="{Binding ClassesTip}" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,0"/>
                 <TextBlock Grid.Column="3" Text="{Binding Now}" ToolTip="{Binding NowTip}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,0"/>
@@ -52,7 +59,7 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="350"/></Grid.ColumnDefinitions>
             <TextBlock Style="{DynamicResource Muted}" Grid.ColumnSpan="2" Margin="0,0,0,10"
-                       Text="Most elements are placed for you, from their class, names, tree and properties: see Ends up in. To change that, choose what to group the elements by and give a group a Revit category. Where an element is matched in more than one way, the way you matched first is used. Go through every model with Next model, then save."/>
+                       Text="Automatic means the elements are placed for you, from their class, names, tree and properties: see Ends up in. Red means some have no category yet. To change either, give the group a Revit category, or look at it in 3D first. Where an element is matched in more than one way, the way you matched first is used. Go through every model with Next model, then save."/>
             <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,0,0,10">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="1.1*"/>
@@ -61,7 +68,11 @@
                 <ComboBox x:Name="FileBox" Grid.Column="1"/>
                 <TextBlock Text="Group by" Grid.Column="2" VerticalAlignment="Center" Margin="16,0,8,0"/>
                 <ComboBox x:Name="WayBox" Grid.Column="3"/>
-                <CheckBox x:Name="GenericBox" Grid.Column="4" Content="Only what is still generic" VerticalAlignment="Center" Margin="16,0"/>
+                <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="12,0">
+                    <Button x:Name="LostButton" Style="{DynamicResource RedGhostButton}" Content="Not matched" MinWidth="120" Margin="0,0,8,0" ToolTipService.ShowOnDisabled="True"
+                            ToolTip="Show only the elements that no match, rule or name gives a category to. They would stay in Generic Models. A category given here goes to those elements only, not to the rest of their group."/>
+                    <Button x:Name="ViewerButton" Style="{DynamicResource OrangeButton}" Content="Open in 3D" MinWidth="100" ToolTip="See the model with each group in a colour of its own, isolate groups and give them a category there"/>
+                </StackPanel>
                 <TextBox x:Name="SearchBox" Grid.Column="5" Tag="Search everything"
                          ToolTip="Any words: names, IFC classes, the tree, materials, property values and categories. Every word has to be there; put &quot;words in quotes&quot; to keep them together."/>
             </Grid>

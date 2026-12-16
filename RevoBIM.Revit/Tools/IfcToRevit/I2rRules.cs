@@ -48,6 +48,8 @@ namespace RevoBIM.Tools.IfcToRevit
         public bool Unresolved;
         /// <summary>Worked out from names and properties, so its size is looked at before it is believed.</summary>
         public bool Guessed;
+        /// <summary>Nothing of the user's nor of the built-in rules takes it out of Generic Models.</summary>
+        public bool Open;
     }
 
     /// <summary>
@@ -68,9 +70,14 @@ namespace RevoBIM.Tools.IfcToRevit
         /// <summary>Lines of the user's file that could not be read.</summary>
         public readonly List<string> Problems = new List<string>();
         // Property to value to category. The properties in the order they first come in the file: that is the order they are tried in.
-        private readonly List<string> exactOrder = new List<string>();
-        private readonly Dictionary<string, Dictionary<string, string>> exact = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
-        public int MineCount { get { return mine.Count + mineByClass.Count + exact.Values.Sum(values => values.Count); } }
+        private sealed class Values
+        {
+            internal readonly List<string> Order = new List<string>();
+            internal readonly Dictionary<string, Dictionary<string, string>> Of = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+            internal int Count { get { return Of.Values.Sum(values => values.Count); } }
+        }
+        private readonly Values exact = new Values(), rest = new Values();
+        public int MineCount { get { return mine.Count + mineByClass.Count + exact.Count + rest.Count; } }
 
         public static string UserFile() { return I2rMap.UserFile(); }
 
@@ -94,13 +101,14 @@ namespace RevoBIM.Tools.IfcToRevit
         {
             foreach (I2rRuleLine line in I2rMap.Parse(lines, Problems))
             {
-                if (line.Field == I2rMap.Exact)
+                if (line.Field == I2rMap.Exact || line.Field == I2rMap.Rest)
                 {
+                    Values into = line.Field == I2rMap.Rest ? rest : exact;
                     if (!I2rMap.ExactParts(line, out string property, out string value)) { Problems.Add(line.ToString()); continue; }
-                    if (!exact.TryGetValue(property, out var values))
+                    if (!into.Of.TryGetValue(property, out var values))
                     {
-                        exact[property] = values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                        exactOrder.Add(property);
+                        into.Of[property] = values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        into.Order.Add(property);
                     }
                     if (!values.ContainsKey(value)) values[value] = line.Target;
                     continue;
@@ -212,15 +220,20 @@ namespace RevoBIM.Tools.IfcToRevit
         // ============================================================ deciding
 
         /// <summary>By the properties in their order; in the tree, the nearest name that was matched. Null when none was.</summary>
-        public I2rDecision Match(I2rElement element)
+        public I2rDecision Match(I2rElement element) { return Match(element, exact, "your match: "); }
+
+        /// <summary>The same by the matches that are only for what nothing else places.</summary>
+        public I2rDecision Rest(I2rElement element) { return Match(element, rest, "your match for the rest: "); }
+
+        private static I2rDecision Match(I2rElement element, Values by, string why)
         {
             if (element == null) return null;
-            foreach (string property in exactOrder)
+            foreach (string property in by.Order)
             {
-                Dictionary<string, string> values = exact[property];
+                Dictionary<string, string> values = by.Of[property];
                 foreach (string value in property == I2rModel.TreeKey ? element.Tree() : new[] { element.Value(property) })
                     if (value.Length > 0 && values.TryGetValue(value, out string target))
-                        return new I2rDecision { Target = target, Why = "your match: " + property + " = " + value };
+                        return new I2rDecision { Target = target, Why = why + property + " = " + value };
             }
             return null;
         }
@@ -231,6 +244,16 @@ namespace RevoBIM.Tools.IfcToRevit
         public I2rDecision Decide(I2rFacts facts, bool generic)
         {
             string own = Plain(facts.Class), typed = Plain(facts.TypeClass);
+            I2rDecision settled = Settled(facts, generic, own, typed);
+            if (settled != null) return settled;
+            I2rDecision found = Automatic(facts, own, typed);
+            found.Open = found.Target.Length == 0 || found.Target == "OST_GenericModel";
+            return found.Open ? Rest(facts.Element) ?? found : found;
+        }
+
+        /// <summary>What is not a thing, what the user says, and what Revit has placed itself. Null for the built-in rules to settle.</summary>
+        private I2rDecision Settled(I2rFacts facts, bool generic, string own, string typed)
+        {
             if (IsHeading(facts.Element)) return new I2rDecision { Why = Heading };
             if (IsContainer(own, facts.Element)) return new I2rDecision { Why = (Voids.Contains(own) ? "a hole (" : "a container (") + own + ")" };
             I2rDecision matched = Match(facts.Element);
@@ -246,8 +269,11 @@ namespace RevoBIM.Tools.IfcToRevit
             if (!(Vague.Contains(own) && ByClass.ContainsKey(typed)) && mineByClass.TryGetValue(own, out chosen))
                 return new I2rDecision { Target = chosen, Why = "your rule: class: " + own };
 
-            if (!generic) return new I2rDecision { Why = "Revit's own mapping" };
+            return generic ? null : new I2rDecision { Why = "Revit's own mapping" };
+        }
 
+        private static I2rDecision Automatic(I2rFacts facts, string own, string typed)
+        {
             foreach (string name in new[] { own, typed })
                 if (ByClass.TryGetValue(name, out string category))
                     return new I2rDecision { Target = category, Why = "class " + name };

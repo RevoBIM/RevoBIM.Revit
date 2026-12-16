@@ -14,7 +14,7 @@ namespace RevoBIM.IfcConverter
 {
     /// <summary>
     /// No arguments: the window. --selftest [report]: the app's own checks, with this exe standing in for Revit; exit code 0 = passed.
-    /// --snapshot png [light|dark] [categories|words|prompt|finished|inspect]: a picture of a window with sample rows. --look ifc [out.txt]: what Inspect and match makes of a file. --fakerevit is the stand-in, started by the selftest only.
+    /// --snapshot png [light|dark] [categories|words|prompt|finished|inspect]: a picture of a window with sample rows. --look ifc [out.txt]: what Inspect and match makes of a file. --view ifc png [light] [matched] [script.js...]: a picture of the 3D viewer after each script, and what the scripts came to in png.txt. --fakerevit is the stand-in, started by the selftest only.
     /// </summary>
     internal static class Program
     {
@@ -25,6 +25,7 @@ namespace RevoBIM.IfcConverter
             if (args.Length > 0 && args[0] == "--selftest") return SelfTest(args.Length > 1 ? args[1] : "");
             if (args.Length > 1 && args[0] == "--snapshot") return Snapshot(args[1], args.Skip(2).ToArray());
             if (args.Length > 2 && args[0] == "--look") return Look(args[1], args[2]);
+            if (args.Length > 2 && args[0] == "--view") return View(args[1], args[2], args.Skip(3).ToArray());
             var window = new MainWindow();
             window.AddFiles(args.Where(File.Exists));
             new Application().Run(window);
@@ -315,6 +316,35 @@ namespace RevoBIM.IfcConverter
                 check("save waits until every model has been looked at", window.CanSave && !new InspectWindow(rules, new[] { ifc, ifc + "2" }, null).CanSave);
                 window.Pretend("Tree level 3", "SF_Structural Walls", "Not matched");
                 check("a match can be taken away", window.Rules().Count == 5);
+
+                // Two under one heading: one that its name places, one that nothing does.
+                string mixed = Path.Combine(folder, "b.ifc"), none = Path.Combine(folder, "none.txt");
+                File.WriteAllLines(mixed, new[] { "ISO-10303-21;", "#10=IFCBUILDINGELEMENTPROXY('0000000000000000000010',#9,'XX_KKS Missing',$,$,#6,$,$,$);",
+                    "#20=IFCBUILDINGELEMENTPROXY('0000000000000000000020',#9,'Fire Damper',$,$,#6,#5,$,$);", "#21=IFCBUILDINGELEMENTPROXY('0000000000000000000021',#9,'X1',$,$,#6,#5,$,$);",
+                    "#30=IFCRELAGGREGATES('0000000000000000000030',#9,$,$,#10,(#20,#21));",
+                    "#11=IFCBUILDINGELEMENTPROXY('0000000000000000000011',#9,'SF_Structural Walls',$,$,#6,$,$,$);", "#22=IFCWALL('0000000000000000000022',#9,'W1',$,$,#6,#5,$);",
+                    "#31=IFCRELAGGREGATES('0000000000000000000031',#9,$,$,#11,(#22));" });
+                window = new InspectWindow(none, new[] { mixed }, null);
+                window.LoadNow(mixed);
+                string Kept() { return string.Join("; ", window.Rules()); }
+                window.OnlyLost(true);
+                check("only the not matched are shown: " + window.Grouped, window.Grouped == "Tree level 1: XX_KKS Missing 1 Generic Models");
+                window.Pretend("Tree level 1", "XX_KKS Missing", "Ramps");
+                check("their category is for them alone: " + Kept(), Kept() == "rest: (tree) = XX_KKS Missing | OST_Ramps");
+                window.OnlyLost(false);
+                check("the others of the group stay where they were: " + window.Grouped + " / " + window.Summary, window.Summary.StartsWith("3 elements: 1 by your matches, 2 placed for you, 0 in"));
+                I2rMap.Save(none, window.Rules());
+                engine = new I2rRules();
+                engine.Read(File.ReadAllLines(none));
+                model = I2rModel.Read(mixed);
+                check("the converter does the same", engine.Problems.Count == 0 && engine.MineCount == 1 && Goes(model.ByGuid["0000000000000000000020"]) == "OST_DuctAccessory" && Goes(model.ByGuid["0000000000000000000021"]) == "OST_Ramps");
+                check("the categories window keeps it", string.Join("; ", new CategoriesWindow(none, new Dictionary<string, int>()).Rules()) == Kept());
+                window.Pretend("Tree level 1", "XX_KKS Missing", "Walls");
+                check("a category for the whole group takes its place: " + Kept(), Kept() == "exact: (tree) = XX_KKS Missing | OST_Walls");
+                window.Pretend("Tree level 1", "XX_KKS Missing", "Automatic");
+                check("and back to automatic", window.Rules().Count == 0 && window.Summary.Contains("1 in Generic Models"));
+                window.Pretend("IFC class", "IfcBuildingElementProxy", "Walls");
+                check("a whole IFC class can be matched: " + Kept(), Kept() == "exact: (class) = IfcBuildingElementProxy | OST_Walls" && window.Summary.Contains("2 by your matches"));
             }
             finally { Directory.Delete(folder, true); }
         }
@@ -330,6 +360,44 @@ namespace RevoBIM.IfcConverter
             clock.Restart();
             window.TakeAll();
             File.WriteAllText(report, text + "\r\n\r\nWITH THE SUGGESTIONS (" + clock.ElapsedMilliseconds + " ms)\r\n" + window.Summary + "\r\n" + window.Grouped.Replace(", ", "\r\n  "));
+            return 0;
+        }
+
+        private static int View(string ifc, string png, string[] how)
+        {
+            Settings.Keep = false;
+            Settings.Set("theme", how.Contains("light") ? "light" : "dark");
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var inspect = new InspectWindow(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), new[] { ifc }, null) { WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0, ShowActivated = false };
+            inspect.LoadNow(ifc);
+            if (how.Contains("matched")) inspect.TakeAll();
+            inspect.Show();
+            var viewer = new Viewer3D(inspect) { WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0, ShowActivated = false };
+            inspect.Watch(viewer);
+            var log = new StringBuilder();
+            viewer.Loaded += async (s, e) =>
+            {
+                try
+                {
+                    Stopwatch clock = Stopwatch.StartNew();
+                    string trouble = await viewer.Await(TimeSpan.FromMinutes(6));
+                    log.AppendLine("ready after " + clock.Elapsed.TotalSeconds.ToString("0.0") + " s " + trouble).AppendLine(await viewer.Try("JSON.stringify(viewer.state)"));
+                    await viewer.Picture(png);
+                    int number = 0;
+                    foreach (string script in how.Where(File.Exists))
+                    {
+                        log.AppendLine(Path.GetFileName(script) + ": " + await viewer.Try(File.ReadAllText(script)));
+                        await System.Threading.Tasks.Task.Delay(900);
+                        log.AppendLine("  " + await viewer.Try("JSON.stringify(viewer.state)") + " | " + inspect.Summary + " | rules " + inspect.Rules().Count);
+                        await viewer.Picture(Path.ChangeExtension(png, ++number + ".png"));
+                    }
+                }
+                catch (Exception error) { log.AppendLine(error.ToString()); }
+                File.WriteAllText(png + ".txt", log.ToString());
+                Environment.Exit(0);
+            };
+            viewer.Show();
+            app.Run();
             return 0;
         }
 

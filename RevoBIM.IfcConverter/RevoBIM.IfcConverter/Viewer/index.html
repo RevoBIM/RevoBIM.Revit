@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://model.example">
+<title>RevoBIM IFC 3D viewer</title>
+<link rel="stylesheet" href="viewer.css">
+<script type="module" src="viewer.js"></script>
+</head>
+<body class="dark">
+<aside id="panel">
+  <label class="line">Group by <select id="way"></select></label>
+  <input id="find" type="search" placeholder="Search groups" spellcheck="false">
+  <div class="line buttons">
+    <button id="lost" title="Show only the groups with elements that have no category yet">Not matched</button>
+    <button id="all" title="Select every group in the list">Select all</button>
+    <button id="none" title="Select nothing: the whole model is shown in its colours">Clear</button>
+  </div>
+  <div id="list" tabindex="0" role="listbox" aria-multiselectable="true"></div>
+  <div id="many">
+    <div id="manyText">Click a group to isolate it. Ctrl or Shift click for several.</div>
+    <div class="line"><select id="manyPick" title="The Revit category for every selected group"></select><button id="manyGo">Apply</button></div>
+  </div>
+</aside>
+<main id="stage">
+  <canvas id="view"></canvas>
+  <svg id="lines"></svg>
+  <div id="tags"></div>
+  <div id="band"></div>
+  <div id="bar">
+    <div class="set">
+      <button data-mode="orbit" title="Select and orbit (1). Left drag turns, middle or right drag pans, the wheel zooms to the pointer">Orbit</button>
+      <button data-mode="pan" title="Pan (2). Left drag slides the view">Pan</button>
+      <button data-mode="window" title="Zoom window (3). Drag a box round what you want to see">Zoom window</button>
+      <button data-mode="walk" title="Walk (4). W A S D or the arrows move, Q and E go down and up, drag to look, Shift is faster">Walk</button>
+      <button data-mode="measure" title="Measure (5). Click two points. Esc clears">Measure</button>
+    </div>
+    <div class="set">
+      <button id="fit" title="Zoom to what is selected, or to the whole model (F)">Zoom to fit</button>
+      <button id="home" title="Whole model from the corner (Home)">Home</button>
+      <button id="ortho" title="Perspective or parallel view (P)">Perspective</button>
+    </div>
+    <div class="set">
+      <button id="section" title="Cut the model with a box">Section</button>
+      <button id="hide" title="Hide the selected element, or the selected groups (H)">Hide</button>
+      <button id="show" title="Bring back everything that was hidden">Show all</button>
+    </div>
+    <div class="set">
+      <label title="How much of the other elements shows through">Others <input id="ghost" type="range" min="0" max="40" value="10"></label>
+      <button id="paint" title="The groups' colours, or the colours in the IFC">Group colours</button>
+    </div>
+  </div>
+  <div id="cube"><div id="box">
+    <button data-face="front">FRONT</button><button data-face="back">BACK</button><button data-face="right">RIGHT</button>
+    <button data-face="left">LEFT</button><button data-face="top">TOP</button><button data-face="bottom">BOTTOM</button>
+  </div></div>
+  <div id="cutter" hidden>
+    <div class="head">Section box <button id="cutReset">Reset</button></div>
+    <label>Left <input type="range" min="0" max="1000" value="0" data-cut="0"></label>
+    <label>Right <input type="range" min="0" max="1000" value="1000" data-cut="3"></label>
+    <label>Bottom <input type="range" min="0" max="1000" value="0" data-cut="1"></label>
+    <label>Top <input type="range" min="0" max="1000" value="1000" data-cut="4"></label>
+    <label>Back <input type="range" min="0" max="1000" value="0" data-cut="2"></label>
+    <label>Front <input type="range" min="0" max="1000" value="1000" data-cut="5"></label>
+  </div>
+  <div id="info" hidden>
+    <div class="head"><span id="infoName"></span><button id="infoClose" title="Close">&#10005;</button></div>
+    <button id="infoGroup">Isolate its group</button>
+    <div id="infoFacts"></div>
+  </div>
+  <div id="foot"></div>
+  <div id="wait"><div id="waitBox"><div id="waitText">Starting the viewer...</div><div id="waitBar"><div></div></div></div></div>
+</main>
+</body>
+</html>

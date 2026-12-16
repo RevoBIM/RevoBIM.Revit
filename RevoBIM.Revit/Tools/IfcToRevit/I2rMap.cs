@@ -9,7 +9,7 @@ namespace RevoBIM.Tools.IfcToRevit
     /// <summary>One line of the user's file: where to look, for what, and the Revit category it means.</summary>
     public sealed class I2rRuleLine
     {
-        /// <summary>name, group, class, system, layer, material, any, or exact.</summary>
+        /// <summary>name, group, class, system, layer, material, any, exact, or rest.</summary>
         public string Field = "name";
         /// <summary>Words or phrases with commas between them; for class, IFC class names; for exact, "property = value", as it stands.</summary>
         public string Words = "";
@@ -26,11 +26,13 @@ namespace RevoBIM.Tools.IfcToRevit
     /// </summary>
     public static class I2rMap
     {
-        public static readonly string[] Fields = { "name", "group", "class", "system", "layer", "material", "any", Exact };
+        public static readonly string[] Fields = { "name", "group", "class", "system", "layer", "material", "any", Exact, Rest };
         /// <summary>One value of one property, or one name in the tree (I2rModel.TreeKey). The app's Inspect and match window writes these.</summary>
         public const string Exact = "exact";
+        /// <summary>The same, but only for the elements that nothing else finds a category for.</summary>
+        public const string Rest = "rest";
 
-        public static I2rRuleLine ExactLine(string property, string value, string target) { return new I2rRuleLine { Field = Exact, Words = property + " = " + value, Target = target }; }
+        public static I2rRuleLine ExactLine(string property, string value, string target, bool rest = false) { return new I2rRuleLine { Field = rest ? Rest : Exact, Words = property + " = " + value, Target = target }; }
 
         /// <summary>The two halves of an exact rule. False if it has not got them.</summary>
         public static bool ExactParts(I2rRuleLine line, out string property, out string value)
@@ -149,6 +151,7 @@ namespace RevoBIM.Tools.IfcToRevit
             "#           Left out, it is name.\r\n" +
             "#   words   whole words or phrases, separated by commas. Any one is enough. For class, IFC class names.\r\n" +
             "#   exact: property = value | category   is one whole value, from the Inspect and match window. (tree) is a name in the file's tree.\r\n" +
+            "#   rest: property = value | category    is the same, only for the elements that would otherwise stay in Generic Models.\r\n" +
             "# These come before the built-in rules and apply to every element: exact ones first, then words, the first that fits, then classes.\r\n";
 
         /// <summary>The usable rules in the lines. problems is given the ones that are not.</summary>

@@ -63,7 +63,7 @@ namespace RevoBIM.IfcConverter
                 SaveButton.IsEnabled = false;
                 trouble = "Your rules could not be read: " + error.Message;
             }
-            matched = rules.Where(rule => rule.Field == I2rMap.Exact).ToList();
+            matched = rules.Where(rule => rule.Field == I2rMap.Exact || rule.Field == I2rMap.Rest).ToList();
             var chosen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (I2rRuleLine rule in rules.Where(rule => rule.Field == "class"))
                 foreach (string name in rule.Words.Split(',').Select(word => word.Trim()).Where(word => word.Length > 0))
@@ -85,7 +85,7 @@ namespace RevoBIM.IfcConverter
                 }
                 groups.Add(new KeyValuePair<TextBlock, List<ClassRow>>(heading, mine));
             }
-            foreach (I2rRuleLine rule in rules.Where(rule => rule.Field != "class" && rule.Field != I2rMap.Exact)) AddWords(rule, words.Count);
+            foreach (I2rRuleLine rule in rules.Where(rule => rule.Field != "class" && !matched.Contains(rule))) AddWords(rule, words.Count);
 
             InFilesBox.IsEnabled = counts.Count > 0;
             InFilesBox.Click += (s, e) => Filter();

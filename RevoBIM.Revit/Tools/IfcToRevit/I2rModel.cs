@@ -17,6 +17,8 @@ namespace RevoBIM.Tools.IfcToRevit
         /// <summary>Other things hang under it in the tree.</summary>
         public bool HasParts;
         public I2rElement Above;
+        /// <summary>Its number in the file, the one after the #.</summary>
+        public int Id;
         internal readonly List<Dictionary<string, string>> Sets = new List<Dictionary<string, string>>();
 
         /// <summary>The names over it in the tree, nearest first. The project itself is left out.</summary>
@@ -32,6 +34,7 @@ namespace RevoBIM.Tools.IfcToRevit
         {
             switch (property)
             {
+                case I2rModel.ClassKey: return Class;
                 case I2rModel.TypeKey: return TypeName;
                 case I2rModel.ObjectTypeKey: return ObjectType;
                 case I2rModel.MaterialKey: return Material;
@@ -59,7 +62,7 @@ namespace RevoBIM.Tools.IfcToRevit
     public sealed class I2rModel
     {
         // Looked up like properties. The brackets keep them apart from a property of the same name.
-        public const string TreeKey = "(tree)", TypeKey = "(type)", ObjectTypeKey = "(object type)", MaterialKey = "(material)", SystemKey = "(system)";
+        public const string TreeKey = "(tree)", ClassKey = "(class)", TypeKey = "(type)", ObjectTypeKey = "(object type)", MaterialKey = "(material)", SystemKey = "(system)";
 
         /// <summary>Everything placed in the file, by its GUID.</summary>
         public readonly Dictionary<string, I2rElement> ByGuid = new Dictionary<string, I2rElement>(StringComparer.Ordinal);
@@ -157,6 +160,7 @@ namespace RevoBIM.Tools.IfcToRevit
             {
                 things[id] = new I2rElement
                 {
+                    Id = id,
                     Guid = line.Substring(first + 1, 22), Class = I2rMap.Spelling(kind), Name = Shared(Text(fields[2])), Description = Shared(Text(fields[3])),
                     ObjectType = Shared(Text(fields[4])), Shape = kind != "IFCPROJECT" && fields.Count > 6 && fields[6].StartsWith("#", StringComparison.Ordinal),
                 };
@@ -426,7 +430,7 @@ namespace RevoBIM.Tools.IfcToRevit
                     if (level == levels.Count) levels.Add(new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
                     Count(levels[level], down[level]);
                 }
-                foreach (string key in new[] { TypeKey, ObjectTypeKey, MaterialKey, SystemKey }) Add(key, element.Value(key));
+                foreach (string key in new[] { ClassKey, TypeKey, ObjectTypeKey, MaterialKey, SystemKey }) Add(key, element.Value(key));
                 foreach (var pair in element.Properties()) Add(pair.Key, pair.Value);
             }
             Way Make(string key, int level, string title, Dictionary<string, int> found)
@@ -437,15 +441,17 @@ namespace RevoBIM.Tools.IfcToRevit
                     Suggested = Elements.Count == 0 ? 0 : found.Where(pair => I2rSuggest.For(pair.Key).Length > 0).Sum(pair => pair.Value) / (double)Elements.Count,
                 };
             }
-            var names = new Dictionary<string, string> { { TypeKey, "Type name" }, { ObjectTypeKey, "Object type" }, { MaterialKey, "Material" }, { SystemKey, "System" } };
+            var names = new Dictionary<string, string> { { ClassKey, "IFC class" }, { TypeKey, "Type name" }, { ObjectTypeKey, "Object type" }, { MaterialKey, "Material" }, { SystemKey, "System" } };
             List<Way> tree = levels.Select((found, level) => Make(TreeKey, level, "Tree level " + (level + 1), found)).Where(way => way.Values > 1 && way.Values <= MostValues).ToList();
             IEnumerable<Way> properties = counts.Where(pair => pair.Value.Count > 1 && pair.Value.Count <= MostValues && pair.Key.IndexOf(" = ", StringComparison.Ordinal) < 0 && pair.Key.Length > 0)
                 .Select(pair => Make(pair.Key, 0, names.TryGetValue(pair.Key, out string title) ? title : pair.Key, pair.Value));
-            return tree.Concat(properties.OrderBy(way => way.Single).ThenByDescending(way => way.Suggested).ThenByDescending(way => way.Covered).ThenBy(way => way.Title, StringComparer.OrdinalIgnoreCase)).ToList();
+            // The IFC class comes after the tree, and is offered even where the whole file has only one.
+            return tree.Concat(counts.Where(pair => pair.Key == ClassKey).Select(pair => Make(ClassKey, 0, names[ClassKey], pair.Value)))
+                .Concat(properties.Where(way => way.Key != ClassKey).OrderBy(way => way.Single).ThenByDescending(way => way.Suggested).ThenByDescending(way => way.Covered).ThenBy(way => way.Title, StringComparer.OrdinalIgnoreCase)).ToList();
         }
 
         /// <summary>The way to show first: the one that explains itself best, with the tree given the benefit of the doubt.</summary>
-        public static Way Best(List<Way> ways) { return ways.OrderByDescending(way => way.Suggested * (way.Key == TreeKey ? 1.2 : 1) * (way.Single ? 0.1 : 1)).FirstOrDefault(); }
+        public static Way Best(List<Way> ways) { return ways.OrderByDescending(way => way.Suggested * (way.Key == TreeKey ? 1.2 : way.Key == ClassKey ? 0.5 : 1) * (way.Single ? 0.1 : 1)).FirstOrDefault(); }
     }
 
     /// <summary>The Revit category a group's name points to, for offering to the user. Never applied by itself.</summary>

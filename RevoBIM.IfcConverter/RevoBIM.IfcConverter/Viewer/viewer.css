@@ -1,0 +1,84 @@
+/* The colours are those of every RevoBIM tool window (McuPalette.cs). */
+body.dark { --bg:#2D3440; --card:#3B4453; --field:#262D38; --bar:#222933; --edge:#4F596C; --text:#F2F4F7; --muted:#B2BAC6; --blue:#4FA3E3; --orange:#E8912D; --green:#3FA75A; --red:#EE7A75; --select:#2E5A80; --hover:#4A5468; --redsoft:#5A3538; color-scheme:dark; }
+body.light { --bg:#F3F3F5; --card:#FFFFFF; --field:#FAFAFB; --bar:#E6E6EA; --edge:#CDCDD3; --text:#1E1E22; --muted:#6A6A72; --blue:#1B72BE; --orange:#B96A12; --green:#2E8546; --red:#C23B37; --select:#CFE3F5; --hover:#ECECF0; --redsoft:#F8DEDD; color-scheme:light; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+html, body { margin:0; height:100%; overflow:hidden; }
+body { display:flex; background:var(--bg); color:var(--text); font:12.5px "Segoe UI", sans-serif; user-select:none; }
+button, select, input { font:inherit; color:var(--text); }
+button { background:var(--card); border:1px solid var(--edge); border-radius:4px; padding:5px 10px; cursor:pointer; white-space:nowrap; }
+button:hover { background:var(--hover); }
+button:disabled { opacity:.45; cursor:default; }
+button.on { background:var(--select); border-color:var(--blue); }
+select, input[type=search] { background:var(--field); border:1px solid var(--edge); border-radius:4px; padding:5px 6px; min-width:0; }
+:focus-visible { outline:2px solid var(--blue); outline-offset:1px; }
+input[type=range] { accent-color:var(--blue); }
+
+#panel { width:380px; flex:none; display:flex; flex-direction:column; gap:8px; padding:10px; resize:horizontal; overflow:hidden; min-width:300px; max-width:60vw; }
+.line { display:flex; align-items:center; gap:8px; }
+.line select { flex:1; }
+.buttons button { flex:1; padding:5px 4px; }
+#lost:not(:disabled) { color:var(--red); border-color:var(--red); }
+#lost.on { background:var(--redsoft); }
+#list { flex:1; overflow-y:auto; background:var(--field); border:1px solid var(--edge); border-radius:4px; outline-offset:-2px; }
+.row { display:grid; grid-template-columns:20px 18px 1fr auto; align-items:center; gap:3px 7px; padding:6px 8px 6px 5px; border-left:4px solid transparent; border-bottom:1px solid color-mix(in srgb, var(--edge) 35%, transparent); cursor:pointer; content-visibility:auto; contain-intrinsic-size:auto 62px; }
+.row:hover { background:var(--hover); }
+.row.lost { border-left-color:var(--red); background:var(--redsoft); }
+.row.lost .name { color:var(--red); }
+.row.on { background:var(--select); }
+.row .chip { width:16px; height:16px; border-radius:3px; border:1px solid rgba(0,0,0,.35); }
+.row .name { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.row .count { color:var(--muted); font-variant-numeric:tabular-nums; }
+.row .more { grid-column:3 / 5; display:flex; align-items:center; gap:6px; min-width:0; }
+.row .more select { flex:1 0 118px; padding:3px 4px; }
+.row .now { color:var(--muted); font-size:11.5px; flex:0 1 auto; min-width:40px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.row input { margin:0; accent-color:var(--blue); }
+.row .hint { padding:2px 8px; border-radius:10px; font-size:11.5px; flex:0 1 auto; min-width:50px; overflow:hidden; text-overflow:ellipsis; }
+.empty { padding:24px 14px; color:var(--muted); text-align:center; }
+#many { display:flex; flex-direction:column; gap:6px; }
+#manyText { color:var(--muted); font-size:11.5px; }
+#manyGo { background:var(--green); border-color:var(--green); color:#fff; }
+
+#stage { flex:1; position:relative; overflow:hidden; min-width:0; background:linear-gradient(#3d4a5c, #1d232c); }
+.light #stage { background:linear-gradient(#dfe8f1, #fbfcfd); }
+#view { position:absolute; inset:0; width:100%; height:100%; outline:none; touch-action:none; }
+#lines { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+#lines line { stroke:var(--orange); stroke-width:2; }
+#lines rect { fill:none; stroke:var(--text); stroke-width:1.5; stroke-dasharray:5 3; }
+#lines circle { fill:var(--orange); stroke:#fff; }
+#tags { position:absolute; inset:0; pointer-events:none; }
+#tags div { position:absolute; transform:translate(-50%,-130%); background:var(--bar); border:1px solid var(--orange); border-radius:4px; padding:3px 8px; white-space:nowrap; }
+#band { position:absolute; display:none; border:1.5px dashed var(--blue); background:rgba(79,163,227,.15); pointer-events:none; }
+#bar { position:absolute; left:10px; right:10px; bottom:34px; display:flex; flex-wrap:wrap; gap:8px; justify-content:center; pointer-events:none; }
+.set { display:flex; align-items:center; gap:3px; background:color-mix(in srgb, var(--bar) 92%, transparent); border:1px solid var(--edge); border-radius:6px; padding:4px; pointer-events:auto; }
+.set button { border-color:transparent; background:transparent; padding:5px 9px; }
+.set button:hover { background:var(--hover); }
+.set button.on { background:var(--select); border-color:var(--blue); }
+.set label { display:flex; align-items:center; gap:6px; padding:0 6px; color:var(--muted); }
+.set input { width:80px; }
+#cube { position:absolute; right:38px; top:38px; width:70px; height:70px; perspective:420px; }
+#box { position:absolute; inset:0; transform-style:preserve-3d; }
+#box button { position:absolute; inset:0; padding:0; font-size:11px; font-weight:700; border-radius:2px; background:color-mix(in srgb, var(--card) 90%, transparent); border:1px solid var(--muted); backface-visibility:hidden; }
+#box button:hover { background:var(--blue); color:#fff; }
+[data-face=front] { transform:translateZ(35px); }
+[data-face=back] { transform:rotateY(180deg) translateZ(35px); }
+[data-face=right] { transform:rotateY(90deg) translateZ(35px); }
+[data-face=left] { transform:rotateY(-90deg) translateZ(35px); }
+[data-face=top] { transform:rotateX(90deg) translateZ(35px); }
+[data-face=bottom] { transform:rotateX(-90deg) translateZ(35px); }
+#cutter, #info { position:absolute; background:color-mix(in srgb, var(--bar) 95%, transparent); border:1px solid var(--edge); border-radius:6px; padding:10px; }
+#cutter { left:12px; top:12px; width:240px; }
+#cutter label { display:grid; grid-template-columns:56px 1fr; align-items:center; color:var(--muted); margin-top:5px; }
+.head { display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:600; }
+#info { right:12px; top:150px; bottom:90px; width:300px; display:flex; flex-direction:column; gap:8px; max-height:560px; }
+#infoName { overflow-wrap:anywhere; user-select:text; }
+#infoClose { border:none; background:none; padding:2px 6px; }
+#infoFacts { overflow:auto; font-size:11.5px; user-select:text; }
+#infoFacts div { display:grid; grid-template-columns:110px 1fr; gap:8px; padding:2px 0; overflow-wrap:anywhere; }
+#infoFacts b { color:var(--muted); font-weight:400; }
+#foot { position:absolute; left:12px; right:12px; bottom:9px; color:var(--muted); font-size:11.5px; text-align:center; pointer-events:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.light #foot { color:#44505c; }
+#wait { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:color-mix(in srgb, var(--bg) 80%, transparent); }
+#waitBox { width:min(420px, 80%); text-align:center; font-size:14px; }
+#waitBar { height:8px; margin-top:14px; background:var(--field); border:1px solid var(--edge); border-radius:4px; overflow:hidden; }
+#waitBar div { height:100%; width:0; background:var(--blue); transition:width .15s; }

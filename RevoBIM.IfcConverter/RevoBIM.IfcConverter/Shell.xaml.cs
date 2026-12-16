@@ -24,7 +24,8 @@ namespace RevoBIM.IfcConverter
         private Shell() { InitializeComponent(); }
 
         /// <param name="main">The tool's main window: it has the theme chip, the version and the logo easter egg.</param>
-        internal static void Dress(Window window, string title, bool main)
+        /// <param name="grows">A window worth having full screen.</param>
+        internal static void Dress(Window window, string title, bool main, bool grows = false)
         {
             var shell = new Shell { window = window };
             var content = (UIElement)window.Content;
@@ -39,6 +40,7 @@ namespace RevoBIM.IfcConverter
             shell.VersionText.Text = "v" + typeof(Shell).Assembly.GetName().Version.ToString(3);
             shell.HeaderIcon.Source = new BitmapImage(new Uri("pack://application:,,,/RevoBIM.IfcConverter;component/shared/icon.png"));
             if (!main) shell.ThemeChip.Visibility = shell.ShrinkButton.Visibility = shell.FullScreenButton.Visibility = Visibility.Collapsed;
+            if (grows) shell.FullScreenButton.Visibility = Visibility.Visible;
             if (window.ResizeMode == ResizeMode.NoResize) shell.FullScreenButton.Visibility = Visibility.Collapsed;
 
             shell.CloseButton.Click += (s, e) => window.Close();
@@ -50,7 +52,7 @@ namespace RevoBIM.IfcConverter
                 Settings.Set("theme", mode == "auto" ? "dark" : mode == "dark" ? "light" : "auto");
                 PaintAll();
             };
-            window.PreviewKeyDown += (s, e) => { if (main && e.Key == Key.F11) { shell.Grow(); e.Handled = true; } };
+            window.PreviewKeyDown += (s, e) => { if ((main || grows) && e.Key == Key.F11) { shell.Grow(); e.Handled = true; } };
             // Windows sizes a maximised window past the edges of the screen by its border.
             window.StateChanged += (s, e) => shell.RootBorder.Margin = new Thickness(window.WindowState == WindowState.Maximized ? 7 : 0);
             if (main)
@@ -64,13 +66,17 @@ namespace RevoBIM.IfcConverter
             shell.Paint();
         }
 
+        /// <summary>The theme just now, and a call each time it changes.</summary>
+        internal static bool IsLight { get { return Resolved() == "light"; } }
+        internal static event Action Painted;
+
         private static string Resolved()
         {
             string mode = Settings.Get("theme", "auto");
             return mode == "auto" ? SystemTheme.Name() ?? "dark" : mode;
         }
 
-        private static void PaintAll() { foreach (Shell shell in Open.ToList()) shell.Paint(); }
+        private static void PaintAll() { foreach (Shell shell in Open.ToList()) shell.Paint(); Painted?.Invoke(); }
 
         private void Paint()
         {

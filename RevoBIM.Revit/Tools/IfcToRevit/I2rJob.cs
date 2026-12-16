@@ -43,7 +43,7 @@ namespace RevoBIM.Tools.IfcToRevit
         public const string EnvironmentName = "REVOBIM_I2R_JOB";
 
         /// <summary>The first add-in version that knows what to do with a job. An older one would just open as an ordinary Revit.</summary>
-        public static readonly Version FirstAddin = new Version(0, 133, 0);
+        public static readonly Version FirstAddin = new Version(0, 134, 0);
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
