@@ -954,7 +954,7 @@ namespace RevoBIM
                 bimToolsButton.AddPushButton(rayCast);
                 bimToolsButton.AddSeparator();
                 bimToolsButton.AddPushButton(modelCleanup);
-                // IFC to Revit: the conversion engine (Tools\IfcToRevit) on one file. Not in the installer's tool list yet, as its app is not in the installer.
+                // IFC to Revit: the conversion engine (Tools\IfcToRevit) on one file.
                 bimToolsButton.AddPushButton(new PushButtonData(
                     "RevoBIM_IfcToRevit", "IFC to Revit", dll, typeof(Commands.IfcToRevitCommand).FullName)
                 {

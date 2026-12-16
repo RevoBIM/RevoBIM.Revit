@@ -16,6 +16,9 @@
 #define ArcadeExe      "..\RevoBIM.Arcade\publish\RevoBIM.Arcade.exe"
 ; The RevoBIM Family Catalogue app (optional, the "catalogue" task): published by build-installer.ps1
 #define CatalogueDir   "..\RevoBIM.Catalogue\publish"
+; The RevoBIM IFC Converter and RevoBIM Revit Viewer apps (optional, the "ifcapps" task): published by build-installer.ps1
+#define IfcDir         "..\RevoBIM.IfcConverter\publish"
+#define ViewerDir      "..\RevoBIM.RevitViewer\publish"
 ; The Windows keyboard shortcut that opens the app (the "catalogue\hotkey" task): as [Icons] wants it, and as shown.
 #define CatalogueHotKey     "ctrl+alt+f"
 #define CatalogueHotKeyText "Ctrl+Alt+F"
@@ -80,12 +83,15 @@ Name: "r2027"; Description: "Revit 2027"; Types: full custom
 Name: "shortcuts"; Description: "Set the RevoBIM keyboard shortcuts in Revit (listed above)"; GroupDescription: "Keyboard shortcuts"
 ; Ticked by default, with its two shortcuts. A silent install leaves it out with /TASKS="shortcuts,!catalogue".
 ; An upgrade remembers the last choice; unticking it removes the app.
-Name: "catalogue"; Description: "Install the RevoBIM Family Catalogue app (organise the family library outside Revit)"; GroupDescription: "Family Catalogue app"
+Name: "catalogue"; Description: "Install the RevoBIM Family Catalogue app (organise the family library outside Revit)"; GroupDescription: "RevoBIM Windows apps"
 ; Its two shortcuts, both to the installed exe ({app}\CatalogueApp). Ticking the app ticks them; either can be unticked.
 ; The keyboard shortcut is a Windows one and lives on the Start menu shortcut, so it makes that shortcut too.
 ; Silent: /TASKS="shortcuts,catalogue,catalogue\startmenu,catalogue\hotkey".
 Name: "catalogue\startmenu"; Description: "Start menu shortcut: RevoBIM Family Catalogue"
 Name: "catalogue\hotkey"; Description: "Keyboard shortcut: {#CatalogueHotKeyText} opens the app from anywhere in Windows"
+; Ticked by default, with a Start menu shortcut each. The converter opens the viewer, so they go together. Unticking removes both.
+; A silent install leaves them out with /TASKS="shortcuts,!ifcapps".
+Name: "ifcapps"; Description: "Install the RevoBIM IFC Converter (IFC to Revit) and RevoBIM Revit Viewer (3D) apps"; GroupDescription: "RevoBIM Windows apps"
 
 [Files]
 ; Never ship RevitAPI*.dll - the Nice3point packages are reference only.
@@ -108,6 +114,10 @@ Source: "{#ArcadeExe}"; DestDir: "{app}\ArcadeApp"; Flags: ignoreversion
 ; Its settings (%AppData%\RevoBIM\family_catalogue.json) are shared with the Revit tool and never touched here.
 Source: "{#CatalogueDir}\RevoBIM.Catalogue.exe"; DestDir: "{app}\CatalogueApp"; Flags: ignoreversion; Tasks: catalogue
 Source: "{#CatalogueDir}\RevoBIM.Catalogue.exe.config"; DestDir: "{app}\CatalogueApp"; Flags: ignoreversion skipifsourcedoesntexist; Tasks: catalogue
+; The IFC Converter and the Revit Viewer: each exe with its WebView2 DLLs and its 3D page (Viewer\). The folder names are
+; fixed: the converter looks for the viewer beside itself, in ..\RevitViewerApp.
+Source: "{#IfcDir}\*"; DestDir: "{app}\IfcConverterApp"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: ifcapps
+Source: "{#ViewerDir}\*"; DestDir: "{app}\RevitViewerApp"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: ifcapps
 ; Tool icons for the "What is included" page (wizard only, not installed). The list is generated from
 ; installer\tools.txt by make-assets.ps1.
 #include "assets\tools_files.inc"
@@ -122,8 +132,15 @@ Name: "{userprograms}\RevoBIM Family Catalogue"; Filename: "{app}\CatalogueApp\R
 Name: "{userprograms}\RevoBIM Family Catalogue"; Filename: "{app}\CatalogueApp\RevoBIM.Catalogue.exe"; WorkingDir: "{app}\CatalogueApp"; Comment: "Organise the RevoBIM family library"; Tasks: catalogue\startmenu and not catalogue\hotkey
 ; An upgrade (silent ones too) from a build that had the app but not these two tick boxes: keep the shortcut it made.
 Name: "{userprograms}\RevoBIM Family Catalogue"; Filename: "{app}\CatalogueApp\RevoBIM.Catalogue.exe"; WorkingDir: "{app}\CatalogueApp"; Comment: "Organise the RevoBIM family library"; Tasks: catalogue and not catalogue\startmenu and not catalogue\hotkey; Check: CatalogueChoicesUnknown
+Name: "{userprograms}\RevoBIM IFC Converter"; Filename: "{app}\IfcConverterApp\RevoBIM.IfcConverter.exe"; WorkingDir: "{app}\IfcConverterApp"; Comment: "Convert IFC files to Revit models"; Tasks: ifcapps
+Name: "{userprograms}\RevoBIM Revit Viewer"; Filename: "{app}\RevitViewerApp\RevoBIM.RevitViewer.exe"; WorkingDir: "{app}\RevitViewerApp"; Comment: "View Revit models in 3D"; Tasks: ifcapps
 
 [InstallDelete]
+; The IFC Converter and Revit Viewer: an earlier copy goes first, whether they are updated or were unticked.
+Type: filesandordirs; Name: "{app}\IfcConverterApp"
+Type: filesandordirs; Name: "{app}\RevitViewerApp"
+Type: files; Name: "{userprograms}\RevoBIM IFC Converter.lnk"; Tasks: not ifcapps
+Type: files; Name: "{userprograms}\RevoBIM Revit Viewer.lnk"; Tasks: not ifcapps
 ; The Family Catalogue app left unticked: an earlier copy goes, so no old build of it stays behind.
 Type: filesandordirs; Name: "{app}\CatalogueApp"; Tasks: not catalogue
 Type: files; Name: "{userprograms}\RevoBIM Family Catalogue.lnk"; Tasks: not catalogue
@@ -150,6 +167,8 @@ Type: filesandordirs; Name: "{app}\2026"
 Type: filesandordirs; Name: "{app}\2027"
 Type: filesandordirs; Name: "{app}\ArcadeApp"
 Type: filesandordirs; Name: "{app}\CatalogueApp"
+Type: filesandordirs; Name: "{app}\IfcConverterApp"
+Type: filesandordirs; Name: "{app}\RevitViewerApp"
 Type: files; Name: "{userappdata}\Autodesk\Revit\Addins\2023\RevoBIM.addin"
 Type: files; Name: "{userappdata}\Autodesk\Revit\Addins\2024\RevoBIM.addin"
 Type: files; Name: "{userappdata}\Autodesk\Revit\Addins\2025\RevoBIM.addin"
@@ -347,7 +366,7 @@ var
   Rtf: AnsiString;
   ListTop, ListH: Integer;
 begin
-  ListH := ScaleY(150);  // two headings and four rows: keyboard shortcuts; Family Catalogue app and its two shortcuts
+  ListH := ScaleY(160);  // two headings and five rows: keyboard shortcuts; Family Catalogue app and its two shortcuts; IFC apps
   ListTop := WizardForm.TasksList.Top;
   Rich := TRichEditViewer.Create(WizardForm);
   Rich.Parent := WizardForm.TasksList.Parent;
@@ -465,6 +484,8 @@ begin
     if WizardIsTaskSelected('catalogue\hotkey') then
       Result := Result + NewLine + Space + 'Keyboard shortcut: {#CatalogueHotKeyText} opens the app';
   end;
+  if WizardIsTaskSelected('ifcapps') then
+    Result := Result + NewLine + NewLine + 'RevoBIM IFC Converter and RevoBIM Revit Viewer apps, with Start menu shortcuts';
 end;
 
 // Keep Enter / Next as the default action: stop Re-check grabbing focus on its page.

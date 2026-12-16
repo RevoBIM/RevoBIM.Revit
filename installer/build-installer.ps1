@@ -58,6 +58,18 @@ if (-not $SkipBuild) {
 }
 if (-not (Test-Path $catalogueExe)) { throw "RevoBIM Family Catalogue exe not found: $catalogueExe (run without -SkipBuild)" }
 
+# The RevoBIM IFC Converter and RevoBIM Revit Viewer apps (optional, one task in the wizard), checked in the same way.
+foreach ($app in 'IfcConverter', 'RevitViewer') {
+    if (-not $SkipBuild) {
+        Write-Host "Publishing RevoBIM $app"
+        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root "RevoBIM.$app\tools\publish.ps1")
+        if ($LASTEXITCODE -ne 0) { throw "RevoBIM $app publish failed" }
+    }
+    foreach ($file in "RevoBIM.$app.exe", 'WebView2Loader.dll', 'Viewer\index.html') {
+        if (-not (Test-Path (Join-Path $root "RevoBIM.$app\publish\$file"))) { throw "RevoBIM $app is not complete, $file is missing (run without -SkipBuild)" }
+    }
+}
+
 # Installer artwork (icon + wizard images) from installer\make-assets.ps1
 & (Join-Path $PSScriptRoot 'make-assets.ps1')
 if ($LASTEXITCODE -ne 0 -and $null -ne $LASTEXITCODE) { throw 'make-assets.ps1 failed' }
