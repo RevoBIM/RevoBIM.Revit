@@ -14,7 +14,7 @@ namespace RevoBIM.IfcConverter
 {
     /// <summary>
     /// No arguments: the window. --selftest [report]: the app's own checks, with this exe standing in for Revit; exit code 0 = passed.
-    /// --snapshot png: a picture of the window with sample rows. --fakerevit is the stand-in, started by the selftest only.
+    /// --snapshot png [light|dark] [categories|words|prompt]: a picture of a window with sample rows. --fakerevit is the stand-in, started by the selftest only.
     /// </summary>
     internal static class Program
     {
@@ -23,7 +23,7 @@ namespace RevoBIM.IfcConverter
         {
             if (args.Length > 0 && args[0] == "--fakerevit") return FakeRevit();
             if (args.Length > 0 && args[0] == "--selftest") return SelfTest(args.Length > 1 ? args[1] : "");
-            if (args.Length > 1 && args[0] == "--snapshot") return Snapshot(args[1]);
+            if (args.Length > 1 && args[0] == "--snapshot") return Snapshot(args[1], args.Skip(2).ToArray());
             var window = new MainWindow();
             window.AddFiles(args.Where(File.Exists));
             new Application().Run(window);
@@ -45,10 +45,27 @@ namespace RevoBIM.IfcConverter
                 status.Item = index;
                 status.Stage = "Importing";
                 status.Detail = "Processing 1 of 2";
+                status.Phase = I2rStatus.Geometry;
+                status.Seen = status.Made = 0;
+                status.Total = 200;
                 status.Write(job);
-                job.Log("process " + Process.GetCurrentProcess().Id + " on " + name);
+                job.Log("process " + Process.GetCurrentProcess().Id + " on " + name + ", priority " + Process.GetCurrentProcess().PriorityClass);
                 Thread.Sleep(name.Contains("slow") ? 60000 : 250);
                 if (name.Contains("crash")) return 5;
+                foreach (string phase in new[] { I2rStatus.Reading, I2rStatus.Creating })
+                    for (int step = 1; step <= 4; step++)
+                    {
+                        status.Phase = phase;
+                        if (phase == I2rStatus.Reading) status.Seen = step * 50; else status.Made = step * 50;
+                        status.Write(job);
+                        Thread.Sleep(120);
+                    }
+                foreach (string phase in new[] { I2rStatus.Finishing, I2rStatus.Sorting, I2rStatus.Saving })
+                {
+                    status.Phase = phase;
+                    status.Write(job);
+                    Thread.Sleep(120);
+                }
                 bool ok = !name.Contains("bad");
                 status.Outcomes[index] = new I2rOutcome { Ok = ok, Message = ok ? "fine" : "two\nlines \\ and = a sign", Report = "r" + index };
                 status.Write(job);
@@ -61,6 +78,7 @@ namespace RevoBIM.IfcConverter
 
         private static int SelfTest(string report)
         {
+            Settings.Keep = false;
             var text = new StringBuilder();
             int failed = 0;
             void Check(string what, bool ok)
@@ -71,12 +89,28 @@ namespace RevoBIM.IfcConverter
             Batch Make(params string[] names)
             {
                 return new Batch(names.Select(name => new BatchRow { Source = @"C:\a=b\" + name + ".ifc", Target = @"C:\out\new\" + name + ".rvt" }).ToList(),
-                                 typeof(Program).Assembly.Location, "--fakerevit", false) { PollMilliseconds = 50 };
+                                 typeof(Program).Assembly.Location, "--fakerevit", false, true) { PollMilliseconds = 50 };
             }
             string States(Batch batch) { return string.Join(",", batch.Rows.Select(row => row.State)); }
 
             Batch one = Make("good1", "bad", "crash", "good2");
+            double bar = 0, whole = 0;
+            bool backwards = false, counted = false, timed = false;
+            one.Changed = () =>
+            {
+                BatchRow row = one.Rows[0];
+                if (row.Progress < bar || one.Progress < whole) backwards = true;
+                bar = row.Progress;
+                whole = one.Progress;
+                if (row.State == RowState.Running && row.Made > 0 && row.Made < 200 && row.Elements == 200) counted = true;
+                if (row.State == RowState.Running && row.Left > 0 && one.Left > row.Left) timed = true;
+            };
             one.Run();
+            Check("elements are counted as they convert", counted);
+            Check("time left for the file, and more for the batch", timed);
+            Check("the bars never go back, and end full", !backwards && bar == 1 && whole == 1);
+            Check("a converted file has nothing to go", one.Rows[0].Made == 200 && one.Rows[0].Elements == 200);
+            Check("Revit is started at high priority", File.ReadAllText(Batch.LogPath()).Contains("priority High"));
             Check("a bad file and a crash cost only themselves: " + States(one), States(one) == "Done,Failed,Failed,Done");
             Check("a message survives its line break, backslash and equals sign", one.Rows[1].Text == "two\nlines \\ and = a sign");
             Check("a crash says what Revit was doing: " + one.Rows[2].Text, one.Rows[2].Text.Contains("Processing 1 of 2"));
@@ -100,6 +134,9 @@ namespace RevoBIM.IfcConverter
             Check("Stop stops everything left: " + States(four), !four.Running && States(four) == "Stopped,Stopped");
             Check("no stand-in left running", Process.GetProcessesByName("RevoBIM.IfcConverter").Length == 1);
 
+            Estimates(Check);
+            Categories(Check);
+
             List<RevitInstall> revits = RevitInstall.Find();
             text.AppendLine("Revit found: " + (revits.Count == 0 ? "none" : string.Join("; ", revits.Select(r => r + " " + r.Exe))));
             text.AppendLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
@@ -107,26 +144,87 @@ namespace RevoBIM.IfcConverter
             return failed == 0 ? 0 : 1;
         }
 
-        private static int Snapshot(string path)
+        private static void Estimates(Action<string, bool> check)
         {
-            var window = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = 0, ShowInTaskbar = false, ShowActivated = false };
-            window.Sample();
+            // 100 s of reading and making 10000 elements at a steady speed, unlike the plan for it.
+            var estimate = new Estimate(100);
+            estimate.Left(I2rStatus.Geometry, 0, 0, 10000, 20);
+            double half = 0;
+            for (int step = 1; step <= 50; step++) half = estimate.Left(I2rStatus.Creating, 10000, step * 100, 10000, 4);
+            double after = new Estimate(100).Left(I2rStatus.Finishing, 0, 0, 10000, 0);
+            check("half way, with 200 s gone, 200 s more are expected: " + half.ToString("0"), Math.Abs(half - 200 - after) < 5);
+            var late = new Estimate(100);
+            double first = late.Left(I2rStatus.Geometry, 0, 0, 10000, 1), last = 0;
+            for (int step = 0; step < 100; step++) last = late.Left(I2rStatus.Geometry, 0, 0, 10000, 10);
+            check("a phase that overruns never gives less than nothing: " + last.ToString("0"), last > 0 && last < first);
+
+            foreach (string phase in new[] { I2rStatus.Finishing, I2rStatus.Creating, I2rStatus.Finishing, I2rStatus.Sorting, I2rStatus.Saving }) estimate.Left(phase, 0, 0, 10000, 30);
+            double plan = new Estimate(100).Whole(10000);
+            estimate.Learn(10000);
+            check("the next file is judged by the last: " + plan.ToString("0") + " s before, " + new Estimate(100).Whole(10000).ToString("0") + " s now", Math.Abs(new Estimate(100).Whole(10000) - 370) < 12);
+        }
+
+        private static void Categories(Action<string, bool> check)
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "revobim_i2r_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                string ifc = Path.Combine(folder, "a.ifc"), rules = Path.Combine(folder, "rules.txt");
+                File.WriteAllLines(ifc, new[] { "ISO-10303-21;", "#1= IFCSLAB('x');", "#2=IFCSLAB('y');", "#3=IFCSLABTYPE('z');", "#4= IFCPIPESEGMENT ('p');", "#5=IFCCARTESIANPOINT((0.,0.));" });
+                Dictionary<string, int> found = I2rMap.Scan(ifc);
+                check("elements in a file are counted by class", found.Count == 2 && found["IfcSlab"] == 2 && found["IfcPipeSegment"] == 1);
+                check("every class has one category that is on the list", I2rMap.ByClass.Values.All(value => I2rMap.Categories.Any(c => c.Value == value)));
+
+                File.WriteAllLines(rules, new[] { "# mine", "fire damper | Duct Accessories", "system: chilled water | OST_PipeCurves", "class: IfcSlab, IfcOdd | Ceilings", "nonsense" });
+                var window = new CategoriesWindow(rules, found);
+                check("the user's file comes back as it was: " + string.Join("; ", window.Rules()),
+                      string.Join("; ", window.Rules()) == "name: fire damper | OST_DuctAccessory; system: chilled water | OST_PipeCurves; class: IfcOdd, IfcSlab | OST_Ceilings");
+                window.Choose("IfcSlab", "");
+                window.Choose("IfcBeam", "OST_Columns");
+                I2rMap.Save(rules, window.Rules());
+                var problems = new List<string>();
+                string saved = string.Join("; ", I2rMap.Load(rules, problems));
+                check("a change is saved and read back: " + saved, problems.Count == 0 &&
+                      saved == "name: fire damper | OST_DuctAccessory; system: chilled water | OST_PipeCurves; class: IfcOdd | OST_Ceilings; class: IfcBeam | OST_Columns");
+                check("a line that could not be read is kept as a note", File.ReadAllText(rules).Contains("# not read: nonsense"));
+            }
+            finally { Directory.Delete(folder, true); }
+        }
+
+        private static int Snapshot(string path, string[] how)
+        {
+            Settings.Keep = false;
+            Settings.Set("theme", how.Contains("light") ? "light" : "dark");
+            new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var main = new MainWindow();
+            main.Sample();
+            Window window = main;
+            if (how.Contains("categories") || how.Contains("words"))
+            {
+                string rules = Path.GetTempFileName();
+                File.WriteAllLines(rules, new[] { "fire damper, smoke damper | Duct Accessories", "system: chilled water, LTHW | Pipes", "class: IfcSlab | Ceilings" });
+                var categories = new CategoriesWindow(rules, new Dictionary<string, int> { ["IfcSlab"] = 6970, ["IfcWall"] = 241, ["IfcFooting"] = 202 });
+                File.Delete(rules);
+                if (how.Contains("words")) categories.Tabs.SelectedIndex = 1;
+                window = categories;
+            }
+            if (how.Contains("prompt"))
+                window = Prompt.Make("Memory is short.", "The largest file needs about 6.1 GB and this computer has 3.2 GB free. Revit can crash when memory runs out.", "Convert anyway", "Cancel", () => { });
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Left = -5000;
+            window.Top = 0;
+            window.ShowInTaskbar = window.ShowActivated = false;
             window.Show();
             window.UpdateLayout();
+            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             var content = (FrameworkElement)window.Content;
-            var visual = new DrawingVisual();
-            int width = (int)(content.ActualWidth + 36), height = (int)(content.ActualHeight + 36);
-            using (DrawingContext context = visual.RenderOpen())
-            {
-                context.DrawRectangle(window.Background, null, new Rect(0, 0, width, height));
-                context.DrawRectangle(new VisualBrush(content) { Stretch = Stretch.None }, null, new Rect(18, 18, content.ActualWidth, content.ActualHeight));
-            }
-            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-            bitmap.Render(visual);
+            var bitmap = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(content);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using (FileStream stream = File.Create(path)) encoder.Save(stream);
-            window.Close();
+            Environment.Exit(0);
             return 0;
         }
     }
@@ -135,10 +233,16 @@ namespace RevoBIM.IfcConverter
     {
         internal void Sample()
         {
-            rows.Add(new RowView(new BatchRow { Source = @"C:\IFC\Architecture.ifc", State = RowState.Done, Took = TimeSpan.FromSeconds(342), Text = "8421 elements, 512 moved to another category, Generic Models 700 -> 188" }));
-            rows.Add(new RowView(new BatchRow { Source = @"C:\IFC\Mechanical services, level 2.ifc", State = RowState.Running, Took = TimeSpan.FromSeconds(95), Text = "Importing as Link IFC does (way 1 of 3) - Processing 1200 of 8000" }));
-            rows.Add(new RowView(new BatchRow { Source = @"C:\IFC\Structure.ifc", State = RowState.Failed, Took = TimeSpan.FromSeconds(60), Text = "Revit closed while converting this file." }));
-            rows.Add(new RowView(new BatchRow { Source = @"C:\IFC\Electrical.ifc" }));
+            var none = new Dictionary<string, int>();
+            rows.Add(new RowView(new BatchRow { Source = @"C:\IFC\Architecture.ifc", Megabytes = 80.8, State = RowState.Done, Took = TimeSpan.FromSeconds(166), Elements = 11452, Made = 11452, Progress = 1,
+                                                Left = -1, Text = "11,452 elements, 1,831 moved to another category, Generic Models 5,453 to 3,622" }) { Classes = none });
+            rows.Add(new RowView(new BatchRow { Source = @"C:\IFC\Mechanical services, level 2 and the plant room above.ifc", Megabytes = 157.7, State = RowState.Running, Took = TimeSpan.FromSeconds(95), Elements = 6537, Made = 2210,
+                                                Progress = 0.52, Left = 88, Text = "Converting the elements" }) { Classes = none });
+            rows.Add(new RowView(new BatchRow { Source = @"C:\IFC\Structure.ifc", Megabytes = 41, State = RowState.Failed, Took = TimeSpan.FromSeconds(60), Elements = 3120, Made = 900, Progress = 0.4,
+                                                Text = "Revit closed while converting this file." }) { Classes = none });
+            rows.Add(new RowView(new BatchRow { Source = @"C:\IFC\Electrical.ifc", Megabytes = 22.4, Elements = 4012 }) { Classes = none });
+            batch = new Batch(rows.Select(row => row.Row).ToList(), "", "", false, false);
+            batch.Pretend("Converting Mechanical services, level 2 and the plant room above.ifc", 0.61, 152);
             Update();
         }
     }

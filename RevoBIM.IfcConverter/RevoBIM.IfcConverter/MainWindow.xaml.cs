@@ -6,8 +6,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Media;
+using RevoBIM.Tools.IfcToRevit;
 
 namespace RevoBIM.IfcConverter
 {
@@ -15,34 +16,60 @@ namespace RevoBIM.IfcConverter
     internal sealed class RowView : INotifyPropertyChanged
     {
         internal readonly BatchRow Row;
+        /// <summary>How many of each class the file holds, for the categories window. Null until it has been counted.</summary>
+        internal Dictionary<string, int> Classes;
+
         internal RowView(BatchRow row)
         {
             Row = row;
-            try { Size = (new FileInfo(row.Source).Length / 1048576.0).ToString("0.0", CultureInfo.CurrentCulture) + " MB"; }
-            catch (Exception) { Size = "?"; }
+            try { if (row.Megabytes <= 0) row.Megabytes = new FileInfo(row.Source).Length / 1048576.0; }
+            catch (Exception) { }
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
         public string File { get { return Path.GetFileName(Row.Source); } }
-        public string Size { get; }
+        public string Info
+        {
+            get
+            {
+                return Row.Megabytes.ToString("0.0", CultureInfo.CurrentCulture) + " MB" + (Row.Elements > 0 ? ", " + Row.Elements.ToString("N0") + " elements"
+                    : Classes == null && Row.State == RowState.Waiting ? ", counting the elements" : "");
+            }
+        }
         public string State { get { return Row.State.ToString(); } }
-        public string Time { get { return Row.Took.TotalSeconds < 1 ? "" : ((int)Row.Took.TotalMinutes) + ":" + Row.Took.Seconds.ToString("00", CultureInfo.InvariantCulture); } }
-        public string Text { get { return (Row.Text ?? "").Replace("\r", "").Replace("\n", " "); } }
-        public string Tip { get { return Row.Source + (Row.Target.Length > 0 ? "\n-> " + Row.Target : "") + (Row.Text.Length > 0 ? "\n\n" + Row.Text : ""); } }
-        public Brush Colour
+        public double Progress { get { return Row.Progress; } }
+        public string Percent { get { return Row.State == RowState.Waiting ? "" : Math.Floor(Row.Progress * 100).ToString("0") + "%"; } }
+        public string Made { get { return Row.State == RowState.Waiting ? "-" : Row.Made.ToString("N0"); } }
+        public string ToGo { get { return Row.Elements > 0 ? Math.Max(0, Row.Elements - Row.Made).ToString("N0") : "-"; } }
+        public string Time
         {
             get
             {
                 switch (Row.State)
                 {
-                    case RowState.Done: return Brushes.MediumSeaGreen;
-                    case RowState.Failed: return Brushes.Salmon;
-                    case RowState.Running: return Brushes.DeepSkyBlue;
-                    default: return Brushes.Silver;
+                    case RowState.Running: return Row.Left < 0 ? "" : Clock.About(Row.Left);
+                    case RowState.Waiting: return Classes == null || Row.Megabytes <= 0 ? "" : Clock.About(new Estimate(Row.Megabytes).Whole(Row.Elements));
+                    default: return Row.Took.TotalSeconds < 1 ? "" : "took " + Clock.Exact(Row.Took);
                 }
             }
         }
+        public string Text { get { return (Row.Text ?? "").Replace("\r", "").Replace("\n", " "); } }
+        public string Tip { get { return Row.Source + (Row.Target.Length > 0 ? "\nto " + Row.Target : "") + (Row.Text.Length > 0 ? "\n\n" + Row.Text : ""); } }
         internal void Refresh() { PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("")); }
+    }
+
+    internal static class Clock
+    {
+        internal static string Exact(TimeSpan time) { return (time.TotalHours >= 1 ? (int)time.TotalHours + ":" + time.Minutes.ToString("00") : time.Minutes.ToString()) + ":" + time.Seconds.ToString("00"); }
+
+        /// <summary>No more exact than the guess is.</summary>
+        internal static string About(double seconds)
+        {
+            if (seconds < 20) return "a few seconds";
+            if (seconds < 55) return "about " + (int)(Math.Round(seconds / 10) * 10) + " s";
+            int minutes = (int)Math.Round(seconds / 60);
+            return minutes < 60 ? "about " + minutes + " min" : "about " + minutes / 60 + " h " + minutes % 60 + " min";
+        }
     }
 
     public partial class MainWindow : Window
@@ -55,26 +82,42 @@ namespace RevoBIM.IfcConverter
         public MainWindow()
         {
             InitializeComponent();
+            Shell.Dress(this, "IFC Converter", true);
             List.ItemsSource = rows;
-            FolderBox.Text = Beside;
+            folder = Settings.Get("folder");
+            if (folder.Length > 0 && !Directory.Exists(folder)) folder = "";
+            FolderBox.Text = folder.Length > 0 ? folder : Beside;
+            FullBox.IsChecked = Settings.Get("full", "1") == "1";
+            ShowBox.IsChecked = Settings.Get("show") == "1";
             List<RevitInstall> revits = RevitInstall.Find();
             RevitBox.ItemsSource = revits;
+            string year = Settings.Get("revit");
             // Revit 2023 cannot change a shape's category in place, so it is not the first choice.
-            RevitBox.SelectedItem = revits.FirstOrDefault(r => r.Problem.Length == 0 && r.Year != "2023") ??
+            RevitBox.SelectedItem = revits.FirstOrDefault(r => r.Problem.Length == 0 && r.Year == year) ?? revits.FirstOrDefault(r => r.Problem.Length == 0 && r.Year != "2023") ??
                                     revits.FirstOrDefault(r => r.Problem.Length == 0) ?? revits.FirstOrDefault();
 
             AddButton.Click += (s, e) => Add();
             RemoveButton.Click += (s, e) => { foreach (RowView row in List.SelectedItems.Cast<RowView>().ToList()) rows.Remove(row); Update(); };
             ClearButton.Click += (s, e) => { rows.Clear(); Update(); };
+            CategoriesButton.Click += (s, e) => Categories();
             FolderButton.Click += (s, e) => ChooseFolder();
-            BesideButton.Click += (s, e) => { folder = ""; FolderBox.Text = Beside; };
+            BesideButton.Click += (s, e) => SaveTo("");
+            FullBox.Click += (s, e) => Settings.Set("full", FullBox.IsChecked == true ? "1" : "0");
+            ShowBox.Click += (s, e) => Settings.Set("show", ShowBox.IsChecked == true ? "1" : "0");
             StartButton.Click += (s, e) => Begin();
-            StopButton.Click += (s, e) => { if (batch != null) batch.Stop(); };
+            StopButton.Click += (s, e) =>
+            {
+                if (Busy && Prompt.Ask(this, "Stop converting?", "The file being converted is given up. Files already converted are kept.", "Stop", "Carry on") && Busy) batch.Stop();
+            };
             LogButton.Click += (s, e) => Open(Batch.LogPath());
             ReportButton.Click += (s, e) => Open(Selected() == null ? "" : Selected().Row.Report);
             OpenFolderButton.Click += (s, e) => Open(Selected() == null ? "" : Path.GetDirectoryName(Selected().Row.Target));
             List.SelectionChanged += (s, e) => Update();
-            RevitBox.SelectionChanged += (s, e) => Update();
+            RevitBox.SelectionChanged += (s, e) =>
+            {
+                if (RevitBox.SelectedItem is RevitInstall chosen) Settings.Set("revit", chosen.Year);
+                Update();
+            };
             DragOver += (s, e) =>
             {
                 e.Effects = !Busy && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
@@ -84,7 +127,10 @@ namespace RevoBIM.IfcConverter
             Closing += (s, e) =>
             {
                 if (!Busy) return;
-                if (MessageBox.Show(this, "Files are still being converted. Stop them and close?", Title, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes) batch.Stop();
+                if (Prompt.Ask(this, "Files are still being converted.", "Closing stops them. Files already converted are kept.", "Stop and close", "Carry on"))
+                {
+                    if (Busy) batch.Stop();
+                }
                 else e.Cancel = true;
             };
             Update();
@@ -107,19 +153,46 @@ namespace RevoBIM.IfcConverter
                 string kind = Path.GetExtension(file).ToLowerInvariant();
                 if (kind != ".ifc" && kind != ".ifczip" && kind != ".ifcxml") continue;
                 if (rows.Any(row => string.Equals(row.Row.Source, file, StringComparison.OrdinalIgnoreCase))) continue;
-                rows.Add(new RowView(new BatchRow { Source = file }));
+                var view = new RowView(new BatchRow { Source = file });
+                rows.Add(view);
+                Task.Run(() =>
+                {
+                    Dictionary<string, int> classes;
+                    try { classes = I2rMap.Scan(file); }
+                    catch (Exception) { classes = new Dictionary<string, int>(); }
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        view.Classes = classes;
+                        if (view.Row.Elements == 0) view.Row.Elements = classes.Values.Sum();
+                        Update();
+                    }));
+                });
             }
             Update();
         }
 
+        private void Categories()
+        {
+            var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pair in rows.Where(row => row.Classes != null).SelectMany(row => row.Classes))
+            {
+                counts.TryGetValue(pair.Key, out int count);
+                counts[pair.Key] = count + pair.Value;
+            }
+            new CategoriesWindow(I2rMap.UserFile(), counts) { Owner = this }.ShowDialog();
+        }
+
+        private void SaveTo(string path)
+        {
+            folder = path;
+            FolderBox.Text = folder.Length > 0 ? folder : Beside;
+            Settings.Set("folder", folder);
+        }
+
         private void ChooseFolder()
         {
-            using (var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = "Where the Revit models are saved" })
-            {
-                if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
-                folder = dialog.SelectedPath;
-                FolderBox.Text = folder;
-            }
+            using (var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = "Where the Revit models are saved", SelectedPath = folder })
+                if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK) SaveTo(dialog.SelectedPath);
         }
 
         private void Begin()
@@ -139,16 +212,15 @@ namespace RevoBIM.IfcConverter
                 for (int number = 2; !taken.Add(target); number++) target = Path.Combine(into, name + " (" + number + ").rvt");
                 view.Row.Target = target;
             }
+            double needed = Power.MemoryFor(chosen.Max(view => view.Row.Megabytes)), free = Power.FreeMemory();
+            if (free > 0 && free < needed && !Prompt.Ask(this, "Memory is short.",
+                "The largest file needs about " + needed.ToString("0.0") + " GB and this computer has " + free.ToString("0.0") + " GB free. Revit can crash when memory runs out.\n\n" +
+                "Close other Revits and heavy programs first, and leave the computer alone while this runs.", "Convert anyway", "Cancel")) return;
             List<string> existing = chosen.Select(view => view.Row.Target).Where(File.Exists).ToList();
-            if (existing.Count > 0 && MessageBox.Show(this, "These models already exist and will be replaced:\n\n" + string.Join("\n", existing.Take(10)) +
-                (existing.Count > 10 ? "\nand " + (existing.Count - 10) + " more" : "") + "\n\nCarry on?", Title, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            foreach (RowView view in chosen)
-            {
-                view.Row.State = RowState.Waiting;
-                view.Row.Text = view.Row.Report = "";
-                view.Row.Took = TimeSpan.Zero;
-            }
-            batch = new Batch(chosen.Select(view => view.Row).ToList(), revit.Exe, "/nosplash", ShowBox.IsChecked == true);
+            if (existing.Count > 0 && !Prompt.Ask(this, existing.Count == 1 ? "This model already exists and will be replaced." : "These models already exist and will be replaced.",
+                string.Join("\n", existing.Take(10)) + (existing.Count > 10 ? "\nand " + (existing.Count - 10) + " more" : ""), "Replace", "Cancel")) return;
+            foreach (RowView view in chosen) view.Row.Reset();
+            batch = new Batch(chosen.Select(view => view.Row).ToList(), revit.Exe, "/nosplash", ShowBox.IsChecked == true, FullBox.IsChecked == true);
             batch.Changed = () => Dispatcher.BeginInvoke(new Action(Update));
             batch.Start();
             Update();
@@ -160,22 +232,51 @@ namespace RevoBIM.IfcConverter
             bool busy = Busy;
             var revit = RevitBox.SelectedItem as RevitInstall;
             EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            AddButton.IsEnabled = ClearButton.IsEnabled = FolderButton.IsEnabled = BesideButton.IsEnabled = RevitBox.IsEnabled = ShowBox.IsEnabled = !busy;
+            AddButton.IsEnabled = FolderButton.IsEnabled = BesideButton.IsEnabled = RevitBox.IsEnabled = ShowBox.IsEnabled = FullBox.IsEnabled = !busy;
+            ClearButton.IsEnabled = !busy && rows.Count > 0;
             RemoveButton.IsEnabled = !busy && List.SelectedItems.Count > 0;
             StartButton.IsEnabled = !busy && rows.Count > 0 && revit != null && revit.Problem.Length == 0;
             StopButton.IsEnabled = busy;
             ReportButton.IsEnabled = Selected() != null && File.Exists(Selected().Row.Report);
             OpenFolderButton.IsEnabled = Selected() != null && Selected().Row.Target.Length > 0;
             LogButton.IsEnabled = File.Exists(Batch.LogPath());
-            Headline.Text = batch != null ? batch.Headline
-                : revit == null ? "No Revit from 2023 to 2027 was found on this computer."
-                : revit.Problem.Length > 0 ? "This Revit cannot be used: " + revit.Problem + "." : "";
+            StatusText.Text = revit == null ? "No Revit from 2023 to 2027 was found on this computer."
+                : revit.Problem.Length > 0 ? "This Revit cannot be used: " + revit.Problem + "."
+                : busy ? "" : Ready();
+            ShowWhole(busy);
+        }
+
+        private string Ready()
+        {
+            List<RowView> waiting = rows.Where(row => row.Row.State == RowState.Waiting).ToList();
+            if (waiting.Count == 0) return "";
+            string text = waiting.Count + (waiting.Count == 1 ? " file" : " files");
+            if (waiting.Any(row => row.Classes == null)) return text + ", counting the elements";
+            int elements = waiting.Sum(row => row.Row.Elements);
+            double seconds = Estimate.StartSeconds + waiting.Sum(row => new Estimate(row.Row.Megabytes).Whole(row.Row.Elements));
+            return text + (elements > 0 ? ", " + elements.ToString("N0") + " elements" : "") + ", " + Clock.About(seconds) + " to convert";
+        }
+
+        private void ShowWhole(bool busy)
+        {
+            ProgressPanel.Visibility = batch == null ? Visibility.Collapsed : Visibility.Visible;
+            if (batch == null) return;
+            Advice.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+            WholeBar.Value = batch.Progress;
+            WholePercent.Text = Math.Floor(batch.Progress * 100).ToString("0") + "%";
+            Headline.Text = batch.Headline;
+            int made = batch.Rows.Sum(row => row.Made);
+            // What is left of a file that failed is not going to be converted.
+            int toGo = batch.Rows.Where(row => row.State == RowState.Waiting || row.State == RowState.Running).Sum(row => Math.Max(0, row.Elements - row.Made));
+            WholeElements.Text = made + toGo > 0 ? made.ToString("N0") + " elements converted, " + toGo.ToString("N0") + " to go" : "";
+            string left = !busy || batch.Left < 0 ? "" : Clock.About(batch.Left) + " left, done by " + DateTime.Now.AddSeconds(batch.Left).ToString("t", CultureInfo.CurrentCulture);
+            WholeLeft.Text = left.Length > 0 ? char.ToUpper(left[0]) + left.Substring(1) : "";
         }
 
         private void Open(string path)
         {
             try { if (!string.IsNullOrEmpty(path)) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
-            catch (Exception error) { MessageBox.Show(this, error.Message, Title); }
+            catch (Exception error) { Prompt.Ask(this, "That could not be opened.", error.Message, "Close"); }
         }
     }
 }

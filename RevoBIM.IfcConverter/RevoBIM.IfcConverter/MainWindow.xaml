@@ -1,131 +1,167 @@
 <Window x:Class="RevoBIM.IfcConverter.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="RevoBIM IFC Converter (test)" Width="980" Height="620" MinWidth="760" MinHeight="440"
-        WindowStartupLocation="CenterScreen" Background="#1C1C1F" Foreground="#F0F0F2"
-        FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True" AllowDrop="True">
+        Title="RevoBIM IFC Converter (test)" Width="1180" Height="760" MinWidth="1000" MinHeight="560"
+        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="12.5" AllowDrop="True">
     <Window.Resources>
-        <Style TargetType="Button">
-            <Setter Property="Foreground" Value="#F0F0F2"/>
-            <Setter Property="Background" Value="#2F2F35"/>
-            <Setter Property="Padding" Value="14,7"/>
-            <Setter Property="Margin" Value="0,0,8,0"/>
+        <Style x:Key="Bar" TargetType="ProgressBar">
+            <Setter Property="Maximum" Value="1"/>
+            <Setter Property="Foreground" Value="{DynamicResource BlueBrush}"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Box" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Opacity" Value="0.85"/></Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Box" Property="BorderBrush" Value="#F0F0F2"/>
-                                <Setter TargetName="Box" Property="BorderThickness" Value="1"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value="0.4"/></Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#F0F0F2"/></Style>
-        <Style TargetType="GridViewColumnHeader">
-            <Setter Property="Background" Value="#26262A"/>
-            <Setter Property="Foreground" Value="#A9A9B2"/>
-            <Setter Property="HorizontalContentAlignment" Value="Left"/>
-            <Setter Property="Padding" Value="8,6"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="GridViewColumnHeader">
-                        <Grid Background="{TemplateBinding Background}">
-                            <ContentPresenter Margin="{TemplateBinding Padding}"/>
-                            <Thumb x:Name="PART_HeaderGripper" HorizontalAlignment="Right" Width="6" Cursor="SizeWE" Opacity="0"/>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Grid>
+                            <Border x:Name="PART_Track" CornerRadius="4" Background="{DynamicResource FieldBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1"/>
+                            <Border x:Name="PART_Indicator" CornerRadius="4" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}"/>
                         </Grid>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style TargetType="ListViewItem">
-            <Setter Property="Foreground" Value="#F0F0F2"/>
-            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-            <Setter Property="ToolTip" Value="{Binding Tip}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ListViewItem">
-                        <Border x:Name="Row" Padding="2,7" Background="Transparent" BorderBrush="#2F2F35" BorderThickness="0,0,0,1">
-                            <GridViewRowPresenter/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="#2B3B4A"/></Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+        <Style x:Key="Head" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="12"/>
         </Style>
-    </Window.Resources>
-    <Grid Margin="18">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-        <StackPanel>
-            <TextBlock Text="IFC Converter" FontSize="22" FontWeight="SemiBold"/>
-            <TextBlock Foreground="#A9A9B2" Margin="0,2,0,14" TextWrapping="Wrap"
-                       Text="Starts a Revit of its own, converts each IFC to a Revit model with its categories put right, then closes that Revit. Any Revit you have open is left alone."/>
-        </StackPanel>
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
-            <Button x:Name="AddButton" Content="Add IFC files"/>
-            <Button x:Name="RemoveButton" Content="Remove selected"/>
-            <Button x:Name="ClearButton" Content="Clear list"/>
-        </StackPanel>
-        <Border Grid.Row="2" Background="#222226" BorderBrush="#2F2F35" BorderThickness="1" CornerRadius="6">
-            <Grid>
-                <ListView x:Name="List" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListView.View>
-                        <GridView>
-                            <GridViewColumn Header="IFC file" Width="300" DisplayMemberBinding="{Binding File}"/>
-                            <GridViewColumn Header="Size" Width="80" DisplayMemberBinding="{Binding Size}"/>
-                            <GridViewColumn Header="State" Width="90">
-                                <GridViewColumn.CellTemplate>
-                                    <DataTemplate><TextBlock Text="{Binding State}" Foreground="{Binding Colour}" FontWeight="SemiBold"/></DataTemplate>
-                                </GridViewColumn.CellTemplate>
-                            </GridViewColumn>
-                            <GridViewColumn Header="Time" Width="70" DisplayMemberBinding="{Binding Time}"/>
-                            <GridViewColumn Header="What is happening" Width="380">
-                                <GridViewColumn.CellTemplate>
-                                    <DataTemplate><TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis"/></DataTemplate>
-                                </GridViewColumn.CellTemplate>
-                            </GridViewColumn>
-                        </GridView>
-                    </ListView.View>
-                </ListView>
-                <TextBlock x:Name="EmptyText" Text="Drop IFC files here, or use Add IFC files" Foreground="#A9A9B2"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+        <Style x:Key="Figure" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <DataTemplate x:Key="RowTemplate">
+            <Grid Margin="0,9" ToolTip="{Binding Tip}" Background="Transparent">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/><ColumnDefinition Width="310"/><ColumnDefinition Width="100"/>
+                    <ColumnDefinition Width="100"/><ColumnDefinition Width="120"/><ColumnDefinition Width="90"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding File}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Info}" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" Margin="0,2,0,0"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <Grid Height="18">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                        <ProgressBar Value="{Binding Progress, Mode=OneWay}">
+                            <ProgressBar.Style>
+                                <Style TargetType="ProgressBar" BasedOn="{StaticResource Bar}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding State}" Value="Done"><Setter Property="Foreground" Value="{DynamicResource GreenBrush}"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding State}" Value="Failed"><Setter Property="Foreground" Value="{DynamicResource RedBrush}"/></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ProgressBar.Style>
+                        </ProgressBar>
+                        <TextBlock Grid.Column="1" Text="{Binding Percent}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+                    <TextBlock Text="{Binding Text}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <TextBlock Grid.Column="2" Style="{StaticResource Figure}" Text="{Binding Made}"/>
+                <TextBlock Grid.Column="3" Style="{StaticResource Figure}" Text="{Binding ToGo}"/>
+                <TextBlock Grid.Column="4" Style="{StaticResource Figure}" FontSize="12.5" Text="{Binding Time}"/>
+                <TextBlock Grid.Column="5" Text="{Binding State}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding State}" Value="Running"><Setter Property="Foreground" Value="{DynamicResource BlueBrush}"/></DataTrigger>
+                                <DataTrigger Binding="{Binding State}" Value="Done"><Setter Property="Foreground" Value="{DynamicResource GreenBrush}"/></DataTrigger>
+                                <DataTrigger Binding="{Binding State}" Value="Failed"><Setter Property="Foreground" Value="{DynamicResource RedBrush}"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
             </Grid>
-        </Border>
-        <Grid Grid.Row="3" Margin="0,14,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="230"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Text="Revit" VerticalAlignment="Center" Margin="0,0,8,0"/>
-            <ComboBox x:Name="RevitBox" Grid.Column="1" Padding="8,5" Foreground="#1C1C1F"/>
-            <TextBlock Text="Save to" Grid.Column="2" VerticalAlignment="Center" Margin="18,0,8,0"/>
-            <TextBox x:Name="FolderBox" Grid.Column="3" IsReadOnly="True" Padding="8,5" Background="#222226" Foreground="#F0F0F2" BorderBrush="#4A4A52" VerticalContentAlignment="Center"/>
-            <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="8,0,0,0">
-                <Button x:Name="FolderButton" Content="Choose"/>
-                <Button x:Name="BesideButton" Content="Beside each IFC" Margin="0"/>
-            </StackPanel>
+        </DataTemplate>
+    </Window.Resources>
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+        <Grid Margin="14,12,14,12">
+            <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Border Style="{DynamicResource Card}" Padding="12">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,10">
+                        <Button x:Name="CategoriesButton" DockPanel.Dock="Right" Style="{DynamicResource OrangeButton}" Content="Categories..."
+                                ToolTip="Choose the Revit category for each IFC class, and for words in names, systems, layers and materials"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="AddButton" Style="{DynamicResource BaseButton}" Content="Add IFC files" Margin="0,0,6,0"/>
+                            <Button x:Name="RemoveButton" Style="{DynamicResource BaseButton}" Content="Remove selected" Margin="0,0,6,0"/>
+                            <Button x:Name="ClearButton" Style="{DynamicResource BaseButton}" Content="Clear list"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <!-- Lined up with the rows: the list's border and padding, and the scroll bar. -->
+                    <Grid Grid.Row="1" Margin="11,0,22,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/><ColumnDefinition Width="310"/><ColumnDefinition Width="100"/>
+                            <ColumnDefinition Width="100"/><ColumnDefinition Width="120"/><ColumnDefinition Width="90"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="IFC file" Style="{StaticResource Head}"/>
+                        <TextBlock Grid.Column="1" Text="Progress" Style="{StaticResource Head}"/>
+                        <TextBlock Grid.Column="2" Text="Converted" Style="{StaticResource Head}" HorizontalAlignment="Right" ToolTip="Elements made in Revit so far"/>
+                        <TextBlock Grid.Column="3" Text="To go" Style="{StaticResource Head}" HorizontalAlignment="Right" ToolTip="Elements still to be made"/>
+                        <TextBlock Grid.Column="4" Text="Time left" Style="{StaticResource Head}" HorizontalAlignment="Right"
+                                   ToolTip="A rough figure, from how fast the elements are converting and how long earlier files took on this computer"/>
+                        <TextBlock Grid.Column="5" Text="State" Style="{StaticResource Head}" HorizontalAlignment="Right"/>
+                    </Grid>
+                    <ListBox x:Name="List" Grid.Row="2" SelectionMode="Extended" ItemTemplate="{StaticResource RowTemplate}"
+                             ScrollViewer.VerticalScrollBarVisibility="Visible" ScrollViewer.CanContentScroll="False"/>
+                    <TextBlock x:Name="EmptyText" Grid.Row="2" Text="Drop IFC files here, or use Add IFC files" Foreground="{DynamicResource MutedBrush}" FontSize="14"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                </Grid>
+            </Border>
+            <Border Grid.Row="1" Style="{DynamicResource Card}" Padding="12,10" Margin="0,10,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/><ColumnDefinition Width="260"/><ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                    <TextBlock Text="Revit" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <ComboBox x:Name="RevitBox" Grid.Column="1"/>
+                    <TextBlock Text="Save to" Grid.Column="2" VerticalAlignment="Center" Margin="20,0,10,0"/>
+                    <TextBox x:Name="FolderBox" Grid.Column="3" IsReadOnly="True"/>
+                    <Button x:Name="FolderButton" Grid.Column="4" Style="{DynamicResource BaseButton}" Content="Browse" Margin="6,0,0,0"/>
+                    <Button x:Name="BesideButton" Grid.Column="5" Style="{DynamicResource BaseButton}" Content="Beside each IFC" Margin="6,0,0,0"/>
+                    <StackPanel Grid.Row="1" Grid.ColumnSpan="6" Orientation="Horizontal" Margin="0,8,0,0">
+                        <CheckBox x:Name="FullBox" Content="Full power" Margin="0,3,28,3"
+                                  ToolTip="Revit comes first for the processor, Windows may not slow it down while it is minimised, and the computer does not go to sleep. Untick if the computer feels slow."/>
+                        <CheckBox x:Name="ShowBox" Content="Keep Revit's window up while it works" ToolTip="Otherwise it goes to the taskbar once it has loaded"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
         </Grid>
-        <CheckBox x:Name="ShowBox" Grid.Row="4" Margin="0,12,0,0" Content="Keep Revit's window up while it works (otherwise it goes to the taskbar once loaded)"/>
-        <DockPanel Grid.Row="5" Margin="0,14,0,0">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button x:Name="ReportButton" Content="Open report"/>
-                <Button x:Name="LogButton" Content="Open log"/>
-                <Button x:Name="OpenFolderButton" Content="Open folder"/>
-                <Button x:Name="StopButton" Content="Stop" Background="#8A3030"/>
-                <Button x:Name="StartButton" Content="Convert" Background="#2C6EA6" FontWeight="SemiBold" Margin="0"/>
+
+        <Border x:Name="ProgressPanel" Grid.Row="1" Background="{DynamicResource BarBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="0,1,0,0" Padding="14,12,14,6">
+            <StackPanel>
+                <Grid Height="24">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="60"/></Grid.ColumnDefinitions>
+                    <ProgressBar x:Name="WholeBar" Style="{StaticResource Bar}"/>
+                    <TextBlock x:Name="WholePercent" Grid.Column="1" FontSize="17" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
+                <Grid Margin="4,7,4,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <TextBlock x:Name="Headline" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="WholeElements" Grid.Column="1" FontSize="13" Margin="16,0"/>
+                    <TextBlock x:Name="WholeLeft" Grid.Column="2" FontSize="13" HorizontalAlignment="Right"/>
+                </Grid>
+                <TextBlock x:Name="Advice" Style="{DynamicResource Muted}" Margin="4,6,4,0"
+                           Text="You can carry on with light work. Leave the Revit on the taskbar alone, and hold off opening big models or other heavy programs until this is finished."/>
             </StackPanel>
-            <TextBlock x:Name="Headline" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" Foreground="#A9A9B2"/>
-        </DockPanel>
+        </Border>
+
+        <Border Grid.Row="2" Background="{DynamicResource BarBrush}" Padding="14,8,14,10">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button x:Name="ReportButton" Style="{DynamicResource BaseButton}" Content="Open report" Margin="0,0,6,0" ToolTip="What was converted and which category each element went to, for the selected file"/>
+                    <Button x:Name="LogButton" Style="{DynamicResource BaseButton}" Content="Open log" Margin="0,0,6,0" ToolTip="The full debug log of the last run"/>
+                    <Button x:Name="OpenFolderButton" Style="{DynamicResource BaseButton}" Content="Open folder" Margin="0,0,6,0"/>
+                    <Button x:Name="StopButton" Style="{DynamicResource RedGhostButton}" Content="Stop" MinWidth="80" Margin="0,0,6,0"/>
+                    <Button x:Name="StartButton" Style="{DynamicResource GreenButton}" Content="Convert" MinWidth="110"/>
+                </StackPanel>
+                <TextBlock x:Name="StatusText" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
+            </DockPanel>
+        </Border>
     </Grid>
 </Window>

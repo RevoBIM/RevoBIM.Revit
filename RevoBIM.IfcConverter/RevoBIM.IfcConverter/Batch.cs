@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -73,6 +73,25 @@ namespace RevoBIM.IfcConverter
         internal string Source = "", Target = "", Text = "", Report = "";
         internal RowState State = RowState.Waiting;
         internal TimeSpan Took;
+        internal double Megabytes;
+        /// <summary>Elements in the file, 0 until they have been counted or when they cannot be.</summary>
+        internal int Elements;
+        /// <summary>Elements converted so far.</summary>
+        internal int Made;
+        /// <summary>0 to 1.</summary>
+        internal double Progress;
+        /// <summary>Seconds still to go, or less than 0 when that is not known.</summary>
+        internal double Left = -1;
+
+        internal void Reset()
+        {
+            State = RowState.Waiting;
+            Text = Report = "";
+            Took = TimeSpan.Zero;
+            Made = 0;
+            Progress = 0;
+            Left = -1;
+        }
     }
 
     /// <summary>
@@ -89,26 +108,41 @@ namespace RevoBIM.IfcConverter
         /// <summary>What is going on, for the line under the list.</summary>
         internal string Headline = "";
         internal bool Running { get; private set; }
+        /// <summary>The whole batch, 0 to 1, and the seconds it has left.</summary>
+        internal double Progress { get; private set; }
+        internal double Left { get; private set; } = -1;
         /// <summary>Raised on the batch's thread whenever anything has changed.</summary>
         internal Action Changed = () => { };
 
         private readonly string exe, arguments;
-        private readonly bool show;
+        private readonly bool show, full;
+        private readonly Stopwatch whole = new Stopwatch();
         private readonly object gate = new object();
         private Process process;
         private volatile bool stopping;
 
-        internal Batch(List<BatchRow> rows, string exe, string arguments, bool show)
+        internal Batch(List<BatchRow> rows, string exe, string arguments, bool show, bool full)
         {
             Rows = rows;
             this.exe = exe;
             this.arguments = arguments;
             this.show = show;
+            this.full = full;
         }
 
         internal static string LogPath()
         {
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevoBIM", "ifc_converter_debug.txt");
+            return Settings.Keep ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevoBIM", "ifc_converter_debug.txt")
+                : Path.Combine(Path.GetTempPath(), "revobim_ifc_converter_selftest.txt");
+        }
+
+        /// <summary>For the snapshot: as if it were under way.</summary>
+        internal void Pretend(string headline, double progress, double left)
+        {
+            Headline = headline;
+            Progress = progress;
+            Left = left;
+            Running = true;
         }
 
         internal void Start()
@@ -126,6 +160,8 @@ namespace RevoBIM.IfcConverter
         internal void Run()
         {
             Running = true;
+            whole.Start();
+            if (full) Power.Awake(true);
             Log("RevoBIM IFC Converter " + typeof(Batch).Assembly.GetName().Version.ToString(3) + ", " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) +
                 ", " + exe + ", " + Rows.Count + " file(s)", true);
             try
@@ -153,6 +189,9 @@ namespace RevoBIM.IfcConverter
             int done = Rows.Count(row => row.State == RowState.Done);
             Headline = stopping ? "Stopped. " + done + " of " + Rows.Count + " converted." : done + " of " + Rows.Count + " converted.";
             Log(Headline);
+            if (full) Power.Awake(false);
+            if (!stopping) Progress = 1;
+            Left = -1;
             Running = false;
             Changed();
         }
@@ -161,11 +200,40 @@ namespace RevoBIM.IfcConverter
         {
             foreach (BatchRow row in rows.ToList())
             {
+                row.Left = -1;
                 row.State = RowState.Failed;
                 row.Text = why;
                 Log("FAILED " + row.Source + ": " + why);
             }
             Changed();
+        }
+
+        /// <summary>How far the batch has got: the time spent against the time still to come.</summary>
+        private void Reckon(double starting)
+        {
+            double left = starting;
+            foreach (BatchRow row in Rows)
+            {
+                if (row.State == RowState.Waiting) left += new Estimate(row.Megabytes).Whole(row.Elements);
+                else if (row.State == RowState.Running && row.Left > 0) left += row.Left;
+            }
+            Left = left;
+            double spent = whole.Elapsed.TotalSeconds;
+            Progress = Math.Max(Progress, Math.Min(0.99, spent / (spent + Math.Max(0.5, left))));
+        }
+
+        private static string Doing(I2rStatus status)
+        {
+            switch (status.Phase)
+            {
+                case I2rStatus.Geometry: return "Working out the shapes";
+                case I2rStatus.Reading: return "Reading the elements" + (status.Total > 0 ? ", " + status.Seen.ToString("N0") + " of " + status.Total.ToString("N0") : "");
+                case I2rStatus.Creating: return "Converting the elements";
+                case I2rStatus.Finishing: return "All converted. Revit is finishing the import";
+                case I2rStatus.Sorting: return "Putting the categories right";
+                case I2rStatus.Saving: return "Saving the Revit model";
+                default: return status.Stage;
+            }
         }
 
         /// <summary>One Revit, given every waiting row. Returns what went wrong with Revit itself, or "".</summary>
@@ -187,11 +255,14 @@ namespace RevoBIM.IfcConverter
                 if (stopping) return "";
                 revit = process = Process.Start(start);
             }
-            Log("started Revit, process " + revit.Id + ", for " + rows.Count + " file(s), job " + job.Folder);
+            string power = full ? ", " + Power.Full(revit) : "";
+            Log("started Revit, process " + revit.Id + power + ", for " + rows.Count + " file(s), job " + job.Folder);
             var clock = Stopwatch.StartNew();
             var onItem = new Stopwatch();
             int current = -1;
             string problem = "";
+            Estimate estimate = null;
+            double last = 0, ready = Estimate.StartSeconds;
             try
             {
                 while (true)
@@ -206,22 +277,44 @@ namespace RevoBIM.IfcConverter
                         row.State = pair.Value.Ok ? RowState.Done : RowState.Failed;
                         row.Text = pair.Value.Message;
                         row.Report = pair.Value.Report;
+                        row.Left = -1;
                         if (pair.Key == current) row.Took = onItem.Elapsed;
+                        if (pair.Value.Ok)
+                        {
+                            row.Progress = 1;
+                            row.Made = Math.Max(row.Made, row.Elements);
+                            if (pair.Key == current && estimate != null)
+                            {
+                                estimate.Learn(row.Elements);
+                                Log("times: " + estimate.Times());
+                            }
+                        }
                         Log((pair.Value.Ok ? "converted " : "FAILED ") + row.Source + ": " + row.Text);
                     }
                     if (status.State == I2rStatus.Converting && status.Item < rows.Count)
                     {
                         if (current != status.Item)
                         {
+                            // The first file: how long this Revit took to be ready.
+                            if (current < 0 && clock.Elapsed.TotalSeconds > 5) Estimate.StartSeconds = clock.Elapsed.TotalSeconds;
                             current = status.Item;
                             onItem.Restart();
+                            estimate = new Estimate(rows[current].Megabytes);
+                            last = 0;
                         }
                         BatchRow row = rows[current];
                         if (row.State == RowState.Waiting || row.State == RowState.Running)
                         {
                             row.State = RowState.Running;
                             row.Took = onItem.Elapsed;
-                            row.Text = status.Stage + (status.Detail.Length > 0 ? " - " + status.Detail : "");
+                            row.Text = Doing(status);
+                            if (status.Total > 0) row.Elements = status.Total;
+                            row.Made = status.Made;
+                            double time = onItem.Elapsed.TotalSeconds;
+                            row.Left = estimate.Left(status.Phase, status.Seen, status.Made, row.Elements, time - last);
+                            last = time;
+                            // Never backwards: a guess put right shows in the time left, not in the bar.
+                            row.Progress = Math.Max(row.Progress, Math.Min(0.99, time / (time + Math.Max(0.5, row.Left))));
                         }
                         Headline = "Converting " + Path.GetFileName(row.Source);
                     }
@@ -230,6 +323,7 @@ namespace RevoBIM.IfcConverter
                         Headline = "Starting Revit, " + clock.Elapsed.ToString(@"m\:ss", CultureInfo.InvariantCulture) +
                                    (clock.Elapsed.TotalMinutes > 3 ? ". Look at its window: it may be asking something, such as a sign-in" : "");
                     }
+                    Reckon(status.State == I2rStatus.Starting ? Math.Max(3, ready - clock.Elapsed.TotalSeconds) : 0);
                     Changed();
 
                     if (status.State == I2rStatus.Done)

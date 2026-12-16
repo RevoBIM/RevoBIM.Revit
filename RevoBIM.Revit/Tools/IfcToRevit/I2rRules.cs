@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -59,27 +59,15 @@ namespace RevoBIM.Tools.IfcToRevit
         }
 
         private readonly List<UserRule> mine = new List<UserRule>();
+        // The user's class rules: exact class names, tried after the ones that go by words.
+        private readonly Dictionary<string, string> mineByClass = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>Lines of the user's file that could not be read.</summary>
         public readonly List<string> Problems = new List<string>();
-        public int MineCount { get { return mine.Count; } }
+        public int MineCount { get { return mine.Count + mineByClass.Count; } }
 
-        public static string UserFile() { return Path.Combine(RevoBuild.DataDir(), "ifc_to_revit_rules.txt"); }
+        public static string UserFile() { return I2rMap.UserFile(); }
 
         // ============================================================ the user's file
-
-        private static readonly string[] Fields = { "name", "class", "system", "layer", "material", "any" };
-
-        private const string Starter =
-            "# RevoBIM IFC to Revit - your own category rules.\r\n" +
-            "# One rule a line, first match wins:   where: words, more words | Revit category\r\n" +
-            "#   where   name (name, type or description), class, system, layer, material or any. Left out, it is name.\r\n" +
-            "#   words   whole words or phrases, separated by commas. Any one is enough.\r\n" +
-            "# These come before the built-in rules, and apply to every element, not only Generic Models.\r\n" +
-            "# Take the # off an example to use it:\r\n" +
-            "#\r\n" +
-            "# name: attenuator, silencer | Duct Accessories\r\n" +
-            "# system: chilled water, LTHW | Pipes\r\n" +
-            "# class: IfcTransportElement | Specialty Equipment\r\n";
 
         /// <summary>The rules, with the user's file read in. The file is made, holding only notes, if it is not there.</summary>
         public static I2rRules Load()
@@ -89,11 +77,7 @@ namespace RevoBIM.Tools.IfcToRevit
             try
             {
                 if (File.Exists(path)) rules.Read(File.ReadAllLines(path));
-                else
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(path));
-                    File.WriteAllText(path, Starter, new UTF8Encoding(false));
-                }
+                else I2rMap.Save(path, new I2rRuleLine[0]);
             }
             catch (Exception error) { rules.Problems.Add(path + ": " + error.Message); }
             return rules;
@@ -101,21 +85,17 @@ namespace RevoBIM.Tools.IfcToRevit
 
         public void Read(IEnumerable<string> lines)
         {
-            foreach (string raw in lines)
+            foreach (I2rRuleLine line in I2rMap.Parse(lines, Problems))
             {
-                string line = raw.Trim();
-                if (line.Length == 0 || line[0] == '#') continue;
-                int bar = line.LastIndexOf('|');
-                string left = bar < 0 ? "" : line.Substring(0, bar), field = "name";
-                int colon = left.IndexOf(':');
-                if (colon >= 0)
+                if (line.Field == "class")
                 {
-                    field = left.Substring(0, colon).Trim().ToLowerInvariant();
-                    left = left.Substring(colon + 1);
+                    foreach (string name in line.Words.Split(',').Select(Plain).Where(name => name.Length > 0))
+                        if (!mineByClass.ContainsKey(name)) mineByClass[name] = line.Target;
+                    continue;
                 }
-                var words = new IfcFamilyRules.FamilyRule(left, bar < 0 ? "" : line.Substring(bar + 1));
-                if (words.Usable && Fields.Contains(field)) mine.Add(new UserRule { Field = field, Words = words });
-                else Problems.Add(line);
+                var words = new IfcFamilyRules.FamilyRule(line.Words, line.Target);
+                if (words.Usable) mine.Add(new UserRule { Field = line.Field, Words = words });
+                else Problems.Add(line.ToString());
             }
         }
 
@@ -124,40 +104,7 @@ namespace RevoBIM.Tools.IfcToRevit
         private const string Keep = ""; // belongs in Generic Models
 
         // Exact classes. Revit's importer handles many of these itself; they are here for the ones it leaves generic.
-        private static readonly Dictionary<string, string> ByClass = BuildClasses(
-            "OST_PipeCurves: IfcPipeSegment",
-            "OST_PipeFitting: IfcPipeFitting",
-            "OST_PipeAccessory: IfcValve IfcFilter IfcFlowMeter IfcFlowInstrument IfcInterceptor",
-            "OST_DuctCurves: IfcDuctSegment",
-            "OST_DuctFitting: IfcDuctFitting",
-            "OST_DuctAccessory: IfcDamper IfcDuctSilencer IfcAirTerminalBox",
-            "OST_DuctTerminal: IfcAirTerminal",
-            "OST_CableTray: IfcCableCarrierSegment",
-            "OST_CableTrayFitting: IfcCableCarrierFitting",
-            "OST_MechanicalEquipment: IfcUnitaryEquipment IfcAirToAirHeatRecovery IfcCondenser IfcTank IfcHeatExchanger IfcPump IfcChiller " +
-                "IfcCoolingTower IfcBoiler IfcCoil IfcSpaceHeater IfcCompressor IfcHumidifier IfcFan IfcEvaporator IfcEvaporativeCooler " +
-                "IfcCooledBeam IfcBurner IfcEngine IfcTubeBundle",
-            "OST_ElectricalEquipment: IfcElectricDistributionBoard IfcElectricDistributionPoint IfcTransformer IfcElectricGenerator " +
-                "IfcElectricFlowStorageDevice IfcSolarDevice IfcMotorConnection IfcElectricMotor IfcProtectiveDevice",
-            "OST_ElectricalFixtures: IfcOutlet IfcJunctionBox IfcElectricAppliance",
-            "OST_LightingFixtures: IfcLightFixture IfcLamp",
-            "OST_LightingDevices: IfcSwitchingDevice",
-            "OST_CommunicationDevices: IfcCommunicationsAppliance IfcAudioVisualAppliance",
-            "OST_FireAlarmDevices: IfcAlarm",
-            "OST_Sprinklers: IfcFireSuppressionTerminal",
-            "OST_PlumbingFixtures: IfcSanitaryTerminal IfcWasteTerminal IfcStackTerminal");
-
-        private static Dictionary<string, string> BuildClasses(params string[] lines)
-        {
-            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string line in lines)
-            {
-                int colon = line.IndexOf(':');
-                foreach (string name in line.Substring(colon + 1).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
-                    map[name] = line.Substring(0, colon);
-            }
-            return map;
-        }
+        private static readonly Dictionary<string, string> ByClass = I2rMap.ByClass;
 
         // Where a name rule's class (IfcFamilyRules) goes when the class alone does not settle it.
         private static readonly Dictionary<string, string> ByPredefined = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -239,6 +186,11 @@ namespace RevoBIM.Tools.IfcToRevit
                 foreach (string text in facts.Field(rule.Field))
                     if (Hit(rule.Words, text))
                         return new I2rDecision { Target = rule.Words.Class, Why = "your rule: " + rule.Field + ": " + rule.Words.Words };
+
+            // The type's class says more than the element's in IFC 2x3, and a vague class never overrules a type that is known.
+            if (mineByClass.TryGetValue(typed, out string chosen)) return new I2rDecision { Target = chosen, Why = "your rule: class: " + typed };
+            if (!(Vague.Contains(own) && ByClass.ContainsKey(typed)) && mineByClass.TryGetValue(own, out chosen))
+                return new I2rDecision { Target = chosen, Why = "your rule: class: " + own };
 
             if (!generic) return new I2rDecision { Why = "Revit's own mapping" };
 

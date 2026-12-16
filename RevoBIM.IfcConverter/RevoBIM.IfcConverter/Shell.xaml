@@ -1,0 +1,42 @@
+<UserControl x:Class="RevoBIM.IfcConverter.Shell"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework">
+    <!-- The same frame as IFC Export (RevoBIM.Revit\UI\ModelCleanup\Layouts\SingleExport.xaml), with Windows' own moving, sizing and snapping. -->
+    <Border x:Name="RootBorder" BorderThickness="1" Background="{DynamicResource BgBrush}" BorderBrush="{DynamicResource WindowEdgeBrush}">
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <Border Background="{DynamicResource BarBrush}" Padding="12,8,8,8" Height="58">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <Button x:Name="ThemeChip" Style="{DynamicResource ChipButton}" Margin="0,0,12,0" ToolTip="Dark or light. Auto follows Windows.">
+                            <StackPanel Orientation="Horizontal">
+                                <Grid Width="12" Height="12" Margin="0,0,6,0" VerticalAlignment="Center">
+                                    <Ellipse Stroke="{DynamicResource TextBrush}" StrokeThickness="1.2"/>
+                                    <Path Data="M 6,0 A 6,6 0 0 0 6,12 Z" Fill="{DynamicResource TextBrush}"/>
+                                </Grid>
+                                <TextBlock x:Name="ThemeChipText" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <TextBlock x:Name="VersionText" FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <Button x:Name="ShrinkButton" Style="{DynamicResource ShrinkButton}" ToolTip="To the taskbar"/>
+                        <Button x:Name="FullScreenButton" Style="{DynamicResource WindowButton}" ToolTip="Full screen (F11)">
+                            <Border Width="11" Height="11" BorderThickness="1.5" BorderBrush="{DynamicResource MutedBrush}"/>
+                        </Button>
+                        <Button x:Name="CloseButton" Style="{DynamicResource CloseButton}" ToolTip="Close">
+                            <Path Data="M 0,0 L 10,10 M 10,0 L 0,10" StrokeThickness="1.6"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                        </Button>
+                    </StackPanel>
+                    <Image x:Name="HeaderIcon" Width="36" Height="36" Margin="0,0,10,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left">
+                        <TextBlock x:Name="LogoText" Text="RevoBIM" FontSize="20" FontWeight="Bold" HorizontalAlignment="Left"
+                                   Foreground="{DynamicResource BlueBrush}" Cursor="Hand" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+                        <TextBlock x:Name="ToolTitleText" FontSize="15" Margin="1,-3,0,0" Foreground="{DynamicResource OrangeBrush}"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <ContentControl x:Name="Body" Grid.Row="1" Focusable="False"/>
+        </Grid>
+    </Border>
+</UserControl>

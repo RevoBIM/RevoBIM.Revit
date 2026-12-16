@@ -30,6 +30,17 @@ namespace RevoBIM.Tools.IfcToRevit
         }
     }
 
+    /// <summary>Who to tell as a conversion goes along. Any may be left out.</summary>
+    public sealed class I2rHooks
+    {
+        /// <summary>Each stage, in a few words for showing.</summary>
+        public Action<string> Stage = text => { };
+        /// <summary>Every line of the log as it is written.</summary>
+        public Action<string> Log = text => { };
+        /// <summary>Phase (I2rStatus.Geometry...), elements read, elements made, elements in the file. Can come on another thread.</summary>
+        public Action<string, int, int, int> Progress = (phase, read, made, total) => { };
+    }
+
     /// <summary>
     /// One IFC to one RVT: Revit's own importer in its reference mode (accurate fixed shapes), then each element's category put right
     /// by I2rRules, then saved with a report. TEST TOOL: the report is written to show whether recategorising works on imported shapes.
@@ -38,7 +49,7 @@ namespace RevoBIM.Tools.IfcToRevit
     public sealed class I2rConvert
     {
         public const string ToolName = "IFC to Revit (test)";
-        public const string Version = "0.2.0";
+        public const string Version = "0.3.0";
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -50,12 +61,13 @@ namespace RevoBIM.Tools.IfcToRevit
         private readonly Dictionary<string, int> warnings = new Dictionary<string, int>();
 
         private readonly List<string> debug = new List<string>();
-        private readonly Action<string> stage, log;
+        private readonly I2rHooks hooks;
+        private string phase = "";
+        private int total;
 
-        private I2rConvert(UIApplication uiapp, string source, string target, Action<string> stage, Action<string> log)
+        private I2rConvert(UIApplication uiapp, string source, string target, I2rHooks hooks)
         {
-            this.stage = stage;
-            this.log = log;
+            this.hooks = hooks ?? new I2rHooks();
             this.uiapp = uiapp;
             this.source = source;
             result.RvtPath = target;
@@ -66,11 +78,9 @@ namespace RevoBIM.Tools.IfcToRevit
         public static string DebugPath() { return Path.Combine(RevoBuild.DataDir(), "ifc_to_revit_debug.txt"); }
 
         /// <summary>Never throws: a failure is in the result's Error. The report is written either way.</summary>
-        /// <param name="stage">Told each stage in a few words, for showing.</param>
-        /// <param name="log">Given every line of the log as it is written.</param>
-        public static I2rResult Run(UIApplication uiapp, string source, string target, Action<string> stage = null, Action<string> log = null)
+        public static I2rResult Run(UIApplication uiapp, string source, string target, I2rHooks hooks = null)
         {
-            var run = new I2rConvert(uiapp, source, target, stage, log);
+            var run = new I2rConvert(uiapp, source, target, hooks);
             try
             {
                 Directory.CreateDirectory(RevoBuild.DataDir());
@@ -90,14 +100,32 @@ namespace RevoBIM.Tools.IfcToRevit
             List<string> lines = I2rDebug.Journal(journal, from);
             run.debug.Add("REVIT'S JOURNAL, THE LINES THAT TELL OF TROUBLE (" + lines.Count + ")");
             run.debug.AddRange(lines.Select(line => "  " + line));
-            run.WriteReport(entries);
+            // The model is saved by now, so trouble with the report is never allowed to call the conversion a failure.
+            try { run.WriteReport(entries); }
+            catch (Exception error)
+            {
+                run.Note("THE REPORT COULD NOT BE WRITTEN: " + error);
+                run.result.ReportPath = DebugPath();
+            }
             return run.result;
         }
 
-        private void Stage(string text)
+        private void Stage(string text, string at)
         {
             Note("== " + text);
-            try { if (stage != null) stage(text); }
+            try { hooks.Stage(text); }
+            catch (Exception) { }
+            Progress(at, at == I2rStatus.Geometry ? 0 : total, at == I2rStatus.Geometry ? 0 : total);
+        }
+
+        private void Progress(string at, int read, int made)
+        {
+            if (at != phase)
+            {
+                phase = at;
+                Note("-- " + at + ": read " + read + ", made " + made + " of " + total);
+            }
+            try { hooks.Progress(at, read, made, total); }
             catch (Exception) { }
         }
 
@@ -107,11 +135,14 @@ namespace RevoBIM.Tools.IfcToRevit
             try { using (Process me = Process.GetCurrentProcess()) memory = (me.WorkingSet64 / 1073741824.0).ToString("0.0", Inv) + " GB"; }
             catch (Exception) { }
             string line = clock.Elapsed.TotalSeconds.ToString("0.0", Inv).PadLeft(7) + "s " + memory.PadLeft(8) + "  " + text;
-            notes.Append(line).Append("\r\n");
-            try { File.AppendAllText(DebugPath(), line + "\r\n", new UTF8Encoding(false)); }
-            catch (Exception) { }
-            try { if (log != null) log(line); }
-            catch (Exception) { }
+            lock (notes) // the probe has a thread of its own
+            {
+                notes.Append(line).Append("\r\n");
+                try { File.AppendAllText(DebugPath(), line + "\r\n", new UTF8Encoding(false)); }
+                catch (Exception) { }
+                try { hooks.Log(line); }
+                catch (Exception) { }
+            }
         }
 
         private void Go(ref List<Entry> entries)
@@ -122,6 +153,13 @@ namespace RevoBIM.Tools.IfcToRevit
             Note("IFC template: " + Text(() => app.DefaultIFCProjectTemplate) + " | project template: " + Text(() => app.DefaultProjectTemplate) +
                  " | category table: " + Text(() => app.ImportIFCCategoryTable));
             Note("open in this Revit: " + app.Documents.Size);
+            try
+            {
+                Dictionary<string, int> inside = I2rMap.Scan(source);
+                total = inside.Values.Sum();
+                Note("in the file: " + total + " elements - " + string.Join(", ", inside.OrderByDescending(p => p.Value).Take(25).Select(p => p.Key + " " + p.Value)));
+            }
+            catch (Exception error) { Note("the file could not be counted: " + error.Message); }
 
             // The importer writes a log and a shared parameter file beside the IFC, so it is given a copy to do that to.
             string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevoBIM", "IfcToRevit");
@@ -135,13 +173,13 @@ namespace RevoBIM.Tools.IfcToRevit
                 using (new DialogGuard(uiapp, Note))
                 {
                     doc = Import(work);
-                    Stage("Reading the elements");
+                    Stage("Reading the elements", I2rStatus.Sorting);
                     entries = Collect(doc);
                     Decide(doc, entries);
-                    Stage("Putting categories right");
+                    Stage("Putting categories right", I2rStatus.Sorting);
                     Recategorise(doc, entries);
                     Add3DView(doc);
-                    Stage("Saving the model");
+                    Stage("Saving the model", I2rStatus.Saving);
                     Save(doc);
                 }
             }
@@ -211,7 +249,7 @@ namespace RevoBIM.Tools.IfcToRevit
             for (int index = 0; index < routes.Length; index++)
             {
                 I2rImport.Route route = routes[index];
-                Stage("Importing " + route.Label + " (way " + (index + 1) + " of " + routes.Length + ")");
+                Stage("Importing " + route.Label + " (way " + (index + 1) + " of " + routes.Length + ")", I2rStatus.Geometry);
                 string folder = Path.Combine(work, route.Key);
                 Directory.CreateDirectory(folder);
                 string copy = Path.Combine(folder, Path.GetFileName(source));
@@ -220,7 +258,7 @@ namespace RevoBIM.Tools.IfcToRevit
                 Document doc = null;
                 try
                 {
-                    doc = route.Import(copy);
+                    using (new I2rProbe(total, Progress)) doc = route.Import(copy);
                     Note("imported: \"" + doc.Title + "\"");
                 }
                 catch (Exception error)
@@ -249,6 +287,8 @@ namespace RevoBIM.Tools.IfcToRevit
             public I2rFacts Facts;
             public I2rDecision Decision;
             public Category Target;
+            // Kept as text: the report is written once the model is closed, when a Category has nothing left to answer with.
+            public string TargetName = "";
             public List<Value> Values;
             public string Error = "";
             public bool Moved;
@@ -257,6 +297,7 @@ namespace RevoBIM.Tools.IfcToRevit
         private struct Value
         {
             public Definition Definition;
+            public string Name;
             public ElementId Id;
             public object Content;
         }
@@ -348,7 +389,11 @@ namespace RevoBIM.Tools.IfcToRevit
                     targets[name] = category;
                 }
                 if (category == null) entry.Error = "category " + name + " cannot be used";
-                else if (category.Id != entry.Before) entry.Target = category;
+                else if (category.Id != entry.Before)
+                {
+                    entry.Target = category;
+                    entry.TargetName = category.Name;
+                }
             }
             result.Elements = entries.Count;
             result.Unresolved = entries.Count(e => e.Decision.Unresolved);
@@ -527,7 +572,7 @@ namespace RevoBIM.Tools.IfcToRevit
                 if (parameter.IsReadOnly || !parameter.HasValue) continue;
                 object content = Content(parameter);
                 if (content == null || (content as string) == "") continue;
-                values.Add(new Value { Definition = parameter.Definition, Id = parameter.Id, Content = content });
+                values.Add(new Value { Definition = parameter.Definition, Name = parameter.Definition.Name, Id = parameter.Id, Content = content });
             }
             return values;
         }
@@ -666,7 +711,7 @@ namespace RevoBIM.Tools.IfcToRevit
             }
             if (entries != null)
             {
-                foreach (Entry entry in entries) entry.AfterName = entry.Moved ? entry.Target.Name : entry.BeforeName;
+                foreach (Entry entry in entries) entry.AfterName = entry.Moved ? entry.TargetName : entry.BeforeName;
 
                 text.AppendLine().AppendLine("SUMMARY");
                 text.AppendLine("  Imported elements            " + result.Elements);
@@ -683,7 +728,7 @@ namespace RevoBIM.Tools.IfcToRevit
                                     entries.Count(e => e.AfterName == name).ToString(Inv).PadLeft(8));
 
                 text.AppendLine().AppendLine("WHAT MOVED, AND WHY");
-                foreach (var group in entries.Where(e => e.Moved).GroupBy(e => e.Target.Name + "  <-  " + e.Decision.Why).OrderByDescending(g => g.Count()))
+                foreach (var group in entries.Where(e => e.Moved).GroupBy(e => e.TargetName + "  <-  " + e.Decision.Why).OrderByDescending(g => g.Count()))
                     text.AppendLine("  " + group.Count().ToString(Inv).PadLeft(6) + "  " + group.Key + "   e.g. " + Label(group.First()));
 
                 text.AppendLine().AppendLine("STILL GENERIC, NO RULE (write a rule for these in " + I2rRules.UserFile() + ")");
@@ -717,7 +762,7 @@ namespace RevoBIM.Tools.IfcToRevit
                                     ", system " + entry.Facts.System + ", layer " + entry.Facts.Layer + ", material " + entry.Facts.Material);
                     if (entry.Values != null)
                         foreach (Value value in entry.Values.Take(60))
-                            text.AppendLine("      " + value.Definition.Name + " = " + Convert.ToString(value.Content, Inv));
+                            text.AppendLine("      " + value.Name + " = " + Convert.ToString(value.Content, Inv));
                 }
             }
             try { File.WriteAllText(result.ReportPath, text.ToString(), new UTF8Encoding(true)); }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -34,7 +34,7 @@ namespace RevoBIM.Tools.IfcToRevit
         public const string EnvironmentName = "REVOBIM_I2R_JOB";
 
         /// <summary>The first add-in version that knows what to do with a job. An older one would just open as an ordinary Revit.</summary>
-        public static readonly Version FirstAddin = new Version(0, 128, 0);
+        public static readonly Version FirstAddin = new Version(0, 130, 0);
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -147,7 +147,13 @@ namespace RevoBIM.Tools.IfcToRevit
         /// <summary>Nothing more will be done by this Revit. Items without an outcome need another one.</summary>
         public const string Done = "done";
 
+        // How far one file has got, in order.
+        public const string Geometry = "geometry", Reading = "reading", Creating = "creating", Finishing = "finishing", Sorting = "sorting", Saving = "saving";
+
         public string State = Starting;
+        public string Phase = "";
+        /// <summary>Elements read and elements made so far, of Total in the file (0 when that is not known).</summary>
+        public int Seen, Made, Total;
         public int Item;
         /// <summary>The stage the conversion is at.</summary>
         public string Stage = "";
@@ -166,6 +172,10 @@ namespace RevoBIM.Tools.IfcToRevit
                 ["stage"] = Stage,
                 ["detail"] = Detail,
                 ["error"] = Error,
+                ["phase"] = Phase,
+                ["read"] = Seen.ToString(CultureInfo.InvariantCulture),
+                ["made"] = Made.ToString(CultureInfo.InvariantCulture),
+                ["total"] = Total.ToString(CultureInfo.InvariantCulture),
             };
             foreach (var pair in Outcomes)
             {
@@ -200,6 +210,10 @@ namespace RevoBIM.Tools.IfcToRevit
                 Stage = I2rJob.Get(values, "stage"),
                 Detail = I2rJob.Get(values, "detail"),
                 Error = I2rJob.Get(values, "error"),
+                Phase = I2rJob.Get(values, "phase"),
+                Seen = I2rJob.Number(I2rJob.Get(values, "read")),
+                Made = I2rJob.Number(I2rJob.Get(values, "made")),
+                Total = I2rJob.Number(I2rJob.Get(values, "total")),
             };
             for (int index = 0; index < job.Items.Count; index++)
             {

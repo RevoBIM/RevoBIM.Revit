@@ -1,0 +1,210 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace RevoBIM.Tools.IfcToRevit
+{
+    /// <summary>One line of the user's file: where to look, for what, and the Revit category it means.</summary>
+    public sealed class I2rRuleLine
+    {
+        /// <summary>name, class, system, layer, material or any.</summary>
+        public string Field = "name";
+        /// <summary>Words or phrases with commas between them; for class, IFC class names.</summary>
+        public string Words = "";
+        /// <summary>OST_... or a category name as Revit shows it.</summary>
+        public string Target = "";
+
+        public bool Usable { get { return Words.Trim(' ', ',').Length > 0 && Target.Length > 0 && I2rMap.Fields.Contains(Field); } }
+        public override string ToString() { return Field + ": " + Words + " | " + Target; }
+    }
+
+    /// <summary>
+    /// The IFC class to Revit category list, the categories to choose from, and the user's own file. Compiled into both the add-in and
+    /// the RevoBIM IFC Converter app, whose settings window edits that file, so it must never reference the Revit API.
+    /// </summary>
+    public static class I2rMap
+    {
+        public static readonly string[] Fields = { "name", "class", "system", "layer", "material", "any" };
+
+        /// <summary>A heading, then "category: classes". An empty category is one that only its name or its type can settle.</summary>
+        private static readonly string[] Text =
+        {
+            "Structure and fabric",
+            "OST_Walls: IfcWall IfcWallStandardCase IfcWallElementedCase", "OST_Floors: IfcSlab IfcSlabStandardCase IfcSlabElementedCase",
+            "OST_Roofs: IfcRoof", "OST_Columns: IfcColumn IfcColumnStandardCase",
+            "OST_StructuralFraming: IfcBeam IfcBeamStandardCase IfcMember IfcMemberStandardCase",
+            "OST_StructuralFoundation: IfcFooting IfcPile IfcDeepFoundation IfcCaissonFoundation", "OST_Rebar: IfcReinforcingBar IfcReinforcingMesh IfcTendon",
+            "OST_Doors: IfcDoor IfcDoorStandardCase", "OST_Windows: IfcWindow IfcWindowStandardCase", "OST_Stairs: IfcStair IfcStairFlight",
+            "OST_Ramps: IfcRamp IfcRampFlight", "OST_StairsRailing: IfcRailing", "OST_CurtainWallPanels: IfcCurtainWall",
+            "OST_Furniture: IfcFurniture IfcFurnishingElement IfcSystemFurnitureElement", "OST_SpecialityEquipment: IfcTransportElement",
+            ": IfcCovering IfcPlate IfcPlateStandardCase IfcBuildingElementPart IfcMechanicalFastener IfcFastener IfcDiscreteAccessory",
+
+            "Pipework and plumbing",
+            "OST_PipeCurves: IfcPipeSegment", "OST_PipeFitting: IfcPipeFitting",
+            "OST_PipeAccessory: IfcValve IfcFilter IfcFlowMeter IfcFlowInstrument IfcInterceptor",
+            "OST_PlumbingFixtures: IfcSanitaryTerminal IfcWasteTerminal IfcStackTerminal", "OST_Sprinklers: IfcFireSuppressionTerminal",
+
+            "Ductwork and plant",
+            "OST_DuctCurves: IfcDuctSegment", "OST_DuctFitting: IfcDuctFitting", "OST_DuctAccessory: IfcDamper IfcDuctSilencer IfcAirTerminalBox",
+            "OST_DuctTerminal: IfcAirTerminal",
+            "OST_MechanicalEquipment: IfcUnitaryEquipment IfcAirToAirHeatRecovery IfcCondenser IfcTank IfcHeatExchanger IfcPump IfcChiller " +
+                "IfcCoolingTower IfcBoiler IfcCoil IfcSpaceHeater IfcCompressor IfcHumidifier IfcFan IfcEvaporator IfcEvaporativeCooler " +
+                "IfcCooledBeam IfcBurner IfcEngine IfcTubeBundle",
+
+            "Electrical",
+            "OST_CableTray: IfcCableCarrierSegment", "OST_CableTrayFitting: IfcCableCarrierFitting",
+            "OST_ElectricalEquipment: IfcElectricDistributionBoard IfcElectricDistributionPoint IfcTransformer IfcElectricGenerator " +
+                "IfcElectricFlowStorageDevice IfcSolarDevice IfcMotorConnection IfcElectricMotor IfcProtectiveDevice",
+            "OST_ElectricalFixtures: IfcOutlet IfcJunctionBox IfcElectricAppliance", "OST_LightingFixtures: IfcLightFixture IfcLamp",
+            "OST_LightingDevices: IfcSwitchingDevice", "OST_CommunicationDevices: IfcCommunicationsAppliance IfcAudioVisualAppliance",
+            "OST_FireAlarmDevices: IfcAlarm", ": IfcCableSegment IfcCableFitting IfcSensor IfcController IfcActuator IfcUnitaryControlElement",
+
+            "Says little by itself (settled by type or name)",
+            ": IfcBuildingElementProxy IfcBuiltElement IfcBuildingElement IfcProxy IfcDistributionElement IfcDistributionFlowElement " +
+                "IfcDistributionControlElement IfcDistributionChamberElement IfcFlowSegment IfcFlowFitting IfcFlowTerminal IfcFlowController " +
+                "IfcFlowMovingDevice IfcFlowStorageDevice IfcFlowTreatmentDevice IfcEnergyConversionDevice IfcElectricalElement IfcEquipmentElement",
+        };
+
+        // Imported as shapes too, though nothing is to be done with them, so they are part of the count.
+        private const string Others = "IfcOpeningElement IfcOpeningStandardCase IfcDistributionPort IfcSpace IfcElementAssembly IfcVirtualElement " +
+                                      "IfcGeographicElement IfcCivilElement IfcAnnotation";
+
+        public sealed class ClassDefault
+        {
+            public string Group = "", Class = "", Category = "";
+        }
+
+        public static readonly List<ClassDefault> Classes = Build();
+        public static readonly Dictionary<string, string> ByClass =
+            Classes.Where(c => c.Category.Length > 0).ToDictionary(c => c.Class, c => c.Category, StringComparer.OrdinalIgnoreCase);
+        /// <summary>Upper case, as an IFC file writes them, to the name as it is spelt.</summary>
+        private static readonly Dictionary<string, string> Products =
+            Classes.Select(c => c.Class).Concat(Others.Split(' ')).ToDictionary(c => c.ToUpperInvariant(), c => c);
+
+        private static List<ClassDefault> Build()
+        {
+            var all = new List<ClassDefault>();
+            string group = "";
+            foreach (string line in Text)
+            {
+                int colon = line.IndexOf(':');
+                if (colon < 0) { group = line; continue; }
+                foreach (string name in line.Substring(colon + 1).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+                    all.Add(new ClassDefault { Group = group, Class = name, Category = line.Substring(0, colon) });
+            }
+            return all;
+        }
+
+        /// <summary>The categories worth offering: ones an imported shape can be in. Name as Revit shows it in English, and its built-in name.</summary>
+        public static readonly List<KeyValuePair<string, string>> Categories = (
+            "Air Terminals=OST_DuctTerminal;Cable Tray Fittings=OST_CableTrayFitting;Cable Trays=OST_CableTray;Casework=OST_Casework;Ceilings=OST_Ceilings;" +
+            "Columns=OST_Columns;Communication Devices=OST_CommunicationDevices;Conduit Fittings=OST_ConduitFitting;Conduits=OST_Conduit;" +
+            "Curtain Panels=OST_CurtainWallPanels;Curtain Wall Mullions=OST_CurtainWallMullions;Data Devices=OST_DataDevices;Doors=OST_Doors;" +
+            "Duct Accessories=OST_DuctAccessory;Duct Fittings=OST_DuctFitting;Ducts=OST_DuctCurves;Electrical Equipment=OST_ElectricalEquipment;" +
+            "Electrical Fixtures=OST_ElectricalFixtures;Fire Alarm Devices=OST_FireAlarmDevices;Flex Ducts=OST_FlexDuctCurves;Flex Pipes=OST_FlexPipeCurves;" +
+            "Floors=OST_Floors;Furniture=OST_Furniture;Furniture Systems=OST_FurnitureSystems;Generic Models=OST_GenericModel;" +
+            "Lighting Devices=OST_LightingDevices;Lighting Fixtures=OST_LightingFixtures;Mechanical Equipment=OST_MechanicalEquipment;" +
+            "Nurse Call Devices=OST_NurseCallDevices;Parking=OST_Parking;Pipe Accessories=OST_PipeAccessory;Pipe Fittings=OST_PipeFitting;Pipes=OST_PipeCurves;" +
+            "Planting=OST_Planting;Plumbing Fixtures=OST_PlumbingFixtures;Railings=OST_StairsRailing;Ramps=OST_Ramps;Roads=OST_Roads;Roofs=OST_Roofs;" +
+            "Security Devices=OST_SecurityDevices;Site=OST_Site;Specialty Equipment=OST_SpecialityEquipment;Sprinklers=OST_Sprinklers;Stairs=OST_Stairs;" +
+            "Structural Columns=OST_StructuralColumns;Structural Connections=OST_StructConnections;Structural Foundations=OST_StructuralFoundation;" +
+            "Structural Framing=OST_StructuralFraming;Structural Rebar=OST_Rebar;Structural Stiffeners=OST_StructuralStiffener;" +
+            "Telephone Devices=OST_TelephoneDevices;Topography=OST_Topography;Walls=OST_Walls;Windows=OST_Windows")
+            .Split(';').Select(pair => new KeyValuePair<string, string>(pair.Split('=')[0], pair.Split('=')[1])).ToList();
+
+        /// <summary>"Pipe Fittings" for OST_PipeFitting; anything not in the list as it is.</summary>
+        public static string Label(string category)
+        {
+            var found = Categories.FirstOrDefault(c => string.Equals(c.Value, category, StringComparison.OrdinalIgnoreCase));
+            return found.Key ?? category;
+        }
+
+        // ============================================================ the user's file
+
+        public static string UserFile()
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevoBIM", "ifc_to_revit_rules.txt");
+        }
+
+        public const string Starter =
+            "# RevoBIM IFC to Revit - your own category rules. The RevoBIM IFC Converter's Categories window edits this file.\r\n" +
+            "# One rule a line:   where: words, more words | Revit category\r\n" +
+            "#   where   name (name, type or description), class, system, layer, material or any. Left out, it is name.\r\n" +
+            "#   words   whole words or phrases, separated by commas. Any one is enough. For class, IFC class names.\r\n" +
+            "# These come before the built-in rules and apply to every element. The first that fits is used; class rules are tried last.\r\n";
+
+        /// <summary>The usable rules in the lines. problems is given the ones that are not.</summary>
+        public static List<I2rRuleLine> Parse(IEnumerable<string> lines, List<string> problems)
+        {
+            var rules = new List<I2rRuleLine>();
+            foreach (string raw in lines)
+            {
+                string line = raw.Trim();
+                if (line.Length == 0 || line[0] == '#') continue;
+                int bar = line.LastIndexOf('|');
+                var rule = new I2rRuleLine { Words = bar < 0 ? "" : line.Substring(0, bar).Trim(), Target = bar < 0 ? "" : line.Substring(bar + 1).Trim() };
+                int colon = rule.Words.IndexOf(':');
+                if (colon >= 0)
+                {
+                    rule.Field = rule.Words.Substring(0, colon).Trim().ToLowerInvariant();
+                    rule.Words = rule.Words.Substring(colon + 1).Trim();
+                }
+                if (rule.Usable) rules.Add(rule);
+                else if (problems != null) problems.Add(line);
+            }
+            return rules;
+        }
+
+        public static List<I2rRuleLine> Load(string path, List<string> problems)
+        {
+            return File.Exists(path) ? Parse(File.ReadAllLines(path), problems) : new List<I2rRuleLine>();
+        }
+
+        /// <summary>Written beside the file and swapped in. Lines that could not be read are kept, as notes.</summary>
+        public static void Save(string path, IEnumerable<I2rRuleLine> rules)
+        {
+            var unread = new List<string>();
+            List<string> kept = File.Exists(path) ? File.ReadAllLines(path).Where(line => line.StartsWith("# not read: ", StringComparison.Ordinal)).ToList() : new List<string>();
+            Load(path, unread);
+            kept.AddRange(unread.Select(line => "# not read: " + line));
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string fresh = path + ".new";
+            File.WriteAllText(fresh, Starter + string.Concat(kept.Distinct().Select(line => line + "\r\n")) +
+                                     string.Concat(rules.Where(rule => rule.Usable).Select(rule => rule + "\r\n")), new UTF8Encoding(false));
+            if (File.Exists(path)) File.Replace(fresh, path, null);
+            else File.Move(fresh, path);
+        }
+
+        // ============================================================ what is in a file
+
+        public static bool IsProduct(string ifcClass) { return Products.ContainsKey(ifcClass.ToUpperInvariant()); }
+
+        /// <summary>How many of each class of thing an .ifc holds, read straight through its text. Empty for .ifczip and .ifcxml.</summary>
+        public static Dictionary<string, int> Scan(string path)
+        {
+            var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            if (!path.EndsWith(".ifc", StringComparison.OrdinalIgnoreCase)) return counts;
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20))
+            using (var reader = new StreamReader(stream, Encoding.ASCII, false, 1 << 20))
+            {
+                string line;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    if (line.Length < 8 || line[0] != '#') continue;
+                    int at = line.IndexOf('=');
+                    if (at < 0) continue;
+                    at++;
+                    while (at < line.Length && line[at] == ' ') at++;
+                    int end = line.IndexOf('(', at);
+                    if (end < 0 || end - at > 40) continue;
+                    if (!Products.TryGetValue(line.Substring(at, end - at).TrimEnd().ToUpperInvariant(), out string name)) continue;
+                    counts.TryGetValue(name, out int count);
+                    counts[name] = count + 1;
+                }
+            }
+            return counts;
+        }
+    }
+}

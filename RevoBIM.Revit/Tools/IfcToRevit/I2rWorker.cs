@@ -1,6 +1,8 @@
-using System;
+﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows.Threading;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
@@ -18,6 +20,7 @@ namespace RevoBIM.Tools.IfcToRevit
         private static I2rJob job;
         private static readonly I2rStatus Status = new I2rStatus();
         private static readonly Stopwatch SinceWrite = Stopwatch.StartNew();
+        private static readonly HashSet<string> Heard = new HashSet<string>();
         private static bool ran;
         private static DispatcherTimer nudge;
 
@@ -62,7 +65,7 @@ namespace RevoBIM.Tools.IfcToRevit
             finally
             {
                 Status.State = I2rStatus.Done;
-                Status.Write(job);
+                Write();
                 job.Log("ending this Revit");
                 // Only ever itself, with nothing open but its own files. Revit's own Exit would save a window layout with no RevoBIM ribbon.
                 Process.GetCurrentProcess().Kill();
@@ -82,18 +85,31 @@ namespace RevoBIM.Tools.IfcToRevit
                     Status.Item = index;
                     Status.Detail = "";
                     job.Log("---- " + Path.GetFileName(item.Source));
-                    I2rResult result = I2rConvert.Run(uiapp, item.Source, item.Target, stage =>
+                    I2rResult result = I2rConvert.Run(uiapp, item.Source, item.Target, new I2rHooks
                     {
-                        Status.Stage = stage;
-                        Status.Write(job);
-                    }, job.Log);
+                        Stage = stage =>
+                        {
+                            Status.Stage = stage;
+                            Status.Detail = "";
+                            Write();
+                        },
+                        Log = job.Log,
+                        Progress = (phase, read, made, total) =>
+                        {
+                            Status.Phase = phase;
+                            Status.Seen = read;
+                            Status.Made = made;
+                            Status.Total = total;
+                            Write();
+                        },
+                    });
                     Status.Outcomes[index] = new I2rOutcome
                     {
                         Ok = result.Error == null,
                         Message = result.Error == null ? result.Summary() : result.Error.Message,
                         Report = result.ReportPath,
                     };
-                    Status.Write(job);
+                    Write();
                     // A failed import can leave Revit damaged, so the app starts a fresh one for whatever is left.
                     if (result.Error != null) break;
                 }
@@ -105,9 +121,14 @@ namespace RevoBIM.Tools.IfcToRevit
         {
             if (string.IsNullOrWhiteSpace(text)) return;
             Status.Detail = text.Trim();
+            // Each kind of line once, so the log shows what this Revit says of its progress.
+            if (Heard.Count < 30 && Heard.Add(Regex.Replace(Status.Detail, @"\d+", "#"))) job.Log("status bar: " + Status.Detail);
             if (SinceWrite.ElapsedMilliseconds < 750) return;
             SinceWrite.Restart();
-            Status.Write(job);
+            Write();
         }
+
+        // The importer is watched from a thread of its own.
+        private static void Write() { lock (Status) Status.Write(job); }
     }
 }
