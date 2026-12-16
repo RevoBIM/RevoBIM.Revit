@@ -597,6 +597,7 @@ namespace RevoBIM.UI.ProSheets
                 Flag("dwg.external_refs", "DwgXrefCheck", false);
                 Flag("out.folder_per_format", "FolderPerFormatCheck", true);
                 Flag("out.overwrite", "OverwriteCheck", true);
+                Flag("out.ifc_background", "IfcBackgroundCheck", false);
                 Flag("filter.active_only", "OnSheetListCheck", false);
                 Flag("run.suppress_dialogs", "SuppressCheck", Settings.Flag("suppress_dialogs"));
                 Flag("run.open_folder", "OpenFolderCheck", Settings.Flag("open_folder_after_export", true));
@@ -931,6 +932,7 @@ namespace RevoBIM.UI.ProSheets
                 Text("out.tokens", "TokenBox");
                 Flag("out.folder_per_format", "FolderPerFormatCheck", true);
                 Flag("out.overwrite", "OverwriteCheck", true);
+                Flag("out.ifc_background", "IfcBackgroundCheck", false);
                 Flag("filter.active_only", "OnSheetListCheck", false);
                 Flag("run.suppress_dialogs", "SuppressCheck", false);
                 Flag("run.open_folder", "OpenFolderCheck", true);

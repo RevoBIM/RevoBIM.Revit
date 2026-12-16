@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
+using RevoBIM.Tools.IfcExport;
 using RevoBIM.Tools.ProSheets;
 using UIApplication = Autodesk.Revit.UI.UIApplication;
 
@@ -426,6 +427,29 @@ namespace RevoBIM.UI.ProSheets
                     }
                     lines.Add("");
                 }
+                if (formats.Contains("ifc") && FlagOf("IfcBackgroundCheck"))
+                {
+                    string why = IfxRun.WhyNot(CollectIfc());
+                    if (why.Length > 0)
+                    {
+                        lines.Add("IFC     : in this Revit, not in the background - " + why + ".");
+                    }
+                    else
+                    {
+                        lines.Add("IFC     : in the background, from a copy of the model as last saved.");
+                        bool unsaved = false;
+                        try
+                        {
+                            unsaved = Doc.IsModified;
+                        }
+                        catch (Exception)
+                        {
+                        }
+                        if (unsaved)
+                            lines.Add("CAREFUL: this model has unsaved changes, and they will not be in the IFC. Go back and save first to include them.");
+                    }
+                    lines.Add("");
+                }
                 if (clashes != null && clashes.Count > 0)
                 {
                     lines.Add("These names were repeated and had a number added:");
@@ -657,6 +681,7 @@ namespace RevoBIM.UI.ProSheets
                 Stopwatch watch = Stopwatch.StartNew();
                 var report = new PsExport.Report();
                 report.OnAdd = MarkPlan;
+                IfxRun background = null;
 
                 try
                 {
@@ -707,7 +732,23 @@ namespace RevoBIM.UI.ProSheets
                             PsExport.ExportNwc(Doc, solid, profile, progress: Progress, shouldStop: ShouldStop,
                                                report: report);
                         }
-                        if (formats.Contains("ifc") && !report.Cancelled)
+                        if (formats.Contains("ifc") && !report.Cancelled && solid.Count > 0 &&
+                            PsConfig.GetBool(profile, "out.ifc_background", false))
+                        {
+                            string why;
+                            try
+                            {
+                                background = IfxRun.Plan(Doc, solid, profile, out why);
+                            }
+                            catch (Exception err)
+                            {
+                                why = err.Message;
+                                PsExport.Debug("background IFC could not be planned: " + err);
+                            }
+                            if (background == null)
+                                report.Note("The IFC was exported in this Revit, not in the background: " + why + ".");
+                        }
+                        if (formats.Contains("ifc") && !report.Cancelled && background == null)
                         {
                             PsExport.ExportIfc(Doc, solid, profile, progress: Progress, shouldStop: ShouldStop,
                                                report: report);
@@ -756,6 +797,37 @@ namespace RevoBIM.UI.ProSheets
                 report.DebugPath = WriteDebugLog();
 
                 LastReport = report;
+                if (background != null)
+                {
+                    // Caught inside: OnUi runs a call that threw a second time.
+                    OnUi(() =>
+                    {
+                        try
+                        {
+                            new PsIfcJobWindow(background, Uiapp, ThemeName, MarkPlan).Start();
+                        }
+                        catch (Exception err)
+                        {
+                            background.Cancel();
+                            PsExport.Debug("the background export window would not open: " + err);
+                            report.Add(new PsExport.Outcome(0L, "Background IFC export", "IFC", "", false, err.Message));
+                        }
+                    });
+                    // Nothing else was asked for, so there is nothing to report yet.
+                    if (report.Outcomes.Count == 0 && ReportHook == null)
+                    {
+                        OnUi(() =>
+                        {
+                            ExpressRun = false;
+                            EndProgress();
+                            Say(string.Join(" ", new[] { "The IFC is being exported in the background. Revit is free to use." }
+                                .Concat(report.Notes)));
+                        });
+                        return;
+                    }
+                }
+                if (background != null)
+                    report.Note("The IFC is being exported in the background: its own window shows how it is getting on.");
                 OnUi(() => ShowReport(report));
             }
 

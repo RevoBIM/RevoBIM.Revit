@@ -14,6 +14,13 @@ namespace RevoBIM
 
         public Result OnStartup(UIControlledApplication app)
         {
+            // A second Revit started to export an IFC in the background (Tools\IfcExport): no ribbon and no tools, only that job.
+            if (Tools.IfcExport.IfxWorker.IsWorker())
+            {
+                Tools.IfcExport.IfxWorker.Start(app);
+                return Result.Succeeded;
+            }
+
             try { app.CreateRibbonTab(TabName); } catch (Exception) { /* tab already exists */ }
 
             // Addin Manager's dockable pane: Revit only accepts a registration while it is starting up.

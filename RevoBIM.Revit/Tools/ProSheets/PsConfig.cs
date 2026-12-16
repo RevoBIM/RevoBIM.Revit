@@ -853,6 +853,9 @@ namespace RevoBIM.Tools.ProSheets
             { "out.tokens", "{Project Name}\\{Year}-{Month}-{Day}_{Hour}_{Minute}\\{BGL_Sheet Series}" },
             { "out.folder_per_format", "1" },
             { "out.overwrite", "1" },
+            // IFC from a copy of the model in a second Revit. Not an "ifc." key on
+            // purpose: how to run it is this user's choice, not part of an IFC setup.
+            { "out.ifc_background", "0" },
 
             // filters
             { "filter.sheet_set", "" },

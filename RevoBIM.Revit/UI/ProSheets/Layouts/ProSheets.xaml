@@ -1447,6 +1447,9 @@
                                          Style="{DynamicResource FieldLabel}"/>
                               <ComboBox x:Name="IfcSetupCombo" Grid.Column="1"/>
                             </Grid>
+                            <CheckBox x:Name="IfcBackgroundCheck" Margin="0,11,0,0"
+                                      Content="Export in the background (trial)"
+                                      ToolTip="A second Revit exports a copy of the model, so this one stays free to work in. The copy is the model as last saved. It needs enough memory to have the model open twice."/>
                           </StackPanel>
                         </Border>
                         <Border Grid.Column="0" Margin="0,0,9,10" VerticalAlignment="Top"
