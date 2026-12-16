@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Builds the RevoBIM IFC Converter app (test), runs its own checks (no Revit needed) and copies it to RevoBIM.IfcConverter\publish\.
+  Builds the RevoBIM IFC Converter app, runs its own checks (no Revit needed) and copies it to RevoBIM.IfcConverter\publish\.
 .PARAMETER Deploy
   Also copy it to %AppData%\RevoBIM\IfcConverterApp\, with a Start menu shortcut. Close the app first.
 #>
@@ -36,7 +36,10 @@ Write-Host "Published -> $out"
 if ($Deploy) {
     $app = Join-Path $env:APPDATA 'RevoBIM\IfcConverterApp'
     Copy-App $out $app
-    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'RevoBIM IFC Converter (test).lnk'))
+    $menu = [Environment]::GetFolderPath('Programs')
+    $old = Join-Path $menu 'RevoBIM IFC Converter (test).lnk' # its name up to 0.7.0
+    if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force -Confirm:$false }
+    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $menu 'RevoBIM IFC Converter.lnk'))
     $shortcut.TargetPath = Join-Path $app 'RevoBIM.IfcConverter.exe'
     $shortcut.WorkingDirectory = $app
     $shortcut.Description = 'Convert IFC files to Revit models'

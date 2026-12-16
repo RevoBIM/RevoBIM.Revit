@@ -118,6 +118,8 @@ namespace RevoBIM.IfcConverter
             {
                 if (Busy && Prompt.Ask(this, "Stop converting?", "The file being converted is given up. Files already converted are kept.", "Stop", "Carry on") && Busy) batch.Stop();
             };
+            ReviewButton.Click += (s, e) => Review(Reviewable());
+            OpenReviewButton.Click += (s, e) => Review(ReviewWindow.Ask(this));
             LogButton.Click += (s, e) => Open(Batch.LogPath());
             ReportButton.Click += (s, e) => Open(Selected() == null ? "" : Selected().Row.Report);
             OpenFolderButton.Click += (s, e) => Open(Selected() == null ? "" : Path.GetDirectoryName(Selected().Row.Target));
@@ -158,7 +160,9 @@ namespace RevoBIM.IfcConverter
         internal void AddFiles(IEnumerable<string> files)
         {
             var added = new List<RowView>();
-            foreach (string file in files)
+            List<string> all = files.ToList();
+            Review(all.Where(file => string.Equals(Path.GetExtension(file), ".rvt", StringComparison.OrdinalIgnoreCase)));
+            foreach (string file in all)
             {
                 string kind = Path.GetExtension(file).ToLowerInvariant();
                 if (kind != ".ifc" && kind != ".ifczip" && kind != ".ifcxml") continue;
@@ -240,7 +244,11 @@ namespace RevoBIM.IfcConverter
             List<string> existing = targets.Where(File.Exists).ToList();
             if (existing.Count > 0 && !Prompt.Ask(this, existing.Count == 1 ? "This model already exists and will be replaced." : "These models already exist and will be replaced.",
                 string.Join("\n", existing.Take(10)) + (existing.Count > 10 ? "\nand " + (existing.Count - 10) + " more" : ""), "Replace", "Cancel")) return false;
-            for (int index = 0; index < chosen.Count; index++) chosen[index].Row.Target = targets[index];
+            for (int index = 0; index < chosen.Count; index++)
+            {
+                chosen[index].Row.Target = targets[index];
+                chosen[index].Row.Scene = Scenes.For(targets[index]);
+            }
             return true;
         }
 
@@ -266,6 +274,7 @@ namespace RevoBIM.IfcConverter
                 offered = true;
                 OfferFolder(mine);
             }));
+            Task.Run(() => Scenes.Tidy());
             batch.Start();
             Update();
         }
@@ -276,13 +285,15 @@ namespace RevoBIM.IfcConverter
             return rows.Where(row => row.State == RowState.Done && row.Target.Length > 0).Select(row => Path.GetDirectoryName(row.Target)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
-        internal static Window FolderPrompt(Batch batch, Action accepted)
+        internal static Window FolderPrompt(Batch batch, Action review, Action folder)
         {
             List<string> folders = Folders(batch.Rows);
             List<BatchRow> failed = batch.Rows.Where(row => row.State == RowState.Failed).ToList();
             string text = (folders.Count == 1 ? "Saved to " : "Saved to these folders:\n") + string.Join("\n", folders.Take(8)) + (folders.Count > 8 ? "\nand " + (folders.Count - 8) + " more" : "");
             if (failed.Count > 0) text += "\n\nNot converted:\n" + string.Join("\n", failed.Take(8).Select(row => Path.GetFileName(row.Source))) + (failed.Count > 8 ? "\nand " + (failed.Count - 8) + " more" : "");
-            return Prompt.Make(batch.Headline, text, folders.Count == 1 ? "Open folder" : "Open folders", "Close", accepted);
+            int count = batch.Rows.Count(row => row.State == RowState.Done);
+            text += "\n\nReview in 3D shows " + (count == 1 ? "the model" : "the models") + " with " + (count == 1 ? "its" : "their") + " Revit categories in a list, to isolate one by one.";
+            return Prompt.Make(batch.Headline, text, "Review in 3D", "Close", review, folders.Count == 1 ? "Open folder" : "Open folders", folder);
         }
 
         private void OfferFolder(Batch done)
@@ -290,12 +301,13 @@ namespace RevoBIM.IfcConverter
             // Nothing saved, or the window was closed to stop it.
             List<BatchRow> saved = done.Rows.Where(row => row.State == RowState.Done).ToList();
             if (saved.Count == 0 || !IsVisible) return;
-            bool open = false;
-            Window window = FolderPrompt(done, () => open = true);
+            bool open = false, review = false;
+            Window window = FolderPrompt(done, () => review = true, () => open = true);
             // Out of sight, the answer waits in the middle of the screen rather than in a minimised window.
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             window.Owner = this;
             window.ShowDialog();
+            if (review) Review(saved.Select(row => row.Target));
             if (!open) return;
             List<string> folders = Folders(saved);
             if (folders.Count == 1 && File.Exists(saved[0].Target))
@@ -305,6 +317,32 @@ namespace RevoBIM.IfcConverter
                 catch (Exception) { Open(folders[0]); }
             }
             else foreach (string one in folders.Take(8)) Open(one);
+        }
+
+        // ============================================================ the 3D review
+
+        private ReviewWindow reviewing;
+
+        /// <summary>The models of the selected files, or of every one that is done.</summary>
+        private List<string> Reviewable()
+        {
+            List<string> Done(IEnumerable<RowView> views) { return views.Where(view => view.Row.State == RowState.Done && view.Row.Target.Length > 0).Select(view => view.Row.Target).ToList(); }
+            List<string> selected = Done(List.SelectedItems.Cast<RowView>());
+            return selected.Count > 0 ? selected : Done(rows);
+        }
+
+        private void Review(IEnumerable<string> files)
+        {
+            List<string> all = files.ToList();
+            if (all.Count == 0) return;
+            if (reviewing == null)
+            {
+                reviewing = new ReviewWindow(() => Busy) { Owner = this };
+                reviewing.Closed += (s, e) => reviewing = null;
+                reviewing.Show();
+            }
+            else reviewing.Activate();
+            reviewing.Open(all);
         }
 
         internal void Update()
@@ -321,6 +359,7 @@ namespace RevoBIM.IfcConverter
             StartButton.IsEnabled = !busy && rows.Count > 0 && revit != null && revit.Problem.Length == 0;
             StopButton.IsEnabled = busy;
             InspectButton.IsEnabled = rows.Count > 0;
+            ReviewButton.IsEnabled = Reviewable().Count > 0;
             ReportButton.IsEnabled = Selected() != null && File.Exists(Selected().Row.Report);
             OpenFolderButton.IsEnabled = Selected() != null && Selected().Row.Target.Length > 0;
             LogButton.IsEnabled = File.Exists(Batch.LogPath());

@@ -44,13 +44,13 @@ namespace RevoBIM.Tools.IfcToRevit
 
     /// <summary>
     /// One IFC to one RVT: Revit's own importer in its reference mode (accurate fixed shapes), then each element's category put right
-    /// by I2rRules, then saved with a report. TEST TOOL: the report is written to show whether recategorising works on imported shapes.
+    /// by I2rRules, then saved with a report. The report says which category each element went to, and why.
     /// Nothing open in Revit is touched: the import makes a document of its own, closed again at the end.
     /// </summary>
     public sealed class I2rConvert
     {
-        public const string ToolName = "IFC to Revit (test)";
-        public const string Version = "0.7.0";
+        public const string ToolName = "IFC to Revit";
+        public const string Version = "0.8.0";
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -64,12 +64,14 @@ namespace RevoBIM.Tools.IfcToRevit
         private readonly List<string> debug = new List<string>();
         private readonly I2rHooks hooks;
         private readonly I2rOptions options;
+        private readonly string scene;
         private string phase = "";
         private int total;
         private I2rModel model;
 
-        private I2rConvert(UIApplication uiapp, string source, string target, I2rHooks hooks, I2rOptions options)
+        private I2rConvert(UIApplication uiapp, string source, string target, I2rHooks hooks, I2rOptions options, string scene)
         {
+            this.scene = scene;
             this.options = options ?? new I2rOptions();
             this.hooks = hooks ?? new I2rHooks();
             this.uiapp = uiapp;
@@ -81,10 +83,10 @@ namespace RevoBIM.Tools.IfcToRevit
         /// <summary>The running log of the last run, written as it goes, so it is there even if Revit goes down with it.</summary>
         public static string DebugPath() { return Path.Combine(RevoBuild.DataDir(), "ifc_to_revit_debug.txt"); }
 
-        /// <summary>Never throws: a failure is in the result's Error. The report is written either way.</summary>
-        public static I2rResult Run(UIApplication uiapp, string source, string target, I2rHooks hooks = null, I2rOptions options = null)
+        /// <summary>Never throws: a failure is in the result's Error. The report is written either way. With a scene, what the app's 3D review shows goes there.</summary>
+        public static I2rResult Run(UIApplication uiapp, string source, string target, I2rHooks hooks = null, I2rOptions options = null, string scene = "")
         {
-            var run = new I2rConvert(uiapp, source, target, hooks, options);
+            var run = new I2rConvert(uiapp, source, target, hooks, options, scene);
             try
             {
                 Directory.CreateDirectory(RevoBuild.DataDir());
@@ -186,6 +188,7 @@ namespace RevoBIM.Tools.IfcToRevit
                     Add3DView(doc);
                     Stage("Saving the model", I2rStatus.Saving);
                     Save(doc);
+                    Review(doc);
                 }
             }
             finally
@@ -832,6 +835,15 @@ namespace RevoBIM.Tools.IfcToRevit
                 }
             }
             catch (Exception error) { Note("no 3D view could be added: " + error.Message); }
+        }
+
+        /// <summary>The model is saved, so trouble here only costs the app its ready-made 3D review.</summary>
+        private void Review(Document doc)
+        {
+            if (scene.Length == 0) return;
+            Stage("Preparing the 3D review", I2rStatus.Reviewing);
+            try { I2rReview.Make(doc, result.RvtPath, scene, (done, all) => Progress(I2rStatus.Reviewing, all == 0 ? total : (int)((long)total * done / all), total), Note); }
+            catch (Exception error) { Note("THE 3D REVIEW COULD NOT BE PREPARED: " + error); }
         }
 
         private void Save(Document doc)

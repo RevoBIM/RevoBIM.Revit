@@ -9,8 +9,8 @@ using RevoBIM.Tools.IfcToRevit;
 namespace RevoBIM.Commands
 {
     /// <summary>
-    /// IFC to Revit (test): pick an IFC, say where the RVT goes, and it is imported, its categories put right by rule, and saved with
-    /// a report. No window yet: this is the trial of the engine in Tools\IfcToRevit\. New, not from pyRevit.
+    /// IFC to Revit: pick an IFC, say where the RVT goes, and it is imported, its categories put right by rule, and saved with
+    /// a report. No window of its own: the RevoBIM IFC Converter app does many at once, with matching and 3D. The engine is in Tools\IfcToRevit\. New, not from pyRevit.
     /// </summary>
     [Transaction(TransactionMode.Manual)]
     public class IfcToRevitCommand : IExternalCommand

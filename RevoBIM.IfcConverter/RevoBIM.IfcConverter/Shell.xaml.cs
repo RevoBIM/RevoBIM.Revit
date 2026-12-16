@@ -121,7 +121,7 @@ namespace RevoBIM.IfcConverter
             return answer;
         }
 
-        internal static Window Make(string heading, string text, string yes, string no, Action accepted)
+        internal static Window Make(string heading, string text, string yes, string no, Action accepted, string other = null, Action otherwise = null)
         {
             var window = new Window { Title = "RevoBIM IFC Converter", Width = 520, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
                                       WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = new System.Windows.Media.FontFamily("Segoe UI"), FontSize = 12.5 };
@@ -133,6 +133,13 @@ namespace RevoBIM.IfcConverter
                 var refuse = new Button { Content = no, IsCancel = true, MinWidth = 90, Margin = new Thickness(0, 0, 8, 0) };
                 refuse.SetResourceReference(FrameworkElement.StyleProperty, "BaseButton");
                 buttons.Children.Add(refuse);
+            }
+            if (other != null)
+            {
+                var second = new Button { Content = other, MinWidth = 90, Margin = new Thickness(0, 0, 8, 0) };
+                second.SetResourceReference(FrameworkElement.StyleProperty, "BaseButton");
+                second.Click += (s, e) => { otherwise(); window.Close(); };
+                buttons.Children.Add(second);
             }
             var accept = new Button { Content = yes, IsDefault = true, IsCancel = no == null, MinWidth = 90 };
             accept.SetResourceReference(FrameworkElement.StyleProperty, "GreenButton");

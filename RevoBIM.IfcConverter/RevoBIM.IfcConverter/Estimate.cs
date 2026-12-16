@@ -6,7 +6,7 @@ using RevoBIM.Tools.IfcToRevit;
 namespace RevoBIM.IfcConverter
 {
     /// <summary>
-    /// How long one file has left. A conversion goes through six phases. Two of them are counted element by element, so their speed is
+    /// How long one file has left. A conversion goes through seven phases. Two of them are counted element by element, so their speed is
     /// measured as they run; the rest are timed against what the same phase took for earlier files on this computer, by size.
     /// </summary>
     internal sealed class Estimate
@@ -24,6 +24,7 @@ namespace RevoBIM.IfcConverter
             new Phase { Name = I2rStatus.Geometry, Rate = 0.3 }, new Phase { Name = I2rStatus.Reading, Rate = 0.4 },
             new Phase { Name = I2rStatus.Creating, ByElement = true, Rate = 0.005 }, new Phase { Name = I2rStatus.Finishing, Rate = 0.35 },
             new Phase { Name = I2rStatus.Sorting, ByElement = true, Rate = 0.0006 }, new Phase { Name = I2rStatus.Saving, Rate = 0.05 },
+            new Phase { Name = I2rStatus.Reviewing, ByElement = true, Rate = 0.001 },
         };
 
         /// <summary>Starting Revit, until it is ready for its first file.</summary>

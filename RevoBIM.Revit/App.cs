@@ -954,11 +954,11 @@ namespace RevoBIM
                 bimToolsButton.AddPushButton(rayCast);
                 bimToolsButton.AddSeparator();
                 bimToolsButton.AddPushButton(modelCleanup);
-                // IFC to Revit: a trial of the conversion engine (Tools\IfcToRevit), not in the installer's tool list yet.
+                // IFC to Revit: the conversion engine (Tools\IfcToRevit) on one file. Not in the installer's tool list yet, as its app is not in the installer.
                 bimToolsButton.AddPushButton(new PushButtonData(
-                    "RevoBIM_IfcToRevit", "IFC to Revit (test)", dll, typeof(Commands.IfcToRevitCommand).FullName)
+                    "RevoBIM_IfcToRevit", "IFC to Revit", dll, typeof(Commands.IfcToRevitCommand).FullName)
                 {
-                    ToolTip = "Trial: convert an IFC file to a Revit model with its categories put right. Pick the IFC and where to save. Elements " +
+                    ToolTip = "Convert an IFC file to a Revit model with its categories put right. Pick the IFC and where to save. Elements " +
                               "Revit would leave in Generic Models are moved by IFC class, then by words in their name, and your own rules in " +
                               "%APPDATA%\\RevoBIM\\ifc_to_revit_rules.txt come first. A report beside the model lists what moved and why.\n\n" +
                               "Elements stay fixed shapes: a pipe is in Pipes but has no connectors. The open model is not changed. Revit is " +

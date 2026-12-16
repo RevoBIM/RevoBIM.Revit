@@ -84,7 +84,7 @@ namespace RevoBIM.Tools.IfcToRevit
                     int index = Status.Item;
                     I2rItem item = job.Items[index];
                     job.Log("---- " + Path.GetFileName(item.Source));
-                    I2rResult result = I2rConvert.Run(uiapp, item.Source, item.Target, new I2rHooks
+                    var hooks = new I2rHooks
                     {
                         Stage = stage =>
                         {
@@ -101,7 +101,14 @@ namespace RevoBIM.Tools.IfcToRevit
                             Status.Total = total;
                             Write();
                         },
-                    }, job.Options);
+                    };
+                    if (item.Target.Length == 0)
+                    {
+                        Status.Outcomes[index] = I2rReview.Run(uiapp, item.Source, item.Scene, hooks);
+                        Write();
+                        continue;
+                    }
+                    I2rResult result = I2rConvert.Run(uiapp, item.Source, item.Target, hooks, job.Options, item.Scene);
                     Status.Outcomes[index] = new I2rOutcome
                     {
                         Ok = result.Error == null,

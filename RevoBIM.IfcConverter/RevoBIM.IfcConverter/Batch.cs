@@ -70,7 +70,11 @@ namespace RevoBIM.IfcConverter
 
     internal sealed class BatchRow
     {
+        /// <summary>With no target, the source is an RVT that Revit only reads, for the 3D review.</summary>
         internal string Source = "", Target = "", Text = "", Report = "";
+        /// <summary>Where Revit puts what the 3D review shows of the model.</summary>
+        internal string Scene = "";
+        internal bool OnlyRead { get { return Target.Length == 0; } }
         internal RowState State = RowState.Waiting;
         internal TimeSpan Took;
         internal double Megabytes;
@@ -185,7 +189,7 @@ namespace RevoBIM.IfcConverter
                         foreach (BatchRow row in waiting.Where(row => !all.Contains(row)))
                         {
                             all.Add(row);
-                            live.Items.Add(new I2rItem { Source = row.Source, Target = row.Target });
+                            live.Items.Add(new I2rItem { Source = row.Source, Target = row.Target, Scene = row.Scene });
                         }
                         live.Queue = waiting.Where(row => row != begun).Select(row => all.IndexOf(row)).ToList();
                         live.Write();
@@ -215,7 +219,7 @@ namespace RevoBIM.IfcConverter
             whole.Start();
             if (full) Power.Awake(true);
             Log("RevoBIM IFC Converter " + typeof(Batch).Assembly.GetName().Version.ToString(3) + ", " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) +
-                ", " + exe + ", " + Rows.Count + " file(s)", true);
+                ", " + exe + ", " + Rows.Count + (Rows.All(row => row.OnlyRead) ? " model(s) to read for the 3D review" : " file(s)"), !Rows.All(row => row.OnlyRead));
             try
             {
                 while (AnyWaiting())
@@ -223,7 +227,7 @@ namespace RevoBIM.IfcConverter
                     string problem = OneRevit();
                     // It got nowhere at all, so another would do the same.
                     if (!stopping && given.All(row => row.State == RowState.Waiting || row.State == RowState.Running))
-                        Fail(given.Where(row => Rows.Contains(row)), problem.Length > 0 ? problem : "Revit finished without converting anything.");
+                        Fail(given.Where(row => Rows.Contains(row)), problem.Length > 0 ? problem : "Revit finished without doing anything.");
                 }
             }
             catch (Exception error)
@@ -284,6 +288,7 @@ namespace RevoBIM.IfcConverter
                 case I2rStatus.Finishing: return "All converted. Revit is finishing the import";
                 case I2rStatus.Sorting: return "Putting the categories right";
                 case I2rStatus.Saving: return "Saving the Revit model";
+                case I2rStatus.Reviewing: return status.Stage == "Reading the elements" && status.Total > 0 ? "Reading the shapes, " + status.Seen.ToString("N0") + " of " + status.Total.ToString("N0") : "Saved. Preparing the 3D review";
                 default: return status.Stage;
             }
         }
@@ -300,7 +305,7 @@ namespace RevoBIM.IfcConverter
                 {
                     Folder = Path.Combine(I2rJob.Root(), DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N").Substring(0, 6)),
                     Show = show, Options = Options,
-                    Items = given.Select(row => new I2rItem { Source = row.Source, Target = row.Target }).ToList(),
+                    Items = given.Select(row => new I2rItem { Source = row.Source, Target = row.Target, Scene = row.Scene }).ToList(),
                     Queue = Enumerable.Range(0, given.Count).ToList(),
                 };
                 job.Write();
@@ -347,13 +352,13 @@ namespace RevoBIM.IfcConverter
                         {
                             row.Progress = 1;
                             row.Made = Math.Max(row.Made, row.Elements);
-                            if (pair.Key == current && estimate != null)
+                            if (pair.Key == current && estimate != null && !row.OnlyRead)
                             {
                                 estimate.Learn(row.Elements);
                                 Log("times: " + estimate.Times());
                             }
                         }
-                        Log((pair.Value.Ok ? "converted " : "FAILED ") + row.Source + ": " + row.Text);
+                        Log((pair.Value.Ok ? (row.OnlyRead ? "read " : "converted ") : "FAILED ") + row.Source + ": " + row.Text);
                     }
                     if (status.State == I2rStatus.Converting && status.Item < given.Count)
                     {
@@ -375,12 +380,21 @@ namespace RevoBIM.IfcConverter
                             if (status.Total > 0) row.Elements = status.Total;
                             row.Made = status.Made;
                             double time = onItem.Elapsed.TotalSeconds;
-                            row.Left = estimate.Left(status.Phase, status.Seen, status.Made, row.Elements, time - last);
-                            last = time;
-                            // Never backwards: a guess put right shows in the time left, not in the bar.
-                            row.Progress = Math.Max(row.Progress, Math.Min(0.99, time / (time + Math.Max(0.5, row.Left))));
+                            if (row.OnlyRead)
+                            {
+                                // Opening says nothing of how far it is, so the bar creeps up to its half; the elements are counted.
+                                double opening = 0.5 * time / (time + 40);
+                                row.Progress = Math.Max(row.Progress, status.Phase == I2rStatus.Reviewing && status.Total > 0 ? 0.5 + 0.49 * status.Seen / status.Total : opening);
+                            }
+                            else
+                            {
+                                row.Left = estimate.Left(status.Phase, status.Seen, status.Made, row.Elements, time - last);
+                                last = time;
+                                // Never backwards: a guess put right shows in the time left, not in the bar.
+                                row.Progress = Math.Max(row.Progress, Math.Min(0.99, time / (time + Math.Max(0.5, row.Left))));
+                            }
                         }
-                        Headline = "Converting " + Path.GetFileName(row.Source);
+                        Headline = (row.OnlyRead ? "Reading " : "Converting ") + Path.GetFileName(row.Source);
                     }
                     else if (status.State == I2rStatus.Starting)
                     {

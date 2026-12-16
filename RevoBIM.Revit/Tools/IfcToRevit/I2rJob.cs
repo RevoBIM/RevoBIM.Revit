@@ -8,11 +8,13 @@ using System.Threading;
 
 namespace RevoBIM.Tools.IfcToRevit
 {
-    /// <summary>One IFC to convert, and the RVT it becomes.</summary>
+    /// <summary>One IFC to convert, and the RVT it becomes. With no target, an RVT that is only to be read for the 3D review.</summary>
     public sealed class I2rItem
     {
         public string Source = "";
         public string Target = "";
+        /// <summary>Where what the 3D review shows of the model goes (I2rScene), or "".</summary>
+        public string Scene = "";
     }
 
     /// <summary>What to leave out of the model. Both only repeat what is already there.</summary>
@@ -43,7 +45,7 @@ namespace RevoBIM.Tools.IfcToRevit
         public const string EnvironmentName = "REVOBIM_I2R_JOB";
 
         /// <summary>The first add-in version that knows what to do with a job. An older one would just open as an ordinary Revit.</summary>
-        public static readonly Version FirstAddin = new Version(0, 134, 0);
+        public static readonly Version FirstAddin = new Version(0, 136, 0);
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -74,6 +76,7 @@ namespace RevoBIM.Tools.IfcToRevit
             {
                 values["item." + index.ToString(Inv) + ".source"] = Items[index].Source;
                 values["item." + index.ToString(Inv) + ".target"] = Items[index].Target;
+                values["item." + index.ToString(Inv) + ".scene"] = Items[index].Scene;
             }
             WriteStore(JobPath, values);
         }
@@ -93,6 +96,7 @@ namespace RevoBIM.Tools.IfcToRevit
                 {
                     Source = Get(values, "item." + index.ToString(Inv) + ".source"),
                     Target = Get(values, "item." + index.ToString(Inv) + ".target"),
+                    Scene = Get(values, "item." + index.ToString(Inv) + ".scene"),
                 });
             }
             job.Queue = Get(values, "queue").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(Number).Where(index => index < count).ToList();
@@ -200,7 +204,7 @@ namespace RevoBIM.Tools.IfcToRevit
         public const string Done = "done";
 
         // How far one file has got, in order.
-        public const string Geometry = "geometry", Reading = "reading", Creating = "creating", Finishing = "finishing", Sorting = "sorting", Saving = "saving";
+        public const string Geometry = "geometry", Reading = "reading", Creating = "creating", Finishing = "finishing", Sorting = "sorting", Saving = "saving", Reviewing = "reviewing";
 
         public string State = Starting;
         public string Phase = "";

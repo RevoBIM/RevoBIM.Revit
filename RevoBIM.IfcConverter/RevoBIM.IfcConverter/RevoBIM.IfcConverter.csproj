@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    RevoBIM IFC Converter (test): the standalone app that turns IFC files into RVTs. It starts a Revit of its own, which loads the
+    RevoBIM IFC Converter: the standalone app that turns IFC files into RVTs. It starts a Revit of its own, which loads the
     RevoBIM add-in; the add-in sees the job and converts each file (RevoBIM.Revit\Tools\IfcToRevit). The app only queues and watches.
     .NET Framework 4.8, as the Family Catalogue app is: an exe, with the 3D viewer's page and libraries beside it
     (Viewer\, web-ifc and three.js, shown by the Edge WebView2 that Windows has). Publish with tools\publish.ps1.
@@ -21,7 +21,7 @@
     <ApplicationIcon>converter.ico</ApplicationIcon>
     <PlatformTarget>x64</PlatformTarget>
     <DebugType>embedded</DebugType>
-    <Version>0.7.0</Version>
+    <Version>0.8.0</Version>
     <Product>RevoBIM IFC Converter</Product>
     <Company>RevoBIM LTD</Company>
   </PropertyGroup>
@@ -32,6 +32,7 @@
     <Compile Include="..\..\RevoBIM.Revit\Tools\IfcToRevit\I2rMap.cs" Link="Shared\I2rMap.cs" />
     <Compile Include="..\..\RevoBIM.Revit\Tools\IfcToRevit\I2rModel.cs" Link="Shared\I2rModel.cs" />
     <Compile Include="..\..\RevoBIM.Revit\Tools\IfcToRevit\I2rRules.cs" Link="Shared\I2rRules.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\Tools\IfcToRevit\I2rScene.cs" Link="Shared\I2rScene.cs" />
     <Compile Include="..\..\RevoBIM.Revit\Tools\IfcExport\IfcFamilyRules.cs" Link="Shared\IfcFamilyRules.cs" />
     <Compile Include="..\..\RevoBIM.Revit\Helpers\SystemTheme.cs" Link="Shared\SystemTheme.cs" />
     <Compile Include="..\..\RevoBIM.Revit\Helpers\SlowClickCounter.cs" Link="Shared\SlowClickCounter.cs" />

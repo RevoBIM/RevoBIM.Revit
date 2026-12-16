@@ -1,7 +1,7 @@
 <Window x:Class="RevoBIM.IfcConverter.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="RevoBIM IFC Converter (test)" Width="1240" Height="760" MinWidth="1080" MinHeight="560"
+        Title="RevoBIM IFC Converter" Width="1240" Height="760" MinWidth="1080" MinHeight="560"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="12.5" AllowDrop="True">
     <Window.Resources>
         <Style x:Key="Bar" TargetType="ProgressBar">
@@ -88,6 +88,8 @@
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <DockPanel Margin="0,0,0,10">
+                        <Button x:Name="OpenReviewButton" DockPanel.Dock="Right" Style="{DynamicResource BaseButton}" Content="Review RVT..." Margin="6,0,0,0"
+                                ToolTip="Open any Revit model in the 3D review: its categories in a list, isolated by clicking them. An RVT can also be dropped on this window."/>
                         <Button x:Name="CategoriesButton" DockPanel.Dock="Right" Style="{DynamicResource OrangeButton}" Content="Categories..."
                                 ToolTip="Choose the Revit category for each IFC class, and for words in names, systems, layers and materials"/>
                         <Button x:Name="InspectButton" DockPanel.Dock="Right" Style="{DynamicResource OrangeButton}" Content="Inspect and match..." Margin="0,0,6,0"
@@ -170,6 +172,7 @@
         <Border Grid.Row="2" Background="{DynamicResource BarBrush}" Padding="14,8,14,10">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button x:Name="ReviewButton" Style="{DynamicResource OrangeButton}" Content="Review in 3D" Margin="0,0,6,0" ToolTip="The converted Revit model in 3D, with its Revit categories to isolate one by one. Of the selected files, or of all that are done."/>
                     <Button x:Name="ReportButton" Style="{DynamicResource BaseButton}" Content="Open report" Margin="0,0,6,0" ToolTip="What was converted and which category each element went to, for the selected file"/>
                     <Button x:Name="LogButton" Style="{DynamicResource BaseButton}" Content="Open log" Margin="0,0,6,0" ToolTip="The full debug log of the last run"/>
                     <Button x:Name="OpenFolderButton" Style="{DynamicResource BaseButton}" Content="Open folder" Margin="0,0,6,0"/>
