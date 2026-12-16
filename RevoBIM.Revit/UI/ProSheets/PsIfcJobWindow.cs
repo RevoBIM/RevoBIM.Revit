@@ -34,6 +34,9 @@ namespace RevoBIM.UI.ProSheets
         private readonly DateTime started = DateTime.Now;
         private readonly HashSet<int> reported = new HashSet<int>();
 
+        /// <summary>Come back to the front when the export ends, even if it was shrunk out of the way.</summary>
+        public bool ShowWhenDone;
+
         private bool finished;
         private volatile string launchError = "";
         private volatile bool copying = true;
@@ -217,6 +220,9 @@ namespace RevoBIM.UI.ProSheets
                 PsUi.SetVisible(PsUi.Find(Window, "SecondaryButton"), true);
             }
             PsUi.SetContent(PsUi.Find(Window, "PrimaryButton"), "Close");
+            if (!ShowWhenDone || run.Cancelled) return;
+            if (chrome.Shrunk) chrome.Expand();
+            ModelCleanup.McuUi.BringToFront(Window);
         }
 
         private void Tell(IfxItem item, string message)

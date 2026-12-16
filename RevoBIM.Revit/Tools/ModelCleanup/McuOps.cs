@@ -522,6 +522,7 @@ namespace RevoBIM.Tools.ModelCleanup
                     progress?.Invoke(index / total, "Exporting NWC " + (index + 1) + " of " + found.Count + ": " + view);
                     string path = Path.Combine(folder, fileName + ".nwc");
                     DateTime started = DateTime.Now;
+                    if (debug.Live) debug.Line(started.ToString("HH:mm:ss.fff", Inv) + "  " + view + ": exporting to " + path);
                     try
                     {
                         var (options, _, refused) = NwcOptions(plan, viewId);
@@ -534,6 +535,10 @@ namespace RevoBIM.Tools.ModelCleanup
                         debug.Line(view + ": export failed: " + FormatException(error));
                         continue;
                     }
+                    if (debug.Live)
+                        debug.Line(DateTime.Now.ToString("HH:mm:ss.fff", Inv) + "  " + view + ": Revit came back after " +
+                                   (DateTime.Now - started).TotalSeconds.ToString("0.0", Inv) + " s, file " +
+                                   (File.Exists(path) ? new FileInfo(path).Length.ToString("N0", Inv) + " bytes" : "missing"));
                     if (NwcWritten(path, started)) written.Add((view, path));
                     else failures.Add((view, "Revit reported no error, but no new file appeared"));
                 }
@@ -560,6 +565,7 @@ namespace RevoBIM.Tools.ModelCleanup
             var written = new List<(string, string)>();
             var failures = missing.Select(v => (v, "no 3D view with this name in the model")).ToList();
             var profile = McuIfc.Profile(doc, template);
+            if (debug.Live) profile["ifc.debug"] = "1";
             debug.Section("IFC export");
             var values = new List<(string, object)> { ("folder", folder), ("primary", primary), ("setup", template.Get(McuIfc.SetupKey)) };
             values.AddRange(profile.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => (p.Key, (object)p.Value)));
@@ -570,10 +576,12 @@ namespace RevoBIM.Tools.ModelCleanup
             double total = Math.Max(1, jobs.Count);
             bool debugOn = ProSheets.PsExport.DebugOn, suppressOn = ProSheets.PsExport.SuppressOn;
             int logged = ProSheets.PsExport.DebugLines.Count;
+            debug.Flush();
             ProSheets.PsExport.Report report;
             try
             {
                 ProSheets.PsExport.DebugOn = true;
+                if (debug.Live) ProSheets.PsExport.DebugTo = debug.Line;
                 ProSheets.PsExport.SuppressOn = true; // warnings posted against the export's transaction are cleared
                 using (new McuDialogSuppressor(uiapp))
                 {
@@ -585,7 +593,9 @@ namespace RevoBIM.Tools.ModelCleanup
             {
                 ProSheets.PsExport.DebugOn = debugOn;
                 ProSheets.PsExport.SuppressOn = suppressOn;
-                foreach (string line in ProSheets.PsExport.DebugLines.Skip(logged)) debug.Line(line);
+                ProSheets.PsExport.DebugTo = null;
+                if (!debug.Live)
+                    foreach (string line in ProSheets.PsExport.DebugLines.Skip(logged)) debug.Line(line);
                 debug.Flush();
             }
             foreach (var outcome in report.Outcomes)

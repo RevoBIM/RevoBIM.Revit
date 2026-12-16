@@ -56,7 +56,7 @@ namespace RevoBIM.Tools.ModelCleanup
     /// </summary>
     public static class McuCore
     {
-        public const string Version = "2.2.1";
+        public const string Version = "2.2.2";
         public const string ToolName = "Model Cleanup";
         public const int SettingsVersion = 2;
         public static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
@@ -1788,6 +1788,8 @@ namespace RevoBIM.Tools.ModelCleanup
         public sealed class DebugReport
         {
             public bool Enabled;
+            /// <summary>Debug mode of the single-format exports: every error is collected, and the file is kept up to date line by line.</summary>
+            public bool Live;
             public readonly List<string> Lines = new List<string>();
             public readonly string Path;
             public List<(string, object)> Pending = new List<(string, object)>();
@@ -1808,6 +1810,7 @@ namespace RevoBIM.Tools.ModelCleanup
             public void Line(string text = "")
             {
                 if (Enabled) Lines.Add(text ?? "");
+                if (Live) Flush();
             }
 
             public void Section(string title)

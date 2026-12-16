@@ -8,6 +8,7 @@ using System.Windows;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using RevoBIM.Tools.IfcExport;
+using RevoBIM.Tools.IfcToRevit;
 using RevoBIM.Tools.ModelCleanup;
 using RevoBIM.Tools.ProSheets;
 using RevoBIM.UI.ProSheets;
@@ -21,7 +22,7 @@ namespace RevoBIM.UI.ModelCleanup
     /// </summary>
     internal sealed class SingleExportWindow : IMcuPanelHost
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
 
         private readonly bool ifc;
         private readonly UIApplication uiapp;
@@ -47,7 +48,9 @@ namespace RevoBIM.UI.ModelCleanup
         private string ViewsKey { get { return ifc ? McuIfc.ViewsKey : "nwc_views"; } }
         private string PrimaryKey { get { return ifc ? McuIfc.PrimaryKey : "nwc_primary"; } }
         private string SettingsFile { get { return Path.Combine(AppDataDir(), ifc ? "ifc_export_tool.txt" : "nwc_export_tool.txt"); } }
-        private string ReportFile { get { return Path.Combine(AppDataDir(), "logs", ifc ? "ifc_export_debug.txt" : "nwc_export_debug.txt"); } }
+        private string ReportFile { get { return Path.Combine(AppDataDir(), "logs", LogName + ".txt"); } }
+        private string LogName { get { return ifc ? "ifc_export_debug" : "nwc_export_debug"; } }
+        private bool Debugging { get { return find.Check("DebugCheck").IsChecked == true; } }
         // The views and the folder belong to a model, the settings to the user.
         private string ModelKey(string what) { return what + "@" + modelName.Replace('=', '-'); }
 
@@ -93,6 +96,10 @@ namespace RevoBIM.UI.ModelCleanup
             }
 
             find.Check("BackgroundCheck").IsChecked = AsBool(saved.Get("background"));
+            find.Check("DebugCheck").IsChecked = AsBool(saved.Get("debug"));
+            find.Check("DebugCheck").Click += McuUi.Safe(window, (s, a) => ShowDebug(true), theme, "debug mode");
+            Wire("OpenDebugButton", OpenReport);
+            ShowDebug(false);
             find.Box("FolderBox").Text = StartFolder();
             find.Box("FileNameBox").TextChanged += (s, a) =>
             {
@@ -157,6 +164,62 @@ namespace RevoBIM.UI.ModelCleanup
             else SetStatus("That folder does not exist yet. Export makes it.");
         }
 
+        // ============================================================
+        // debug mode
+        // ============================================================
+        private void ShowDebug(bool say)
+        {
+            find["OpenDebugButton"].Visibility = Debugging && LastReport().Length > 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+            if (say) SetStatus(Debugging ? "Debug mode on: each export keeps its own report" : "Debug mode off");
+        }
+
+        /// <summary>The newest report of this tool, from this session or an earlier one, or "".</summary>
+        private string LastReport()
+        {
+            try
+            {
+                return Directory.GetFiles(Path.GetDirectoryName(ReportFile), LogName + "*.txt").OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault() ?? "";
+            }
+            catch (Exception) { return ""; }
+        }
+
+        private void OpenReport()
+        {
+            string path = LastReport();
+            if (path.Length == 0) SetStatus("There is no report yet. Export first.");
+            else Reveal(path);
+        }
+
+        private static void Reveal(string file) { Process.Start("explorer.exe", "/select,\"" + file + "\""); }
+
+        /// <summary>The log of one export. In debug mode it has a file of its own and starts with the model and the views.</summary>
+        private DebugReport NewReport(IEnumerable<string> views)
+        {
+            string path = ReportFile;
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            if (Debugging) path = Path.Combine(Path.GetDirectoryName(path), LogName + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss", Inv) + ".txt");
+            var debug = new DebugReport(true, file: path, title: ToolName + " v" + Version + ", add-in " + GetType().Assembly.GetName().Version);
+            if (!Debugging) return debug;
+            debug.Section("Revit and the model");
+            debug.Values(McuModel.Environment(uiapp, doc));
+            Dictionary<string, long> known = McuModel.ThreeDViews(doc);
+            debug.Section("Views");
+            foreach (string view in views.Where(known.ContainsKey))
+            {
+                debug.Values(McuModel.ViewFacts(doc, known[view]));
+                debug.Line();
+            }
+            debug.Live = true;
+            debug.Flush();
+            return debug;
+        }
+
+        private string Journal()
+        {
+            try { return uiapp.Application.RecordingJournalFilename ?? ""; }
+            catch (Exception) { return ""; }
+        }
+
         private void OnClosing(object sender, CancelEventArgs args)
         {
             if (busy)
@@ -183,6 +246,7 @@ namespace RevoBIM.UI.ModelCleanup
             saved[ModelKey(ViewsKey)] = values.Get(ViewsKey);
             saved[ModelKey(PrimaryKey)] = values.Get(PrimaryKey);
             saved[ModelKey("folder")] = Folder;
+            saved["debug"] = BoolText(Debugging);
             saved["background"] = BoolText(find.Check("BackgroundCheck").IsChecked == true);
             WriteKv(SettingsFile, saved, "RevoBIM " + ToolName + " settings");
         }
@@ -213,7 +277,7 @@ namespace RevoBIM.UI.ModelCleanup
             Directory.CreateDirectory(folder);
             Save(values);
             if (ifc && find.Check("BackgroundCheck").IsChecked == true && InBackground(values, planned, folder)) return;
-            Run(values, folder, name);
+            Run(values, views, folder, name);
         }
 
         /// <summary>True when there is nothing more to do here: the export was handed to a second Revit, or the user backed out.</summary>
@@ -227,7 +291,18 @@ namespace RevoBIM.UI.ModelCleanup
             if (run == null)
                 return !McuUi.Confirm(window, "Background export", "This cannot be exported in the background: " + why +
                                       ".\n\nExport it in this Revit instead? Revit is busy until it is done.", "Export here", "GreenButton", theme);
-            try { follow = new PsIfcJobWindow(run, uiapp, theme.Resolved, outcome => { }); }
+            try
+            {
+                if (Debugging)
+                {
+                    DebugReport head = NewReport(found.Select(f => f.View));
+                    head.Section("Background export");
+                    run.Job.Profile["ifc.debug"] = "1";
+                    run.ReportPath = head.Path;
+                    run.ReportHead = string.Join("\n", head.Lines) + "\n";
+                }
+                follow = new PsIfcJobWindow(run, uiapp, theme.Resolved, outcome => { }) { ShowWhenDone = true };
+            }
             catch (Exception)
             {
                 run.Cancel();
@@ -238,13 +313,16 @@ namespace RevoBIM.UI.ModelCleanup
             return true;
         }
 
-        private void Run(Dictionary<string, string> values, string folder, string name)
+        private void Run(Dictionary<string, string> values, List<string> views, string folder, string name)
         {
             List<(string View, string Path)> written;
             List<(string View, string Reason)> failures;
             var notes = new List<string>();
-            Directory.CreateDirectory(Path.GetDirectoryName(ReportFile));
-            var debug = new DebugReport(true, file: ReportFile, title: ToolName + " v" + Version);
+            SetStatus(Debugging ? "Reading the model for the debug report" : "");
+            McuUi.Pump(window);
+            DebugReport debug = NewReport(views);
+            string journal = Journal();
+            long from = I2rDebug.Length(journal);
             busy = true;
             find["BodyGrid"].IsEnabled = find["FooterBar"].IsEnabled = false;
             progress.Begin("Starting the " + Format + " export");
@@ -256,8 +334,20 @@ namespace RevoBIM.UI.ModelCleanup
                 else (written, failures) = McuOps.ExportNwc(uiapp, doc, values, folder, name, step, debug);
                 state = failures.Count == 0 ? "ok" : written.Count > 0 ? "warn" : "fail";
             }
+            catch (Exception error)
+            {
+                debug.Exception(Format + " export", FormatException(error));
+                throw;
+            }
             finally
             {
+                if (debug.Live)
+                {
+                    debug.Section("Revit's journal, the lines that tell of trouble");
+                    debug.Line(journal);
+                    foreach (string line in I2rDebug.Journal(journal, from)) debug.Line("  " + line);
+                }
+                ShowDebug(false);
                 busy = false;
                 find["BodyGrid"].IsEnabled = find["FooterBar"].IsEnabled = true;
                 progress.Finish(state == "ok" ? "Export finished" : state == "warn" ? "Finished, with views that failed" : "Nothing was exported", state);
@@ -270,9 +360,14 @@ namespace RevoBIM.UI.ModelCleanup
             if (failures.Count > 0)
                 text.Add("Not exported:\n" + string.Join("\n", failures.Take(8).Select(f => f.View + ": " + f.Reason)));
             if (notes.Count > 0) text.Add(string.Join("\n\n", notes));
-            if (failures.Count > 0) text.Add("The full log is in " + ReportFile);
+            if (failures.Count > 0 || debug.Live) text.Add((debug.Live ? "Debug report: " : "The full log is in ") + debug.Path);
             SetStatus(written.Count + " file(s) written" + (failures.Count > 0 ? ", " + failures.Count + " failed" : ""));
-            McuUi.Tell(window, state == "ok" ? Format + " exported" : Format + " export", string.Join("\n\n", text), theme);
+            var buttons = new List<McuButton> { new McuButton("Close", "", "BaseButton") };
+            if (debug.Live) buttons.Add(new McuButton("Open debug report", "debug", "OrangeButton"));
+            if (written.Count > 0) buttons.Add(new McuButton("Open folder", "folder", "GreenButton"));
+            string answer = McuUi.Prompt(window, state == "ok" ? Format + " exported" : Format + " export", string.Join("\n\n", text), buttons, theme) as string;
+            if (answer == "folder") Reveal(written[0].Path);
+            else if (answer == "debug") Reveal(debug.Path);
         }
 
         private static string Size(string path)

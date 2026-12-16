@@ -615,7 +615,7 @@ namespace RevoBIM.Tools.ProSheets
                             families.Apply(Flag(profile, "ifc.visible_only", true) ? job.ElementId : null,
                                            Text(profile, IfcFamilyRules.Key, ""), IfcClasses.IsIfc4(version));
                         DateTime started = DateTime.Now;
-                        using (var trap = new IfcTrap())
+                        using (var trap = new IfcTrap(Flag(profile, "ifc.debug", false)))
                         {
                             bool said = doc.Export(folder, baseName, options);
                             trap.Dispose();

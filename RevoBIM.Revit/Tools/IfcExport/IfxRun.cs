@@ -26,6 +26,9 @@ namespace RevoBIM.Tools.IfcExport
         /// <summary>The live model had changes that were not saved: they are not in the copy.</summary>
         public bool Unsaved;
         public bool Cancelled { get; private set; }
+        /// <summary>Debug mode: the report to write instead of the usual log, and what goes above the log in it.</summary>
+        public string ReportPath = "";
+        public string ReportHead = "";
 
         private readonly string source;
         private readonly string year;
@@ -308,7 +311,8 @@ namespace RevoBIM.Tools.IfcExport
             try
             {
                 kept = Path.Combine(Path.GetDirectoryName(PsConfig.ErrorPath()), "ifc_background_debug.txt");
-                File.WriteAllText(kept, File.ReadAllText(Job.LogPath), new UTF8Encoding(false));
+                if (ReportPath.Length > 0) kept = ReportPath;
+                File.WriteAllText(kept, ReportHead + File.ReadAllText(Job.LogPath), new UTF8Encoding(false));
             }
             catch (Exception) { kept = ""; }
             var clear = new Thread(() =>

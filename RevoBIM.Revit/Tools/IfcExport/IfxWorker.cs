@@ -211,14 +211,22 @@ namespace RevoBIM.Tools.IfcExport
             string local = job.OutFolder(index);
             Directory.CreateDirectory(local);
             var profile = new Dictionary<string, string>(job.Profile, StringComparer.Ordinal) { ["out.overwrite"] = "1" };
+            bool debug = PsConfig.GetBool(profile, "ifc.debug", false);
+            string journal = debug ? doc.Application.RecordingJournalFilename : "";
+            long from = debug ? IfcToRevit.I2rDebug.Length(journal) : 0;
             PsExport.DebugReset();
+            if (debug) PsExport.DebugTo = line => job.Log("  " + line);
             PsExport.SuppressOn = true; // warnings posted against the export's transaction are cleared
             PsExport.Report report = PsExport.ExportIfc(doc, new[]
             {
                 new PsExport.Job(item.Key, item.Label, view.Id, item.BaseName,
                                  new Dictionary<string, string> { ["ifc"] = local }, null, view),
             }, profile);
-            foreach (string line in PsExport.DebugLines) job.Log("  " + line);
+            PsExport.DebugTo = null;
+            if (!debug)
+                foreach (string line in PsExport.DebugLines) job.Log("  " + line);
+            else
+                foreach (string line in IfcToRevit.I2rDebug.Journal(journal, from)) job.Log("  journal: " + line);
             foreach (string note in report.Notes) job.Log("  note: " + note);
 
             PsExport.Outcome outcome = report.Outcomes.LastOrDefault();

@@ -16,12 +16,20 @@ namespace RevoBIM.Tools.IfcExport
     {
         private const int Keep = 12;
         private const int StackLimit = 20000;
+        private const int MostKinds = 300;
 
         private readonly int thread = Thread.CurrentThread.ManagedThreadId;
         private readonly Queue<(string Text, StackTrace Stack)> last = new Queue<(string, StackTrace)>();
+        private readonly Dictionary<string, int> kinds;
+        private readonly List<string> order = new List<string>();
         private bool inside;
 
-        public IfcTrap() { AppDomain.CurrentDomain.FirstChanceException += OnThrown; }
+        /// <param name="all">Debug mode: every different error is kept with its count, not only the last few.</param>
+        public IfcTrap(bool all = false)
+        {
+            if (all) kinds = new Dictionary<string, int>(StringComparer.Ordinal);
+            AppDomain.CurrentDomain.FirstChanceException += OnThrown;
+        }
 
         public int Count { get; private set; }
 
@@ -38,6 +46,14 @@ namespace RevoBIM.Tools.IfcExport
                 StackTrace stack = Count <= StackLimit ? new StackTrace(1, false) : null;
                 last.Enqueue((args.Exception.GetType().Name + ": " + args.Exception.Message, stack));
                 if (last.Count > Keep) last.Dequeue();
+                if (kinds == null || stack == null) return;
+                string kind = Describe(args.Exception.GetType().Name + ": " + args.Exception.Message, stack);
+                if (!kinds.TryGetValue(kind, out int seen))
+                {
+                    if (kinds.Count >= MostKinds) return;
+                    order.Add(kind);
+                }
+                kinds[kind] = seen + 1;
             }
             catch (Exception) { }
             finally { inside = false; }
@@ -46,7 +62,10 @@ namespace RevoBIM.Tools.IfcExport
         /// <summary>The error that most likely ended the export: the last one thrown outside the export of a single element, or "".</summary>
         public string Fatal()
         {
-            var read = last.Select(e => (e.Text, Frames: Frames(e.Stack))).Where(e => e.Frames.Any(f => f.StartsWith("Revit.IFC.", StringComparison.Ordinal))).ToList();
+            // The Advance Steel step throws, and is caught, in exports that succeed, so it never explains a failure.
+            var read = last.Select(e => (e.Text, Frames: Frames(e.Stack)))
+                .Where(e => e.Frames.Any(f => f.StartsWith("Revit.IFC.", StringComparison.Ordinal)) &&
+                            !e.Frames.Any(f => f.EndsWith(".ExportAdvanceSteelElements", StringComparison.Ordinal))).ToList();
             if (read.Count == 0) return "";
             int at = read.FindLastIndex(e => !e.Frames.Any(f => f.EndsWith(".ExportElement", StringComparison.Ordinal)));
             var pick = read[at >= 0 ? at : read.Count - 1];
@@ -58,7 +77,17 @@ namespace RevoBIM.Tools.IfcExport
         {
             yield return string.Format(CultureInfo.InvariantCulture, "IFC errors inside Revit's exporter: {0} thrown, the last {1}:", Count, last.Count);
             foreach (var entry in last)
-                yield return "  " + entry.Text.Replace("\r", " ").Replace("\n", " ") + " | " + string.Join(" < ", Frames(entry.Stack).Take(14));
+                yield return "  " + Describe(entry.Text, entry.Stack);
+            if (kinds == null) yield break;
+            yield return string.Format(CultureInfo.InvariantCulture, "Every different error, in the order first thrown ({0}{1}):", order.Count,
+                                       order.Count >= MostKinds ? ", the most that are kept" : "");
+            foreach (string kind in order)
+                yield return "  " + kinds[kind].ToString(CultureInfo.InvariantCulture) + " x  " + kind;
+        }
+
+        private static string Describe(string text, StackTrace stack)
+        {
+            return text.Replace("\r", " ").Replace("\n", " ") + " | " + string.Join(" < ", Frames(stack).Take(14));
         }
 
         private static List<string> Frames(StackTrace stack)

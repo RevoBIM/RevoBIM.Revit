@@ -377,6 +377,9 @@ namespace RevoBIM.Tools.ProSheets
         public static bool DebugOn = true;
         public static readonly List<string> DebugLines = new List<string>();
 
+        /// <summary>Debug mode: also told each line as it comes, so a Revit that dies mid-export leaves the log so far.</summary>
+        internal static Action<string> DebugTo;
+
         public static void DebugReset()
         {
             DebugLines.Clear();
@@ -398,6 +401,7 @@ namespace RevoBIM.Tools.ProSheets
             try
             {
                 DebugLines.Add(stamp + "  " + text);
+                DebugTo?.Invoke(stamp + "  " + text);
             }
             catch (Exception)
             {

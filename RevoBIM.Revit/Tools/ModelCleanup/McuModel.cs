@@ -657,6 +657,33 @@ namespace RevoBIM.Tools.ModelCleanup
             return result;
         }
 
+        /// <summary>What a 3D view would export, for the debug report: its settings, and its elements by category. Never throws.</summary>
+        public static List<(string, object)> ViewFacts(Document doc, long viewId)
+        {
+            var pairs = new List<(string, object)>();
+            Action<string, Func<object>> add = (label, getter) =>
+            {
+                try { pairs.Add((label, getter())); }
+                catch (Exception error) { pairs.Add((label, "(unavailable: " + error.Message + ")")); }
+            };
+            ElementId id = ToElementId(viewId);
+            var view = doc.GetElement(id) as View3D;
+            if (view == null) return pairs;
+            add("View", () => ElementName(view) + " [" + viewId + "]");
+            add("View template", () => ElementName(doc.GetElement(view.ViewTemplateId)));
+            add("Detail level", () => view.DetailLevel.ToString());
+            add("Phase", () => view.get_Parameter(BuiltInParameter.VIEW_PHASE)?.AsValueString() ?? "");
+            add("Section box", () => view.IsSectionBoxActive);
+            add("Revit links in the view", () => new FilteredElementCollector(doc, id).OfClass(typeof(RevitLinkInstance)).GetElementCount());
+            add("Elements by category", () =>
+            {
+                var groups = new FilteredElementCollector(doc, id).WhereElementIsNotElementType()
+                    .GroupBy(e => e.Category == null ? "(none)" : e.Category.Name).OrderByDescending(g => g.Count()).ToList();
+                return groups.Sum(g => g.Count()) + " - " + string.Join(", ", groups.Select(g => g.Count() + " " + g.Key));
+            });
+            return pairs;
+        }
+
         /// <summary>Versions and model facts for the debug report. Never throws.</summary>
         public static List<(string, object)> Environment(UIApplication uiapp, Document doc)
         {

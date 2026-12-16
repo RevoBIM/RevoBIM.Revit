@@ -361,15 +361,21 @@
                 <Border x:Name="FooterBar" Grid.Row="4" Background="{DynamicResource BarBrush}" CornerRadius="0,0,6,6" Padding="14,8">
                     <Grid>
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="StatusText" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"
+                        <CheckBox x:Name="DebugCheck" Content="Debug mode" VerticalAlignment="Center" Margin="0,0,14,0"
+                                  ToolTip="Keep a full report of each export in a file of its own: the model, the views, every setting, every error Revit hides, and Revit's journal. Slightly slower"/>
+                        <Button x:Name="OpenDebugButton" Grid.Column="1" Style="{DynamicResource OrangeButton}"
+                                Content="Open debug report" Margin="0,0,14,0" Visibility="Collapsed"/>
+                        <TextBlock x:Name="StatusText" Grid.Column="2" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"
                                    TextTrimming="CharacterEllipsis" Text="Ready"/>
-                        <Button x:Name="CancelButton" Grid.Column="1" Style="{DynamicResource BaseButton}"
+                        <Button x:Name="CancelButton" Grid.Column="3" Style="{DynamicResource BaseButton}"
                                 Content="Close" Margin="0,0,8,0"/>
-                        <Button x:Name="ExportButton" Grid.Column="2" Style="{DynamicResource GreenButton}" Content="Export"/>
+                        <Button x:Name="ExportButton" Grid.Column="4" Style="{DynamicResource GreenButton}" Content="Export"/>
                     </Grid>
                 </Border>
             </Grid>
