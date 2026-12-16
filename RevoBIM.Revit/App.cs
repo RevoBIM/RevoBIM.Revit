@@ -669,6 +669,58 @@ namespace RevoBIM
                 LargeImage = Icon("FabConnect", 32),
                 Image = Icon("FabConnect", 16),
             });
+            // Fabrication Tools (new, not in pyRevit): one folder of modelling and checking tools for fabrication parts.
+            var fabricationTools = new PulldownButtonData("RevoBIM_FabricationTools", "Fabrication\nTools")
+            {
+                ToolTip = "Fabrication part tools: FAB Health Check, Split, Cut-In, Rotate / Flip, Resize / Change Service, Offset, " +
+                          "Spool / Section and Spec Setter.",
+                LargeImage = Icon("FabricationToolsFolder", 32),
+                Image = Icon("FabricationToolsFolder", 16),
+            };
+            var fabricationToolsButton = fabAutomation.AddItem(fabricationTools) as PulldownButton;
+            Action<string, string, Type, string, string> fabTool = (id, text, cmd, icon, tip) =>
+                fabricationToolsButton?.AddPushButton(new PushButtonData(id, text, dll, cmd.FullName)
+                {
+                    ToolTip = tip,
+                    AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                    LargeImage = Icon(icon, 32),
+                    Image = Icon(icon, 16),
+                });
+            fabTool("RevoBIM_FabHealthCheck", "FAB Health Check", typeof(Commands.FabHealthCheckCommand), "FabHealthCheck",
+                "Check fabrication parts in the entire project, the active view or one floor: open ends, near-misses (ends that " +
+                "sit close but are not joined), loose parts, short straights, duplicate part GUIDs, hangers with no host and parts " +
+                "Revit marks invalid. Show selects and zooms to a row; Connect near-misses joins them with FAB Connect. Modeless.");
+            fabTool("RevoBIM_FabSplit", "FAB Split", typeof(Commands.FabSplitCommand), "FabSplit",
+                "Split fabrication straights every so many mm, where they cross a level (plus an offset for the slab), where they " +
+                "cross a grid line, or at points you click. Pieces shorter than the limit you set are not made.");
+            fabTool("RevoBIM_FabCutIn", "FAB Cut-In", typeof(Commands.FabCutInCommand), "FabCutIn",
+                "Cut a damper, access door, test point or any fitting from a service button into fabrication straights, at the " +
+                "straight's size: at clicked points, every so many mm, or a set distance from each fitting. Taps are placed as taps.");
+            fabricationToolsButton?.AddSeparator();
+            fabTool("RevoBIM_FabRotate90", "FAB Rotate 90", typeof(Commands.FabRotate90Command), "FabRotate",
+                "Turn a connected fitting or tap 90 degrees on the end it is joined by (the connected end nearest your click). " +
+                "Selected parts are all turned; otherwise it asks for parts until Escape. No window, for a keyboard shortcut.");
+            fabTool("RevoBIM_FabRotate45", "FAB Rotate 45", typeof(Commands.FabRotate45Command), "FabRotate",
+                "As FAB Rotate 90, by 45 degrees. Round parts only: Revit turns rectangular and oval parts in quarters.");
+            fabTool("RevoBIM_FabFlip", "FAB Flip", typeof(Commands.FabFlipCommand), "FabFlip",
+                "Reverse a directional part (tee, damper, valve...) where Revit allows it, or turn a tap 180 degrees. " +
+                "Selected parts are all flipped; otherwise it asks for parts until Escape.");
+            fabricationToolsButton?.AddSeparator();
+            fabTool("RevoBIM_FabResize", "FAB Resize / Change Service", typeof(Commands.FabResizeCommand), "FabResize",
+                "Change the service and palette of the selected fabrication parts, the size of their straights, or both, with " +
+                "Revit's change tools; then every joint that came apart is rejoined. Parts Revit could not change are selected.");
+            fabTool("RevoBIM_FabOffset", "FAB Offset", typeof(Commands.FabOffsetCommand), "FabOffset",
+                "Move the selected fabrication parts up, down or across the view by a distance, with their hangers, and join them " +
+                "back to the run: Stretch and Fit from the fittings either side adds the offset pieces.");
+            fabricationToolsButton?.AddSeparator();
+            fabTool("RevoBIM_FabSpool", "FAB Spool / Section", typeof(Commands.FabSpoolCommand), "FabSpool",
+                "Group fabrication parts into spools by connected run (new spool at each floor, optional most parts), name them " +
+                "from a pattern such as {level}-{service}-{n}, write the name to the parts' Spool (and a parameter), and colour " +
+                "each spool in the view. Selection, active view, a floor or the entire project.");
+            fabTool("RevoBIM_FabSpec", "FAB Spec Setter", typeof(Commands.FabSpecCommand), "FabSpec",
+                "Size rules (largest side or diameter, from-to mm, shape) that give fabrication parts their specification, material " +
+                "and insulation specification - and seams and stiffeners in Revit 2027. Check only lists and selects what differs; " +
+                "Apply sets it.");
 
             // --- Management (pyRevit: Management.panel)
             RibbonPanel management = app.CreateRibbonPanel(TabName, "Management");

@@ -87,7 +87,10 @@ namespace RevoBIM.Tools.FabConnect
             return p.Id + " " + kind + " '" + name + "' cid " + p.ItemCustomId + ", ends connected " + ConnectedEnds(p) + "/" + Ends(p, false).Count;
         }
 
-        /// <summary>Joins part b (the second click) to part a. Writes nothing if no way works.</summary>
+        /// <summary>
+        /// Joins part b (the second click) to part a. Writes nothing if no way works. Runs in its own transaction, or in a
+        /// sub-transaction when the document is already being written (another tool calling it).
+        /// </summary>
         public static FcnResult Join(Document doc, FabricationPart a, FabricationPart b, Dictionary<string, string> settings, FcnLog log)
         {
             var result = new FcnResult();
@@ -182,13 +185,21 @@ namespace RevoBIM.Tools.FabConnect
             log.Write("plan: " + string.Join(", ", attempts.ConvertAll(x => x.Key).ToArray()));
 
             var notes = new List<string>();
-            using (var t = new Transaction(doc, "RevoBIM FAB Connect"))
+            // Its own transaction when run on its own; a sub-transaction when another tool (Offset, Resize) is already writing.
+            bool own = !doc.IsModifiable;
+            Transaction t = own ? new Transaction(doc, "RevoBIM FAB Connect") : null;
+            SubTransaction inner = own ? null : new SubTransaction(doc);
+            try
             {
-                FailureHandlingOptions fho = t.GetFailureHandlingOptions();
-                fho.SetFailuresPreprocessor(new WarningSwallower());
-                fho.SetClearAfterRollback(true);
-                t.SetFailureHandlingOptions(fho);
-                t.Start();
+                if (own)
+                {
+                    FailureHandlingOptions fho = t.GetFailureHandlingOptions();
+                    fho.SetFailuresPreprocessor(new WarningSwallower());
+                    fho.SetClearAfterRollback(true);
+                    t.SetFailureHandlingOptions(fho);
+                    t.Start();
+                }
+                else inner.Start();
                 foreach (var attempt in attempts)
                 {
                     var note = new StringBuilder();
@@ -220,7 +231,7 @@ namespace RevoBIM.Tools.FabConnect
 
                 if (result.Ok)
                 {
-                    TransactionStatus status = t.Commit();
+                    TransactionStatus status = own ? t.Commit() : inner.Commit();
                     log.Write("commit: " + status);
                     if (status != TransactionStatus.Committed)
                     {
@@ -230,8 +241,13 @@ namespace RevoBIM.Tools.FabConnect
                 }
                 else
                 {
-                    t.RollBack();
+                    if (own) t.RollBack(); else inner.RollBack();
                 }
+            }
+            finally
+            {
+                if (t != null) t.Dispose();
+                if (inner != null) inner.Dispose();
             }
 
             if (!result.Ok && result.Reason.Length == 0)

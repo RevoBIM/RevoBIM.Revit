@@ -28,6 +28,14 @@ Coordination|UnhideInView|Unhide in View|List the elements and categories hidden
 Coordination|Arcade|RevoBIM Arcade|Pacman, Tetris and Snake, in its own window.
 FAB Automation|HangerAutomation|Hanger Automation|Fabrication and family hangers: place, size, re-align and extend hangers on duct runs.
 FAB Automation|FabConnect|FAB Connect|Click two fabrication parts that sit close but will not connect, and they are joined into one run.
+FAB Automation|FabHealthCheck|FAB Health Check|Find open ends, near-misses, loose parts, short straights, duplicate GUIDs and hosting problems in fabrication parts: project, view or floor.
+FAB Automation|FabSplit|FAB Split|Split fabrication straights every so many mm, at levels, at grid lines or at clicked points.
+FAB Automation|FabCutIn|FAB Cut-In|Cut a damper, access door or any fitting into fabrication straights at their size.
+FAB Automation|FabRotate|FAB Rotate / Flip|Turn a connected fitting or tap 90 or 45 degrees on its joined end, or flip it; made for keyboard shortcuts.
+FAB Automation|FabResize|FAB Resize / Change Service|Change the service or straight sizes of fabrication parts, then rejoin every joint that came apart.
+FAB Automation|FabOffset|FAB Offset|Move fabrication parts up, down or across and join them back to the run.
+FAB Automation|FabSpool|FAB Spool / Section|Group fabrication parts into numbered spools by run and floor, name them and colour them in the view.
+FAB Automation|FabSpec|FAB Spec Setter|Size rules for the specification, material and insulation of fabrication parts (seams and stiffeners in Revit 2027).
 Management|ExcelForRevit|Excel for Revit|Edit a schedule in a spreadsheet grid, then apply it in one transaction.
 Management|FilterManager|Filter Manager|Edit every view filter, see them all in a table, and push them between view templates.
 Management|ModelCleanup|Model Cleanup|Save a detached copy and strip it ready to send.
