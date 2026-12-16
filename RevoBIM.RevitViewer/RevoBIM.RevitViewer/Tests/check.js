@@ -77,12 +77,72 @@
     check('C takes the box away', !state().boxed && $('cutter').hidden);
 
     // How it is drawn.
-    const last = { category: null, line: null, real: null };
+    const last = { category: null, line: null, texture: null, real: null };
     for (const one of Object.keys(last)) {
       document.querySelector(`button[data-style=${one}]`).click(); await stand(); await wait(250);
       last[one] = $('styleButton').textContent;
     }
-    check('three displays: ' + Object.values(last).join(', '), Object.values(last).join() === 'Colour by category,Hidden line,Realistic');
+    check('four displays: ' + Object.values(last).join(', '), Object.values(last).join() === 'Colour by category,Hidden line,Textured,Realistic');
+    const colours = (p, more) => { const q = v.project(p), gl = v.gl.getContext(), dots = [], r = v.gl.getPixelRatio(); more && more(); v.paintNow(); for (let dx = -20; dx <= 20; dx += 4) { const four = new Uint8Array(4); gl.readPixels(Math.round((q[0] + dx) * r), Math.round(gl.drawingBufferHeight - q[1] * r), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, four); dots.push([...four].slice(0, 3)); } return dots; };
+    const mean = dots => dots.flat().reduce((a, b) => a + b, 0) / dots.length / 3;
+
+    // The wall's own picture, and the light.
+    const brick = of('Walls').find(i => v.models.get(v.keyOf(i)).name.includes('Services')) ?? of('Walls')[0];
+    v.setStyle('texture'); v.go('front', true); v.pick(brick); v.fit(); await stand(); v.pick(-1); await stand(); await wait(300);
+    const s5 = v.size(brick), face = middle(brick); face.z = s5[5];
+    const bricks = colours(face), spread = Math.max(...bricks.map(c => c[0])) - Math.min(...bricks.map(c => c[0]));
+    check('a wall shows the picture of its material: ' + bricks.slice(0, 4).join(' / '), bricks.some(c => c[0] > c[2] + 40) && spread > 15);
+    v.setStyle('real'); v.go('home', true); await stand(); await wait(250);
+    const seenOf = () => { v.paintNow(); const gl = v.gl.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, all = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, all); let n = 0; for (let i = 3; i < all.length; i += 4) if (all[i] === 255) n++; return [n, gl.getError()]; };
+    const lit = seenOf(); v.setStyle('category'); await stand(); const flat = seenOf(); v.setStyle('real');
+    check('Realistic draws all that is there: ' + lit + ' of ' + flat, lit[0] > flat[0] * 0.9 && flat[0] > 1000 && lit[1] === 0);
+    v.go('front', true); v.pick(brick); v.fit(); await stand(); v.pick(-1);
+    v.settings({ from: 180, high: 45, sun: 100, shadows: false }); await stand(); await wait(250);
+    const sun = mean(colours(face)); v.settings({ from: 0 }); await stand(); const back = mean(colours(face));
+    check('the sun lights the side it is on: ' + sun.toFixed(0) + ' against ' + back.toFixed(0), sun > back + 15);
+    // Level ground beside something tall: in its shadow with a low sun.
+    v.settings({ from: 180, high: 45, shadows: true, mirror: false }); v.go('home', true); await stand();
+    const floors = of('Floors'), low = middle(floors[3]); low.y = v.size(floors[3])[4];
+    v.go('top', true); await stand(); await wait(250);
+    const lightOn = v.light.uniforms.shadesOn; lightOn.value = false; const open = mean(colours(low)); lightOn.value = true; const shaded = mean(colours(low));
+    v.settings({ high: 12 }); await stand(); await wait(250); const under = mean(colours(low));
+    check('shadows fall: ' + [open, shaded, under].map(n => n.toFixed(0)).join(', '), under < open - 10 && shaded <= open + 1);
+    v.settings({ from: 215, high: 50, shadows: true, mirror: true });
+
+    // Behind the model.
+    $('settingsButton').click();
+    document.querySelector('[data-back=white]').click();
+    check('another background', getComputedStyle($('stage')).backgroundColor === 'rgb(255, 255, 255)' && JSON.parse(localStorage.getItem('settings')).back === 'white');
+    document.querySelector('[data-back=own]').click(); $('backTop').value = '#204060'; $('backTop').oninput(); $('backBlend').checked = false; $('backBlend').onchange();
+    check('any colour', getComputedStyle($('stage')).backgroundColor === 'rgb(32, 64, 96)');
+    $('settingsUsual').click(); $('settingsClose').click();
+    check('and back to the standard one', $('stage').style.background === '' && $('settings').hidden);
+    check('drawn by a graphics card: ' + v.card.name, !v.card.soft);
+    for (let n = 0; n < 12; n++) v.pace_(60);
+    check('frames that take long make it less sharp while it moves', v.pace.ease < 0.7); for (let n = 0; n < 900; n++) v.pace_(10);
+    check('and sharp again when there is time to spare', v.pace.ease === 1);
+
+    // The sheets.
+    const d = v.drawings;
+    if (!d.state.open) $('sheetsButton').click();
+    check('the sheets are listed: ' + d.state.shown, d.state.open && d.state.shown === 5 && document.querySelectorAll('.sheet').length === 6 && document.querySelectorAll('.sheet:disabled').length === 1);
+    check('a model without any offers to read them', [...document.querySelectorAll('#sheetList button')].some(b => b.textContent.startsWith('Read the sheets')));
+    $('sheetFind').value = 'm-102'; $('sheetFind').oninput(); check('searched', d.state.shown === 1); $('sheetFind').value = ''; $('sheetFind').oninput();
+    document.querySelector('.sheet').click();
+    for (let n = 0; n < 100 && !d.state.up; n++) await wait(50);
+    const whole = d.state, paper = $('paperView');
+    check('one opens over the whole window: ' + whole.up + ', ' + whole.base + ' dots', whole.up === 'M-101' && whole.base === 2400 && paper.clientWidth === innerWidth);
+    for (let n = 0; n < 8; n++) paper.dispatchEvent(new WheelEvent('wheel', { deltaY: -300, clientX: 400, clientY: 400, bubbles: true, cancelable: true }));
+    for (let n = 0; n < 100 && !d.state.crisp; n++) await wait(50);
+    const in_ = d.state;
+    check('the wheel zooms in, and what is on show is drawn again sharp: ' + in_.scale.toFixed(1), in_.scale > whole.scale * 4 && in_.crisp && Math.abs(in_.crisp.dots - in_.crisp.wide * in_.scale * devicePixelRatio) < 3);
+    pointer('pointerdown', paper, 500, 400, { button: 0 }); pointer('pointermove', paper, 560, 370); pointer('pointerup', paper, 560, 370, { button: 0 });
+    check('a drag slides it: ' + [in_.x, d.state.x, in_.y, d.state.y].map(Math.round), Math.abs(d.state.x - in_.x - 60) < 1 && Math.abs(d.state.y - in_.y + 30) < 1);
+    paper.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true, cancelable: true }));
+    for (let n = 0; n < 100 && d.state.up !== 'M-102'; n++) await wait(50);
+    check('Page Down is the next sheet', d.state.up === 'M-102' && $('paperAt').textContent === '2 of 5');
+    paper.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    check('Esc goes back to the model', $('paper').hidden && v.state.models === 2);
     $('way').value = 3; $('way').onchange();
     check('the list by level', state().rows === 2 && !!row('Level 1'));
     $('way').value = 0; $('way').onchange();
@@ -97,6 +157,22 @@
     check('and turned', Math.abs((s[3] - s[0]) - (before[5] - before[2])) < 1e-3);
     v.hear({ type: 'places', places: [{ key, at }] });
     v.go('home', true); await stand();
+
+    // Those with materials and those without: placed, read again and closed.
+    for (const one of [...v.models.values()]) {
+      const n = one.first + 3, was = v.size(n), lies = one.at.slice(), has = one.finish ? 'with materials' : 'without materials', count = one.count;
+      v.hear({ type: 'places', places: [{ key: one.key, at: [lies[0] + 10, lies[1], lies[2], lies[3]] }] });
+      const now = v.size(n);
+      check('a model ' + has + ' keeps its elements when placed', now.every((x, i) => Math.abs(x - was[i] - (i % 3 ? 0 : 10)) < 1e-3));
+      v.hear({ type: 'load', key: one.key, name: one.name, url: one.url, list: one.list, skins: one.skins, drawings: one.drawings, about: one.about });
+      for (let i = 0; i < 200 && !(v.models.get(one.key) && v.models.get(one.key) !== one); i++) { v.hear({ type: 'at', key: one.key, at: lies, how: one.how }); await wait(50); }
+      const fresh = v.models.get(one.key);
+      check('and can be read again', !!fresh && fresh !== one && fresh.count === count && state().models === 2);
+    }
+    v.hear({ type: 'remove', key: [...v.models.keys()][0] });
+    check('one is closed, the other stays', state().models === 1 && v.models.size === 1);
+    v.hear({ type: 'remove', key: [...v.models.keys()][0] });
+    check('and the last one', state().models === 0);
   } catch (error) { out.push('FAIL ' + (error && error.stack || error)); }
   window.checked = out.join('\n');
 })();

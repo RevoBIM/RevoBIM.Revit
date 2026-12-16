@@ -104,7 +104,7 @@ namespace RevoBIM.Tools.IfcToRevit
                     };
                     if (item.Target.Length == 0)
                     {
-                        Status.Outcomes[index] = I2rReview.Run(uiapp, item.Source, item.Scene, hooks);
+                        Status.Outcomes[index] = I2rReview.Run(uiapp, item.Source, item.Scene, hooks, item.Sheets);
                         Write();
                         continue;
                     }

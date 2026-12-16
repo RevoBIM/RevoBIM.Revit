@@ -21,10 +21,80 @@ namespace RevoBIM.Tools.IfcToRevit
         }
     }
 
+    /// <summary>How a material looks beyond its plain colour: how smooth it is, whether it is a metal, its picture and the size of that.</summary>
+    public sealed class I2rFinish
+    {
+        /// <summary>0 is dull, 1 a mirror.</summary>
+        public double Gloss = 0.4;
+        public bool Metal;
+        /// <summary>The picture file on this computer, or "".</summary>
+        public string Picture = "";
+        /// <summary>The size the picture has on the model, in metres, and its turn in degrees.</summary>
+        public double Wide = 1, High = 1, Turn;
+        /// <summary>The picture is multiplied by this: red, green, blue, 0 to 1.</summary>
+        public double[] Tint = { 1, 1, 1 };
+        /// <summary>How much of the picture shows over the colour, 0 to 1.</summary>
+        public double Fade = 1;
+        /// <summary>The colour it has when rendered, where that is not the one of a shaded view: red, green, blue, 0 to 1. Or null.</summary>
+        public double[] Paint;
+    }
+
+    /// <summary>One sheet of the model, as a PDF beside its scene.</summary>
+    public sealed class I2rSheet
+    {
+        /// <summary>The PDF in the scene's folder, or "" when Revit could not make it; Trouble says why.</summary>
+        public string File = "", Number = "", Name = "", Revision = "", Trouble = "";
+    }
+
+    /// <summary>
+    /// The sheets Revit has made PDFs of. The list is written again after each one, so those made before a stop are there to see.
+    /// </summary>
+    public sealed class I2rSheets
+    {
+        private const string Mark = "RevoBIM sheets 1";
+        /// <summary>All that were to be made, and whether they are the ones of the model's Publish Settings; links that were not found, which the sheets are without.</summary>
+        public int All, LinksMissing;
+        public bool Published, Finished;
+        public List<I2rSheet> Sheets = new List<I2rSheet>();
+
+        private static string ListOf(string scene) { return Path.Combine(I2rScene.FilesOf(scene), "sheets.txt"); }
+
+        public void Write(string scene)
+        {
+            string fresh = ListOf(scene) + ".new", list = ListOf(scene);
+            Directory.CreateDirectory(Path.GetDirectoryName(list));
+            var lines = new List<string> { Mark, string.Join("\t", All.ToString(CultureInfo.InvariantCulture), Published ? "1" : "0", Finished ? "1" : "0", LinksMissing.ToString(CultureInfo.InvariantCulture)) };
+            lines.AddRange(Sheets.Select(one => string.Join("\t", new[] { one.File, one.Number, one.Name, one.Revision, one.Trouble }.Select(I2rScene.Clean))));
+            File.WriteAllLines(fresh, lines, new UTF8Encoding(false));
+            File.Delete(list);
+            File.Move(fresh, list);
+        }
+
+        /// <summary>Null when none have been made.</summary>
+        public static I2rSheets Read(string scene)
+        {
+            try
+            {
+                if (!File.Exists(ListOf(scene))) return null;
+                string[] lines = File.ReadAllLines(ListOf(scene), Encoding.UTF8);
+                string[] head = lines.Length > 1 && lines[0] == Mark ? lines[1].Split('\t') : new string[0];
+                if (head.Length < 4) return null;
+                var sheets = new I2rSheets { All = int.Parse(head[0], CultureInfo.InvariantCulture), Published = head[1] == "1", Finished = head[2] == "1", LinksMissing = int.Parse(head[3], CultureInfo.InvariantCulture) };
+                foreach (string[] cells in lines.Skip(2).Select(line => line.Split('\t')).Where(cells => cells.Length >= 5))
+                    sheets.Sheets.Add(new I2rSheet { File = Path.GetFileName(cells[0]), Number = cells[1], Name = cells[2], Revision = cells[3], Trouble = cells[4] });
+                return sheets;
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+            catch (FormatException) { return null; }
+        }
+    }
+
     /// <summary>
     /// What the 3D review shows of an RVT: nothing but Revit can read the shapes in one, so Revit writes them out (I2rReview.cs) and the app's
     /// viewer draws them. Two files: name.r3d, the shapes as the graphics card takes them, read by Viewer\loader.js; and name.txt, the elements in
-    /// the same order, written last, so a half-written one is never taken for whole.
+    /// the same order, written last, so a half-written one is never taken for whole. Beside them a folder, name.files, with what a model need not
+    /// have: materials.txt with its pictures, and sheets.txt with the sheets as PDFs.
     /// Compiled into both the add-in and the app, so it must never reference the Revit API.
     /// </summary>
     public sealed class I2rScene
@@ -43,6 +113,9 @@ namespace RevoBIM.Tools.IfcToRevit
         public List<I2rPart> Parts = new List<I2rPart>();
 
         public static string ListOf(string scene) { return System.IO.Path.ChangeExtension(scene, ".txt"); }
+
+        public static string FilesOf(string scene) { return System.IO.Path.ChangeExtension(scene, ".files"); }
+        public static string MaterialsOf(string scene) { return System.IO.Path.Combine(FilesOf(scene), "materials.txt"); }
 
         /// <summary>Null when there is none, or it is not whole.</summary>
         public static I2rScene Read(string path, bool parts = true)
@@ -85,7 +158,7 @@ namespace RevoBIM.Tools.IfcToRevit
             }
         }
 
-        private static string Clean(string text) { return (text ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); }
+        internal static string Clean(string text) { return (text ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); }
     }
 
     /// <summary>Writes a scene, element by element, never holding more than one lump of shapes. Points come in as Revit has them: feet, Z up.</summary>
@@ -108,6 +181,14 @@ namespace RevoBIM.Tools.IfcToRevit
         private int faces;
         private bool drawn;
 
+        // Finishes by what they come to, numbered from 1. The number goes with each corner, in the spare byte of its normal.
+        private const int MostFinishes = 254;
+        private readonly Dictionary<string, int> finishes = new Dictionary<string, int>();
+        private readonly Dictionary<string, string> pictures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<string> looks = new List<string>();
+        /// <summary>Puts a picture in the scene's folder under a name (without its ending) and returns the whole name, or "" when it cannot be read.</summary>
+        public Func<string, string, string> Copy = (from, to) => "";
+
         // One shape's corners, and the copies made of each where faces meet at an edge.
         private readonly List<int> next = new List<int>(), from = new List<int>();
         private readonly List<double> sums = new List<double>(), firsts = new List<double>();
@@ -121,6 +202,12 @@ namespace RevoBIM.Tools.IfcToRevit
             scene = new I2rScene { Path = path };
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.Delete(I2rScene.ListOf(path));
+            // What was read of the model before is of no use any more, its sheets included.
+            for (int attempt = 0; Directory.Exists(I2rScene.FilesOf(path)); attempt++)
+            {
+                try { Directory.Delete(I2rScene.FilesOf(path), true); }
+                catch (IOException) { if (attempt >= 20) throw; System.Threading.Thread.Sleep(100); } // the viewer is showing one of them
+            }
             file = new BinaryWriter(File.Create(path + ".new"));
             file.Write(Encoding.ASCII.GetBytes("RVOBIM3D"));
             file.Write(2);
@@ -132,6 +219,24 @@ namespace RevoBIM.Tools.IfcToRevit
         /// <summary>A material's colour as Shape takes it. Transparency is 0 to 100, as in Revit.</summary>
         public static int Coat(int red, int green, int blue, int transparency) { return red | green << 8 | blue << 16 | (255 - Math.Max(0, Math.Min(100, transparency)) * 255 / 100) << 24; }
 
+        /// <summary>The number of a finish, as Shape takes it. 0, for none of its own, when there are too many.</summary>
+        public int Finish(I2rFinish one)
+        {
+            string Number(double value) { return Math.Round(value, 4).ToString("R", CultureInfo.InvariantCulture); }
+            string picture = "";
+            if (one.Picture.Length > 0 && !pictures.TryGetValue(one.Picture, out picture))
+            {
+                Directory.CreateDirectory(I2rScene.FilesOf(path));
+                pictures[one.Picture] = picture = Copy(one.Picture, Path.Combine(I2rScene.FilesOf(path), "picture" + (pictures.Count + 1)));
+            }
+            double[] paint = one.Paint ?? new double[] { -1, -1, -1 };
+            string look = string.Join("\t", new[] { one.Gloss, one.Metal ? 1 : 0, one.Wide, one.High, one.Turn, one.Fade }.Concat(one.Tint).Concat(paint).Select(Number)) + "\t" + picture;
+            if (finishes.TryGetValue(look, out int number)) return number;
+            if (looks.Count >= MostFinishes) return 0;
+            looks.Add(look);
+            return finishes[look] = looks.Count;
+        }
+
         private static float[] Empty() { return new[] { float.MaxValue, float.MaxValue, float.MaxValue, float.MinValue, float.MinValue, float.MinValue }; }
 
         public void Begin(I2rPart one)
@@ -142,8 +247,8 @@ namespace RevoBIM.Tools.IfcToRevit
             Empty().CopyTo(own, 0);
         }
 
-        /// <summary>A face or a mesh of the element begun: corners x, y, z after each other, triangles as places among them, and its material's Coat.</summary>
-        public void Shape(double[] corners, int[] faceCorners, int coat)
+        /// <summary>A face or a mesh of the element begun: corners x, y, z after each other, triangles as places among them, its material's Coat and the number of its Finish.</summary>
+        public void Shape(double[] corners, int[] faceCorners, int coat, int finish = 0)
         {
             int count = corners.Length / 3;
             var head = new int[count];
@@ -168,7 +273,7 @@ namespace RevoBIM.Tools.IfcToRevit
                 // Revit's up is Z, the viewer's Y.
                 Point((float)((corners[at] - away[0]) * Feet), (float)((corners[at + 2] - away[2]) * Feet), (float)((away[1] - corners[at + 1]) * Feet));
                 double x = sums[index * 3], y = sums[index * 3 + 1], z = sums[index * 3 + 2], scale = 127 / Math.Max(1e-30, Math.Sqrt(x * x + y * y + z * z));
-                normals.Add((sbyte)(x * scale)); normals.Add((sbyte)(z * scale)); normals.Add((sbyte)(-y * scale)); normals.Add(0);
+                normals.Add((sbyte)(x * scale)); normals.Add((sbyte)(z * scale)); normals.Add((sbyte)(-y * scale)); normals.Add((sbyte)(finish > 127 ? 127 - finish : finish));
                 owners.Add(scene.Parts.Count);
                 coats.Add(coat);
             }
@@ -249,6 +354,11 @@ namespace RevoBIM.Tools.IfcToRevit
             if (away != null) scene.Origin = away;
             scene.Length = info.Length;
             scene.Modified = info.LastWriteTimeUtc.Ticks;
+            if (looks.Count > 0)
+            {
+                Directory.CreateDirectory(I2rScene.FilesOf(path));
+                File.WriteAllLines(I2rScene.MaterialsOf(path), looks, new UTF8Encoding(false));
+            }
             scene.WriteList();
             finished = true;
         }

@@ -64,6 +64,10 @@ namespace RevoBIM.IfcConverter
         protected virtual string Models { get { return Source.Length > 0 ? Path.GetDirectoryName(Source) : ""; } }
         /// <summary>What is safe when the page runs out of memory.</summary>
         protected virtual string Unharmed { get { return "Your matches are not affected."; } }
+        /// <summary>For the browser the page runs in.</summary>
+        protected virtual string Switches { get { return ""; } }
+        /// <summary>Before the page is opened.</summary>
+        protected virtual void Attach(CoreWebView2 core) { }
         /// <summary>The page is up and has been told what to draw.</summary>
         protected abstract void Begun();
         protected abstract void Hear(string type, Dictionary<string, object> message);
@@ -75,7 +79,7 @@ namespace RevoBIM.IfcConverter
                 if (!File.Exists(Path.Combine(Folder, "index.html"))) return "Its files are missing. Install the RevoBIM " + Settings.Title + " again.";
                 string data = Settings.Keep ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevoBIM", Settings.App == "ifc_converter" ? "IfcViewer" : "RevitViewer")
                     : Path.Combine(Path.GetTempPath(), "revobim_" + Settings.App + "_page");
-                CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, data);
+                CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, data, new CoreWebView2EnvironmentOptions(Switches));
                 await view.EnsureCoreWebView2Async(environment);
                 CoreWebView2 core = view.CoreWebView2;
                 core.Settings.AreDevToolsEnabled = core.Settings.AreDefaultContextMenusEnabled = core.Settings.IsStatusBarEnabled = core.Settings.IsZoomControlEnabled = false;
@@ -106,6 +110,7 @@ namespace RevoBIM.IfcConverter
                         Close();
                     }));
                 };
+                Attach(core);
                 begun = true;
                 Restart();
                 return "";

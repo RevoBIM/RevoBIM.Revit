@@ -2,11 +2,13 @@
 // All models' elements are numbered through. Each one's colour and state is one dot of a small picture on the graphics card, so hiding,
 // isolating or recolouring never touches the shapes.
 import * as T from './lib/three.module.js';
+import * as light from './light.js';
+import { sheets } from './sheets.js';
 
 const $ = id => document.getElementById(id);
 const host = window.chrome && window.chrome.webview;
 const tell = message => { if (host) host.postMessage(message); };
-const GONE = 0, GHOST = 1, SOLID = 2, PICKED = 3, SPARED = 4, WIDE = 2048, MOST = 6; // SPARED is added to the others: the cuts pass it by
+const GONE = 0, GHOST = 1, SOLID = 2, PICKED = 3, SPARED = 4, SHINY = 8, WIDE = 2048, MOST = 6; // SPARED is added to the others: the cuts pass it by. So is SHINY: most likely of metal
 const ID = 0, CATEGORY = 1, FAMILY = 2, TYPE = 3, NAME = 4, CLASS = 5, LEVEL = 6, GUID = 7;
 const say = number => number.toLocaleString('en-GB');
 const V = (x, y, z) => new T.Vector3(x, y, z);
@@ -25,28 +27,31 @@ const camera = () => parallel ? flat : eye;
 const up = V(0, 1, 0);
 
 const shared = {
+  ...light.uniforms,
   states: { value: null }, ghost: { value: 0.1 }, planes: { value: Array.from({ length: MOST }, () => new T.Vector4()) }, planeCount: { value: 0 },
   boxed: { value: false }, low: { value: V(0, 0, 0) }, high: { value: V(0, 0, 0) },
 };
 const corner = `
 precision highp float; precision highp int; precision highp sampler2D;
 uniform mat4 modelMatrix, viewMatrix, projectionMatrix; uniform sampler2D states;
-in vec3 position; in vec3 normal; in uint owner; in vec4 coat;
-out vec3 place, facing, turned; out vec4 skin; out float deep; flat out vec3 paint; flat out int kind; flat out int spared; flat out uint who;
+in vec3 position; in vec4 normal; in uint owner; in vec4 coat;
+out vec3 place, facing, turned, local, localTurn; flat out int made, shiny; out vec4 skin; out float deep; flat out vec3 paint; flat out int kind; flat out int spared; flat out uint who;
 void main() {
   vec4 state = texelFetch(states, ivec2(int(owner) % ${WIDE}, int(owner) / ${WIDE}), 0);
   int code = int(state.a * 255.0 + 0.5);
-  kind = code & 3; spared = code & 4;
+  kind = code & 3; spared = code & 4; shiny = code & 8;
   if (!(WANTED)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec4 world = modelMatrix * vec4(position, 1.0), seen = viewMatrix * world;
-  paint = state.rgb; skin = coat; who = owner; place = world.xyz; turned = mat3(modelMatrix) * normal; facing = mat3(viewMatrix) * turned; deep = -seen.z;
+  paint = state.rgb; skin = coat; who = owner; place = world.xyz; turned = mat3(modelMatrix) * normal.xyz; local = position; localTurn = normal.xyz;
+  int number = int(round(normal.w * 127.0)); made = number < 0 ? 127 - number : number; // I2rScene.cs, Shape facing = mat3(viewMatrix) * turned; deep = -seen.z;
   gl_Position = projectionMatrix * seen;
 }`;
-const dot = body => `
+const dot = (body, more = '') => `
 precision highp float; precision highp int;
 uniform vec4 planes[${MOST}]; uniform int planeCount; uniform bool boxed; uniform vec3 low, high; uniform float ghost;
-in vec3 place, facing, turned; in vec4 skin; in float deep; flat in vec3 paint; flat in int kind; flat in int spared; flat in uint who;
+in vec3 place, facing, turned, local, localTurn; flat in int made, shiny; in vec4 skin; in float deep; flat in vec3 paint; flat in int kind; flat in int spared; flat in uint who;
 out vec4 colour;
+${more}
 void main() {
   // Where a cut goes through a solid its inside is seen, and that is filled in, so it looks cut and not hollow.
   bool filled = false;
@@ -59,16 +64,31 @@ void main() {
   const vec3 marked = vec3(1.0, 0.85, 0.1);
   ${body}
 }`;
-const material = (wanted, body, more) => new T.RawShaderMaterial({ glslVersion: T.GLSL3, vertexShader: corner.replace('WANTED', wanted), fragmentShader: dot(body), uniforms: shared, side: T.DoubleSide, ...more });
+const material = (wanted, body, more, parts) => new T.RawShaderMaterial({ glslVersion: T.GLSL3, vertexShader: corner.replace('WANTED', wanted), fragmentShader: dot(body, parts), uniforms: shared, side: T.DoubleSide, ...more });
 const over = { depthWrite: false, premultipliedAlpha: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor };
+// Those that show a model's own materials are made anew for each model, with its table and its pictures.
+const textured = more => material('kind >= 2', 'if (kind == 2 && skin.a < 0.98) discard; vec3 c = lookOf().paint * light; colour = vec4(kind == 3 ? mix(c, marked, 0.75) : c, 1.0);', more, light.surface);
+const lit = more => material('kind >= 2', `if (kind == 2 && skin.a < 0.98) discard;
+  Look l = lookOf(); vec3 own, mirrored;
+  if (filled) { colour = vec4(l.paint * 0.5, 1.0); return; }
+  shine(l, own, mirrored);
+  vec3 c = screen(own + mirrored);
+  colour = vec4(kind == 3 ? mix(c, marked, 0.6) : c, 1.0);`, more, light.surface + light.lighting);
 const looks = {
   category: material('kind >= 2', 'colour = vec4(kind == 3 ? mix(paint * light, marked, 0.75) : paint * light, 1.0);'),
-  real: material('kind >= 2', 'if (kind == 2 && skin.a < 0.98) discard; colour = vec4(kind == 3 ? mix(skin.rgb * light, marked, 0.75) : skin.rgb * light, 1.0);'),
+  texture: textured(), real: lit(),
   // Not a picture yet: whose it is, how far off, and which way it faces. The lines are found in that afterwards.
   line: material('kind >= 2', 'vec3 n = normalize(facing + vec3(0.0, 0.0, 1e-5)); if (n.z < 0.0) n = -n; colour = filled ? vec4(float(who) + 1.0, -1.0, 0.0, 0.0) : vec4(float(who) + 1.0, deep, n.xy);', { blending: T.NoBlending }),
 };
 const glassLook = material('kind == 2 && coat.a < 0.98', 'if (skin.a >= 0.98) discard; float a = max(skin.a, 0.12); colour = vec4(skin.rgb * light * a, a);', over);
+const glassLit = material('kind == 2 && coat.a < 0.98', `if (skin.a >= 0.98) discard;
+  Look l = Look(skin.rgb, 0.95, 0.0); vec3 own, mirrored;
+  shine(l, own, mirrored);
+  float a = max(skin.a, 0.12); vec3 m = screen(mirrored);
+  a = max(a, min(0.9, max(m.r, max(m.g, m.b)))); colour = vec4(min(screen(own) * max(skin.a, 0.12) + m, vec3(a)), a);`, over, light.surface + light.lighting);
 const ghostLook = material('kind == 1', 'colour = vec4(paint * light * ghost, ghost);', over);
+// What the sun sees: no colour, only how far off. What is cut away or see-through throws no shadow.
+const shadeLook = material('kind >= 2', 'if (skin.a < 0.98) discard; colour = vec4(1.0);', { colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 });
 const pickLook = material('kind >= 2', 'colour = vec4(place, float(who) + 1.0);', { blending: T.NoBlending });
 const faceLook = material('kind >= 2', 'colour = vec4(turned, 1.0);', { blending: T.NoBlending });
 const exact = { type: T.FloatType, format: T.RGBAFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter };
@@ -113,15 +133,20 @@ const sheet = new T.Mesh(new T.BufferGeometry().setAttribute('position', new T.B
 sheet.frustumCulled = false;
 const sheetScene = new T.Scene().add(sheet);
 
+// Both are read from the first frame on, so they have to be there even when nothing has been drawn in them.
+gl.initRenderTarget(light.far.target); gl.initRenderTarget(light.near.target);
+
 let dirty = true, still = 0; // when the view last moved: lines are drawn finer once it stands
 const redraw = () => { dirty = true; };
 let width = 1, height = 1;
 function resize() {
   width = Math.max(1, stage.clientWidth); height = Math.max(1, stage.clientHeight);
-  gl.setPixelRatio(Math.min(devicePixelRatio, 2));
+  gl.setPixelRatio(Math.min(devicePixelRatio, 2) * (easy ? ease : 1));
   gl.setSize(width, height, false);
   redraw();
 }
+// When the graphics card cannot keep up while the view moves, fewer dots are drawn until it stands still: ease is how many, easy that it is so now.
+let ease = 1, easy = false, slow = 0, quick = 0;
 new ResizeObserver(resize).observe(stage);
 
 // ============================================================ the models
@@ -159,6 +184,14 @@ function next() {
     }
   };
   worker.postMessage({ url: m.url, list: m.list, first: m.first, kinds: m.kinds });
+  if (m.skins) light.skinsOf(m.skins, gl.capabilities.getMaxAnisotropy(), redraw).then(own => {
+    if (!own) return;
+    if (m.dropped) { own.dispose(); return; }
+    m.finish = own;
+    m.looks = { texture: textured({ uniforms: { ...shared, ...own.uniforms } }), real: lit({ uniforms: { ...shared, ...own.uniforms } }) };
+    own.uniforms = m.looks.texture.uniforms; m.looks.real.uniforms = own.uniforms;
+    dress(m); redraw();
+  }).catch(() => { /* its plain colours, then */ });
 }
 /** The model that was waiting to be told where it goes. */
 function putUp(m, at, how) {
@@ -210,9 +243,11 @@ function add(m, lump) {
   // Once it is on the graphics card, a second copy here is only a waste of memory.
   for (const part of [...Object.values(g.attributes), g.index]) part.onUpload(function () { this.array = null; });
   const put = (group, look) => { const mesh = new T.Mesh(g, look); mesh.matrixAutoUpdate = false; mesh.visible = false; group.add(mesh); m.lumps.push(mesh); };
-  put(solids, looks[style]); put(ghosts, ghostLook);
-  if (lump.glass) put(glass, glassLook);
+  put(solids, lookFor(m)); put(ghosts, ghostLook);
+  if (lump.glass) put(glass, style === 'real' ? glassLit : glassLook);
 }
+const lookFor = m => m.looks && m.looks[style] || looks[style];
+const dress = m => { for (const mesh of m.lumps || []) if (mesh.parent === solids) mesh.material = lookFor(m); else if (mesh.parent === glass) mesh.material = style === 'real' ? glassLit : glassLook; };
 /** Puts a model where the app says it lies: metres, up is Y, and a turn seen from above. */
 function place(m) {
   const matrix = new T.Matrix4().makeRotationY(m.at[3]).setPosition(m.at[0], m.at[1], m.at[2]);
@@ -223,11 +258,14 @@ function place(m) {
     box.applyMatrix4(matrix);
     box.min.toArray(boxes, (m.first + n) * 6); box.max.toArray(boxes, (m.first + n) * 6 + 3);
   }
+  stale = true;
 }
 function drop(m) {
   if (m.worker) { m.worker.terminate(); m.worker = null; }
   for (const mesh of m.lumps || []) { mesh.geometry.dispose(); mesh.removeFromParent(); }
   m.lumps = [];
+  m.dropped = true;
+  if (m.finish) { m.finish.dispose(); m.looks.texture.dispose(); m.looks.real.dispose(); m.finish = m.looks = null; }
   if (!models.delete(m.key)) return;
   for (let i = m.first; i < m.first + m.count; i++) { home[i] = undefined; gone[i] = 0; loose.delete(i); solo.delete(i); }
   while (total && !home[total - 1]) total--;
@@ -316,6 +354,7 @@ function rebuild() {
 
 const shown = i => home[i] && !home[i].hidden && !gone[i];
 const spareOf = i => spare.ones.has(i) || spare.kinds.has(cell(i, CATEGORY)) || spare.models.has(home[i].key);
+const metals = new Map(), metal = name => { if (!metals.has(name)) metals.set(name, /duct|pipe|conduit|cable tray|sprinkler|air terminal|mechanical equipment|structural framing|structural connection|fabrication|railing|hanger/i.test(name) && !/insulation|lining|placeholder/i.test(name)); return metals.get(name); };
 let few = []; // what is isolated, when it is little enough to be lost among the rest: an outline is drawn round each
 
 function paint() {
@@ -323,6 +362,7 @@ function paint() {
   const any = chosen.size + solo.size > 0;
   let solid = 0, hidden = 0;
   few = [];
+  stale = true;
   for (let i = 0; i < total; i++) {
     const m = home[i];
     let code = GONE, hex = 0x9aa4b2;
@@ -333,6 +373,7 @@ function paint() {
         code = i === picked ? PICKED : there ? SOLID : GHOST;
         if (there) { solid++; if (any && few.length <= 25) few.push(i); }
         if (spareOf(i)) code |= SPARED;
+        if (metal(cell(i, CATEGORY))) code |= SHINY;
       }
       if (style === 'category') hex = rowOf[i].colour;
     }
@@ -412,6 +453,7 @@ function fillModels() {
     return div;
   }));
   $('append').disabled = !models.size;
+  drawings.gone();
 }
 
 $('way').append(...WAYS.map((title, index) => new Option(title, index)));
@@ -428,6 +470,7 @@ $('all').onclick = () => { chosen = new Set(fits().map(row => row.key)); isolate
 $('none').onclick = unIsolate;
 $('open').onclick = () => tell({ type: 'open' });
 $('append').onclick = () => tell({ type: 'append' });
+const drawings = sheets({ make, tell, models });
 
 // ============================================================ hiding
 
@@ -454,22 +497,83 @@ $('show').onclick = showAll;
 // ============================================================ how the model is drawn
 
 let style = 'category';
-const titles = { line: 'Hidden line', real: 'Realistic' };
+const titles = { line: 'Hidden line', texture: 'Textured', real: 'Realistic' };
 const titleOf = one => titles[one] || 'Colour by ' + SHORT[way];
 function showStyle() {
   for (const b of document.querySelectorAll('[data-style]')) { const one = b.dataset.style; b.replaceChildren(make('i', one), make('span', '', titleOf(one))); b.classList.toggle('on', one === style); }
   $('styleButton').firstChild.className = style; $('styleButton').lastChild.textContent = titleOf(style);
   stage.dataset.look = document.body.dataset.look = style;
+  backdrop();
 }
 function setStyle(one) {
   style = looks[one] ? one : 'category';
-  for (const mesh of solids.children) mesh.material = looks[style];
+  for (const m of models.values()) dress(m);
+  if (loading) dress(loading);
   try { localStorage.setItem('display', style); } catch { /* not remembered */ }
   $('styles').hidden = true;
   showStyle(); paint();
 }
-$('styleButton').onclick = () => { $('styles').hidden = !$('styles').hidden; };
-for (const b of document.querySelectorAll('button[data-style]')) b.onclick = () => setStyle(b.dataset.style);
+$('styleButton').onclick = () => { $('settings').hidden = true; $('styles').hidden = !$('styles').hidden; };
+for (const b of document.querySelectorAll('button[data-style]')) b.onclick = () => { setStyle(b.dataset.style); if (style === 'texture') bareHint(); };
+/** Why nothing looks textured, when that is so. */
+function bareHint() {
+  const all = [...models.values()];
+  if (!all.length || all.some(m => m.finish && m.finish.pictures)) return;
+  const old = all.some(m => m.drawings && !m.skins);
+  hint(old ? 'No material pictures have been read yet. Use the read again button (↻) beside the model to have Revit hand them over.' : all.some(m => m.drawings) ? 'None of this model\'s materials has a picture that is on this computer. Their plain colours are shown.' : 'IFC and NWC files carry no material pictures. Their plain colours are shown.');
+}
+
+// ============================================================ settings: what is behind the model, and the light
+
+const usual = { back: 'theme', top: '#3d4a5c', foot: '#1d232c', blend: true, from: 215, high: 50, sun: 100, around: 100, shadows: true, mirror: true, ease: true };
+const ready = { theme: null, white: ['#ffffff', '#ffffff'], grey: ['#c9ced6', '#c9ced6'], dark: ['#2b2f36', '#2b2f36'], black: ['#000000', '#000000'], sky: ['#7fb2e5', '#eef4fa'] };
+let set = { ...usual };
+try { const kept = JSON.parse(localStorage.getItem('settings') || '{}'); for (const key in usual) if (typeof kept[key] === typeof usual[key]) set[key] = kept[key]; } catch { /* the usual ones */ }
+if (!(set.back in ready) && set.back !== 'own') set.back = 'theme';
+const behind = () => set.back === 'own' ? [set.top, set.blend ? set.foot : set.top] : ready[set.back];
+/** The page's own background: the model is drawn over it with nothing behind. */
+function backdrop() {
+  const two = behind();
+  stage.style.background = two ? two[0] === two[1] ? two[0] : 'linear-gradient(' + two.join(', ') + ')' : '';
+  // Words straight on it stay readable.
+  const c = two && new T.Color().setStyle(two[1], T.LinearSRGBColorSpace);
+  $('foot').style.color = c ? c.r * 0.3 + c.g * 0.59 + c.b * 0.11 > 0.5 ? '#2c343d' : '#d5dbe3' : '';
+}
+function settings(change) {
+  Object.assign(set, change);
+  if (change) try { localStorage.setItem('settings', JSON.stringify(set)); } catch { /* not remembered */ }
+  for (const b of document.querySelectorAll('[data-back]')) b.classList.toggle('on', b.dataset.back === set.back);
+  $('backOwn').hidden = set.back !== 'own';
+  $('backTop').value = set.top; $('backFoot').value = set.foot; $('backBlend').checked = set.blend; $('backFoot').disabled = !set.blend;
+  for (const [id, key] of [['sunFrom', 'from'], ['sunHigh', 'high'], ['sunBright', 'sun'], ['sunAround', 'around']]) { $(id).value = set[key]; $(id).nextElementSibling.textContent = set[key] + (key === 'from' || key === 'high' ? '°' : '%'); }
+  $('sunShadows').checked = set.shadows; $('sunMirror').checked = set.mirror; $('easeOn').checked = set.ease;
+  light.aim(set.from, set.high);
+  const u = light.uniforms;
+  u.sunlight.value = set.sun / 100; u.around.value = set.around / 100; u.mirror.value = set.mirror ? 1 : 0; u.shadesOn.value = set.shadows;
+  stale = true;
+  if (!set.ease) ease = 1;
+  backdrop(); redraw();
+}
+$('settingsButton').onclick = () => { $('styles').hidden = true; $('settings').hidden = !$('settings').hidden; };
+$('settingsClose').onclick = () => { $('settings').hidden = true; };
+$('settingsUsual').onclick = () => settings({ ...usual });
+for (const b of document.querySelectorAll('[data-back]')) {
+  const two = ready[b.dataset.back];
+  if (two) b.firstElementChild.style.background = 'linear-gradient(' + two.join(', ') + ')';
+  b.onclick = () => { const now = behind(); settings(b.dataset.back === 'own' && now && set.back !== 'own' ? { back: 'own', top: now[0], foot: now[1], blend: now[0] !== now[1] } : { back: b.dataset.back }); };
+}
+$('backTop').oninput = () => settings({ top: $('backTop').value }); $('backFoot').oninput = () => settings({ foot: $('backFoot').value });
+$('backBlend').onchange = () => settings({ blend: $('backBlend').checked });
+for (const [id, key] of [['sunFrom', 'from'], ['sunHigh', 'high'], ['sunBright', 'sun'], ['sunAround', 'around']]) $(id).oninput = () => settings({ [key]: +$(id).value });
+for (const [id, key] of [['sunShadows', 'shadows'], ['sunMirror', 'mirror'], ['easeOn', 'ease']]) $(id).onchange = () => settings({ [key]: $(id).checked });
+// Which graphics card it is drawn with.
+const card = (() => {
+  const c = gl.getContext(), more = c.getExtension('WEBGL_debug_renderer_info'), name = String(more ? c.getParameter(more.UNMASKED_RENDERER_WEBGL) : c.getParameter(c.RENDERER));
+  const found = /ANGLE \([^,]*, (.*?)(?: \(0x[0-9a-f]+\))?(?: Direct3D.*| Vulkan.*| OpenGL.*)?(?:, .*)?\)/i.exec(name);
+  return { name: (found ? found[1] : name).trim(), soft: /swiftshader|basic render|llvmpipe|software/i.test(name) };
+})();
+$('card').textContent = card.soft ? 'No graphics card could be used: Windows draws with the processor, which is slow. Update the graphics driver.' : 'Drawn by ' + card.name;
+$('card').classList.toggle('alert', card.soft);
 
 // ============================================================ looking
 
@@ -609,7 +713,7 @@ canvas.addEventListener('pointercancel', () => { drag = grip = null; $('band').s
 canvas.addEventListener('dblclick', () => { if (picked >= 0 && mode === 'orbit') fit(); });
 let wheel = null;
 stage.addEventListener('wheel', e => {
-  if (e.target.closest('#info, #menu, #cutter')) return;
+  if (e.target.closest('#info, #menu, #cutter, #settings')) return;
   e.preventDefault();
   closeMenus();
   if (e.ctrlKey && active) { shift(active, -Math.sign(e.deltaY) * (e.shiftKey ? 0.01 : 0.1)); return; }
@@ -650,7 +754,7 @@ addEventListener('keydown', e => {
   else if (key === ' ' && active) straight(active);
   else if (key === 'h' || key === 'delete') $('hide').click();
   else if (key === 'escape') {
-    if (!$('menu').hidden || !$('styles').hidden) closeMenus();
+    if (!$('menu').hidden || !$('styles').hidden || !$('settings').hidden) { closeMenus(); $('settings').hidden = true; }
     else if (first || measures.length) { first = null; measures.length = 0; }
     else if (picked >= 0) pick(-1);
     else if (mode !== 'orbit') setMode('orbit');
@@ -908,11 +1012,42 @@ function drawOver() {
 
 // ============================================================ drawing
 
+let stale = true, nearAt = null; // stale: what throws shadows has changed; nearAt: what the finer shadow map is round
+
+/** The shadow maps hold still while the view moves. The finer one, round what is looked at, is made again when the view stands somewhere else. */
+function sunlit(sharp) {
+  const sun = light.uniforms.sun.value, draw = map => { gl.setRenderTarget(map.target); gl.render(scene, map.camera); };
+  if (whole.isEmpty()) return;
+  const middle = target(), radius = Math.max(1, reach * tangent * Math.max(1, width / height) * 1.5), big = whole.getSize(V()).length() / 2;
+  const wants = radius < big * 0.6, moved = wants !== !!nearAt || wants && (nearAt.radius < radius * 0.8 || nearAt.radius > radius * 1.6 || nearAt.middle.distanceTo(middle) > nearAt.radius * 0.25);
+  if (!stale && !(sharp && moved)) return;
+  ghosts.visible = glass.visible = false;
+  scene.overrideMaterial = shadeLook;
+  if (stale) { light.far.fit(sun, whole); draw(light.far); }
+  if (sharp && moved) nearAt = wants ? { middle, radius } : null;
+  if (nearAt) { light.near.fit(sun, whole, nearAt.middle, nearAt.radius); draw(light.near); }
+  light.uniforms.nearOn.value = !!nearAt;
+  light.uniforms.dotOf.value.set(light.far.dot, light.near.dot);
+  scene.overrideMaterial = null;
+  gl.setRenderTarget(null);
+  stale = false;
+}
+
 function render(sharp) {
   const c = camera(), others = shared.ghost.value > 0 && chosen.size + solo.size > 0;
+  if (style === 'real') {
+    if (set.shadows) sunlit(sharp);
+    if (parallel) light.uniforms.eyeAt.value.set(...ahead().negate(), 0); else light.uniforms.eyeAt.value.set(...eye.position, 1);
+  }
   ghosts.visible = others;
-  glass.visible = style === 'real';
-  if (style !== 'line') gl.render(scene, c);
+  glass.visible = style === 'real' || style === 'texture';
+  if (style === 'real') {
+    gl.render(scene, c);
+    // Shadows on the ground, seen from over it.
+    const level = set.shadows && !whole.isEmpty() && light.ground(whole);
+    if (level !== false && (parallel ? ahead().y < 0 : eye.position.y > level)) { gl.autoClear = false; gl.render(light.groundScene, c); gl.autoClear = true; }
+  }
+  else if (style !== 'line') gl.render(scene, c);
   else {
     solids.visible = false;
     gl.render(scene, c); // the see-through others, or only a clean sheet
@@ -933,10 +1068,16 @@ function render(sharp) {
   ghosts.visible = glass.visible = true;
 }
 
-let before = performance.now();
+let before = performance.now(), ran = false; // ran: the last frame was drawn too
+/** Keeps the view running smoothly: fewer dots when frames take long one after another, and more again when there is time to spare. */
+function pace(took) {
+  slow = took > 28 ? slow + 1 : 0; quick = took < 18 ? quick + 1 : 0;
+  if (slow >= 5 && ease > 0.5) { ease = Math.max(0.5, ease * 0.8); slow = 0; }
+  else if (quick >= 90 && ease < 1) { ease = Math.min(1, ease * 1.15); quick = 0; }
+}
 function frame(now) {
   requestAnimationFrame(frame);
-  const passed = Math.min(0.1, (now - before) / 1000);
+  const took = now - before, passed = Math.min(0.1, took / 1000);
   before = now;
   if (glide) {
     const t = Math.min(1, (performance.now() - glide.at) / 300), s = t * t * (3 - 2 * t);
@@ -956,8 +1097,12 @@ function frame(now) {
     dirty = true;
   }
   const settling = !dirty && still && now - still > 150;
-  if (!dirty && !settling) return;
-  still = dirty && style === 'line' ? now : 0;
+  if (!dirty && !settling) { ran = false; return; }
+  if (dirty && ran && set.ease) pace(took);
+  ran = dirty;
+  const less = dirty && ease < 1;
+  if (less !== easy || less && Math.abs(gl.getPixelRatio() - Math.min(devicePixelRatio, 2) * ease) > 1e-3) { easy = less; resize(); }
+  still = dirty && (style === 'line' || style === 'real' || easy) ? now : 0;
   dirty = false;
   if (!total) { gl.clear(); $('lines').innerHTML = ''; $('tags').replaceChildren(); return; }
   sync();
@@ -980,6 +1125,7 @@ function hear(message) {
     case 'remove': remove(message.key); break;
     case 'places': for (const one of message.places) { const m = models.get(one.key); if (m) { m.at = one.at; if (one.how !== undefined) m.how = one.how; place(m); } } whole = bounds(null); fillModels(); redraw(); go('home'); break;
     case 'at': if (loading && loading.key === message.key && loading.columns) putUp(loading, message.at, message.how); break;
+    case 'drawings': { const m = models.get(message.key) || queue.find(one => one.key === message.key) || (loading && loading.key === message.key ? loading : null); if (m) { m.drawings = message.drawings; drawings.fill(); } break; }
     case 'ground': ground = message.height; showCuts(); break;
     case 'idle': idle = message; if (!loading) settle(); break;
   }
@@ -987,11 +1133,13 @@ function hear(message) {
 if (host) host.addEventListener('message', e => hear(e.data));
 // For the app's own checks.
 window.viewer = {
+  light, drawings, settings, card, get set() { return set; }, get pace() { return { ease, easy, ratio: gl.getPixelRatio() }; }, pace_: pace, redraw, gl, keyOf: i => home[i].key, paintNow() { sync(); render(true); },
   T, hear, setMode, setStyle, go, fit, under, project, eye, pick, cutAt, boxRound, uncut, shift, straight, hideKind, isolateKind, vanish, showAll, unIsolate, spare, cuts, models, toggle, elementMenu, menu, measure, canvas,
   get box() { return box; }, get whole() { return whole; }, get rows() { return rows; }, code: i => dots[i * 4 + 3], size: i => [...boxes.slice(i * 6, i * 6 + 6)], cell,
   stop() { if (glide) glide.at = -1e6; },
   get state() { const n = [0, 0, 0, 0]; each(i => n[dots[i * 4 + 3] & 3]++); return { models: models.size, total, rows: rows.length, gone: n[0], ghost: n[1], solid: n[2] + n[3], spared: count(i => dots[i * 4 + 3] & 4), cuts: cuts.length, boxed: !!box, style }; },
 };
+settings();
 let kept = null;
 try { kept = localStorage.getItem('display'); } catch { /* not remembered */ }
 setStyle(kept || 'category');

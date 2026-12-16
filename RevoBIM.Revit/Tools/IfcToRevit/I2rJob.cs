@@ -16,6 +16,8 @@ namespace RevoBIM.Tools.IfcToRevit
         public string Target = "";
         /// <summary>Where what the 3D review shows of the model goes (I2rScene), or "".</summary>
         public string Scene = "";
+        /// <summary>Make PDFs of its sheets too. An add-in from before 0.141 does not know this and leaves them.</summary>
+        public bool Sheets;
     }
 
     /// <summary>What to leave out of the model. Both only repeat what is already there.</summary>
@@ -134,6 +136,7 @@ namespace RevoBIM.Tools.IfcToRevit
                 values["item." + index.ToString(Inv) + ".source"] = Items[index].Source;
                 values["item." + index.ToString(Inv) + ".target"] = Items[index].Target;
                 values["item." + index.ToString(Inv) + ".scene"] = Items[index].Scene;
+                values["item." + index.ToString(Inv) + ".sheets"] = Items[index].Sheets ? "1" : "0";
             }
             WriteStore(JobPath, values);
         }
@@ -154,6 +157,7 @@ namespace RevoBIM.Tools.IfcToRevit
                     Source = Get(values, "item." + index.ToString(Inv) + ".source"),
                     Target = Get(values, "item." + index.ToString(Inv) + ".target"),
                     Scene = Get(values, "item." + index.ToString(Inv) + ".scene"),
+                    Sheets = Get(values, "item." + index.ToString(Inv) + ".sheets") == "1",
                 });
             }
             job.Queue = Get(values, "queue").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(Number).Where(index => index < count).ToList();
@@ -261,7 +265,7 @@ namespace RevoBIM.Tools.IfcToRevit
         public const string Done = "done";
 
         // How far one file has got, in order.
-        public const string Geometry = "geometry", Reading = "reading", Creating = "creating", Finishing = "finishing", Sorting = "sorting", Saving = "saving", Reviewing = "reviewing";
+        public const string Geometry = "geometry", Reading = "reading", Creating = "creating", Finishing = "finishing", Sorting = "sorting", Saving = "saving", Reviewing = "reviewing", Sheets = "sheets";
 
         public string State = Starting;
         public string Phase = "";

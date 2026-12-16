@@ -2,14 +2,14 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://model.example">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://model.example https://sheet.example; img-src https://sheet.example">
 <title>RevoBIM Revit Viewer</title>
 <link rel="stylesheet" href="viewer.css">
 <script type="module" src="viewer.js"></script>
 </head>
 <body class="dark">
 <aside id="panel">
-  <div class="head">Models <span><button id="open" title="Open Revit, IFC or NWC models in place of these">Open...</button> <button id="append" title="Add more Revit, IFC or NWC models to the view, and choose their insertion point">Append...</button></span></div>
+  <div class="head">Models <span><button id="sheetsButton" title="The sheets of the Revit models, in a list at the right" disabled>2D sheets</button> <button id="open" title="Open Revit, IFC or NWC models in place of these">Open...</button> <button id="append" title="Add more Revit, IFC or NWC models to the view, and choose their insertion point">Append...</button></span></div>
   <div id="models"></div>
   <label class="line">List by <select id="way"></select></label>
   <input id="find" type="search" placeholder="Search the list" spellcheck="false">
@@ -31,9 +31,30 @@
     <div id="styles" hidden>
       <button data-style="category"></button>
       <button data-style="line">Hidden line</button>
-      <button data-style="real">Realistic</button>
+      <button data-style="texture" title="The pictures of the Revit materials, with no shadows">Textured</button>
+      <button data-style="real" title="The Revit materials in sunlight, with reflections and shadows">Realistic</button>
     </div>
-    <button id="styleButton" title="Model display"><i></i><span></span></button>
+    <div id="settings" hidden>
+      <div class="head">Settings <button id="settingsClose" class="plain" title="Close">&#10005;</button></div>
+      <div class="part">Background</div>
+      <div id="backs">
+        <button data-back="theme" title="As the window, dark or light"><i></i>Standard</button><button data-back="white"><i></i>White</button><button data-back="grey"><i></i>Light grey</button><button data-back="dark"><i></i>Dark grey</button>
+        <button data-back="black"><i></i>Black</button><button data-back="sky"><i></i>Sky</button><button data-back="own" title="Any colour, or one running into another"><i></i>Your own</button>
+      </div>
+      <div id="backOwn" class="line"><input id="backTop" type="color" title="The colour, or the one at the top"> <label><input id="backBlend" type="checkbox"> running into</label> <input id="backFoot" type="color" title="The colour at the bottom"></div>
+      <div class="part">Light, in Realistic</div>
+      <label class="slide" title="Where the sun is, in degrees clockwise from project north">Sun from <input id="sunFrom" type="range" min="0" max="355" step="5"><output></output></label>
+      <label class="slide" title="How high the sun stands">Sun height <input id="sunHigh" type="range" min="5" max="90" step="1"><output></output></label>
+      <label class="slide">Sunlight <input id="sunBright" type="range" min="0" max="200" step="5"><output></output></label>
+      <label class="slide" title="The light from all round, which reaches into shadows too">Daylight <input id="sunAround" type="range" min="20" max="200" step="5"><output></output></label>
+      <label><input id="sunShadows" type="checkbox"> Shadows</label>
+      <label><input id="sunMirror" type="checkbox"> Reflections</label>
+      <div class="part">Speed</div>
+      <label title="Only when the graphics card cannot keep up. The view is sharp again as soon as it stands still"><input id="easeOn" type="checkbox"> Less sharp while moving, if that keeps it smooth</label>
+      <div id="card" class="small"></div>
+      <button id="settingsUsual">Standard settings</button>
+    </div>
+    <div id="displayRow"><button id="styleButton" title="Model display"><i></i><span></span></button><button id="settingsButton" title="Settings: background, light and speed"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3M4 4l2.1 2.1M13.9 13.9L16 16M16 4l-2.1 2.1M6.1 13.9L4 16"/></svg></button></div>
   </div>
   <div id="bar">
     <div class="set">
@@ -78,5 +99,22 @@
   <div id="wait"><div id="waitBox"><div id="waitText">Starting the viewer...</div><div id="waitBar"><div></div></div></div></div>
   <div id="menu" hidden role="menu"></div>
 </main>
+<aside id="sheets" hidden>
+  <div class="head"><span>2D sheets <span id="sheetCount" class="small"></span></span><button id="sheetsClose" class="plain" title="Close the list">&#10005;</button></div>
+  <input id="sheetFind" type="search" placeholder="Search the sheets" spellcheck="false">
+  <div id="sheetList"></div>
+  <div id="sheetNote" class="small"></div>
+</aside>
+<section id="paper" hidden>
+  <div id="paperBar">
+    <button id="paperClose" title="Back to the model (Esc)">&#8592; Back to 3D</button>
+    <span id="paperName"></span>
+    <button id="paperBack" title="The sheet before (Page Up)">&#8249;</button><span id="paperAt" class="small"></span><button id="paperOn" title="The next sheet (Page Down)">&#8250;</button>
+    <button id="paperLess" title="Smaller (-)">&#8722;</button><span id="paperZoom"></span><button id="paperMore" title="Bigger (+)">+</button>
+    <button id="paperFit" title="The whole sheet (F, or double click)">Whole sheet</button><button id="paperWide" title="As wide as the window">Width</button>
+  </div>
+  <canvas id="paperView" tabindex="0"></canvas>
+  <div id="paperWait" hidden></div>
+</section>
 </body>
 </html>

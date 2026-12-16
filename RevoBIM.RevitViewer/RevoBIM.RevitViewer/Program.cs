@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -41,8 +42,19 @@ namespace RevoBIM.RevitViewer
                 if (args.Contains("--open")) window.Ask(false);
                 else window.Open(args.Where(File.Exists), false, InsertionPoint.Automatic);
             }));
-            new Application().Run(window);
-            return 0;
+            return End(new Application().Run(window));
+        }
+
+        [DllImport("kernel32.dll")] private static extern bool TerminateProcess(IntPtr process, uint code);
+
+        /// <summary>
+        /// Ends this program at once. Windows' PDF reader leaves the graphics driver loaded, and Intel's (32.0.101.8860) goes down while it is being
+        /// unloaded, which Windows would report as a crash each time the viewer is closed. By now the window is closed and all is saved.
+        /// </summary>
+        private static int End(int code)
+        {
+            TerminateProcess(Process.GetCurrentProcess().Handle, unchecked((uint)code));
+            return code;
         }
 
         private static int compared, wrong;
@@ -88,6 +100,13 @@ namespace RevoBIM.RevitViewer
                 for (status.Seen = 1; status.Seen <= 4; status.Seen++) { status.Write(job); Thread.Sleep(120); }
                 bool ok = !job.Items[index].Source.Contains("bad");
                 if (ok) MakeScene(job.Items[index].Scene, job.Items[index].Source, 40, First, 0, null);
+                if (ok && job.Items[index].Sheets)
+                {
+                    status.Phase = I2rStatus.Sheets;
+                    status.Seen = 0;
+                    status.Write(job);
+                    MakeSheets(job.Items[index].Scene, 3, true);
+                }
                 status.Outcomes[index] = new I2rOutcome { Ok = ok, Message = ok ? "read" : "not a model" };
                 status.Write(job);
                 if (!ok) break;
@@ -107,10 +126,11 @@ namespace RevoBIM.RevitViewer
         };
 
         /// <summary>A made-up model: rows of boxes and round columns, a category to each row. Windows are of glass. Feet, Z up.</summary>
-        private static void MakeScene(string path, string model, int count, string[] categories, double south, double[] shared)
+        private static void MakeScene(string path, string model, int count, string[] categories, double south, double[] shared, bool materials = false)
         {
-            using (var writer = new I2rSceneWriter(path))
+            using (var writer = new I2rSceneWriter(path) { Copy = (from, to) => { File.Copy(from, to + ".png", true); return Path.GetFileName(to) + ".png"; } })
             {
+                int bricks = !materials ? 0 : writer.Finish(new I2rFinish { Gloss = 0.1, Picture = Bricks() }), steel = !materials ? 0 : writer.Finish(new I2rFinish { Gloss = 0.8, Metal = true, Paint = new[] { 0.75, 0.76, 0.78 } });
                 if (shared != null) writer.Place(shared);
                 for (int index = 0; index < count; index++)
                 {
@@ -130,7 +150,7 @@ namespace RevoBIM.RevitViewer
                             int a = step * 2, b = (step + 1) % 24 * 2;
                             sides.AddRange(new[] { a, b, b + 1, a, b + 1, a + 1 });
                         }
-                        writer.Shape(round.ToArray(), sides.ToArray(), coat);
+                        writer.Shape(round.ToArray(), sides.ToArray(), coat, category == "Ducts" || category == "Structural Columns" ? steel : 0);
                     }
                     else if (index != 7) // one with nothing to draw
                     {
@@ -142,12 +162,63 @@ namespace RevoBIM.RevitViewer
                             box[corner * 3 + 2] = (corner & 4) > 0 ? high : 0;
                         }
                         // Outwards all round, as Revit gives them.
-                        writer.Shape(box, new[] { 0, 3, 1, 0, 2, 3, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 7, 3, 2, 6, 7, 0, 6, 2, 0, 4, 6, 1, 3, 7, 1, 7, 5 }, coat);
+                        writer.Shape(box, new[] { 0, 3, 1, 0, 2, 3, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 7, 3, 2, 6, 7, 0, 6, 2, 0, 4, 6, 1, 3, 7, 1, 7, 5 }, coat, category == "Walls" ? bricks : 0);
                     }
                     writer.End();
                 }
                 writer.Finish(model, "2024");
             }
+        }
+
+        /// <summary>Sheets as Revit would have made them; the last one could not be.</summary>
+        private static void MakeSheets(string scene, int count, bool published)
+        {
+            Directory.CreateDirectory(I2rScene.FilesOf(scene));
+            var sheets = new I2rSheets { All = count, Published = published, Finished = true, LinksMissing = 1 };
+            for (int index = 1; index <= count; index++)
+            {
+                var one = new I2rSheet { Number = "M-" + (100 + index), Name = new[] { "Ground floor ductwork layout", "Plant room sections and details", "Roof plan" }[index % 3], Revision = index % 2 == 0 ? "P0" + index : "" };
+                if (index == count && count > 1) one.Trouble = "Revit made no PDF of it";
+                else MakePdf(Path.Combine(I2rScene.FilesOf(scene), one.File = "sheet" + index.ToString("0000") + ".pdf"), one.Number, one.Name);
+                sheets.Sheets.Add(one);
+            }
+            sheets.Write(scene);
+        }
+
+        /// <summary>An A1 sheet with a border, a title block, a grid of lines and small text.</summary>
+        private static void MakePdf(string path, string number, string name)
+        {
+            var draw = new StringBuilder("2 w 40 40 2304 1604 re S 1800 40 544 220 re S BT /F 60 Tf 1830 150 Td (" + number + ") Tj ET BT /F 26 Tf 1830 80 Td (" + name + ") Tj ET 0.5 w 0.1 0.3 0.7 RG\n");
+            for (int at = 0; at < 30; at++) draw.Append(100 + at * 50).Append(" 400 m ").Append(100 + at * 50).Append(" 1500 l S 100 ").Append(400 + at * 38).Append(" m 1550 ").Append(400 + at * 38).Append(" l S\n");
+            draw.Append("0.8 0.2 0.1 RG 6 w 300 600 900 500 re S\nBT /F 5 Tf 320 1080 Td (Ductwork 600 x 400 at high level, BOD +3.250) Tj ET");
+            string[] parts = { "<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>", "<</Type/Page/Parent 2 0 R/MediaBox[0 0 2384 1684]/Contents 4 0 R/Resources<</Font<</F 5 0 R>>>>>>",
+                               "<</Length " + draw.Length + ">>stream\n" + draw + "\nendstream", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>" };
+            var file = new StringBuilder("%PDF-1.4\n");
+            var places = new List<int>();
+            for (int index = 0; index < parts.Length; index++) { places.Add(file.Length); file.Append(index + 1).Append(" 0 obj").Append(parts[index]).Append("endobj\n"); }
+            int start = file.Length;
+            file.Append("xref\n0 6\n0000000000 65535 f \n").Append(string.Concat(places.Select(at => at.ToString("0000000000") + " 00000 n \n"))).Append("trailer<</Size 6/Root 1 0 R>>\nstartxref\n" + start + "\n%%EOF");
+            File.WriteAllText(path, file.ToString(), Encoding.ASCII);
+        }
+
+        /// <summary>A picture of bricks, a metre wide.</summary>
+        private static string Bricks()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "revobim sample bricks.png");
+            var drawing = new System.Windows.Media.DrawingVisual();
+            using (var pen = drawing.RenderOpen())
+            {
+                pen.DrawRectangle(System.Windows.Media.Brushes.Gainsboro, null, new Rect(0, 0, 512, 512));
+                for (int row = 0; row < 12; row++)
+                    for (int brick = -1; brick < 5; brick++)
+                        pen.DrawRectangle(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb((byte)(150 + (row * 7 + (brick + 4) % 4 * 13) % 30), 74, 56)), null, new Rect(brick * 128 + row % 2 * 64 + 3, row * 42.67 + 3, 122, 36.67));
+            }
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(512, 512, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            bitmap.Render(drawing);
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using (FileStream stream = File.Create(path)) encoder.Save(stream);
+            return path;
         }
 
         private static int SelfTest(string report)
@@ -181,7 +252,7 @@ namespace RevoBIM.RevitViewer
                 string rvt = Path.Combine(folder, "a.rvt"), bad = Path.Combine(folder, "bad.rvt"), last = Path.Combine(folder, "c.rvt"), path = Scenes.For(rvt);
                 foreach (string file in new[] { rvt, bad, last }) File.WriteAllText(file, "a model");
                 check("a model not read yet has nothing to show", Scenes.Find(rvt, true, out bool touched) == null);
-                var batch = new Batch(new[] { rvt, bad, last }.Select(file => new BatchRow { Source = file, Scene = Scenes.For(file) }).ToList(), typeof(Program).Assembly.Location, "--fakerevit", false, false) { PollMilliseconds = 50 };
+                var batch = new Batch(new[] { rvt, bad, last }.Select(file => new BatchRow { Source = file, Scene = Scenes.For(file), Sheets = file == rvt }).ToList(), typeof(Program).Assembly.Location, "--fakerevit", false, false) { PollMilliseconds = 50 };
                 bool told = false;
                 batch.Changed = () => told = told || Batch.AnyRunning();
                 batch.Run();
@@ -197,6 +268,20 @@ namespace RevoBIM.RevitViewer
                 bool had = File.Exists(half) && Copies() == 1;
                 halted.StopAndWait();
                 check("a read that is stopped, or the app closed, leaves no copy and no half written shapes", had && !halted.Running && halted.Rows[0].State == RowState.Stopped && !File.Exists(half) && Copies() == 0);
+                I2rSheets sheets = I2rSheets.Read(path);
+                check("the sheets come with it when asked for, and only then", sheets != null && sheets.Finished && sheets.Published && sheets.All == 3 && sheets.LinksMissing == 1 && sheets.Sheets.Count == 3 && sheets.Sheets[1].Number == "M-102" && sheets.Sheets[2].File == "" && I2rSheets.Read(Scenes.For(last)) == null);
+                var pictures = new SheetPictures();
+                SheetPictures.Picture Ask(string what) { return pictures.Get(new Uri(SheetPictures.Address(path) + what)).GetAwaiter().GetResult(); }
+                string Dots(SheetPictures.Picture one) { using (var stream = new MemoryStream(one.Bytes)) { var bits = System.Windows.Media.Imaging.BitmapDecoder.Create(stream, 0, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad).Frames[0]; return bits.PixelWidth + "x" + bits.PixelHeight; } }
+                SheetPictures.Picture all = Ask("sheet0001.pdf?wide=2400");
+                string part = Dots(Ask("sheet0001.pdf?x=100&y=100&w=200&h=100&wide=1600&high=800&turn=3"));
+                check("Windows draws a sheet from its PDF: " + Dots(all) + ", " + all.Size, Dots(all).StartsWith("2400x169") && all.Size.StartsWith("3178.6"));
+                check("and a part of it as sharp as asked: " + part, part == "1600x800" || part == "1601x801" || part == "1600x801");
+                Ask("sheet0001.pdf?small=1");
+                check("its small picture is kept", File.Exists(Path.Combine(I2rScene.FilesOf(path), "sheet0001.png")));
+                bool refused = false;
+                try { Ask("..%2F..%2Fsheet0001.pdf"); } catch (FileNotFoundException) { refused = true; }
+                check("nothing but sheets can be had that way", refused);
                 I2rScene scene = Scenes.Find(rvt, true, out touched);
                 check("what it read comes back, with what has no shape counted apart", scene != null && !touched && scene.Parts.Count == 39 && scene.Shapeless == 1 && scene.Parts[0].Name == "One 0" && scene.Parts[0].Level == "Level 1" && scene.Revit == "2024");
                 check("and where it lies: " + string.Join(" ", scene.Origin), scene.Origin[0] == 5000000 && scene.Origin[1] == 300 && scene.Shared[3] == 1);
@@ -214,6 +299,18 @@ namespace RevoBIM.RevitViewer
                     file.BaseStream.Seek(corners * 4 - 4 + used * 4, SeekOrigin.Current);
                     check("the file ends where it should", file.ReadInt32() == 0 && file.ReadInt32() == 39 && file.ReadInt32() == used / 3 && file.BaseStream.Length - file.BaseStream.Position == 39 * 24);
                 }
+                string many = Path.Combine(folder, "many.r3d");
+                using (var writer = new I2rSceneWriter(many))
+                {
+                    int[] numbers = Enumerable.Range(0, 300).Select(n => writer.Finish(new I2rFinish { Gloss = n / 300.0 })).ToArray();
+                    check("254 different finishes, the same one only once, and no more", numbers[0] == 1 && numbers[253] == 254 && numbers[254] == 0 && writer.Finish(new I2rFinish { Gloss = 10 / 300.0 }) == 11);
+                    writer.Begin(new I2rPart());
+                    writer.Shape(new double[] { 0, 0, 0, 1, 0, 0, 0, 1, 0 }, new[] { 0, 1, 2 }, 0, 128);
+                    writer.End();
+                    writer.Finish(rvt, "2024");
+                }
+                byte[] written = File.ReadAllBytes(many);
+                check("a corner has the number of its finish", (sbyte)written[12 + 8 + 24 + 36 + 3] == -1 && File.ReadAllLines(I2rScene.MaterialsOf(many)).Length == 254);
                 check("glass keeps its transparency", I2rSceneWriter.Coat(1, 2, 3, 100) == 0x030201 && (uint)I2rSceneWriter.Coat(1, 2, 3, 0) == 0xFF030201);
                 File.SetLastWriteTimeUtc(rvt, DateTime.UtcNow.AddDays(1));
                 check("a new date alone is only remarked on", Scenes.Find(rvt, false, out touched) != null && touched);
@@ -308,8 +405,9 @@ namespace RevoBIM.RevitViewer
                     File.WriteAllText(file, "a model");
                     files.Add(file);
                 }
-                MakeScene(Scenes.For(files[0]), files[0], how.Contains("big") ? 60000 : 1500, First, 0, null);
-                MakeScene(Scenes.For(files[1]), files[1], 90, Second, 60, null);
+                MakeScene(Scenes.For(files[0]), files[0], how.Contains("big") ? 60000 : 1500, First, 0, null, true);
+                MakeScene(Scenes.For(files[1]), files[1], 90, Second, 60, null, true);
+                MakeSheets(Scenes.For(files[0]), 6, true);
             }
             else if (rvt == "ifc")
             {
@@ -376,11 +474,10 @@ namespace RevoBIM.RevitViewer
                 catch (Exception error) { log.AppendLine(error.ToString()); code = 1; }
                 File.WriteAllText(png + ".txt", log.ToString());
                 window.Close(); // the page's browser has to be let go of first
-                Environment.Exit(code);
+                app.Shutdown(code);
             };
             window.Show();
-            app.Run();
-            return 0;
+            return End(app.Run());
         }
     }
 }

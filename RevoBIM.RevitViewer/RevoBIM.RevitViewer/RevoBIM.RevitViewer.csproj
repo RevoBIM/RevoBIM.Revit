@@ -20,7 +20,7 @@
     <ApplicationIcon>viewer.ico</ApplicationIcon>
     <PlatformTarget>x64</PlatformTarget>
     <DebugType>embedded</DebugType>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Product>RevoBIM Revit Viewer</Product>
     <Company>RevoBIM LTD</Company>
   </PropertyGroup>
@@ -52,6 +52,8 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <!-- Only to build against: the PDF reader that is part of Windows draws the sheets (SheetPictures.cs). -->
+    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.26100.9457" />
     <!-- Only to build against: at run time the Navisworks on the computer is used (NavisReader.cs). Its DLLs are never copied. -->
     <PackageReference Include="Speckle.Navisworks.API" Version="2027.0.0" ExcludeAssets="runtime" />
     <Reference Include="System.Web" /><Reference Include="System.Web.Extensions" />

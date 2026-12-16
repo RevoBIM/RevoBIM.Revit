@@ -31,6 +31,7 @@ namespace RevoBIM.RevitViewer
             internal double Off;
         }
 
+        private static readonly Version FirstSheets = new Version(0, 141, 0);
         private const double Metre = 0.3048, Far = 3000;
         private const string Empty = "Open a Revit, IFC or NWC model, or drop one here.";
 
@@ -43,6 +44,7 @@ namespace RevoBIM.RevitViewer
         private string frameFile = "";
         private Batch reading;
         private Process navisworks;
+        private readonly SheetPictures sheets = new SheetPictures();
         private bool asking, stopped, closed;
         private string idle = Empty;
         private double share = 1;
@@ -69,6 +71,10 @@ namespace RevoBIM.RevitViewer
 
         protected override string Models { get { Directory.CreateDirectory(Scenes.Folder); return Scenes.Folder; } }
         protected override string Unharmed { get { return "Open fewer models at once. The models themselves are not affected."; } }
+
+        // On a computer with two, Windows would give the page the slower graphics card. And an older card is still faster than none.
+        protected override string Switches { get { return "--force_high_performance_gpu --ignore-gpu-blocklist --enable-gpu-rasterization"; } }
+        protected override void Attach(Microsoft.Web.WebView2.Core.CoreWebView2 core) { sheets.Attach(core); }
 
         // ============================================================ which models
 
@@ -205,10 +211,23 @@ namespace RevoBIM.RevitViewer
             }
             Send(new
             {
-                type = "load", key = one.Key, name, url = Address(one.Scene.Path), list = Address(I2rScene.ListOf(one.Scene.Path)),
+                type = "load", key = one.Key, name, url = Address(one.Scene.Path), list = Address(I2rScene.ListOf(one.Scene.Path)), drawings = Drawings(one),
+                skins = File.Exists(I2rScene.MaterialsOf(one.Scene.Path)) ? Address(I2rScene.FilesOf(one.Scene.Path)) + "/materials.txt" : "",
                 about = one.File + "\nRead by " + (one.Scene.Revit.StartsWith("Navisworks") ? "" : "Revit ") + one.Scene.Revit + (one.Scene.Shapeless > 0 ? ". " + one.Scene.Shapeless.ToString("N0") + " elements have nothing to draw" : "") +
                         (one.Touched ? "\nIts date has changed since. Read again if you saved it." : ""),
             });
+        }
+
+        /// <summary>The sheets read of a Revit model, for the page. Only those have any.</summary>
+        private static object Drawings(Entry one)
+        {
+            if (!Is(one.File, ".rvt") || one.Scene == null) return null;
+            I2rSheets found = I2rSheets.Read(one.Scene.Path) ?? new I2rSheets { All = -1 };
+            return new
+            {
+                read = found.All >= 0, all = Math.Max(0, found.All), published = found.Published, finished = found.Finished, links = found.LinksMissing, url = SheetPictures.Address(one.Scene.Path),
+                sheets = found.Sheets.Select(sheet => new { file = sheet.File, number = sheet.Number, name = sheet.Name, revision = sheet.Revision, trouble = sheet.Trouble }).ToArray(),
+            };
         }
 
         // ============================================================ where they go
@@ -339,16 +358,23 @@ namespace RevoBIM.RevitViewer
                 trouble = string.Join(", ", none.Select(Path.GetFileName)) + " cannot be read: that needs Revit " + none.Max(file => years[file]) + " or later on this computer, with the RevoBIM add-in " + I2rJob.FirstAddin + " or later.";
             groups.RemoveAll(group => group.Key == null);
             if (groups.Count == 0) return trouble;
-            if (!Prompt.Ask(this, known ? "Read this model again?" : files.Count == 1 ? "Revit has to read this model first." : "Revit has to read these models first.",
+            bool go = false, drawings = false;
+            Window ask = Prompt.Make(known ? "Read this model again?" : files.Count == 1 ? "Revit has to read this model first." : "Revit has to read these models first.",
                 names + "\n\nRevit " + string.Join(" and ", groups.Select(group => group.Key.Year).OrderBy(year => year)) + " is started in the background, opens " + (files.Count == 1 ? "a copy and hands its" : "copies and hands their") +
-                " shapes over. That takes a minute or more for each, by its size. After that " + (files.Count == 1 ? "it opens" : "they open") + " here at once, until saved again. The models themselves are not changed." +
-                (trouble.Length > 0 ? "\n\n" + trouble : ""), "Read", "Cancel")) return trouble;
+                " shapes over. That takes a minute or more for each, by its size. After that " + (files.Count == 1 ? "it opens" : "they open") + " here at once, until saved again. The models themselves are not changed.\n\n" +
+                "The 2D sheets can be read with it: those in the model's Publish Settings, or all sheets if none are set there. That takes some seconds more for each sheet. If you stop during the sheets, the 3D model and the sheets read so far are kept." +
+                (trouble.Length > 0 ? "\n\n" + trouble : ""), "3D and 2D sheets", "Cancel", () => go = drawings = true, "3D only", () => go = true);
+            ask.Owner = this;
+            ask.ShowDialog();
+            if (!go) return trouble;
             await Task.Run(() => Scenes.Tidy());
             foreach (var group in groups)
             {
                 if (stopped || closed) break;
-                List<BatchRow> rows = group.Select(file => new BatchRow { Source = file, Scene = Scenes.For(file) }).ToList();
+                List<BatchRow> rows = group.Select(file => new BatchRow { Source = file, Scene = Scenes.For(file), Sheets = drawings }).ToList();
                 await Run(rows, group.Key.Exe, "/nosplash", way);
+                if (drawings && !closed && rows.Any(row => row.State == RowState.Done && I2rSheets.Read(row.Scene) == null))
+                    trouble = And(trouble, "The sheets could not be read. Revit " + group.Key.Year + " needs the RevoBIM add-in " + FirstSheets + " or later for that.");
                 foreach (BatchRow row in rows.Where(row => row.State == RowState.Failed)) trouble = And(trouble, Path.GetFileName(row.Source) + " could not be read: " + row.Text);
             }
             return trouble;
@@ -370,8 +396,11 @@ namespace RevoBIM.RevitViewer
                 Status(now == null || now.Text.Length == 0 ? mine.Headline : Path.GetFileName(now.Source) + ": " + char.ToLowerInvariant(now.Text[0]) + now.Text.Substring(1), (rows.Count(row => row.State == RowState.Done || row.State == RowState.Failed) + (now == null ? 0 : now.Progress)) / rows.Count);
             }));
             Status("Starting Revit", 0);
+            DateTime begun = DateTime.UtcNow;
             mine.Start();
             await over.Task;
+            // Stopped, or Revit went down, after the shapes: those are whole, and so are the sheets read so far.
+            if (!closed) foreach (BatchRow row in rows.Where(row => (row.State == RowState.Stopped || row.State == RowState.Failed) && File.GetLastWriteTimeUtc(I2rScene.ListOf(row.Scene)) >= begun)) if (Show(row.Source, way) && row.State == RowState.Failed) row.Text = "only a part of its sheets. " + row.Text;
             reading = null;
         }
 
@@ -443,7 +472,7 @@ namespace RevoBIM.RevitViewer
                 case "measured": if (one != null) Measured(one, message); break;
                 case "place": if (one != null) Later(() => Move(one)); break;
                 case "remove": if (one != null) Remove(one); break;
-                case "again":
+                case "again": case "sheets":
                     if (one == null) break;
                     if (!File.Exists(one.File)) Later(() => Prompt.Ask(this, "This model is not there any more.", one.File, "Close"));
                     else if (Is(one.File, ".ifc")) Show(one.File, one.Way);

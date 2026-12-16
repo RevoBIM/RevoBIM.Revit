@@ -58,15 +58,25 @@ namespace RevoBIM.IfcConverter
                     try { File.Delete(half); }
                     catch (IOException) { }
                 }
+                // Pictures and sheets whose scene has gone.
+                foreach (string files in Directory.GetDirectories(Folder, "*.files"))
+                {
+                    string scene = Path.ChangeExtension(files, ".r3d");
+                    if (File.Exists(scene) || File.Exists(scene + ".new")) continue;
+                    try { Directory.Delete(files, true); }
+                    catch (IOException) { }
+                }
                 long sum = 0;
                 foreach (FileInfo file in new DirectoryInfo(Folder).GetFiles("*.r3d*").OrderByDescending(one => one.LastWriteTimeUtc))
                 {
-                    sum += file.Length;
+                    var beside = new DirectoryInfo(I2rScene.FilesOf(file.FullName));
+                    sum += file.Length + (beside.Exists ? beside.GetFiles().Sum(one => one.Length) : 0);
                     if (sum <= Room && file.LastWriteTimeUtc > DateTime.UtcNow.AddDays(-30)) continue;
                     try
                     {
                         file.Delete();
                         if (file.Extension == ".r3d") File.Delete(I2rScene.ListOf(file.FullName));
+                        if (beside.Exists) beside.Delete(true);
                     }
                     catch (IOException) { }
                 }

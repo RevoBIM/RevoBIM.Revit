@@ -24,7 +24,7 @@ namespace RevoBIM.Tools.IfcToRevit
         };
 
         /// <summary>For an RVT from anywhere. Never throws: a failure is in the outcome.</summary>
-        public static I2rOutcome Run(UIApplication uiapp, string source, string scene, I2rHooks hooks)
+        public static I2rOutcome Run(UIApplication uiapp, string source, string scene, I2rHooks hooks, bool sheets = false)
         {
             var app = uiapp.Application;
             string work = I2rJob.NewWork();
@@ -54,6 +54,13 @@ namespace RevoBIM.Tools.IfcToRevit
                     if (doc.IsFamilyDocument) throw new InvalidOperationException("This is a family, not a model.");
                     hooks.Stage("Reading the elements");
                     string text = Make(doc, source, scene, (done, all) => hooks.Progress(I2rStatus.Reviewing, done, 0, all), hooks.Log);
+                    if (sheets)
+                    {
+                        hooks.Stage("Reading the sheets");
+                        // The shapes are written, so trouble here only costs the sheets.
+                        try { text += ", " + I2rSheetReader.Make(doc, source, scene, (done, all) => hooks.Progress(I2rStatus.Sheets, done, 0, all), hooks.Log); }
+                        catch (Exception error) { hooks.Log("THE SHEETS COULD NOT BE READ: " + error); text += ", no sheets: " + error.Message; }
+                    }
                     return new I2rOutcome { Ok = true, Message = text };
                 }
             }
@@ -80,14 +87,20 @@ namespace RevoBIM.Tools.IfcToRevit
             var left = new HashSet<long>(Left.Select(one => new ElementId(one).Value));
             var types = new Dictionary<ElementId, string[]>();
             var levels = new Dictionary<ElementId, string>();
-            var materials = new Dictionary<ElementId, int>();
-            var plains = new Dictionary<ElementId, int>();
+            var materials = new Dictionary<ElementId, Skin>();
+            var plains = new Dictionary<ElementId, Skin>();
+            var finishes = new I2rFinishes(doc, note);
             var trouble = new Dictionary<string, int>();
             List<ElementId> ids;
             using (var all = new FilteredElementCollector(doc).WhereElementIsNotElementType())
                 ids = all.Where(e => e.Category != null && e.Category.CategoryType == CategoryType.Model && !e.ViewSpecific && !left.Contains(e.Category.Id.Value)).Select(e => e.Id).ToList();
-            using (var writer = new I2rSceneWriter(scene))
+            using (var writer = new I2rSceneWriter(scene) { Copy = finishes.Copy })
             {
+                Skin Look(Material material)
+                {
+                    I2rFinish finish = finishes.Of(material);
+                    return new Skin { Coat = Coat(material), Finish = finish == null ? 0 : writer.Finish(finish) };
+                }
                 try
                 {
                     // Two points asked for in shared coordinates, so there is no angle to take the wrong way round.
@@ -104,7 +117,7 @@ namespace RevoBIM.Tools.IfcToRevit
                     try
                     {
                         writer.Begin(Describe(doc, element, types, levels));
-                        using (GeometryElement geometry = element.get_Geometry(options)) Draw(doc, geometry, writer, materials, Plain(element.Category, plains));
+                        using (GeometryElement geometry = element.get_Geometry(options)) Draw(doc, geometry, writer, materials, Plain(element.Category, plains, Look), Look);
                     }
                     catch (Exception error)
                     {
@@ -116,6 +129,7 @@ namespace RevoBIM.Tools.IfcToRevit
                 }
                 progress(ids.Count, ids.Count);
                 writer.Finish(model, doc.Application.VersionNumber);
+                finishes.Report();
                 foreach (var pair in trouble.OrderByDescending(p => p.Value).Take(8)) note("3D review, " + pair.Value + " elements not whole: " + pair.Key);
                 string text = writer.Count + " elements in 3D, " + (ids.Count - writer.Count) + " with nothing to draw, " + writer.Faces + " triangles, " +
                               (new FileInfo(scene).Length >> 20) + " MB, " + clock.Elapsed.TotalSeconds.ToString("0", CultureInfo.InvariantCulture) + " s";
@@ -153,22 +167,25 @@ namespace RevoBIM.Tools.IfcToRevit
             return parameter == null || parameter.StorageType != StorageType.String ? "" : (parameter.AsString() ?? "").Trim();
         }
 
-        private static void Draw(Document doc, GeometryElement geometry, I2rSceneWriter writer, Dictionary<ElementId, int> materials, int plain)
+        /// <summary>A material as the viewer takes it.</summary>
+        private struct Skin { internal int Coat, Finish; }
+
+        private static void Draw(Document doc, GeometryElement geometry, I2rSceneWriter writer, Dictionary<ElementId, Skin> materials, Skin plain, Func<Material, Skin> look)
         {
             if (geometry == null) return;
             foreach (GeometryObject one in geometry)
             {
-                if (one is GeometryInstance instance) Draw(doc, instance.GetInstanceGeometry(), writer, materials, plain);
+                if (one is GeometryInstance instance) Draw(doc, instance.GetInstanceGeometry(), writer, materials, plain, look);
                 else if (one is Solid solid)
                 {
                     foreach (Face face in solid.Faces)
-                        using (Mesh mesh = face.Triangulate(0.4)) Draw(mesh, writer, Shade(doc, face.MaterialElementId, materials, plain));
+                        using (Mesh mesh = face.Triangulate(0.4)) Draw(mesh, writer, Shade(doc, face.MaterialElementId, materials, plain, look));
                 }
-                else if (one is Mesh mesh) Draw(mesh, writer, Shade(doc, mesh.MaterialElementId, materials, plain));
+                else if (one is Mesh mesh) Draw(mesh, writer, Shade(doc, mesh.MaterialElementId, materials, plain, look));
             }
         }
 
-        private static void Draw(Mesh mesh, I2rSceneWriter writer, int shade)
+        private static void Draw(Mesh mesh, I2rSceneWriter writer, Skin skin)
         {
             if (mesh == null || mesh.NumTriangles == 0) return;
             IList<XYZ> vertices = mesh.Vertices;
@@ -186,26 +203,26 @@ namespace RevoBIM.Tools.IfcToRevit
                 MeshTriangle triangle = mesh.get_Triangle(index);
                 for (int corner = 0; corner < 3; corner++) triangles[index * 3 + corner] = (int)triangle.get_Index(corner);
             }
-            writer.Shape(corners, triangles, shade);
+            writer.Shape(corners, triangles, skin.Coat, skin.Finish);
         }
 
-        private static int Shade(Document doc, ElementId id, Dictionary<ElementId, int> materials, int plain)
+        private static Skin Shade(Document doc, ElementId id, Dictionary<ElementId, Skin> materials, Skin plain, Func<Material, Skin> look)
         {
             if (id == null || id == ElementId.InvalidElementId) return plain;
-            if (!materials.TryGetValue(id, out int shade)) materials[id] = shade = Shade(doc.GetElement(id) as Material);
-            return shade;
+            if (!materials.TryGetValue(id, out Skin skin)) materials[id] = skin = look(doc.GetElement(id) as Material);
+            return skin;
         }
 
         /// <summary>The category's own colour, for what has no material.</summary>
-        private static int Plain(Category category, Dictionary<ElementId, int> plains)
+        private static Skin Plain(Category category, Dictionary<ElementId, Skin> plains, Func<Material, Skin> look)
         {
-            if (plains.TryGetValue(category.Id, out int shade)) return shade;
-            try { shade = Shade(category.Material); }
-            catch (Exception) { shade = Shade(null); }
-            return plains[category.Id] = shade;
+            if (plains.TryGetValue(category.Id, out Skin skin)) return skin;
+            try { skin = look(category.Material); }
+            catch (Exception) { skin = look(null); }
+            return plains[category.Id] = skin;
         }
 
-        private static int Shade(Material material)
+        private static int Coat(Material material)
         {
             Color colour = material?.Color;
             return colour == null || !colour.IsValid ? I2rSceneWriter.Coat(0xB0, 0xB0, 0xB0, material == null ? 0 : material.Transparency) : I2rSceneWriter.Coat(colour.Red, colour.Green, colour.Blue, material.Transparency);

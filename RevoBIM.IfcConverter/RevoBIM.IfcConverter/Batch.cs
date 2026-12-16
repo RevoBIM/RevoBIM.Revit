@@ -74,6 +74,8 @@ namespace RevoBIM.IfcConverter
         internal string Source = "", Target = "", Text = "", Report = "";
         /// <summary>Where Revit puts what the 3D review shows of the model.</summary>
         internal string Scene = "";
+        /// <summary>Make PDFs of its sheets too, for the Revit Viewer.</summary>
+        internal bool Sheets;
         internal bool OnlyRead { get { return Target.Length == 0; } }
         internal RowState State = RowState.Waiting;
         internal TimeSpan Took;
@@ -209,7 +211,7 @@ namespace RevoBIM.IfcConverter
                         foreach (BatchRow row in waiting.Where(row => !all.Contains(row)))
                         {
                             all.Add(row);
-                            live.Items.Add(new I2rItem { Source = row.Source, Target = row.Target, Scene = row.Scene });
+                            live.Items.Add(new I2rItem { Source = row.Source, Target = row.Target, Scene = row.Scene, Sheets = row.Sheets });
                         }
                         live.Queue = waiting.Where(row => row != begun).Select(row => all.IndexOf(row)).ToList();
                         live.Write();
@@ -311,6 +313,7 @@ namespace RevoBIM.IfcConverter
                 case I2rStatus.Sorting: return "Putting the categories right";
                 case I2rStatus.Saving: return "Saving the Revit model";
                 case I2rStatus.Reviewing: return status.Stage == "Reading the elements" && status.Total > 0 ? "Reading the shapes, " + status.Seen.ToString("N0") + " of " + status.Total.ToString("N0") : "Saved. Preparing the 3D review";
+                case I2rStatus.Sheets: return "Reading the sheets, " + Math.Min(status.Seen + 1, status.Total).ToString("N0") + " of " + status.Total.ToString("N0");
                 default: return status.Stage;
             }
         }
@@ -328,7 +331,7 @@ namespace RevoBIM.IfcConverter
                 {
                     Folder = Path.Combine(I2rJob.Root(), DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N").Substring(0, 6)),
                     Show = show, Options = Options,
-                    Items = given.Select(row => new I2rItem { Source = row.Source, Target = row.Target, Scene = row.Scene }).ToList(),
+                    Items = given.Select(row => new I2rItem { Source = row.Source, Target = row.Target, Scene = row.Scene, Sheets = row.Sheets }).ToList(),
                     Queue = Enumerable.Range(0, given.Count).ToList(),
                 };
                 job.Write();
@@ -406,8 +409,8 @@ namespace RevoBIM.IfcConverter
                             if (row.OnlyRead)
                             {
                                 // Opening says nothing of how far it is, so the bar creeps up to its half; the elements are counted.
-                                double opening = 0.5 * time / (time + 40);
-                                row.Progress = Math.Max(row.Progress, status.Phase == I2rStatus.Reviewing && status.Total > 0 ? 0.5 + 0.49 * status.Seen / status.Total : opening);
+                                double opening = (row.Sheets ? 0.3 : 0.5) * time / (time + 40), part = status.Total > 0 ? (double)status.Seen / status.Total : 0;
+                                row.Progress = Math.Max(row.Progress, status.Phase == I2rStatus.Sheets ? 0.5 + 0.49 * part : status.Phase == I2rStatus.Reviewing && status.Total > 0 ? (row.Sheets ? 0.3 + 0.2 * part : 0.5 + 0.49 * part) : opening);
                             }
                             else
                             {
