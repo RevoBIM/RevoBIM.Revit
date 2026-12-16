@@ -113,7 +113,7 @@ namespace RevoBIM.Tools.IfcToRevit
             return all;
         }
 
-        /// <summary>The categories worth offering: ones an imported shape can be in. Name as Revit shows it in English, and its built-in name.</summary>
+        /// <summary>The categories names and properties are read for, and offered first of all. Name as Revit shows it in English, and its built-in name.</summary>
         public static readonly List<KeyValuePair<string, string>> Categories = (
             "Air Terminals=OST_DuctTerminal;Cable Tray Fittings=OST_CableTrayFitting;Cable Trays=OST_CableTray;Casework=OST_Casework;Ceilings=OST_Ceilings;" +
             "Columns=OST_Columns;Communication Devices=OST_CommunicationDevices;Conduit Fittings=OST_ConduitFitting;Conduits=OST_Conduit;" +
@@ -128,13 +128,61 @@ namespace RevoBIM.Tools.IfcToRevit
             "Structural Columns=OST_StructuralColumns;Structural Connections=OST_StructConnections;Structural Foundations=OST_StructuralFoundation;" +
             "Structural Framing=OST_StructuralFraming;Structural Rebar=OST_Rebar;Structural Stiffeners=OST_StructuralStiffener;" +
             "Telephone Devices=OST_TelephoneDevices;Topography=OST_Topography;Walls=OST_Walls;Windows=OST_Windows")
-            .Split(';').Select(pair => new KeyValuePair<string, string>(pair.Split('=')[0], pair.Split('=')[1])).ToList();
+            .Split(';').Select(Pair).ToList();
+
+        private static KeyValuePair<string, string> Pair(string pair) { return new KeyValuePair<string, string>(pair.Split('=')[0].Trim(), pair.Split('=')[1].Trim()); }
+
+        /// <summary>The rest of Revit's model categories: only ever chosen by the user, never worked out from a name.</summary>
+        public static readonly List<KeyValuePair<string, string>> Rarer = (
+            "Abutments=OST_BridgeAbutments;Audio Visual Devices=OST_AudioVisualDevices;Bearings=OST_BridgeBearings;Bridge Cables=OST_BridgeCables;Bridge Decks=OST_BridgeDecks;" +
+            "Bridge Framing=OST_BridgeFraming;Curtain Systems=OST_CurtaSystem;Duct Insulations=OST_DuctInsulations;Duct Linings=OST_DuctLinings;Entourage=OST_Entourage;" +
+            "Expansion Joints=OST_ExpansionJoints;Fire Protection=OST_FireProtection;Food Service Equipment=OST_FoodServiceEquipment;Hardscape=OST_Hardscape;Mass=OST_Mass;" +
+            "Mechanical Control Devices=OST_MechanicalControlDevices;Medical Equipment=OST_MedicalEquipment;MEP Ancillary Framing=OST_MEPAncillaryFraming;" +
+            "MEP Fabrication Containment=OST_FabricationContainment;MEP Fabrication Ductwork=OST_FabricationDuctwork;MEP Fabrication Ductwork Stiffeners=OST_FabricationDuctworkStiffeners;" +
+            "MEP Fabrication Hangers=OST_FabricationHangers;MEP Fabrication Pipework=OST_FabricationPipework;Piers=OST_BridgePiers;Pipe Insulations=OST_PipeInsulations;" +
+            "Plumbing Equipment=OST_PlumbingEquipment;Signage=OST_Signage;Structural Area Reinforcement=OST_AreaRein;Structural Beam Systems=OST_StructuralFramingSystem;" +
+            "Structural Fabric Areas=OST_FabricAreas;Structural Fabric Reinforcement=OST_FabricReinforcement;Structural Path Reinforcement=OST_PathRein;" +
+            "Structural Rebar Couplers=OST_Coupler;Structural Tendons=OST_StructuralTendons;Structural Trusses=OST_StructuralTruss;Temporary Structures=OST_TemporaryStructure;" +
+            "Toposolid=OST_Toposolid;Vertical Circulation=OST_VerticalCirculation;Vibration Management=OST_VibrationManagement").Split(';').Select(Pair).ToList();
+
+        // What people call them, for Revit's own name is not always the one looked for.
+        private static readonly string[] OtherNames =
+        {
+            "Beams=OST_StructuralFraming", "Structural Beams=OST_StructuralFraming", "Bracing=OST_StructuralFraming", "Slabs=OST_Floors", "Piles=OST_StructuralFoundation",
+            "Handrails=OST_StairsRailing", "Plates and Bolts=OST_StructConnections", "Reinforcement=OST_Rebar",
+        };
+
+        // Swapped whole, as names are asked for while a file is read in the background.
+        private static Dictionary<string, string> labels = Named(Categories.Concat(Rarer));
+
+        private static Dictionary<string, string> Named(IEnumerable<KeyValuePair<string, string>> all)
+        {
+            return all.GroupBy(c => c.Value, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Key, StringComparer.OrdinalIgnoreCase);
+        }
 
         /// <summary>"Pipe Fittings" for OST_PipeFitting; anything not in the list as it is.</summary>
-        public static string Label(string category)
+        public static string Label(string category) { return labels.TryGetValue(category, out string name) ? name : category; }
+
+        /// <summary>Where each Revit notes the categories it lets an imported shape be in, "name=OST_..." on a line.</summary>
+        public static string AcceptedFile(string folder, string year) { return Path.Combine(folder, "ifc_revit_categories_" + year + ".txt"); }
+
+        /// <summary>Every category to choose from, by name, with the other names among them. Once a Revit has noted what it takes, what none of them takes is gone and what was missing is there.</summary>
+        public static List<KeyValuePair<string, string>> Offered(string folder = null)
         {
-            var found = Categories.FirstOrDefault(c => string.Equals(c.Value, category, StringComparison.OrdinalIgnoreCase));
-            return found.Key ?? category;
+            var accepted = new List<KeyValuePair<string, string>>();
+            try
+            {
+                foreach (string file in Directory.GetFiles(folder ?? Path.GetDirectoryName(UserFile()), "ifc_revit_categories_*.txt"))
+                    accepted.AddRange(File.ReadAllLines(file).Where(line => line.IndexOf('=') > 0).Select(Pair));
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            var taken = new HashSet<string>(accepted.Select(c => c.Value), StringComparer.OrdinalIgnoreCase);
+            List<KeyValuePair<string, string>> all = Categories.Concat(Rarer.Where(c => taken.Count == 0 || taken.Contains(c.Value))).Concat(accepted).ToList();
+            labels = Named(Categories.Concat(Rarer).Concat(accepted));
+            return Named(all).Select(c => new KeyValuePair<string, string>(c.Value, c.Key))
+                .Concat(OtherNames.Select(Pair).Select(c => new KeyValuePair<string, string>(c.Key + " (" + Label(c.Value) + ")", c.Value)))
+                .OrderBy(c => c.Key, StringComparer.OrdinalIgnoreCase).ToList();
         }
 
         // ============================================================ the user's file

@@ -26,6 +26,11 @@ input[type=range] { accent-color:var(--blue); }
 .row.lost { border-left-color:var(--red); background:var(--redsoft); }
 .row.lost .name { color:var(--red); }
 .row.on { background:var(--select); }
+/* The group of the element clicked in 3D. */
+.row.here { outline:2px solid var(--orange); outline-offset:-2px; position:relative; }
+.row.here .name { color:var(--orange); }
+.row.here .more select { border-color:var(--orange); }
+#infoGroup { overflow:hidden; text-overflow:ellipsis; flex:none; }
 .row .chip { width:16px; height:16px; border-radius:3px; border:1px solid rgba(0,0,0,.35); }
 .row .name { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .row .count { color:var(--muted); font-variant-numeric:tabular-nums; }

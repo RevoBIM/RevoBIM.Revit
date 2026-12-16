@@ -50,7 +50,7 @@ namespace RevoBIM.Tools.IfcToRevit
     public sealed class I2rConvert
     {
         public const string ToolName = "IFC to Revit (test)";
-        public const string Version = "0.6.0";
+        public const string Version = "0.7.0";
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -410,6 +410,7 @@ namespace RevoBIM.Tools.IfcToRevit
             Note("your rules: " + rules.MineCount + " from " + I2rRules.UserFile());
             foreach (string problem in rules.Problems) Note("YOUR RULE NOT READ: " + problem);
 
+            NoteAccepted(doc);
             ElementId generic = new ElementId(BuiltInCategory.OST_GenericModel);
             var targets = new Dictionary<string, Category>(StringComparer.OrdinalIgnoreCase);
             foreach (Entry entry in entries)
@@ -442,6 +443,24 @@ namespace RevoBIM.Tools.IfcToRevit
             result.Elements = entries.Count;
             result.Unresolved = entries.Count(e => e.Decision.Unresolved);
             Note("to move: " + entries.Count(e => e.Target != null) + ", no rule for: " + result.Unresolved);
+        }
+
+        /// <summary>The app offers what is on this list, so it is always what Revit really takes.</summary>
+        private void NoteAccepted(Document doc)
+        {
+            try
+            {
+                var names = new List<string>();
+                foreach (Category one in doc.Settings.Categories)
+                {
+                    string own = ((BuiltInCategory)one.Id.Value).ToString();
+                    if (one.CategoryType == CategoryType.Model && own.StartsWith("OST_", StringComparison.Ordinal) && DirectShape.IsValidCategoryId(one.Id, doc)) names.Add(one.Name + "=" + own);
+                }
+                names.Sort(StringComparer.OrdinalIgnoreCase);
+                Note("categories this Revit lets an imported shape be in: " + names.Count + ": " + string.Join("; ", names));
+                if (names.Count > 0) System.IO.File.WriteAllLines(I2rMap.AcceptedFile(System.IO.Path.GetDirectoryName(I2rMap.UserFile()), doc.Application.VersionNumber), names);
+            }
+            catch (Exception error) { Note("the categories could not be noted: " + error.Message); }
         }
 
         private readonly List<Entry> strays = new List<Entry>();
@@ -477,6 +496,12 @@ namespace RevoBIM.Tools.IfcToRevit
         {
             { "OST_StructConnections", "OST_StructuralFraming" }, { "OST_StructuralStiffener", "OST_StructuralFraming" }, { "OST_CurtainWallPanels", "OST_Walls" },
             { "OST_CurtainWallMullions", "OST_StructuralFraming" }, { "OST_StairsRailing", "OST_Stairs" },
+            { "OST_StructuralTruss", "OST_StructuralFraming" }, { "OST_StructuralFramingSystem", "OST_StructuralFraming" }, { "OST_BridgeFraming", "OST_StructuralFraming" },
+            { "OST_MEPAncillaryFraming", "OST_StructuralFraming" }, { "OST_StructuralTendons", "OST_Rebar" }, { "OST_Coupler", "OST_Rebar" }, { "OST_AreaRein", "OST_Rebar" },
+            { "OST_PathRein", "OST_Rebar" }, { "OST_FabricAreas", "OST_Rebar" }, { "OST_FabricReinforcement", "OST_Rebar" }, { "OST_CurtaSystem", "OST_CurtainWallPanels" },
+            { "OST_BridgeDecks", "OST_Floors" }, { "OST_Toposolid", "OST_Topography" }, { "OST_DuctInsulations", "OST_DuctCurves" }, { "OST_DuctLinings", "OST_DuctCurves" },
+            { "OST_PipeInsulations", "OST_PipeCurves" }, { "OST_FabricationDuctwork", "OST_DuctCurves" }, { "OST_FabricationPipework", "OST_PipeCurves" },
+            { "OST_FabricationContainment", "OST_CableTray" }, { "OST_PlumbingEquipment", "OST_MechanicalEquipment" },
         };
 
         /// <summary>Takes out what only repeats other elements. A heading goes only when Revit has a shape for every part under it.</summary>

@@ -184,7 +184,7 @@ namespace RevoBIM.IfcConverter
             }
             matches = new Matches(rules);
             other.Read(matches.Others.Select(rule => rule.ToString()));
-            picks.AddRange(I2rMap.Categories.Select(category => new Pick { Name = category.Key, Value = category.Value }));
+            picks.AddRange(I2rMap.Offered().Select(category => new Pick { Name = category.Key, Value = category.Value }));
             before = Now();
 
             foreach (string file in this.files) FileBox.Items.Add(Path.GetFileName(file));
@@ -514,9 +514,11 @@ namespace RevoBIM.IfcConverter
         private Pick PickFor(string target)
         {
             if (target.Length == 0) return picks[0];
-            Pick pick = picks.Skip(1).FirstOrDefault(one => one.Value.Equals(target, StringComparison.OrdinalIgnoreCase) || one.Name.Equals(target, StringComparison.OrdinalIgnoreCase));
+            // By name: a category can be listed under what people call it too.
+            string name = I2rMap.Label(target);
+            Pick pick = picks.Skip(1).FirstOrDefault(one => one.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
             if (pick == null) 
-picks.Add(pick = new Pick { Name = target, Value = target }); // one typed into the file
+picks.Add(pick = new Pick { Name = name, Value = target }); // one typed into the file
             return pick;
         }
 
@@ -626,6 +628,17 @@ picks.Add(pick = new Pick { Name = target, Value = target }); // one typed into 
             together = restOnly = false;
             After();
         }
+
+        /// <summary>The group of an element clicked in 3D, in this window's list too.</summary>
+        internal void Point(int id)
+        {
+            GroupRow row = Shown.FirstOrDefault(one => Numbers(one).Contains(id));
+            if (row == null) return;
+            GroupList.SelectedItem = row;
+            GroupList.ScrollIntoView(row);
+        }
+
+        internal string Pointed { get { return (GroupList.SelectedItem as GroupRow)?.Title ?? ""; } }
 
         internal List<string[]> FactsOf(int id, out string name)
         {

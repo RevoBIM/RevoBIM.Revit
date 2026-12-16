@@ -131,14 +131,17 @@ namespace RevoBIM.IfcConverter
             return line;
         }
 
+        private static List<KeyValuePair<string, string>> offered;
+
         /// <summary>The categories, with the one now chosen picked: by its name or its built-in name. One that is not listed is kept, as it is.</summary>
         private static void Fill(ComboBox combo, string target)
         {
-            foreach (var category in I2rMap.Categories)
+            if (offered == null) offered = I2rMap.Offered();
+            foreach (var category in offered)
             {
                 var item = new ComboBoxItem { Content = category.Key, Tag = category.Value };
                 combo.Items.Add(item);
-                if (Same(category.Key, target) || Same(category.Value, target)) combo.SelectedItem = item;
+                if (Same(category.Key, I2rMap.Label(target))) combo.SelectedItem = item;
             }
             if (target.Length == 0 || combo.SelectedItem != null) return;
             var own = new ComboBoxItem { Content = target, Tag = target };

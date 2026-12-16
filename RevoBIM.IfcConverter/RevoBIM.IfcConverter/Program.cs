@@ -135,7 +135,7 @@ namespace RevoBIM.IfcConverter
             four.Stop();
             for (int wait = 0; wait < 200 && four.Running; wait++) Thread.Sleep(50);
             Check("Stop stops everything left: " + States(four), !four.Running && States(four) == "Stopped,Stopped");
-            Check("no stand-in left running", Process.GetProcessesByName("RevoBIM.IfcConverter").Length == 1);
+            Check("no stand-in left running", Process.GetProcessesByName("RevoBIM.IfcConverter").Count(one => one.MainModule.FileName == Process.GetCurrentProcess().MainModule.FileName) == 1); // the installed one may be open
 
             Queue(Check, Make);
             Order(Check);
@@ -226,6 +226,12 @@ namespace RevoBIM.IfcConverter
                 var window = new CategoriesWindow(rules, found);
                 check("the user's file comes back as it was: " + string.Join("; ", window.Rules()),
                       string.Join("; ", window.Rules()) == "name: fire damper | OST_DuctAccessory; system: chilled water | OST_PipeCurves; class: IfcOdd, IfcSlab | OST_Ceilings");
+                check("a category can be found by what people call it, and one not listed is kept", I2rMap.Offered(folder).Any(c => c.Key == "Structural Beams (Structural Framing)") && I2rMap.Label("OST_StructuralFraming") == "Structural Framing" &&
+                      I2rMap.Offered(folder).Any(c => c.Key == "Structural Trusses") && I2rMap.Offered(folder).Select(c => c.Key).Distinct().Count() == I2rMap.Offered(folder).Count);
+                File.WriteAllLines(I2rMap.AcceptedFile(folder, "2024"), new[] { "Walls=OST_Walls", "Signage=OST_Signage", "Odd Things=OST_OddThings" });
+                List<string> offered = I2rMap.Offered(folder).Select(c => c.Key).ToList();
+                check("what a Revit says it takes is what is offered", offered.Contains("Odd Things") && offered.Contains("Signage") && !offered.Contains("Structural Trusses") && offered.Count(name => name == "Walls") == 1 && I2rMap.Label("OST_OddThings") == "Odd Things");
+                I2rMap.Offered(Path.Combine(folder, "none"));
                 window.Choose("IfcSlab", "");
                 window.Choose("IfcBeam", "OST_Columns");
                 I2rMap.Save(rules, window.Rules());
@@ -388,7 +394,7 @@ namespace RevoBIM.IfcConverter
                     {
                         log.AppendLine(Path.GetFileName(script) + ": " + await viewer.Try(File.ReadAllText(script)));
                         await System.Threading.Tasks.Task.Delay(900);
-                        log.AppendLine("  " + await viewer.Try("JSON.stringify(viewer.state)") + " | " + inspect.Summary + " | rules " + inspect.Rules().Count);
+                        log.AppendLine("  " + await viewer.Try("JSON.stringify(viewer.state)") + " | " + inspect.Summary + " | rules " + inspect.Rules().Count + " | in the window: " + inspect.Pointed);
                         await viewer.Picture(Path.ChangeExtension(png, ++number + ".png"));
                     }
                 }

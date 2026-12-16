@@ -71,7 +71,7 @@ function clear() {
   solids.clear(); ghosts.clear();
   if (states) states.dispose();
   ids = new Uint32Array(0); states = dots = boxes = whole = null; byId = new Map();
-  hidden.clear(); picked = -1; measures.length = 0; first = null;
+  hidden.clear(); picked = -1; here = null; measures.length = 0; first = null;
   $('info').hidden = true;
   redraw();
 }
@@ -202,6 +202,7 @@ function colour() {
 // ============================================================ the list
 
 let picks = [], lostOnly = false, last = null;
+let here = null; // the key of the group of the element clicked in 3D
 
 function take(message) {
   const before = $('way').dataset.key;
@@ -228,7 +229,7 @@ function update(message) {
   colour();
 }
 const options = value => [new Option('Choose a category', '', false, !value), ...picks.map(pick => new Option(pick[0], pick[1], false, pick[1] === value))];
-const visible = () => { const words = $('find').value.trim().toLowerCase(); return rows.filter(row => (!lostOnly || row.lost) && (!words || (row.title + ' ' + row.now + ' ' + row.choiceName).toLowerCase().includes(words))); };
+const visible = () => { const words = $('find').value.trim().toLowerCase(); return rows.filter(row => row.key === here || (!lostOnly || row.lost) && (!words || (row.title + ' ' + row.now + ' ' + row.choiceName).toLowerCase().includes(words))); };
 
 function fill() {
   const lost = rows.reduce((sum, row) => sum + (row.lost || 0), 0);
@@ -255,7 +256,7 @@ function line(row) {
   if (row.key) {
     select.append(new Option(row.choice ? row.choiceName : without, row.choice || ''));
     // A hundred categories in every line would make a long list slow, so a line gets them when it is asked.
-    const open = () => { if (select.options.length > 1) return; const now = row.choice || ''; select.replaceChildren(new Option(without, ''), ...picks.map(pick => new Option(pick[0], pick[1]))); if (now && !picks.some(pick => pick[1] === now)) select.add(new Option(row.choiceName, now), 1); select.value = now; };
+    const open = () => { if (select.options.length > 1) return; const now = row.choice || ''; select.replaceChildren(new Option(without, ''), ...picks.map(pick => new Option(pick[0], pick[1]))); if (now && !picks.some(pick => pick[1] === now)) select.add(new Option(row.choiceName, now), 1); select.selectedIndex = Math.max(0, [...select.options].findIndex(one => one.value === now && (!now || one.text === row.choiceName))); };
     select.addEventListener('pointerdown', open); select.addEventListener('focus', open);
     select.addEventListener('change', () => tell({ type: 'choose', keys: [row.key], value: select.value, rest: lostOnly }));
     more.append(select);
@@ -283,14 +284,17 @@ function line(row) {
 function mark() {
   for (const div of $('list').children) {
     const on = chosen.has(div.dataset.key);
-    div.classList.toggle('on', on); div.setAttribute('aria-selected', on);
+    div.classList.toggle('on', on); div.classList.toggle('here', div.dataset.key === here); div.setAttribute('aria-selected', on);
     if (div.firstChild.type === 'checkbox') div.firstChild.checked = on;
   }
-  const keys = rows.filter(row => row.key && chosen.has(row.key));
-  $('manyText').textContent = chosen.size ? chosen.size + (chosen.size === 1 ? ' group' : ' groups') + ' isolated. Give ' + (chosen.size === 1 ? 'it' : 'them all') + ' a Revit category' + (lostOnly ? ' (the not matched elements only):' : ':') : 'Click a group to isolate it. Ctrl or Shift click for several.';
+  const keys = aimed(), clicked = !chosen.size && rows.find(row => row.key === here);
+  $('manyText').textContent = chosen.size ? chosen.size + (chosen.size === 1 ? ' group' : ' groups') + ' isolated. Give ' + (chosen.size === 1 ? 'it' : 'them all') + ' a Revit category' + (lostOnly ? ' (the not matched elements only):' : ':') :
+    clicked ? (clicked.key ? 'You clicked an element of ' + clicked.title + '. Give the group a Revit category:' : 'The element you clicked has nothing given here. Try another Group by.') : 'Click a group to isolate it. Ctrl or Shift click for several.';
   $('manyGo').disabled = !keys.length || !$('manyPick').value;
   $('none').disabled = !chosen.size;
 }
+/** The groups a category chosen at the foot of the list is for: the isolated ones or, with none, the one clicked in 3D. */
+const aimed = () => rows.filter(row => row.key && (chosen.size ? chosen.has(row.key) : row.key === here));
 function isolate(look) { mark(); colour(); if (look && chosen.size) fit(); }
 
 $('way').onchange = () => tell({ type: 'way', index: +$('way').value });
@@ -299,7 +303,7 @@ $('lost').onclick = () => { lostOnly = !lostOnly; chosen.clear(); if (lostOnly) 
 $('all').onclick = () => { chosen = new Set(visible().map(row => row.key)); isolate(true); };
 $('none').onclick = () => { chosen.clear(); isolate(false); };
 $('manyPick').onchange = mark;
-$('manyGo').onclick = () => tell({ type: 'choose', keys: rows.filter(row => row.key && chosen.has(row.key)).map(row => row.key), value: $('manyPick').value, rest: lostOnly });
+$('manyGo').onclick = () => tell({ type: 'choose', keys: aimed().map(row => row.key), value: $('manyPick').value, rest: lostOnly });
 
 // ============================================================ looking
 
@@ -495,9 +499,16 @@ $('show').onclick = () => { hidden.clear(); colour(); };
 
 function pick(index) {
   picked = index;
-  colour();
-  if (index < 0) { $('info').hidden = true; return; }
   const row = owner.get(index);
+  here = row ? row.key : null;
+  colour();
+  // One the search had left out is brought into the list, and goes again with the next click.
+  const inList = new Set([...$('list').children].map(div => div.dataset.key)), wants = new Set(visible().map(one => one.key));
+  if (inList.size !== wants.size || [...wants].some(key => !inList.has(key))) fill(); else mark();
+  const line = row && [...$('list').children].find(div => div.dataset.key === here);
+  if (line) line.scrollIntoView({ block: 'center' });
+  if (index < 0) { $('info').hidden = true; return; }
+  $('infoGroup').textContent = row ? 'Isolate its group: ' + row.title : '';
   $('infoName').textContent = '#' + ids[index];
   $('infoFacts').replaceChildren();
   $('infoGroup').hidden = !row;

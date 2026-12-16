@@ -152,6 +152,7 @@ namespace RevoBIM.IfcConverter
                     int id = Convert.ToInt32(message["id"]);
                     List<string[]> facts = inspect.FactsOf(id, out string name);
                     Send(new { type = "facts", id, name, facts });
+                    inspect.Point(id);
                     break;
             }
         }
