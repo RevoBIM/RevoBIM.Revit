@@ -14,7 +14,7 @@ namespace RevoBIM.IfcConverter
 {
     /// <summary>
     /// No arguments: the window. --selftest [report]: the app's own checks, with this exe standing in for Revit; exit code 0 = passed.
-    /// --snapshot png [light|dark] [categories|words|prompt]: a picture of a window with sample rows. --fakerevit is the stand-in, started by the selftest only.
+    /// --snapshot png [light|dark] [categories|words|prompt|finished]: a picture of a window with sample rows. --fakerevit is the stand-in, started by the selftest only.
     /// </summary>
     internal static class Program
     {
@@ -109,6 +109,7 @@ namespace RevoBIM.IfcConverter
             Check("elements are counted as they convert", counted);
             Check("time left for the file, and more for the batch", timed);
             Check("the bars never go back, and end full", !backwards && bar == 1 && whole == 1);
+            Check("one folder is offered for the models that were saved", MainWindow.Folders(one.Rows).SequenceEqual(new[] { @"C:\out\new" }));
             Check("a converted file has nothing to go", one.Rows[0].Made == 200 && one.Rows[0].Elements == 200);
             Check("Revit is started at high priority", File.ReadAllText(Batch.LogPath()).Contains("priority High"));
             Check("a bad file and a crash cost only themselves: " + States(one), States(one) == "Done,Failed,Failed,Done");
@@ -211,6 +212,7 @@ namespace RevoBIM.IfcConverter
             }
             if (how.Contains("prompt"))
                 window = Prompt.Make("Memory is short.", "The largest file needs about 6.1 GB and this computer has 3.2 GB free. Revit can crash when memory runs out.", "Convert anyway", "Cancel", () => { });
+            if (how.Contains("finished")) window = MainWindow.FolderPrompt(main.Sampled, () => { });
             window.WindowStartupLocation = WindowStartupLocation.Manual;
             window.Left = -5000;
             window.Top = 0;
@@ -231,6 +233,8 @@ namespace RevoBIM.IfcConverter
 
     public partial class MainWindow
     {
+        internal Batch Sampled { get { return batch; } }
+
         internal void Sample()
         {
             var none = new Dictionary<string, int>();

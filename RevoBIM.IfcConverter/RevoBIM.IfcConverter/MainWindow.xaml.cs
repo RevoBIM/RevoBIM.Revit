@@ -221,9 +221,54 @@ namespace RevoBIM.IfcConverter
                 string.Join("\n", existing.Take(10)) + (existing.Count > 10 ? "\nand " + (existing.Count - 10) + " more" : ""), "Replace", "Cancel")) return;
             foreach (RowView view in chosen) view.Row.Reset();
             batch = new Batch(chosen.Select(view => view.Row).ToList(), revit.Exe, "/nosplash", ShowBox.IsChecked == true, FullBox.IsChecked == true);
-            batch.Changed = () => Dispatcher.BeginInvoke(new Action(Update));
+            Batch mine = batch;
+            bool offered = false;
+            batch.Changed = () => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                Update();
+                if (mine.Running || offered) return;
+                offered = true;
+                OfferFolder(mine);
+            }));
             batch.Start();
             Update();
+        }
+
+        /// <summary>The folders that models were saved to, each once.</summary>
+        internal static List<string> Folders(IEnumerable<BatchRow> rows)
+        {
+            return rows.Where(row => row.State == RowState.Done && row.Target.Length > 0).Select(row => Path.GetDirectoryName(row.Target)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        internal static Window FolderPrompt(Batch batch, Action accepted)
+        {
+            List<string> folders = Folders(batch.Rows);
+            List<BatchRow> failed = batch.Rows.Where(row => row.State == RowState.Failed).ToList();
+            string text = (folders.Count == 1 ? "Saved to " : "Saved to these folders:\n") + string.Join("\n", folders.Take(8)) + (folders.Count > 8 ? "\nand " + (folders.Count - 8) + " more" : "");
+            if (failed.Count > 0) text += "\n\nNot converted:\n" + string.Join("\n", failed.Take(8).Select(row => Path.GetFileName(row.Source))) + (failed.Count > 8 ? "\nand " + (failed.Count - 8) + " more" : "");
+            return Prompt.Make(batch.Headline, text, folders.Count == 1 ? "Open folder" : "Open folders", "Close", accepted);
+        }
+
+        private void OfferFolder(Batch done)
+        {
+            // Nothing saved, or the window was closed to stop it.
+            List<BatchRow> saved = done.Rows.Where(row => row.State == RowState.Done).ToList();
+            if (saved.Count == 0 || !IsVisible) return;
+            bool open = false;
+            Window window = FolderPrompt(done, () => open = true);
+            // Out of sight, the answer waits in the middle of the screen rather than in a minimised window.
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            window.Owner = this;
+            window.ShowDialog();
+            if (!open) return;
+            List<string> folders = Folders(saved);
+            if (folders.Count == 1 && File.Exists(saved[0].Target))
+            {
+                // With the first model picked out.
+                try { Process.Start("explorer.exe", "/select,\"" + saved[0].Target + "\""); }
+                catch (Exception) { Open(folders[0]); }
+            }
+            else foreach (string one in folders.Take(8)) Open(one);
         }
 
         internal void Update()
