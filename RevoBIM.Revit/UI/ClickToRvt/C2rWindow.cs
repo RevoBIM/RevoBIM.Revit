@@ -38,7 +38,7 @@ namespace RevoBIM.UI.ClickToRvt
     public static class C2rUi
     {
         /// <summary>Tool version (pyRevit 2.1.0; 2.1.1 is the C# port).</summary>
-        public const string Version = "2.2.0";
+        public const string Version = "2.2.1";
         private const string LayoutPrefix = "RevoBIM.UI.ClickToRvt.Layouts.";
 
         public static string SettingsPath => System.IO.Path.Combine(RevoBuild.DataDir(), "click_to_rvt.txt");

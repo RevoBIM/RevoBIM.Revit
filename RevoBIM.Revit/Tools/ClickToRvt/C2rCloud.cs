@@ -230,6 +230,18 @@ namespace RevoBIM.Tools.ClickToRvt
             {
                 log("selection: the view limits could not be read (" + ex.Message + ") - the whole depth of the cloud is used");
             }
+            try
+            {
+                // points hidden by Cloud Manager or Cloud Cleaner are not part of what was boxed
+                List<RevoBIM.Tools.CloudView.CutPlane> cuts = RevoBIM.Tools.CloudView.CvCut.Active(doc);
+                foreach (RevoBIM.Tools.CloudView.CutPlane c in cuts)
+                    extra.Add(new NPlane(new Vec(c.Normal.X, c.Normal.Y, c.Normal.Z), new Vec(c.Origin.X * MM, c.Origin.Y * MM, c.Origin.Z * MM)));
+                if (cuts.Count > 0) log("selection: kept to the zone showing, " + cuts.Count + " cut planes");
+            }
+            catch (Exception ex)
+            {
+                log("selection: the cloud cuts could not be read (" + ex.Message + ")");
+            }
             return extra;
         }
 

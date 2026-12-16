@@ -29,6 +29,8 @@ namespace RevoBIM
             UI.FamilyViewer.FvDock.Register(app);
             // Family Catalogue's docked panel, for the same reason: hidden until its large window's "Docked app" button.
             UI.FamilyCatalogue.FcDockPane.Register(app);
+            // Cloud Manager's docked pane, for the same reason; it also puts the last zone back when a project opens.
+            UI.CloudManager.CmgDock.Register(app);
             // Table Gen's sync on open: tables set to Auto Sync are drawn again when a project opens and their Excel range has changed.
             try
             {
@@ -1073,19 +1075,27 @@ namespace RevoBIM
                 Image = Icon("FamilyThumbnailSettings", 16),
             });
 
-            // --- Point Cloud (pyRevit: Point Cloud.panel): one "Point Cloud Tools" dropdown holding Click to RVT Element, the
+            // --- Point Cloud (pyRevit: Point Cloud.panel): one "Point Cloud Tools" dropdown holding Cloud Manager, Click to RVT Element, the
             // nine Cloud View tools in pyRevit's (alphabetical) order, then Show/Hide Clouds, a separator between the groups
             // (a dropdown cannot sit inside another dropdown).
             RibbonPanel pointCloud = app.CreateRibbonPanel(TabName, "Point Cloud");
             var pointCloudTools = new PulldownButtonData("RevoBIM_PointCloudTools", "Point Cloud\nTools")
             {
-                ToolTip = "Point cloud tools: Click to RVT Element, Clip Cloud, Cloud Cleaner, Cloud Deviation, Cloud Slice, Cloud View " +
+                ToolTip = "Point cloud tools: Cloud Manager, Click to RVT Element, Clip Cloud, Cloud Cleaner, Cloud Deviation, Cloud Slice, Cloud View " +
                           "Settings, Colour Cycle, Point Cloud 3D Selection, Review View, Scan Navigator and Show/Hide Clouds. " +
                           "No tool ever changes a view template.",
                 LargeImage = Icon("PointCloudToolsFolder", 32),
                 Image = Icon("PointCloudToolsFolder", 16),
             };
             var pointCloudButton = pointCloud.AddItem(pointCloudTools) as PulldownButton;
+            pointCloudButton?.AddPushButton(new PushButtonData("RevoBIM_CloudManager", "Cloud Manager", dll, typeof(Commands.CloudManagerCommand).FullName)
+            {
+                ToolTip = "A docked pane for the point clouds: show one zone or a run of storeys in every view, draw zones or make them from scope " +
+                          "boxes, rooms or the selection, save presets for the team, and set which clouds a view shows and how they are coloured.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("CloudManager", 32),
+                Image = Icon("CloudManager", 16),
+            });
             pointCloudButton?.AddPushButton(new PushButtonData("RevoBIM_ClickToRvt", "Click to RVT Element", dll, typeof(Commands.ClickToRvtCommand).FullName)
             {
                 ToolTip = "Drag a box round a group of scan points in a linked point cloud, say what they are (pipe, duct, cable tray, conduit, " +

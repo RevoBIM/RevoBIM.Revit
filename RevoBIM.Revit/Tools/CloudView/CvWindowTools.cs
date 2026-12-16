@@ -416,41 +416,9 @@ namespace RevoBIM.Tools.CloudView
         public static bool ApplySteps(UIDocument uidoc, List<CleanStep> steps, out string why)
         {
             Document doc = uidoc.Document;
-            var clouds = CvRevit.Clouds(doc);
-            if (clouds.Count == 0)
-            {
-                why = "This model has no point clouds";
-                return false;
-            }
-            List<CutPlane> planes = steps.SelectMany(s => s.Planes).ToList();
-            int sign = planes.Count > 0 ? PlaneSignFor(clouds, planes) : 1;
-            List<CutPlane> modelPlanes = CvCore.Signed(planes, sign);
-            bool ok = CvRevit.Transact(doc, Tx, () =>
-            {
-                foreach (var c in clouds)
-                {
-                    if (modelPlanes.Count > 0) CvRevit.Isolate(c, modelPlanes);
-                    else CvRevit.ClearFilter(c);
-                }
-            }, out why);
-            List<string> states = clouds.Select(CvRevit.FilterState).ToList();
-            string want = planes.Count > 0 ? "Isolate" : "None";
-            int good = states.Count(s => s == want);
-            CvCore.Log(Tool, steps.Count + " step(s), " + planes.Count + " plane(s), sign " + sign + " on " + clouds.Count + " cloud(s): ok=" + ok +
-                             ", read back [" + string.Join(", ", states.Select(s => s ?? "?")) + "] " + why);
-            if (!ok) return false;
-            if (good != clouds.Count)
-            {
-                why = "Revit accepted it but " + (clouds.Count - good) + " of " + clouds.Count + " clouds did not change";
-                return false;
-            }
-            try
-            {
-                uidoc.RefreshActiveView();
-            }
-            catch (Exception)
-            {
-            }
+            // shared with Cloud Manager: the zone and storeys it has on stay on (CvCut)
+            if (!CvCut.SetCleaner(doc, steps.SelectMany(s => s.Planes).ToList(), steps.Count, Tool, Tx, out why)) return false;
+            CvCut.Refresh(uidoc);
             why = "";
             return true;
         }

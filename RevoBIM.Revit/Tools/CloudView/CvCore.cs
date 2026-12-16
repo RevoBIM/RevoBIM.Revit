@@ -119,7 +119,7 @@ namespace RevoBIM.Tools.CloudView
         // ------------------------------------------------------------------ versions
         // One place for every tool's version (shown in each window header and log). C# port: each one patch up from pyRevit.
 
-        public const string PulldownVersion = "1.3.1";
+        public const string PulldownVersion = "1.4.0";
 
         public static readonly Dictionary<string, string[]> Tools = new Dictionary<string, string[]>
         {
@@ -130,7 +130,8 @@ namespace RevoBIM.Tools.CloudView
             { "clip", new[] { "Clip Cloud", "1.0.2" } },
             { "deviation", new[] { "Cloud Deviation", "1.1.1" } },
             { "settings", new[] { "Cloud View Settings", "1.0.1" } },
-            { "cleaner", new[] { "Cloud Cleaner", "1.0.1" } },
+            { "cleaner", new[] { "Cloud Cleaner", "1.1.0" } },
+            { "manager", new[] { "Cloud Manager", "1.0.0" } },
             { "select3d", new[] { "Point Cloud 3D Selection", "1.0.1" } },
         };
 
@@ -185,6 +186,7 @@ namespace RevoBIM.Tools.CloudView
                 }
             },
             { "settings", new Dictionary<string, string> { { "width", "860" }, { "height", "560" } } },
+            { "manager", new Dictionary<string, string> { { "reapply", "on" } } },
             { "cleaner", new Dictionary<string, string> { { "width", "760" }, { "height", "520" }, { "plane_sign", "" }, { "probe_points", "400" } } },
             {
                 "select3d", new Dictionary<string, string>
