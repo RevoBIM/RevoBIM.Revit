@@ -56,7 +56,7 @@ namespace RevoBIM.Tools.ModelCleanup
     /// </summary>
     public static class McuCore
     {
-        public const string Version = "2.2.0";
+        public const string Version = "2.2.1";
         public const string ToolName = "Model Cleanup";
         public const int SettingsVersion = 2;
         public static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
@@ -1793,14 +1793,14 @@ namespace RevoBIM.Tools.ModelCleanup
             public List<(string, object)> Pending = new List<(string, object)>();
             private readonly DateTime started = DateTime.Now;
 
-            public DebugReport(bool enabled, string folder = null, string stamp = null)
+            public DebugReport(bool enabled, string folder = null, string stamp = null, string file = null, string title = null)
             {
                 Enabled = enabled;
                 stamp = stamp ?? DateTime.Now.ToString("yyyyMMdd_HHmmss", Inv);
-                Path = System.IO.Path.Combine(folder ?? AppDataDir(), "model_cleanup_debug_report_" + stamp + ".txt");
+                Path = file ?? System.IO.Path.Combine(folder ?? AppDataDir(), "model_cleanup_debug_report_" + stamp + ".txt");
                 if (Enabled)
                 {
-                    Line("RevoBIM " + ToolName + " v" + Version + " - debug report");
+                    Line("RevoBIM " + (title ?? ToolName + " v" + Version) + " - debug report");
                     Line("Started " + started.ToString("yyyy-MM-dd HH:mm:ss", Inv));
                 }
             }

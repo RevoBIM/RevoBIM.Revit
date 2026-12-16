@@ -1160,6 +1160,25 @@ namespace RevoBIM
                 Image = Icon("ProSheetsExporter", 16),
             };
             sheetTools.AddItem(proSheets);
+            sheetTools.AddItem(new PushButtonData(
+                "RevoBIM_IfcExport", "IFC\nExport", dll, typeof(Commands.IfcExportCommand).FullName)
+            {
+                ToolTip = "IFC Export. Export 3D views to IFC and nothing else, with the same setups, correct MEP classes and " +
+                          "family rules as Pro Sheets Exporter and Model Cleanup. Reads the project's own IFC setups and can save " +
+                          "one back to it. If Revit's exporter fails, it is tried again with simpler settings.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("IfcExport", 32),
+                Image = Icon("IfcExport", 16),
+            });
+            sheetTools.AddItem(new PushButtonData(
+                "RevoBIM_NwcExport", "NWC\nExport", dll, typeof(Commands.NwcExportCommand).FullName)
+            {
+                ToolTip = "NWC Export. Export 3D views to Navisworks and nothing else, with the same settings as Model Cleanup. " +
+                          "Needs Autodesk's Navisworks exporter for this version of Revit.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("NwcExport", 32),
+                Image = Icon("NwcExport", 16),
+            });
             var revisionManager = new PushButtonData(
                 "RevoBIM_RevisionManager", "Revision\nManager", dll, typeof(Commands.RevisionManagerCommand).FullName)
             {

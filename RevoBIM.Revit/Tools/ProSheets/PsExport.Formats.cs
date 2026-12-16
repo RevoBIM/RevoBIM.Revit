@@ -564,6 +564,95 @@ namespace RevoBIM.Tools.ProSheets
             return options;
         }
 
+        /// <summary>
+        /// The settings as chosen, then the same with Revit's own classes, then IFC 2x3 with the chosen classes. Each step only where it
+        /// changes something. The second settles whether the classes were the trouble, so the third can have them back.
+        /// </summary>
+        internal static List<(IDictionary<string, string> Profile, string Without)> IfcTries(IDictionary<string, string> profile)
+        {
+            var tries = new List<(IDictionary<string, string>, string)> { (profile, "") };
+            if (Flag(profile, "ifc.mep_classes", true))
+            {
+                tries.Add((new Dictionary<string, string>(profile, StringComparer.Ordinal) { ["ifc.mep_classes"] = "0" },
+                           "without the corrected classes and family rules"));
+            }
+            if (IfcClasses.IsIfc4(Text(profile, "ifc.version", "IFC4RV")))
+            {
+                tries.Add((new Dictionary<string, string>(profile, StringComparer.Ordinal) { ["ifc.version"] = "IFC2x3CV2" },
+                           "as IFC 2x3 Coordination View 2.0 instead of IFC 4"));
+            }
+            return tries;
+        }
+
+        /// <summary>One call of Revit's exporter. Returns why it failed, or "" when it said nothing was wrong.</summary>
+        private static string RunIfc(Document doc, Job job, IDictionary<string, string> profile, string folder, string baseName,
+                                     IFCExportOptions options, List<string> log)
+        {
+            string version = Text(profile, "ifc.version", "IFC4RV");
+            bool correct = Flag(profile, "ifc.mep_classes", true);
+            string mapping = IfcSetups.Extra(profile).Where(p => p.Key == "CategoryMapping")
+                                                     .Select(p => IfcSetups.OptionValue(p.Value)).FirstOrDefault() ?? "";
+            Debug(string.Format(Inv, "IFC: version {0}, correct MEP classes {1}, project mapping \"{2}\"",
+                                version, correct ? "on" : "off", mapping));
+            var classes = new IfcClasses.Session(doc, Debug);
+            var families = new IfcFamilyRules.Session(doc, Debug);
+            string why = "";
+            try
+            {
+                using (var transaction = new Transaction(doc, "RevoBIM IFC export"))
+                {
+                    QuietTransaction(transaction);
+                    transaction.Start();
+                    try
+                    {
+                        classes.Prepare(options, correct, IfcClasses.IsIfc4(version), mapping, new[]
+                        {
+                            Flag(profile, "ifc.common_psets", true), Flag(profile, "ifc.revit_psets", false),
+                            Flag(profile, "ifc.material_psets", false), Flag(profile, "ifc.schedule_psets", false),
+                            Flag(profile, "ifc.base_quantities", false),
+                        });
+                        if (correct)
+                            families.Apply(Flag(profile, "ifc.visible_only", true) ? job.ElementId : null,
+                                           Text(profile, IfcFamilyRules.Key, ""), IfcClasses.IsIfc4(version));
+                        DateTime started = DateTime.Now;
+                        using (var trap = new IfcTrap())
+                        {
+                            bool said = doc.Export(folder, baseName, options);
+                            trap.Dispose();
+                            Debug(string.Format(Inv, "IFC: Revit's exporter returned {0} after {1:0.0} s", said, (DateTime.Now - started).TotalSeconds));
+                            if (trap.Count > 0)
+                            {
+                                foreach (string line in trap.Lines())
+                                    Debug(line);
+                                string fatal = trap.Fatal();
+                                if (fatal.Length > 0)
+                                    why = "Revit's IFC exporter stopped on an error: " + fatal;
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        families.Restore();
+                        classes.Restore();
+                        // As Revit's own IFC export does: nothing is kept unless the GUIDs are to be stored on the elements.
+                        if (Flag(profile, "ifc.store_guid", false))
+                            transaction.Commit();
+                        else if (transaction.GetStatus() == TransactionStatus.Started)
+                            transaction.RollBack();
+                    }
+                }
+            }
+            catch (Exception err)
+            {
+                why = Msg(err);
+                Debug("IFC: export threw - " + why);
+            }
+            if (classes.Problem.Length > 0)
+                log.Add("The MEP classes could not be corrected, so Revit's own were used: " + classes.Problem);
+            if (families.Problem.Length > 0)
+                log.Add(families.Problem);
+            return why;
+        }
         /// <summary>One IFC per job, inside its own transaction.</summary>
         public static Report ExportIfc(Document doc, IList<Job> jobs, IDictionary<string, string> profile,
                                        Action<int, int, string, string> progress = null,
@@ -612,62 +701,44 @@ namespace RevoBIM.Tools.ProSheets
                 }
 
                 Debug(string.Format(Inv, "IFC: exporting \"{0}\" to {1}", job.Label, target));
-                string version = Text(profile, "ifc.version", "IFC4RV");
-                bool correct = Flag(profile, "ifc.mep_classes", true);
-                string mapping = IfcSetups.Extra(profile).Where(p => p.Key == "CategoryMapping")
-                                                         .Select(p => IfcSetups.OptionValue(p.Value)).FirstOrDefault() ?? "";
-                Debug(string.Format(Inv, "IFC: version {0}, correct MEP classes {1}, project mapping \"{2}\"",
-                                    version, correct ? "on" : "off", mapping));
-                var classes = new IfcClasses.Session(doc, Debug);
-                var families = new IfcFamilyRules.Session(doc, Debug);
-                try
+                // Revit's exporter throws the whole file away over one error in its last stage. Rather than leave nothing, it is run again
+                // with less asked of it, and the report says what was left out.
+                bool landed = false;
+                string failure = "";
+                int tries = 0;
+                foreach (var (tryProfile, without) in IfcTries(profile))
                 {
-                    using (var transaction = new Transaction(doc, "RevoBIM IFC export"))
+                    if (tries > 0)
                     {
-                        QuietTransaction(transaction);
-                        transaction.Start();
-                        try
+                        if (shouldStop != null && shouldStop())
                         {
-                            classes.Prepare(options, correct, IfcClasses.IsIfc4(version), mapping, new[]
-                            {
-                                Flag(profile, "ifc.common_psets", true), Flag(profile, "ifc.revit_psets", false),
-                                Flag(profile, "ifc.material_psets", false), Flag(profile, "ifc.schedule_psets", false),
-                                Flag(profile, "ifc.base_quantities", false),
-                            });
-                            if (correct)
-                                families.Apply(Flag(profile, "ifc.visible_only", true) ? job.ElementId : null,
-                                               Text(profile, IfcFamilyRules.Key, ""), IfcClasses.IsIfc4(version));
-                            doc.Export(folder, baseName, options);
+                            report.Cancelled = true;
+                            break;
                         }
-                        finally
-                        {
-                            families.Restore();
-                            classes.Restore();
-                            // As Revit's own IFC export does: nothing is kept unless the GUIDs are to be stored on the elements.
-                            if (Flag(profile, "ifc.store_guid", false))
-                                transaction.Commit();
-                            else if (transaction.GetStatus() == TransactionStatus.Started)
-                                transaction.RollBack();
-                        }
+                        Debug("IFC: trying again " + without);
+                        progress?.Invoke(index, total, job.Label + " (again, " + without + ")", "IFC");
+                        options = BuildIfcOptions(doc, tryProfile, job.ElementId, log);
                     }
+                    tries++;
+                    string why = RunIfc(doc, job, tryProfile, folder, baseName, options, log);
+                    landed = WaitFor(target) || ClaimStray(folder, baseName, target, suffix);
+                    if (landed)
+                    {
+                        if (tries > 1)
+                            log.Add(string.Format(Inv, "{0} was written {1}, because Revit's exporter failed with the settings as chosen: {2}. " +
+                                                       "Check it is what the recipient needs.", Basename(target), without, failure));
+                        break;
+                    }
+                    if (why.Length == 0)
+                        why = "Revit reported no error but no file appeared";
+                    if (failure.Length == 0)
+                        failure = why;
+                    Debug(string.Format(Inv, "IFC: try {0} wrote no file - {1}", tries, why));
                 }
-                catch (Exception err)
-                {
-                    string message = Msg(err);
-                    report.Add(new Outcome(job.Key, job.Label, "IFC", target, false, message));
-                    Debug("IFC: export threw - " + message);
-                    continue;
-                }
-
-                bool landed = WaitFor(target);
-                if (!landed)
-                    landed = ClaimStray(folder, baseName, target, suffix);
                 report.Add(new Outcome(job.Key, job.Label, "IFC", target, landed,
-                                       landed ? "" : "Revit reported no error but no file appeared"));
-                if (classes.Problem.Length > 0)
-                    log.Add("The MEP classes could not be corrected, so Revit's own were used: " + classes.Problem);
-                if (families.Problem.Length > 0)
-                    log.Add(families.Problem);
+                                       landed ? "" : failure + (tries > 1 ? string.Format(Inv, " ({0} tries)", tries) : "")));
+                if (report.Cancelled)
+                    break;
                 IfcClasses.Tally tally = landed ? IfcClasses.Count(target) : null;
                 if (tally != null)
                 {

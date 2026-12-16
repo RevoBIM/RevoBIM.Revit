@@ -117,6 +117,10 @@ namespace RevoBIM.UI.ModelCleanup
     {
         private readonly Dictionary<string, string> settings;
         public string Mode;
+        // Whose windows these are: IFC Export and NWC Export share this plumbing under their own name.
+        public string ToolName = McuCore.ToolName;
+        public string Version = McuCore.Version;
+        public string Icon = "RevoBIM.Resources.ModelCleanup.icon.png";
         public bool? CanvasDark;
         private readonly List<(Window Window, Button Chip, TextBlock ChipText)> windows = new List<(Window, Button, TextBlock)>();
 
@@ -230,11 +234,11 @@ namespace RevoBIM.UI.ModelCleanup
             return window;
         }
 
-        public static void LoadIcon(Image image)
+        public static void LoadIcon(Image image, McuThemeState theme = null)
         {
             try
             {
-                using (Stream stream = typeof(McuUi).Assembly.GetManifestResourceStream(IconResource))
+                using (Stream stream = typeof(McuUi).Assembly.GetManifestResourceStream(theme?.Icon ?? IconResource))
                 {
                     if (stream == null) return;
                     var bitmap = new BitmapImage();
@@ -249,9 +253,9 @@ namespace RevoBIM.UI.ModelCleanup
             catch (Exception) { }
         }
 
-        public static void SetVersion(TextBlock block)
+        public static void SetVersion(TextBlock block, McuThemeState theme = null)
         {
-            try { block.Text = "v" + McuCore.Version; }
+            try { block.Text = "v" + (theme?.Version ?? McuCore.Version); }
             catch (Exception) { }
         }
 
@@ -455,8 +459,8 @@ namespace RevoBIM.UI.ModelCleanup
             var drawer = new McuDrawer(window, find.Get<Border>("HeaderBar"), find.Get<Grid>("RootGrid"),
                                        find.Button("ShrinkButton"), TryFind<FrameworkElement>(find, "GripLayer"), isBusy);
             var chrome = new McuChrome(window, find, isBusy, drawer);
-            SetVersion(find.Text("VersionText"));
-            LoadIcon(find.Get<Image>("HeaderIcon"));
+            SetVersion(find.Text("VersionText"), theme);
+            LoadIcon(find.Get<Image>("HeaderIcon"), theme);
             theme.Register(window, find.Button("ThemeChip"), find.Text("ThemeChipText"));
             // the logo easter egg: three slow clicks on the RevoBIM logo open the RevoBIM Arcade
             EggHook.Attach(window, () => theme.Resolved, find["LogoText"]);
@@ -534,8 +538,8 @@ namespace RevoBIM.UI.ModelCleanup
             {
                 Window window = LoadWindow("McuPrompt.xaml", theme);
                 var find = new McuFinder(window);
-                SetVersion(find.Text("VersionText"));
-                LoadIcon(find.Get<Image>("HeaderIcon"));
+                SetVersion(find.Text("VersionText"), theme);
+                LoadIcon(find.Get<Image>("HeaderIcon"), theme);
                 find.Text("PromptTitle").Text = title;
                 find.Text("MessageText").Text = message;
                 TextBox box = find.Box("InputBox");

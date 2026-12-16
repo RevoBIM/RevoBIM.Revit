@@ -1,0 +1,389 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="IFC Export"
+        Width="1000" Height="800" MinWidth="820" MinHeight="620"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ShowInTaskbar="False" ResizeMode="CanResize"
+        FontFamily="Segoe UI" FontSize="12.5">
+
+    <Grid>
+        <Border x:Name="RootBorder" CornerRadius="6" BorderThickness="1"
+                Background="{DynamicResource BgBrush}" BorderBrush="{DynamicResource WindowEdgeBrush}">
+            <Grid x:Name="RootGrid">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="3"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- ==================== header ==================== -->
+                <Border x:Name="HeaderBar" Grid.Row="0" Background="{DynamicResource BarBrush}"
+                        CornerRadius="6,6,0,0" Padding="12,8,8,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Image x:Name="HeaderIcon" Grid.Column="0" Width="36" Height="36" Margin="0,0,10,0"
+                               VerticalAlignment="Center"/>
+                        <StackPanel x:Name="LogoHost" Grid.Column="1" VerticalAlignment="Center" Background="Transparent">
+                            <TextBlock x:Name="LogoText" Text="RevoBIM" FontSize="20" FontWeight="Bold"
+                                       Foreground="{DynamicResource BlueBrush}" Cursor="Hand"/>
+                            <TextBlock x:Name="ToolTitleText" Text="IFC Export" FontSize="15" Margin="1,-3,0,0"
+                                       Foreground="{DynamicResource OrangeBrush}"/>
+                        </StackPanel>
+                        <Button x:Name="ThemeChip" Grid.Column="3" Style="{DynamicResource ChipButton}"
+                                Margin="0,0,12,0" VerticalAlignment="Center"
+                                ToolTip="Dark or light. Auto follows Windows.">
+                            <StackPanel Orientation="Horizontal">
+                                <Grid Width="12" Height="12" Margin="0,0,6,0" VerticalAlignment="Center">
+                                    <Ellipse Stroke="{DynamicResource TextBrush}" StrokeThickness="1.2"/>
+                                    <Path Data="M 6,0 A 6,6 0 0 0 6,12 Z" Fill="{DynamicResource TextBrush}"/>
+                                </Grid>
+                                <TextBlock x:Name="ThemeChipText" Text="Auto Dark" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <TextBlock x:Name="VersionText" Grid.Column="4" Text="v0.0.0" FontSize="11"
+                                   Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <Button x:Name="ShrinkButton" Grid.Column="5" Style="{DynamicResource ShrinkButton}"
+                                ToolTip="Shrink to a bar so Revit can be seen (Ctrl+Shift+H)"/>
+                        <Button x:Name="FullScreenButton" Grid.Column="6" Style="{DynamicResource WindowButton}"
+                                ToolTip="Full screen (F11)">
+                            <Border Width="11" Height="11" BorderThickness="1.5" BorderBrush="{DynamicResource MutedBrush}"/>
+                        </Button>
+                        <Button x:Name="CloseButton" Grid.Column="7" Style="{DynamicResource CloseButton}" ToolTip="Close">
+                            <Path Data="M 0,0 L 10,10 M 10,0 L 0,10" StrokeThickness="1.6"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- ==================== body ==================== -->
+                <Grid x:Name="BodyGrid" Grid.Row="2" Margin="14,12,14,10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Border x:Name="IfcCard" Style="{DynamicResource Card}" Padding="12">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <CheckBox x:Name="ExportIfcCheck" Visibility="Collapsed"
+                                                      Content="Export IFC"/>
+                                        </Grid>
+                                        <Grid Grid.Row="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="370"/>
+                                                <ColumnDefinition Width="12"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="IfcSettingsPanel" Margin="0,0,4,0">
+                                                <TextBlock Text="IFC export settings" Style="{DynamicResource SectionLabel}" Margin="0,0,0,4"/>
+                                                <Grid Margin="0,2,0,2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="78"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Setup" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="IfcSetupCombo" Grid.Column="1" ToolTip="The recommended setup for building services, the IFC setups stored in this project, and the ones saved on this computer. The same list as Pro Sheets."/>
+                                                </Grid>
+                                                <Button x:Name="IfcSaveProjectButton" Style="{DynamicResource BaseButton}" Content="Save to project" Margin="78,2,0,6"
+                                                        ToolTip="Store these settings in the model as an IFC setup. Revit's own IFC export lists it too."/>
+                                                <Grid Margin="0,2,0,2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="78"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Version" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="IfcVersionCombo" Grid.Column="1" ToolTip="IFC 4 Reference View names each element by its own class. Use IFC 2x3 Coordination View 2.0 when the recipient asks for it."/>
+                                                </Grid>
+                                                <Grid Margin="0,2,0,2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="78"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Coordinates" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="IfcOriginCombo" Grid.Column="1" ToolTip="Where the origin of the IFC sits"/>
+                                                </Grid>
+                                                <Grid Margin="0,2,0,2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="78"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Detail" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="IfcDetailCombo" Grid.Column="1" ToolTip="How finely curved geometry is drawn. Higher makes larger files."/>
+                                                </Grid>
+                                                <Button x:Name="IfcRulesButton" Style="{DynamicResource BaseButton}" Content="Family rules..." Margin="78,6,0,2"
+                                                        ToolTip="Choose the IFC class by family name, such as attenuator, fan coil or fire damper. Used when Correct MEP classes is ticked."/>
+                                                <StackPanel x:Name="IfcOptionsPanel" Margin="0,4,0,0"/>
+                                                <TextBlock Text="More settings" Style="{DynamicResource SectionLabel}" Margin="0,12,0,4"/>
+                                                <Grid Margin="0,2,0,2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="78"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="File type" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="IfcFileTypeCombo" Grid.Column="1" ToolTip="Plain IFC is what most software reads"/>
+                                                </Grid>
+                                                <Grid Margin="0,2,0,2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="78"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Phase" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="IfcPhaseCombo" Grid.Column="1" ToolTip="The phase whose elements are exported"/>
+                                                </Grid>
+                                                <Grid Margin="0,2,0,2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="78"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Boundaries" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="IfcSpaceBoundCombo" Grid.Column="1" ToolTip="Space boundaries"/>
+                                                </Grid>
+                                                <Grid Margin="0,2,0,2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="78"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Linked files" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="IfcLinkedCombo" Grid.Column="1" ToolTip="Export Revit links as IFCs of their own"/>
+                                                </Grid>
+                                                <StackPanel x:Name="IfcMorePanel" Margin="0,4,0,0"/>
+                                                <Grid Margin="0,4,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox x:Name="IfcUserPsetsBox" Tag="User defined property sets file"/>
+                                                    <Button x:Name="IfcUserPsetsButton" Grid.Column="1" Style="{DynamicResource BaseButton}" Content="Browse" Margin="6,0,0,0"/>
+                                                </Grid>
+                                                <Grid Margin="0,4,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox x:Name="IfcParamMapBox" Tag="Parameter mapping table file"/>
+                                                    <Button x:Name="IfcParamMapButton" Grid.Column="1" Style="{DynamicResource BaseButton}" Content="Browse" Margin="6,0,0,0"/>
+                                                </Grid>
+                                                <TextBlock Style="{DynamicResource Muted}" Margin="0,8,0,0" TextWrapping="Wrap"
+                                                           Text="File header, address and classification come with the setup. Edit them on the IFC page of Pro Sheets."/>
+                                            </StackPanel></ScrollViewer>
+                                            <Grid Grid.Column="2">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="*"/>
+                                                </Grid.RowDefinitions>
+                                                <TextBlock Style="{DynamicResource Muted}" Margin="0,0,0,6"
+                                                           Text="Tick the 3D views to export. The primary takes the file name below; the others get _view name added."/>
+                                                <StackPanel Grid.Row="1" Margin="0,0,0,8">
+                                                    <TextBox x:Name="IfcSearchBox" Tag="Search 3D views" Margin="0,0,0,6"/>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button x:Name="IfcAllButton" Style="{DynamicResource BaseButton}" Content="Tick shown" Margin="0,0,6,0"/>
+                                                        <Button x:Name="IfcNoneButton" Style="{DynamicResource BaseButton}" Content="Clear shown" Margin="0,0,6,0"/>
+                                                        <Button x:Name="IfcIsolateButton" Style="{DynamicResource BaseButton}" Content="Ticked only" Margin="0"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                                <ListBox x:Name="IfcViewList" Grid.Row="2" SelectionMode="Single"
+                                                         VirtualizingPanel.IsVirtualizing="True"/>
+                                            </Grid>
+                                        </Grid>
+                                        <TextBlock x:Name="IfcSummaryText" Grid.Row="2" Style="{DynamicResource Muted}"
+                                                   Margin="0,8,0,0" Text="-"/>
+                                    </Grid>
+                    </Border>
+                    <Border x:Name="NwcCard" Style="{DynamicResource Card}" Padding="12">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <CheckBox x:Name="ExportNwcCheck" Visibility="Collapsed"
+                                                      Content="Export NWC"/>
+                                            <TextBlock x:Name="NwcAvailableText" Grid.Column="1" Style="{DynamicResource Muted}"
+                                                       VerticalAlignment="Center" Text="-"/>
+                                        </Grid>
+                                        <Grid Grid.Row="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="250"/>
+                                                <ColumnDefinition Width="12"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel x:Name="NwcSettingsPanel">
+                                                <TextBlock Text="Navisworks export settings" Style="{DynamicResource SectionLabel}" Margin="0,0,0,4"/>
+                                                <RadioButton x:Name="NwcDefaultsRadio" GroupName="NwcSource" Content="Navisworks exporter defaults"
+                                                             ToolTip="Revit's default NWC options. The settings saved in Revit's own Navisworks dialog cannot be read by an add-in."/>
+                                                <RadioButton x:Name="NwcCustomRadio" GroupName="NwcSource" Content="These settings"/>
+                                                <StackPanel x:Name="NwcCustomPanel" Margin="0,4,0,0">
+                                                    <Grid Margin="0,2,0,2">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="90"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="Coordinates" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                                        <ComboBox x:Name="NwcCoordinatesCombo" Grid.Column="1"/>
+                                                    </Grid>
+                                                    <Grid Margin="0,2,0,4">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="90"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="Parameters" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                                        <ComboBox x:Name="NwcParametersCombo" Grid.Column="1"/>
+                                                    </Grid>
+                                                <CheckBox x:Name="NwcOpt_nwc_links" Content="Export Revit links"/>
+                                                <CheckBox x:Name="NwcOpt_nwc_properties" Content="Convert element properties"/>
+                                                <CheckBox x:Name="NwcOpt_nwc_levels" Content="Divide file into levels"/>
+                                                <CheckBox x:Name="NwcOpt_nwc_ids" Content="Export element IDs"/>
+                                                <CheckBox x:Name="NwcOpt_nwc_parts" Content="Export parts"/>
+                                                <CheckBox x:Name="NwcOpt_nwc_room_attr" Content="Export room as attribute"/>
+                                                <CheckBox x:Name="NwcOpt_nwc_room_geo" Content="Export room geometry"/>
+                                                <CheckBox x:Name="NwcOpt_nwc_urls" Content="Export URLs"/>
+                                                <CheckBox x:Name="NwcOpt_nwc_materials" Content="Try to find missing materials"/>
+                                                <CheckBox x:Name="NwcOpt_nwc_lights" Content="Convert lights"/>
+                                                <CheckBox x:Name="NwcOpt_nwc_linked_cad" Content="Convert linked CAD files"/>
+                                                    <Grid Margin="0,4,0,0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="64"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="Faceting factor (0.1 to 10)" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                                        <TextBox x:Name="NwcFacetingBox" Grid.Column="1" Tag="1"/>
+                                                    </Grid>
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <Grid Grid.Column="2">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="*"/>
+                                                </Grid.RowDefinitions>
+                                                <TextBlock Style="{DynamicResource Muted}" Margin="0,0,0,6"
+                                                           Text="Tick the 3D views to export. The primary takes the file name below; the others get _view name added."/>
+                                                <StackPanel Grid.Row="1" Margin="0,0,0,8">
+                                                    <TextBox x:Name="NwcSearchBox" Tag="Search 3D views" Margin="0,0,0,6"/>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button x:Name="NwcAllButton" Style="{DynamicResource BaseButton}" Content="Tick shown" Margin="0,0,6,0"/>
+                                                        <Button x:Name="NwcNoneButton" Style="{DynamicResource BaseButton}" Content="Clear shown" Margin="0,0,6,0"/>
+                                                        <Button x:Name="NwcIsolateButton" Style="{DynamicResource BaseButton}" Content="Ticked only" Margin="0"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                                <ListBox x:Name="NwcViewList" Grid.Row="2" SelectionMode="Single"
+                                                         VirtualizingPanel.IsVirtualizing="True"/>
+                                            </Grid>
+                                        </Grid>
+                                        <TextBlock x:Name="NwcSummaryText" Grid.Row="2" Style="{DynamicResource Muted}"
+                                                   Margin="0,8,0,0" Text="-"/>
+                                    </Grid>
+                    </Border>
+                    <Border Grid.Row="1" Style="{DynamicResource Card}" Padding="12,8" Margin="0,10,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="78"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="Folder" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="FolderBox" Grid.Column="1" Tag="Folder to export to"/>
+                            <Button x:Name="BrowseButton" Grid.Column="2" Style="{DynamicResource BaseButton}" Content="Browse" Margin="6,0,0,0"/>
+                            <Button x:Name="OpenFolderButton" Grid.Column="3" Style="{DynamicResource BaseButton}" Content="Open folder" Margin="6,0,0,0"/>
+                            <TextBlock Text="File name" Grid.Row="1" Style="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,6,0,0"/>
+                            <TextBox x:Name="FileNameBox" Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" Tag="Named after the model"/>
+                            <Button x:Name="ModelNameButton" Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2" Style="{DynamicResource BaseButton}"
+                                    Content="Use model name" Margin="6,6,0,0"/>
+                            <CheckBox x:Name="BackgroundCheck" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,8,0,0"
+                                      Content="Export in the background (trial)"
+                                      ToolTip="A second Revit exports a copy of the model, so this one stays free to work in. The copy is the model as last saved. It needs enough memory to have the model open twice."/>
+                        </Grid>
+                    </Border>
+                </Grid>
+                <!-- ==================== progress ==================== -->
+                <Border x:Name="ProgressPanel" Grid.Row="3" Background="{DynamicResource BarBrush}"
+                        BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="0,1,0,0"
+                        Padding="14,10,14,6" Visibility="Collapsed">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid x:Name="ProgressTrack" Height="24">
+                            <Border CornerRadius="12" Background="{DynamicResource FieldBrush}"
+                                    BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1"/>
+                            <Border x:Name="ProgressFill" CornerRadius="12" HorizontalAlignment="Left"
+                                    Width="0" Background="{DynamicResource BlueBrush}"/>
+                            <TextBlock x:Name="ProgressPercent" Text="0%" FontSize="13" FontWeight="Bold"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Grid Grid.Row="1" Margin="4,6,4,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="ProgressStage" Text="" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TextBrush}"/>
+                            <TextBlock x:Name="ProgressEta" Grid.Column="1" Text="" Margin="16,0,0,0"
+                                       Foreground="{DynamicResource MutedBrush}"/>
+                        </Grid>
+                    </Grid>
+                </Border>
+
+                <!-- ==================== footer ==================== -->
+                <Border x:Name="FooterBar" Grid.Row="4" Background="{DynamicResource BarBrush}" CornerRadius="0,0,6,6" Padding="14,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="StatusText" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"
+                                   TextTrimming="CharacterEllipsis" Text="Ready"/>
+                        <Button x:Name="CancelButton" Grid.Column="1" Style="{DynamicResource BaseButton}"
+                                Content="Close" Margin="0,0,8,0"/>
+                        <Button x:Name="ExportButton" Grid.Column="2" Style="{DynamicResource GreenButton}" Content="Export"/>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+
+        <Grid x:Name="GripLayer">
+            <Thumb x:Name="GripN" Style="{DynamicResource GripThumb}" Height="5" VerticalAlignment="Top" Margin="8,0" Cursor="SizeNS"/>
+            <Thumb x:Name="GripS" Style="{DynamicResource GripThumb}" Height="5" VerticalAlignment="Bottom" Margin="8,0" Cursor="SizeNS"/>
+            <Thumb x:Name="GripW" Style="{DynamicResource GripThumb}" Width="5" HorizontalAlignment="Left" Margin="0,8" Cursor="SizeWE"/>
+            <Thumb x:Name="GripE" Style="{DynamicResource GripThumb}" Width="5" HorizontalAlignment="Right" Margin="0,8" Cursor="SizeWE"/>
+            <Thumb x:Name="GripNW" Style="{DynamicResource GripThumb}" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Top" Cursor="SizeNWSE"/>
+            <Thumb x:Name="GripNE" Style="{DynamicResource GripThumb}" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Top" Cursor="SizeNESW"/>
+            <Thumb x:Name="GripSW" Style="{DynamicResource GripThumb}" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" Cursor="SizeNESW"/>
+            <Thumb x:Name="GripSE" Style="{DynamicResource GripThumb}" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Cursor="SizeNWSE"/>
+        </Grid>
+    </Grid>
+</Window>

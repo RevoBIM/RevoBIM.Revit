@@ -36,6 +36,32 @@ namespace RevoBIM.Tools.ModelCleanup
             ("ifc.store_guid", "Store the IFC GUID on elements", "Writes a parameter to every exported element in the saved copy."),
         };
 
+        /// <summary>The rest of the tick boxes of Pro Sheets' IFC page, for the IFC Export tool.</summary>
+        public static readonly List<(string Key, string Label, string Tip)> MoreOptions = new List<(string, string, string)>
+        {
+            ("ifc.steel", "Include steel elements", ""),
+            ("ifc.schedule_psets", "Schedules as property sets", ""),
+            ("ifc.specific_schedules", "Only schedules with IFC, Pset or Common in the title", ""),
+            ("ifc.user_psets", "User defined property sets (file below)", ""),
+            ("ifc.parameter_map", "Parameter mapping table (file below)", ""),
+            ("ifc.parts_as_elements", "Parts as building elements", ""),
+            ("ifc.solid_model", "Allow mixed solid model representation", ""),
+            ("ifc.active_view_geometry", "Use active view when creating geometry", ""),
+            ("ifc.family_type_reference", "Family and type name for reference", ""),
+            ("ifc.room_boundary_2d", "2D room boundaries for room volume", ""),
+            ("ifc.site_elevation", "Include IfcSite elevation in the site placement", ""),
+            ("ifc.bounding_box", "Export bounding box", ""),
+            ("ifc.triangulation", "Keep tessellated geometry as triangulation", ""),
+            ("ifc.type_name_only", "Type name only for the IfcType name", ""),
+            ("ifc.visible_name", "Visible Revit name as the IfcEntity name", ""),
+        };
+
+        public static readonly List<(string Key, string Label)> Boundaries = new List<(string, string)>
+            { ("0", "None"), ("1", "1st level"), ("2", "2nd level") };
+
+        public static readonly List<(string Key, string Label)> Linked = new List<(string, string)>
+            { ("none", "Do not export"), ("separate", "Export as separate IFCs") };
+
         public static (List<string> Views, string Primary) Selection(Dictionary<string, string> template)
         {
             return McuNwc.Normalise(McuCore.SplitRetain(template.Get(ViewsKey)), template.Get(PrimaryKey));

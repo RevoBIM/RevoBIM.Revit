@@ -209,7 +209,7 @@ namespace RevoBIM.UI.ModelCleanup
     /// own purge query, so only categories that exist are offered. Ticks are stored as an exclusion list, so a
     /// category that turns up in a later model is purged by default. Port of mcu_settings.py.
     /// </summary>
-    public sealed class McuSettingsWindow
+    public sealed class McuSettingsWindow : IMcuPanelHost
     {
         private static readonly (string Control, string Key, bool Default)[] Checks =
         {
@@ -252,6 +252,10 @@ namespace RevoBIM.UI.ModelCleanup
 
         public readonly Window Window;
         public readonly McuFinder Find;
+        Window IMcuPanelHost.PanelWindow { get { return Window; } }
+        McuFinder IMcuPanelHost.PanelFind { get { return Find; } }
+        McuThemeState IMcuPanelHost.PanelTheme { get { return Theme; } }
+        bool IMcuPanelHost.AllIfcSettings { get { return false; } }
         private readonly McuProgressBar progress;
         private readonly McuRetainList viewList;
         private readonly McuNwcPanel nwcPanel;
