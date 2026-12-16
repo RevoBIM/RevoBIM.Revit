@@ -50,11 +50,14 @@ namespace RevoBIM.Commands
                     return Result.Succeeded;
                 }
 
+                // One part selected (as when the button is pressed on the Modify tab): it is the first part of the first pair.
+                FabricationPart first = pre.Count == 1 ? pre[0] : null;
                 int joined = 0;
                 while (true)
                 {
                     stage = "picking";
-                    FabricationPart a = Pick(uidoc, null, "FAB Connect: click the first fabrication part (Esc to finish)");
+                    FabricationPart a = first ?? Pick(uidoc, null, "FAB Connect: click the first fabrication part (Esc to finish)");
+                    first = null;
                     if (a == null) break;
                     FabricationPart b = Pick(uidoc, a.Id, "FAB Connect: click the part to connect it to (Esc to finish)");
                     if (b == null) break;

@@ -652,16 +652,19 @@ namespace RevoBIM
             };
             fabAutomation.AddItem(hangerAutomation);
             // FAB Connect (new, not in pyRevit): click two fabrication parts that sit close but will not connect.
+            // The tip is shared with its copy on the Modify tab's "FAB Parts" panel.
+            string fabConnectTip =
+                "Join two fabrication parts that sit close together but will not connect. Click one part, then the part " +
+                "next to it: the two nearest open ends are made into one connected run.\n\n" +
+                "In line with a small gap or overlap, a straight is lengthened or shortened onto the other end. A part connected " +
+                "to nothing is moved and turned onto the other end. Otherwise a fitting with one open end is stretched and filled " +
+                "with Revit's Stretch and Fit. A coupling is added where the connection types need one. Each pair is one undo step.\n\n" +
+                "Select two parts first to join just those, or one part to start from it; otherwise it keeps asking for pairs until " +
+                "Escape. No window, so it can go on a keyboard shortcut. Limits in %APPDATA%\\RevoBIM\\fab_connect.txt.";
             fabAutomation.AddItem(new PushButtonData(
                 "RevoBIM_FabConnect", "FAB\nConnect", dll, typeof(Commands.FabConnectCommand).FullName)
             {
-                ToolTip = "Join two fabrication parts that sit close together but will not connect. Click one part, then the part " +
-                          "next to it: the two nearest open ends are made into one connected run.\n\n" +
-                          "In line with a small gap or overlap, a straight is lengthened or shortened onto the other end. A part connected " +
-                          "to nothing is moved and turned onto the other end. Otherwise a fitting with one open end is stretched and filled " +
-                          "with Revit's Stretch and Fit. A coupling is added where the connection types need one. Each pair is one undo step.\n\n" +
-                          "Select two parts first to join just those; otherwise it keeps asking for pairs until Escape. No window, so it can " +
-                          "go on a keyboard shortcut. Limits in %APPDATA%\\RevoBIM\\fab_connect.txt.",
+                ToolTip = fabConnectTip,
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
                 LargeImage = Icon("FabConnect", 32),
                 Image = Icon("FabConnect", 16),
@@ -1375,6 +1378,16 @@ namespace RevoBIM
                 AvailabilityClassName = typeof(Commands.OpenCadLinkAvailability).FullName,
                 LargeImage = Icon("OpenCadFolder", 32),
                 Image = Icon("OpenCadFolder", 16),
+            });
+            // --- "FAB Parts" panel on the Modify tab, shown only while a fabrication ductwork part is selected: FAB Connect.
+            RibbonPanel fabPanel = app.CreateRibbonPanel(TabName, UI.Ribbon.ModifyTabPanel.FabPanelName);
+            fabPanel.AddItem(new PushButtonData(
+                "RevoBIM_FabConnect_Modify", "FAB\nConnect", dll, typeof(Commands.FabConnectCommand).FullName)
+            {
+                ToolTip = fabConnectTip,
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("FabConnect", 32),
+                Image = Icon("FabConnect", 16),
             });
             UI.Ribbon.ModifyTabPanel.Install(app, TabName);
 
