@@ -316,7 +316,7 @@ namespace RevoBIM.UI.ProSheets
             internal void FillIfcSetups(string selected = null)
             {
                 var names = new List<string> { IfcInSession };
-                names.AddRange(PsConfig.IfcSetupNames());
+                names.AddRange(Tools.IfcExport.IfcSetups.Labels(Doc));
                 var combo = C<ComboBox>("IfcSetupCombo");
                 try
                 {
@@ -405,6 +405,7 @@ namespace RevoBIM.UI.ProSheets
                     ("IfcClassificationButton", ExplainIfcClassification),
                     ("IfcImportSettingsButton", ImportIfcSettings),
                     ("IfcExportSettingsButton", ExportIfcSettings),
+                    ("IfcSaveProjectButton", SaveIfcToProject),
                     ("BackButton", GoBack),
                     ("NextButton", GoNext),
                     ("ExportButton", StartExport),

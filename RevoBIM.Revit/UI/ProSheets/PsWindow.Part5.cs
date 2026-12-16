@@ -635,13 +635,8 @@ namespace RevoBIM.UI.ProSheets
                 }
 
                 WriteFields(profile, NwcFields);
-                WriteFields(profile, IfcFields);
-                string wantedPhase = PsConfig.GetText(profile, "ifc.phase", "");
-                PsUi.FillCombo(C<ComboBox>("IfcPhaseCombo"), IfcPhaseNames(),
-                               selected: string.IsNullOrEmpty(wantedPhase) ? IfcDefaultPhase : wantedPhase);
-                var ifcSetups = new List<string> { IfcInSession };
-                ifcSetups.AddRange(PsConfig.IfcSetupNames());
-                PsUi.FillCombo(C<ComboBox>("IfcSetupCombo"), ifcSetups, selected: IfcInSession);
+                ApplyIfc(profile);
+                FillIfcSetups();
                 RefreshDependants();
 
                 Text("pdf.staging", "StagingBox");
@@ -922,10 +917,8 @@ namespace RevoBIM.UI.ProSheets
                 Flag("dwg.external_refs", "DwgXrefCheck", false);
 
                 ReadFields(profile, NwcFields);
-                ReadFields(profile, IfcFields);
-                string phase = PsUi.ComboText(C<ComboBox>("IfcPhaseCombo"), IfcDefaultPhase);
-                profile["ifc.phase"] = phase == IfcDefaultPhase ? "" : phase;
-                profile["ifc.phase_id"] = IfcPhases.TryGetValue(phase ?? "", out string phaseId) ? phaseId : "";
+                foreach (var pair in CollectIfc())
+                    profile[pair.Key] = pair.Value;
 
                 Text("pdf.staging", "StagingBox");
                 Text("out.root", "RootFolderBox");

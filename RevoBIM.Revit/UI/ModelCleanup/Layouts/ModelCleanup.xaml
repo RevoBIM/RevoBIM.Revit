@@ -195,7 +195,7 @@
                                 <StackPanel Grid.Column="1" Margin="12,0,0,0">
                                     <TextBlock x:Name="CleanupTitle" Text="Clean Up Model" FontSize="17" FontWeight="SemiBold"/>
                                     <TextBlock x:Name="CleanupSub" Style="{DynamicResource Muted}" Margin="0,3,0,0"
-                                               Text="Exports NWC if set, then removes links, unplaced views and purges the detached copy."/>
+                                               Text="Exports NWC and IFC if set, then removes links, unplaced views and purges the detached copy."/>
                                     <TextBlock x:Name="CleanupBadge" Text="Locked" FontWeight="SemiBold" Margin="0,6,0,0"
                                                Foreground="{DynamicResource MutedBrush}"/>
                                 </StackPanel>

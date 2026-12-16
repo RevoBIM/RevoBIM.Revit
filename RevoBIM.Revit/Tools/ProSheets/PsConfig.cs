@@ -794,7 +794,10 @@ namespace RevoBIM.Tools.ProSheets
             { "nwc.faceting", "1" },
 
             // IFC
-            { "ifc.version", "IFC2x3CV2" },
+            // IFC 4 Reference View gives each element its own class (IfcOutlet, IfcDamper); in 2x3 only the type has it.
+            { "ifc.version", "IFC4RV" },
+            { "ifc.mep_classes", "1" },           // services categories Revit leaves as proxies get a class
+            { "ifc.extra", "" },                  // what a project's own IFC setup holds beyond these keys, as JSON
             { "ifc.file_type", "ifc" },           // ifc | ifcxml | ifczip | ifcxmlzip
             { "ifc.phase", "" },                  // blank = the default phase
             // The phase's element id, resolved against this model when the run

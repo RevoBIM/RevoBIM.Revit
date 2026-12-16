@@ -888,17 +888,29 @@ namespace RevoBIM.UI.ModelCleanup
                     nwcOn = false;
                 }
             }
-            var opsOn = EnabledOps(template).Where(op => op.Key != "export_nwc" || nwcOn).ToList();
+            bool ifcOn = AsBool(template.Get(McuIfc.OnKey));
+            if (ifcOn)
+            {
+                var ifcProblems = McuIfc.Problems(template);
+                if (ifcProblems.Count > 0)
+                {
+                    object answer = Choose("Clean Up - IFC export", string.Join("\n", ifcProblems) + "\n\nClean up without exporting IFC?",
+                        new McuButton("Cancel", null, "BaseButton"), new McuButton("Clean up without IFC", true, "OrangeButton"));
+                    if (answer as bool? != true) return;
+                    ifcOn = false;
+                }
+            }
+            var opsOn = EnabledOps(template).Where(op => (op.Key != "export_nwc" || nwcOn) && (op.Key != McuIfc.OnKey || ifcOn)).ToList();
             if (opsOn.Count == 0)
             {
                 Tell("Clean Up", "The template has every clean up action switched off.");
                 return;
             }
-            string nwcFolder = "", nwcStem = "";
-            if (nwcOn)
+            string exportFolder = "", exportStem = "";
+            if (nwcOn || ifcOn)
             {
-                (nwcFolder, nwcStem) = NwcDestination();
-                if (nwcFolder.Length == 0) return;
+                (exportFolder, exportStem) = ExportDestination(nwcOn, ifcOn);
+                if (exportFolder.Length == 0) return;
             }
             long activeId = 0;
             UIDocument activeUi = null;
@@ -920,9 +932,18 @@ namespace RevoBIM.UI.ModelCleanup
                 if (op.Key == "export_nwc")
                 {
                     var (views, primary) = McuNwc.Selection(template);
-                    lines.Add("  - Export NWC first, to " + nwcFolder + ":");
-                    lines.AddRange(McuNwc.FileNames(nwcStem, views, primary)
+                    lines.Add("  - Export NWC first, to " + exportFolder + ":");
+                    lines.AddRange(McuNwc.FileNames(exportStem, views, primary)
                         .Select(n => "      " + n.File + ".nwc   (" + n.View + (n.View == primary ? ", primary" : "") + ")"));
+                    continue;
+                }
+                if (op.Key == McuIfc.OnKey)
+                {
+                    var (views, primary) = McuIfc.Selection(template);
+                    string extension = McuIfc.Extension(template);
+                    lines.Add("  - Export IFC first, to " + exportFolder + ":");
+                    lines.AddRange(McuNwc.FileNames(exportStem, views, primary)
+                        .Select(n => "      " + n.File + extension + "   (" + n.View + (n.View == primary ? ", primary" : "") + ")"));
                     continue;
                 }
                 int count;
@@ -948,7 +969,9 @@ namespace RevoBIM.UI.ModelCleanup
             BeginBusy("Cleaning...");
             var runTemplate = new Dictionary<string, string>(template);
             runTemplate["export_nwc"] = BoolText(nwcOn);
-            if (nwcOn && !ExportNwcPhase(runTemplate, nwcFolder, nwcStem)) return;
+            runTemplate[McuIfc.OnKey] = BoolText(ifcOn);
+            if (nwcOn && !ExportPhase("export_nwc", "NWC", runTemplate, exportFolder, exportStem)) return;
+            if (ifcOn && !ExportPhase(McuIfc.OnKey, "IFC", runTemplate, exportFolder, exportStem)) return;
             McuRunReport report;
             try
             {
@@ -982,53 +1005,58 @@ namespace RevoBIM.UI.ModelCleanup
             EndBusy("Clean Up done. " + result + ".", report.RefusedCount() > 0 ? "warn" : "ok");
         }
 
-        /// <summary>(folder, model name) for the NWC files: the detached copy's folder. An ACC or never-saved model has no folder, so ask for one.</summary>
-        private (string Folder, string Stem) NwcDestination()
+        /// <summary>(folder, model name) for the NWC and IFC files: the detached copy's folder. An ACC or never-saved model has no folder, so ask for one.</summary>
+        private (string Folder, string Stem) ExportDestination(bool nwc, bool ifc)
         {
             string path = !skipped ? targetPath : info.Path;
             string folder = FolderOf(path);
             string stem = ModelStem(path.Length > 0 ? path : info.Title);
             if (folder.Length > 0 && Directory.Exists(folder)) return (folder, stem);
-            var (views, primary) = McuNwc.Selection(template);
+            string what = nwc && ifc ? "NWC and IFC" : nwc ? "NWC" : "IFC";
+            string extension = nwc ? ".nwc" : McuIfc.Extension(template);
             var dialog = new SaveFileDialog
             {
-                Title = "Where should the NWC files go? (name of the primary file)", Filter = "Navisworks cache (*.nwc)|*.nwc",
-                DefaultExt = ".nwc",
-                FileName = views.Count > 0 ? McuNwc.FileNames(stem, views, primary)[0].File + ".nwc" : stem + ".nwc",
+                Title = "Where should the " + what + " files go? (name of the primary file)",
+                Filter = (nwc ? "Navisworks cache" : "IFC") + " (*" + extension + ")|*" + extension,
+                DefaultExt = extension,
+                FileName = McuNwc.SafePart(stem) + extension,
             };
             if (!FileDialog(dialog)) return ("", "");
             return (Path.GetDirectoryName(dialog.FileName) ?? "", ModelStem(dialog.FileName));
         }
 
-        /// <summary>The NWC export, before anything is removed. False stops Clean Up.</summary>
-        private bool ExportNwcPhase(Dictionary<string, string> runTemplate, string folder, string stem)
+        /// <summary>The NWC or IFC export, before anything is removed. False stops Clean Up.</summary>
+        private bool ExportPhase(string key, string kind, Dictionary<string, string> runTemplate, string folder, string stem)
         {
             bool save = !skipped;
             var keys = EnabledOps(runTemplate).Select(o => o.Key).Concat(save ? new[] { "save" } : new string[0]);
             var plan = StagePlan(keys);
-            Action<double, string> report = (local, label) => progress.Update(PlanFraction(plan, "export_nwc", local), label);
+            Action<double, string> report = (local, label) => progress.Update(PlanFraction(plan, key, local), label);
             List<(string View, string Path)> written;
             List<(string View, string Reason)> failures;
+            var notes = new List<string>();
             try
             {
-                (written, failures) = McuOps.ExportNwc(uiapp, targetDoc, runTemplate, folder, stem, report, debug);
+                if (key == McuIfc.OnKey) (written, failures, notes) = McuOps.ExportIfc(uiapp, targetDoc, runTemplate, folder, stem, report, debug);
+                else (written, failures) = McuOps.ExportNwc(uiapp, targetDoc, runTemplate, folder, stem, report, debug);
             }
             catch (Exception error)
             {
-                debug.Exception("NWC export", FormatException(error));
-                EndBusy("NWC export failed - nothing was removed", "fail");
+                debug.Exception(kind + " export", FormatException(error));
+                EndBusy(kind + " export failed - nothing was removed", "fail");
                 throw;
             }
-            foreach (var item in written) Say("NWC written: " + item.Path + "  (" + item.View + ")");
-            foreach (var item in failures) Say("NWC not written for " + item.View + ": " + item.Reason);
+            foreach (var item in written) Say(kind + " written: " + item.Path + "  (" + item.View + ")");
+            foreach (var item in failures) Say(kind + " not written for " + item.View + ": " + item.Reason);
+            foreach (string note in notes) Say(note);
             if (failures.Count == 0) return true;
-            object answer = Choose("NWC export",
-                written.Count + " of " + (written.Count + failures.Count) + " NWC file(s) were written.\n\nNot written:\n" +
+            object answer = Choose(kind + " export",
+                written.Count + " of " + (written.Count + failures.Count) + " " + kind + " file(s) were written.\n\nNot written:\n" +
                 string.Join("\n", failures.Select(f => "  - " + f.View + ": " + f.Reason)) + "\n\nCarry on with the clean up?",
                 new McuButton("Stop here", false, "BaseButton"), new McuButton("Carry on", true, "OrangeButton"));
             if (answer as bool? != true)
             {
-                EndBusy("Stopped after the NWC export - nothing was removed", "warn");
+                EndBusy("Stopped after the " + kind + " export - nothing was removed", "warn");
                 return false;
             }
             return true;

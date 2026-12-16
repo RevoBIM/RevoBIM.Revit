@@ -546,6 +546,61 @@ namespace RevoBIM.Tools.ModelCleanup
             return (written, failures);
         }
 
+        /// <summary>
+        /// Export every ticked 3D view to IFC in folder, through the exporter Pro Sheets uses. In line, not in a second Revit: Clean Up
+        /// has this Revit busy on the saved copy anyway, and the export has to finish before anything is removed from it.
+        /// </summary>
+        public static (List<(string View, string Path)> Written, List<(string View, string Reason)> Failures, List<string> Notes) ExportIfc(
+            UIApplication uiapp, Document doc, Dictionary<string, string> template, string folder, string modelStem,
+            Action<double, string> progress = null, DebugReport debug = null)
+        {
+            debug = debug ?? new DebugReport(false);
+            var (views, primary) = McuIfc.Selection(template);
+            var (found, missing) = McuNwc.Resolve(McuModel.ThreeDViews(doc), McuNwc.FileNames(modelStem, views, primary));
+            var written = new List<(string, string)>();
+            var failures = missing.Select(v => (v, "no 3D view with this name in the model")).ToList();
+            var profile = McuIfc.Profile(doc, template);
+            debug.Section("IFC export");
+            var values = new List<(string, object)> { ("folder", folder), ("primary", primary), ("setup", template.Get(McuIfc.SetupKey)) };
+            values.AddRange(profile.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => (p.Key, (object)p.Value)));
+            debug.Values(values);
+
+            var jobs = found.Select(f => new ProSheets.PsExport.Job(f.Id, f.View, Id(f.Id), f.File,
+                                                                    new Dictionary<string, string> { ["ifc"] = folder })).ToList();
+            double total = Math.Max(1, jobs.Count);
+            bool debugOn = ProSheets.PsExport.DebugOn, suppressOn = ProSheets.PsExport.SuppressOn;
+            int logged = ProSheets.PsExport.DebugLines.Count;
+            ProSheets.PsExport.Report report;
+            try
+            {
+                ProSheets.PsExport.DebugOn = true;
+                ProSheets.PsExport.SuppressOn = true; // warnings posted against the export's transaction are cleared
+                using (new McuDialogSuppressor(uiapp))
+                {
+                    report = ProSheets.PsExport.ExportIfc(doc, jobs, profile, (index, count, view, format) =>
+                        progress?.Invoke((index - 1) / total, "Exporting IFC " + index + " of " + count + ": " + view + " (Revit is busy)"));
+                }
+            }
+            finally
+            {
+                ProSheets.PsExport.DebugOn = debugOn;
+                ProSheets.PsExport.SuppressOn = suppressOn;
+                foreach (string line in ProSheets.PsExport.DebugLines.Skip(logged)) debug.Line(line);
+                debug.Flush();
+            }
+            foreach (var outcome in report.Outcomes)
+            {
+                if (outcome.Ok) written.Add((outcome.Label, outcome.Path));
+                else failures.Add((outcome.Label, outcome.Message));
+            }
+            progress?.Invoke(1.0, "IFC export done");
+            debug.Table(new[] { "view", "file", "result" },
+                        written.Select(w => new object[] { w.Item1, w.Item2, "written" })
+                               .Concat(failures.Select(f => new object[] { f.Item1, "", f.Item2 })));
+            debug.Flush();
+            return (written, failures, report.Notes);
+        }
+
         public static bool NwcWritten(string path, DateTime started)
         {
             try
@@ -656,7 +711,7 @@ namespace RevoBIM.Tools.ModelCleanup
                     foreach (var op in ops)
                     {
                         string key = op.Key, label = op.Label;
-                        if (key == "export_nwc") continue;
+                        if (key == "export_nwc" || key == McuIfc.OnKey) continue;
                         step(label + " - finding what to remove", key, 0.0);
                         Action<double> progress = fraction => step(label, key, fraction);
                         if (key == "purge")

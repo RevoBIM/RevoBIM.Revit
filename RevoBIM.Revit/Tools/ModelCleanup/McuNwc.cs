@@ -140,12 +140,12 @@ namespace RevoBIM.Tools.ModelCleanup
             return (found, missing);
         }
 
-        public static string Summary(List<string> views, string primary, string modelStem)
+        public static string Summary(List<string> views, string primary, string modelStem, string label, string extension)
         {
-            if (views.Count == 0) return "No 3D views ticked - NWC export will be skipped.";
+            if (views.Count == 0) return "No 3D views ticked - " + label + " export will be skipped.";
             var names = FileNames(modelStem, views, primary);
             string text = views.Count + " view(s). Primary: " + primary + ". Files: " +
-                          string.Join(", ", names.Take(4).Select(n => n.File + ".nwc"));
+                          string.Join(", ", names.Take(4).Select(n => n.File + extension));
             if (names.Count > 4) text += " and " + (names.Count - 4) + " more";
             return text;
         }

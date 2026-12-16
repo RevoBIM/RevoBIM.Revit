@@ -433,6 +433,91 @@
                                                    Margin="0,8,0,0" Text="-"/>
                                     </Grid>
                                 </TabItem>
+                                <TabItem Header="IFC export">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <CheckBox x:Name="ExportIfcCheck" FontWeight="SemiBold"
+                                                      Content="Export IFC first, into the folder the detached copy is saved in"/>
+                                        </Grid>
+                                        <Grid Grid.Row="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="300"/>
+                                                <ColumnDefinition Width="12"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="IfcSettingsPanel" Margin="0,0,4,0">
+                                                <TextBlock Text="IFC export settings" Style="{DynamicResource SectionLabel}" Margin="0,0,0,4"/>
+                                                <Grid Margin="0,2,0,2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="78"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Setup" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="IfcSetupCombo" Grid.Column="1" ToolTip="The recommended setup for building services, the IFC setups stored in this project, and the ones saved on this computer. The same list as Pro Sheets."/>
+                                                </Grid>
+                                                <Button x:Name="IfcSaveProjectButton" Style="{DynamicResource BaseButton}" Content="Save to project" Margin="78,2,0,6"
+                                                        ToolTip="Store these settings in the live model as an IFC setup. Revit's own IFC export lists it too."/>
+                                                <Grid Margin="0,2,0,2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="78"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Version" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="IfcVersionCombo" Grid.Column="1" ToolTip="IFC 4 Reference View names each element by its own class. Use IFC 2x3 Coordination View 2.0 when the recipient asks for it."/>
+                                                </Grid>
+                                                <Grid Margin="0,2,0,2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="78"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Coordinates" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="IfcOriginCombo" Grid.Column="1" ToolTip="Where the origin of the IFC sits"/>
+                                                </Grid>
+                                                <Grid Margin="0,2,0,2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="78"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Detail" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="IfcDetailCombo" Grid.Column="1" ToolTip="How finely curved geometry is drawn. Higher makes larger files."/>
+                                                </Grid>
+                                                <StackPanel x:Name="IfcOptionsPanel" Margin="0,4,0,0"/>
+                                                <TextBlock Style="{DynamicResource Muted}" Margin="0,8,0,0" TextWrapping="Wrap"
+                                                           Text="The other values come with the setup. Edit them on the IFC page of Pro Sheets."/>
+                                            </StackPanel></ScrollViewer>
+                                            <Grid Grid.Column="2">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="*"/>
+                                                </Grid.RowDefinitions>
+                                                <TextBlock Style="{DynamicResource Muted}" Margin="0,0,0,6"
+                                                           Text="Tick the 3D views to export. The primary is named after the model; the others get _view name added."/>
+                                                <StackPanel Grid.Row="1" Margin="0,0,0,8">
+                                                    <TextBox x:Name="IfcSearchBox" Tag="Search 3D views" Margin="0,0,0,6"/>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button x:Name="IfcAllButton" Style="{DynamicResource BaseButton}" Content="Tick shown" Margin="0,0,6,0"/>
+                                                        <Button x:Name="IfcNoneButton" Style="{DynamicResource BaseButton}" Content="Clear shown" Margin="0,0,6,0"/>
+                                                        <Button x:Name="IfcIsolateButton" Style="{DynamicResource BaseButton}" Content="Ticked only" Margin="0"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                                <ListBox x:Name="IfcViewList" Grid.Row="2" SelectionMode="Single"
+                                                         VirtualizingPanel.IsVirtualizing="True"/>
+                                            </Grid>
+                                        </Grid>
+                                        <TextBlock x:Name="IfcSummaryText" Grid.Row="2" Style="{DynamicResource Muted}"
+                                                   Margin="0,8,0,0" Text="-"/>
+                                    </Grid>
+                                </TabItem>
                             </TabControl>
                         </Border>
                     </Grid>

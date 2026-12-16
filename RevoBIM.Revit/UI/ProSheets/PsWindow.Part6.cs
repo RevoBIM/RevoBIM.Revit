@@ -9,6 +9,7 @@ using System.Windows.Controls.Primitives;
 using RevoBIM.Tools.ProSheets;
 using View = Autodesk.Revit.DB.View;
 using Element = Autodesk.Revit.DB.Element;
+using UIApplication = Autodesk.Revit.UI.UIApplication;
 
 namespace RevoBIM.UI.ProSheets
 {
@@ -340,12 +341,29 @@ namespace RevoBIM.UI.ProSheets
                 return "." + fmt;
             }
 
+            /// <summary>Every ifc.* value onto the page, the phase and the project setup's other values included.</summary>
+            internal void ApplyIfc(Dictionary<string, string> values)
+            {
+                WriteFields(values, IfcFields);
+                IfcExtra = PsConfig.GetText(values, Tools.IfcExport.IfcSetups.ExtraKey, "");
+                if (values.ContainsKey("ifc.phase"))
+                {
+                    string phase = PsConfig.GetText(values, "ifc.phase", "");
+                    PsUi.FillCombo(C<ComboBox>("IfcPhaseCombo"), IfcPhaseNames(),
+                                   selected: string.IsNullOrEmpty(phase) ? IfcDefaultPhase : phase);
+                }
+            }
+
             /// <summary>Just the IFC keys, for anything that needs them before a run.</summary>
             internal Dictionary<string, string> CollectIfc()
             {
                 var profile = new Dictionary<string, string>(StringComparer.Ordinal);
                 foreach (Field field in IfcFields)
                     ReadField(profile, field);
+                string phase = PsUi.ComboText(C<ComboBox>("IfcPhaseCombo"), IfcDefaultPhase);
+                profile["ifc.phase"] = phase == IfcDefaultPhase ? "" : phase;
+                profile["ifc.phase_id"] = IfcPhases.TryGetValue(phase ?? "", out string phaseId) ? phaseId : "";
+                profile[Tools.IfcExport.IfcSetups.ExtraKey] = IfcExtra;
                 return profile;
             }
 
@@ -763,16 +781,15 @@ namespace RevoBIM.UI.ProSheets
                 string name = PsUi.ComboText(C<ComboBox>("IfcSetupCombo"), IfcInSession);
                 if (string.IsNullOrEmpty(name) || name == IfcInSession)
                     return;
-                Dictionary<string, string> values = PsConfig.ReadIfcSetup(PsConfig.IfcSetupPath(name));
-                if (values == null || values.Count == 0)
+                Dictionary<string, string> values = Tools.IfcExport.IfcSetups.Values(Doc, name);
+                if (values == null)
                 {
                     Say("\"" + name + "\" holds no IFC settings.");
                     return;
                 }
-                var merged = new Dictionary<string, string>(PsConfig.Defaults(), StringComparer.Ordinal);
-                foreach (var pair in values)
-                    merged[pair.Key] = pair.Value;
-                WriteFields(merged, IfcFields);
+                ApplyIfc(values);
+                PsExport.Debug("IFC setup loaded: " + name + " - " +
+                               string.Join(", ", values.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value)));
                 RefreshDependants();
                 RefreshPlan();
                 Say("IFC setup \"" + name + "\" loaded.");
@@ -797,6 +814,52 @@ namespace RevoBIM.UI.ProSheets
                 }
             }
 
+            /// <summary>Keep the page's settings in the model, where Revit's own IFC dialog and everybody on the project see them.</summary>
+            public void SaveIfcToProject(object sender = null, RoutedEventArgs args = null)
+            {
+                string current = PsUi.ComboText(C<ComboBox>("IfcSetupCombo"), IfcInSession);
+                string name = PsUi.AskText("Save the IFC setup to the project",
+                                           "What should this setup be called? Revit's own IFC export lists it too.",
+                                           Tools.IfcExport.IfcSetups.IsProject(current)
+                                               ? Tools.IfcExport.IfcSetups.ProjectName(current) : "RevoBIM MEP",
+                                           ThemeName, Window);
+                name = Tools.IfcExport.IfcSetups.CleanName(name);
+                if (name.Length == 0)
+                    return;
+                if (Tools.IfcExport.IfcSetups.ReadProject(Doc).ContainsKey(name))
+                {
+                    string answer = new PsUi.Prompt(
+                        title: "IFC setup",
+                        headline: "Replace \"" + name + "\" in this project?",
+                        message: "The project already has an IFC setup with that name. Everybody who uses it gets these settings" +
+                                 (Doc.IsWorkshared ? " after you sync with central." : "."),
+                        primary: "Replace", secondary: "Cancel",
+                        themeName: ThemeName, owner: Window).Show();
+                    if (answer != "primary")
+                        return;
+                }
+                Dictionary<string, string> values = CollectIfc();
+
+                // On Revit's thread.
+                void Job(UIApplication uiapp)
+                {
+                    var (ok, message) = Tools.IfcExport.IfcSetups.SaveToProject(Doc, name, values);
+                    PsExport.Debug("IFC setup to project: " + message);
+                    OnUi(() =>
+                    {
+                        if (ok)
+                            FillIfcSetups(selected: Tools.IfcExport.IfcSetups.ProjectPrefix + name);
+                        else
+                            new PsUi.Prompt(title: "IFC setup", headline: "The setup was not saved in the project.",
+                                            message: message, primary: "Close", themeName: ThemeName, owner: Window).Show();
+                        Say(ok && Doc.IsWorkshared ? message + " Sync with central to share it." : message);
+                    });
+                }
+
+                if (Queue(Job))
+                    Say("Saving the IFC setup in the project...");
+            }
+
             public void ImportIfcSettings(object sender = null, RoutedEventArgs args = null)
             {
                 string chosen = PsUi.PickFile(false, "Load an IFC setup", PsConfig.IfcSetupExtension,
@@ -818,7 +881,7 @@ namespace RevoBIM.UI.ProSheets
                 var merged = new Dictionary<string, string>(PsConfig.Defaults(), StringComparer.Ordinal);
                 foreach (var pair in values)
                     merged[pair.Key] = pair.Value;
-                WriteFields(merged, IfcFields);
+                ApplyIfc(merged);
                 RefreshDependants();
 
                 // Keep a copy so it shows in the Current Setup list next time,

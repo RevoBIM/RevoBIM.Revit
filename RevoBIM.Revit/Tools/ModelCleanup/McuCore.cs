@@ -56,7 +56,7 @@ namespace RevoBIM.Tools.ModelCleanup
     /// </summary>
     public static class McuCore
     {
-        public const string Version = "2.0.0";
+        public const string Version = "2.1.0";
         public const string ToolName = "Model Cleanup";
         public const int SettingsVersion = 2;
         public static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
@@ -347,6 +347,12 @@ namespace RevoBIM.Tools.ModelCleanup
             foreach (var option in NwcBoolOptions) list.Add(Pair(option.Key, option.Default));
             list.Add(Pair("nwc_views", ""));
             list.Add(Pair("nwc_primary", ""));
+            // IFC export - see McuIfc
+            list.Add(Pair("export_ifc", "0"));
+            list.Add(Pair("ifc_setup", ""));
+            list.Add(Pair("ifc_settings", ""));
+            list.Add(Pair("ifc_views", ""));
+            list.Add(Pair("ifc_primary", ""));
             return list;
         }
 
@@ -354,6 +360,7 @@ namespace RevoBIM.Tools.ModelCleanup
         public static readonly List<(string Key, string Label)> CleanupOps = new List<(string, string)>
         {
             ("export_nwc", "Export NWC first"),
+            ("export_ifc", "Export IFC first"),
             ("delete_sheets_not_retained", "Delete sheets not retained"),
             ("delete_views_off_sheet", "Delete views not retained or placed"),
             ("delete_schedules_off_sheet", "Delete schedules not retained or placed"),
@@ -702,7 +709,7 @@ namespace RevoBIM.Tools.ModelCleanup
         {
             string route = SaveAsRoute(info);
             string head = "This saves the DETACHED copy:\n" + target + "\n\n";
-            string tail = "\n\nFrom here on, that copy is the detached model - Clean Up, the NWC export and Save and " +
+            string tail = "\n\nFrom here on, that copy is the detached model - Clean Up, the NWC and IFC exports and Save and " +
                           "close all work on it, never on the live model.";
             string body;
             if (route == RouteSaveOpen)
@@ -1494,7 +1501,7 @@ namespace RevoBIM.Tools.ModelCleanup
         private static readonly Dictionary<string, double> StageWeights = new Dictionary<string, double>
         {
             { "remove_revit_links", 1.0 }, { "remove_cad", 1.5 }, { "remove_point_clouds", 1.0 },
-            { "delete_unplaced_images", 0.5 }, { "export_nwc", 5.0 }, { "delete_views_off_sheet", 4.0 },
+            { "delete_unplaced_images", 0.5 }, { "export_nwc", 5.0 }, { "export_ifc", 10.0 }, { "delete_views_off_sheet", 4.0 },
             { "delete_schedules_off_sheet", 1.5 }, { "delete_legends_off_sheet", 0.5 },
             { "delete_unused_templates", 1.0 }, { "delete_unused_filters", 1.0 }, { "purge", 6.0 },
             { "delete_sheets_not_retained", 2.0 }, { "save", 3.0 },

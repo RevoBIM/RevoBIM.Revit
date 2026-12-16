@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using Autodesk.Revit.DB;
+using RevoBIM.Tools.IfcExport;
 
 namespace RevoBIM.Tools.ProSheets
 {
@@ -373,12 +374,14 @@ namespace RevoBIM.Tools.ProSheets
                 ("IFC2x3CV2", "IFC 2x3 Coordination View 2.0", new[] { "IFC2x3CV2", "IFC2x3CoordinationView2" }),
                 ("IFC2x3", "IFC 2x3 Coordination View", new[] { "IFC2x3" }),
                 ("IFCBCA", "IFC 2x3 GSA Concept Design BIM 2010", new[] { "IFCBCA" }),
-                ("IFC2x3FM", "IFC 2x3 Basic FM Handover View", new[] { "IFC2x3FM" }),
+                ("IFC2x3FM", "IFC 2x3 Basic FM Handover View", new[] { "IFC2x3BFM" }),
                 ("IFC2x2", "IFC 2x2 Coordination View", new[] { "IFC2x2" }),
-                ("IFC2x3COBIE", "IFC 2x3 COBie 2.4 Design Deliverable", new[] { "IFC2x3COBIE", "IFCCOBIE" }),
+                ("IFC2x3COBIE", "IFC 2x3 COBie 2.4 Design Deliverable", new[] { "IFC2x3FM", "IFCCOBIE" }), // IFC2x3FM is Autodesk's name for COBie 2.4
                 ("IFC4RV", "IFC 4 Reference View", new[] { "IFC4RV" }),
                 ("IFC4DTV", "IFC 4 Design Transfer View", new[] { "IFC4DTV" }),
                 ("IFC4", "IFC 4", new[] { "IFC4" }),
+                ("IFC4x3", "IFC 4x3 Reference View (2024 and later)", new[] { "IFC4x3" }),
+                ("IFCSG", "IFC-SG Regulatory Requirements View", new[] { "IFCSG" }),
             };
 
         public static readonly List<(string Key, string Label, string Suffix)> IfcFileTypes =
@@ -390,12 +393,13 @@ namespace RevoBIM.Tools.ProSheets
                 ("ifcxmlzip", "Zipped IFC XML", ".ifcZIP"),
             };
 
+        // The exporter multiplies these by four to get its level, 1 to 4. The values Revit's own dialog sends.
         public static readonly List<(string Key, string Label, string Value)> IfcDetailLevels =
             new List<(string Key, string Label, string Value)>
             {
-                ("extralow", "Extra Low", "0.0"),
-                ("low", "Low", "0.2"),
-                ("medium", "Medium", "0.5"),
+                ("extralow", "Extra Low", "0.25"),
+                ("low", "Low", "0.5"),
+                ("medium", "Medium", "0.75"),
                 ("high", "High", "1.0"),
             };
 
@@ -406,6 +410,8 @@ namespace RevoBIM.Tools.ProSheets
                 ("survey", "Site Survey Point", "1"),
                 ("project", "Project Base Point", "2"),
                 ("internal", "Internal Coordinates", "3"),
+                ("project_tn", "Project Base Point, True North", "4"),
+                ("internal_tn", "Internal Coordinates, True North", "5"),
             };
 
         public static string IfcExtension(IDictionary<string, string> profile)
@@ -458,8 +464,8 @@ namespace RevoBIM.Tools.ProSheets
                 return null;
             }
 
-            string wanted = Text(profile, "ifc.version", "IFC2x3CV2");
-            string[] names = IfcLookup(IfcVersions, wanted, new[] { "IFC2x3CV2" });
+            string wanted = Text(profile, "ifc.version", "IFC4RV");
+            string[] names = IfcLookup(IfcVersions, wanted, new[] { "IFC4RV" });
             IFCVersion? member = FirstDefined<IFCVersion>(names);
             if (member != null)
                 SetDirect(log, "FileVersion", () => options.FileVersion = member.Value);
@@ -499,7 +505,7 @@ namespace RevoBIM.Tools.ProSheets
             }
 
             Switch("VisibleElementsOfCurrentView", "ifc.visible_only", true);
-            Switch("ExportAnnotations", "ifc.export_2d", false);
+            Switch("Export2DElements", "ifc.export_2d", false);
             Switch("ExportRoomsInView", "ifc.rooms_in_3d", false);
             Switch("IncludeSteelElements", "ifc.steel", true);
             Switch("ExportInternalRevitPropertySets", "ifc.revit_psets", false);
@@ -528,7 +534,9 @@ namespace RevoBIM.Tools.ProSheets
             Option("ExportLinkedFiles", separate ? "true" : "false");
 
             Option("TessellationLevelOfDetail",
-                   IfcLookup(IfcDetailLevels, Text(profile, "ifc.detail", "low").ToLowerInvariant(), 2, "0.2"));
+                   IfcLookup(IfcDetailLevels, Text(profile, "ifc.detail", "low").ToLowerInvariant(), 2, "0.5"));
+            string fileType = Text(profile, "ifc.file_type", "ifc").ToLowerInvariant();
+            Option("IFCFileType", fileType == "ifcxml" ? "IfcXML" : fileType == "ifczip" ? "IfcZIP" : fileType == "ifcxmlzip" ? "IfcXMLZIP" : "Ifc");
             Option("SitePlacement",
                    IfcLookup(IfcOrigins, Text(profile, "ifc.origin", "shared").ToLowerInvariant(), 2, "0"));
             Option("SpaceBoundaries", Text(profile, "ifc.space_boundaries", "0"));
@@ -545,6 +553,14 @@ namespace RevoBIM.Tools.ProSheets
             string phase = Text(profile, "ifc.phase_id", "");
             if (phase.Length > 0)
                 Option("ActivePhaseId", phase);
+
+            // What a setup read from the project holds beyond this page's controls: address, classification and the like.
+            // The category mapping is left to IfcClasses, which has to look it up in the model first.
+            foreach (var pair in IfcSetups.Extra(profile))
+            {
+                if (pair.Key != "CategoryMapping")
+                    Option(pair.Key, IfcSetups.OptionValue(pair.Value));
+            }
             return options;
         }
 
@@ -596,6 +612,13 @@ namespace RevoBIM.Tools.ProSheets
                 }
 
                 Debug(string.Format(Inv, "IFC: exporting \"{0}\" to {1}", job.Label, target));
+                string version = Text(profile, "ifc.version", "IFC4RV");
+                bool correct = Flag(profile, "ifc.mep_classes", true);
+                string mapping = IfcSetups.Extra(profile).Where(p => p.Key == "CategoryMapping")
+                                                         .Select(p => IfcSetups.OptionValue(p.Value)).FirstOrDefault() ?? "";
+                Debug(string.Format(Inv, "IFC: version {0}, correct MEP classes {1}, project mapping \"{2}\"",
+                                    version, correct ? "on" : "off", mapping));
+                var classes = new IfcClasses.Session(doc, Debug);
                 try
                 {
                     using (var transaction = new Transaction(doc, "RevoBIM IFC export"))
@@ -604,10 +627,17 @@ namespace RevoBIM.Tools.ProSheets
                         transaction.Start();
                         try
                         {
+                            classes.Prepare(options, correct, IfcClasses.IsIfc4(version), mapping, new[]
+                            {
+                                Flag(profile, "ifc.common_psets", true), Flag(profile, "ifc.revit_psets", false),
+                                Flag(profile, "ifc.material_psets", false), Flag(profile, "ifc.schedule_psets", false),
+                                Flag(profile, "ifc.base_quantities", false),
+                            });
                             doc.Export(folder, baseName, options);
                         }
                         finally
                         {
+                            classes.Restore();
                             transaction.Commit();
                         }
                     }
@@ -625,9 +655,23 @@ namespace RevoBIM.Tools.ProSheets
                     landed = ClaimStray(folder, baseName, target, suffix);
                 report.Add(new Outcome(job.Key, job.Label, "IFC", target, landed,
                                        landed ? "" : "Revit reported no error but no file appeared"));
+                if (classes.Problem.Length > 0)
+                    log.Add("The MEP classes could not be corrected, so Revit's own were used: " + classes.Problem);
+                IfcClasses.Tally tally = landed ? IfcClasses.Count(target) : null;
+                if (tally != null)
+                {
+                    Debug(string.Format(Inv, "IFC: {0} elements - {1}", tally.Total, tally.ClassText()));
+                    if (tally.ProxyCount > 0)
+                    {
+                        Debug("IFC: with no class (IfcBuildingElementProxy): " + tally.ProxyText(200));
+                        log.Add(string.Format(Inv, "{0}: {1} of {2} elements have no IFC class of their own. Most: {3}. " +
+                                                   "Set \"Export to IFC As\" on those types to give them one.",
+                                              Basename(target), tally.ProxyCount, tally.Total, tally.ProxyText(5)));
+                    }
+                }
             }
 
-            foreach (string line in log)
+            foreach (string line in log.Distinct())
                 report.Note(line);
             return report;
         }

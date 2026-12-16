@@ -141,7 +141,8 @@ namespace RevoBIM.UI.ProSheets
 
         public static readonly List<Field> IfcFields = new List<Field>
         {
-            Field.Combo("ifc.version", "IfcVersionCombo", IfcVersionChoices, "IFC2x3CV2"),
+            Field.Combo("ifc.version", "IfcVersionCombo", IfcVersionChoices, "IFC4RV"),
+            Field.Flag("ifc.mep_classes", "IfcClassesCheck", true),
             Field.Combo("ifc.file_type", "IfcFileTypeCombo", IfcFileTypeChoices, "ifc"),
             Field.Combo("ifc.space_boundaries", "IfcSpaceBoundCombo", IfcBoundaryChoices, "0"),
             Field.Combo("ifc.origin", "IfcOriginCombo", IfcOriginChoices, "shared"),
@@ -364,6 +365,8 @@ namespace RevoBIM.UI.ProSheets
             public Dictionary<long, PsModel.Row> RowsByKey = new Dictionary<long, PsModel.Row>();
             public Dictionary<string, HashSet<long>> SheetSets = new Dictionary<string, HashSet<long>>(StringComparer.Ordinal);
             public Dictionary<string, string> IfcPhases = new Dictionary<string, string>(StringComparer.Ordinal);
+            /// <summary>What the chosen project setup holds that this page has no control for (IfcSetups.ExtraKey).</summary>
+            public string IfcExtra = "";
             public List<string> PrinterList = new List<string>();
             public string PreferredPrinter = "";
             public bool NativePdf;
@@ -569,7 +572,7 @@ namespace RevoBIM.UI.ProSheets
                 "NwcLightsCheck", "NwcFacetingBox", "NwcCustomNameButton",
                 "NwcAvailableNote",
                 // IFC
-                "IfcSetupCombo", "IfcVersionCombo", "IfcFileTypeCombo",
+                "IfcSetupCombo", "IfcClassesCheck", "IfcSaveProjectButton", "IfcVersionCombo", "IfcFileTypeCombo",
                 "IfcPhaseCombo", "IfcSpaceBoundCombo", "IfcOriginCombo",
                 "IfcSplitCheck", "IfcSteelCheck", "IfcHeaderButton",
                 "IfcAddressButton", "IfcLinkedCombo", "Ifc2dCheck",

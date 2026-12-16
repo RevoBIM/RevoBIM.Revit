@@ -647,6 +647,8 @@ namespace RevoBIM.Tools.ModelCleanup
                 var names = ThreeDViews(doc);
                 counts["export_nwc"] = views.Count(names.ContainsKey);
             }
+            if (McuCore.AsBool(template.Get(McuIfc.OnKey)))
+                counts[McuIfc.OnKey] = McuIfc.Selection(template).Views.Count(ThreeDViews(doc).ContainsKey);
             if (McuCore.AsBool(template.Get("purge")) && purgeScan != null)
             {
                 var excluded = McuCore.SplitList(template.Get("purge_exclude"));

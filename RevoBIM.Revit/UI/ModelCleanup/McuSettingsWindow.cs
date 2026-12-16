@@ -204,179 +204,6 @@ namespace RevoBIM.UI.ModelCleanup
         }
     }
 
-    /// <summary>The NWC tab: export settings, and the 3D views with one primary.</summary>
-    internal sealed class McuNwcPanel
-    {
-        private readonly McuSettingsWindow owner;
-        private readonly McuFinder find;
-        private List<string> names = new List<string>();
-        private List<string> views = new List<string>();
-        private string primary = "";
-        private bool onlySelected;
-        private bool read;
-        private Dictionary<string, (CheckBox Check, RadioButton Radio)> rows = new Dictionary<string, (CheckBox, RadioButton)>();
-        private string stem = "Model";
-        private readonly DispatcherTimer timer;
-
-        public McuNwcPanel(McuSettingsWindow owner)
-        {
-            this.owner = owner;
-            find = owner.Find;
-            Window window = owner.Window;
-            foreach (var option in McuNwc.Coordinates) find.Combo("NwcCoordinatesCombo").Items.Add(option.Label);
-            foreach (var option in McuNwc.Parameters) find.Combo("NwcParametersCombo").Items.Add(option.Label);
-            find.Button("NwcAllButton").Click += McuUi.Safe(window, (s, a) =>
-            {
-                (views, primary) = McuNwc.Normalise(views.Concat(Shown()), primary);
-                SyncRows();
-            }, owner.Theme, "NWC all");
-            find.Button("NwcNoneButton").Click += McuUi.Safe(window, (s, a) =>
-            {
-                foreach (string name in Shown()) (views, primary) = McuNwc.Untick(views, primary, name);
-                SyncRows();
-            }, owner.Theme, "NWC none");
-            find.Button("NwcIsolateButton").Click += McuUi.Safe(window, (s, a) =>
-            {
-                onlySelected = !onlySelected;
-                Button button = find.Button("NwcIsolateButton");
-                button.Content = onlySelected ? "Show all" : "Ticked only";
-                button.SetResourceReference(FrameworkElement.StyleProperty, onlySelected ? "OrangeButton" : "BaseButton");
-                Render();
-            }, owner.Theme, "NWC ticked only");
-            foreach (string name in new[] { "ExportNwcCheck", "NwcDefaultsRadio", "NwcCustomRadio" })
-                ((System.Windows.Controls.Primitives.ToggleButton)find[name]).Click +=
-                    McuUi.Safe(window, (s, a) => UpdateEnabled(), owner.Theme, "NWC enable");
-            find.Box("NwcSearchBox").TextChanged += (s, a) => { timer.Stop(); timer.Start(); };
-            timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
-            timer.Tick += McuUi.SafeTick(window, () => { timer.Stop(); Render(); }, owner.Theme, "NWC search");
-        }
-
-        public void Push(Dictionary<string, string> values)
-        {
-            find.Check("ExportNwcCheck").IsChecked = AsBool(values.Get("export_nwc"));
-            bool custom = values.Get("nwc_source") != McuNwc.SourceDefaults;
-            Radio("NwcCustomRadio").IsChecked = custom;
-            Radio("NwcDefaultsRadio").IsChecked = !custom;
-            find.Combo("NwcCoordinatesCombo").SelectedIndex = McuNwc.Coordinates.FindIndex(
-                o => o.Key == McuNwc.Choice(values.Get("nwc_coordinates"), McuNwc.Coordinates, "shared"));
-            find.Combo("NwcParametersCombo").SelectedIndex = McuNwc.Parameters.FindIndex(
-                o => o.Key == McuNwc.Choice(values.Get("nwc_parameters"), McuNwc.Parameters, "all"));
-            foreach (var option in NwcBoolOptions)
-                find.Check("NwcOpt_" + option.Key).IsChecked = AsBool(values.Get(option.Key, option.Default), option.Default == "1");
-            find.Box("NwcFacetingBox").Text = values.Get("nwc_faceting");
-            (views, primary) = McuNwc.Selection(values);
-            UpdateEnabled();
-            if (read) Render();
-        }
-
-        private RadioButton Radio(string name) { return find.Get<RadioButton>(name); }
-
-        public Dictionary<string, string> Pull(Dictionary<string, string> values)
-        {
-            values["export_nwc"] = BoolText(find.Check("ExportNwcCheck").IsChecked == true);
-            values["nwc_source"] = Radio("NwcDefaultsRadio").IsChecked == true ? McuNwc.SourceDefaults : McuNwc.SourceCustom;
-            int coords = find.Combo("NwcCoordinatesCombo").SelectedIndex;
-            int parameters = find.Combo("NwcParametersCombo").SelectedIndex;
-            values["nwc_coordinates"] = coords >= 0 ? McuNwc.Coordinates[coords].Key : "shared";
-            values["nwc_parameters"] = parameters >= 0 ? McuNwc.Parameters[parameters].Key : "all";
-            foreach (var option in NwcBoolOptions)
-                values[option.Key] = BoolText(find.Check("NwcOpt_" + option.Key).IsChecked == true);
-            values["nwc_faceting"] = McuNwc.Faceting(find.Box("NwcFacetingBox").Text).ToString("0.###", Inv);
-            values["nwc_views"] = JoinRetain(views);
-            values["nwc_primary"] = primary;
-            return values;
-        }
-
-        private void UpdateEnabled()
-        {
-            bool on = find.Check("ExportNwcCheck").IsChecked == true;
-            find["NwcSettingsPanel"].IsEnabled = on;
-            find["NwcCustomPanel"].IsEnabled = on && Radio("NwcCustomRadio").IsChecked == true;
-            // the views stay pickable while export is off, so they can be set up first
-            find["NwcViewList"].IsEnabled = true;
-        }
-
-        public void Load(Autodesk.Revit.DB.Document doc)
-        {
-            names = McuModel.ThreeDViews(doc).Keys.ToList();
-            names.Sort(NaturalCompare);
-            stem = ModelStem(McuModel.ModelTitle(doc));
-            if (stem.Length == 0) stem = "Model";
-            bool available = McuModel.NwcAvailable();
-            TextBlock text = find.Text("NwcAvailableText");
-            text.Text = available ? "Navisworks exporter found" : "Navisworks exporter not installed";
-            text.SetResourceReference(TextBlock.ForegroundProperty, available ? "GreenBrush" : "RedBrush");
-            read = true;
-            Render();
-        }
-
-        private string Search() { return find.Box("NwcSearchBox").Text; }
-
-        private List<string> Shown() { return McuNwc.Rows(names, Search(), views, onlySelected); }
-
-        private void Render()
-        {
-            ListBox listbox = find.Get<ListBox>("NwcViewList");
-            listbox.Items.Clear();
-            rows = new Dictionary<string, (CheckBox, RadioButton)>();
-            foreach (string name in Shown())
-            {
-                var item = new ListBoxItem();
-                var grid = new Grid();
-                grid.ColumnDefinitions.Add(new ColumnDefinition());
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                var check = new CheckBox { Content = name, IsChecked = views.Contains(name) };
-                string captured = name;
-                check.Click += McuUi.Safe(owner.Window, (s, a) =>
-                {
-                    if (((CheckBox)s).IsChecked == true) (views, primary) = McuNwc.Normalise(views.Concat(new[] { captured }), primary);
-                    else (views, primary) = McuNwc.Untick(views, primary, captured);
-                    SyncRows();
-                }, owner.Theme, "NWC tick");
-                var radio = new RadioButton
-                {
-                    GroupName = "NwcPrimary", Content = "Primary", IsChecked = name == primary, Margin = new Thickness(12, 0, 4, 0),
-                };
-                radio.Checked += (s, a) =>
-                {
-                    try
-                    {
-                        if (captured == primary) return;
-                        (views, primary) = McuNwc.Normalise(views, captured);
-                        SyncRows();
-                    }
-                    catch (Exception error) { Log("nwc primary: " + FormatException(error)); }
-                };
-                Grid.SetColumn(radio, 1);
-                grid.Children.Add(check);
-                grid.Children.Add(radio);
-                item.Content = grid;
-                listbox.Items.Add(item);
-                rows[name] = (check, radio);
-            }
-            UpdateSummary();
-        }
-
-        private void SyncRows()
-        {
-            foreach (var pair in rows)
-            {
-                pair.Value.Check.IsChecked = views.Contains(pair.Key);
-                if (pair.Key == primary && pair.Value.Radio.IsChecked != true) pair.Value.Radio.IsChecked = true;
-                else if (pair.Key != primary && pair.Value.Radio.IsChecked == true) pair.Value.Radio.IsChecked = false;
-            }
-            UpdateSummary();
-        }
-
-        private void UpdateSummary()
-        {
-            var missing = views.Where(v => read && !names.Contains(v)).ToList();
-            string text = McuNwc.Summary(views, primary, stem);
-            if (missing.Count > 0) text += ". Not in this model: " + string.Join(", ", missing);
-            find.Text("NwcSummaryText").Text = text;
-        }
-    }
-
     /// <summary>
     /// Export Settings - edits one settings template. The purge list is read from the live model with Revit's
     /// own purge query, so only categories that exist are offered. Ticks are stored as an exclusion list, so a
@@ -428,6 +255,7 @@ namespace RevoBIM.UI.ModelCleanup
         private readonly McuProgressBar progress;
         private readonly McuRetainList viewList;
         private readonly McuNwcPanel nwcPanel;
+        private readonly McuIfcPanel ifcPanel;
         private readonly McuRetainList sheetList;
         private bool browserRead;
         private readonly DataTable table;
@@ -450,6 +278,7 @@ namespace RevoBIM.UI.ModelCleanup
             progress = new McuProgressBar(Window, Find);
             viewList = new McuRetainList(this, "View", "views");
             nwcPanel = new McuNwcPanel(this);
+            ifcPanel = new McuIfcPanel(this);
             sheetList = new McuRetainList(this, "Sheet", "sheets");
             table = new DataTable("elements");
             foreach (string column in new[] { "eid", "name", "grp", "status" }) table.Columns.Add(column);
@@ -537,6 +366,7 @@ namespace RevoBIM.UI.ModelCleanup
             UpdatePurgeEnabled();
             UpdateSuffixEnabled();
             nwcPanel.Push(values);
+            ifcPanel.Push(values);
             FillCategories();
             if (browserRead)
             {
@@ -555,6 +385,7 @@ namespace RevoBIM.UI.ModelCleanup
             foreach (var text in Texts) result[text.Key] = Find.Box(text.Control).Text.Trim();
             result["purge_passes"] = AsInt(result["purge_passes"], 4, 1, 10).ToString(Inv);
             nwcPanel.Pull(result);
+            ifcPanel.Pull(result);
             if (browserRead)
             {
                 result["retain_views"] = JoinRetain(viewList.Keys());
@@ -599,8 +430,9 @@ namespace RevoBIM.UI.ModelCleanup
                 var (views, viewOrg) = McuModel.ViewRetainItems(doc);
                 progress.Update(0.6, "Reading sheets and their browser folders");
                 var (sheets, sheetOrg) = McuModel.SheetRetainItems(doc);
-                progress.Update(0.85, "Reading 3D views for the NWC export");
+                progress.Update(0.85, "Reading 3D views and IFC setups for the exports");
                 nwcPanel.Load(doc);
+                ifcPanel.Load(doc);
                 browserRead = true;
                 viewList.Load(views, viewOrg, SplitRetain(values.Get("retain_views")));
                 sheetList.Load(sheets, sheetOrg, SplitRetain(values.Get("retain_sheets")));
@@ -656,6 +488,7 @@ namespace RevoBIM.UI.ModelCleanup
                 values["retain_sheets"] = JoinRetain(sheetList.Keys());
             }
             nwcPanel.Pull(values);
+            ifcPanel.Pull(values);
             ReadBrowser();
             PurgeCache = null;
             Scan();

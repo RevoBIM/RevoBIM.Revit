@@ -1445,8 +1445,15 @@
                               </Grid.ColumnDefinitions>
                               <TextBlock Grid.Column="0" Text="Current Setup" Width="120"
                                          Style="{DynamicResource FieldLabel}"/>
-                              <ComboBox x:Name="IfcSetupCombo" Grid.Column="1"/>
+                              <ComboBox x:Name="IfcSetupCombo" Grid.Column="1"
+                                        ToolTip="The recommended setup for building services, the IFC setups stored in this project, and the ones saved on this computer. Choosing one sets every value on this page."/>
                             </Grid>
+                            <Button x:Name="IfcSaveProjectButton" Content="Save to Project"
+                                    HorizontalAlignment="Stretch" Margin="0,9,0,0"
+                                    ToolTip="Store these settings in the model as an IFC setup. Revit's own IFC export shows it too, and so does everybody else on the project."/>
+                            <CheckBox x:Name="IfcClassesCheck" Margin="0,11,0,0"
+                                      Content="Correct MEP classes"
+                                      ToolTip="Gives a proper IFC class to services categories that Revit exports as general proxies: mechanical and electrical equipment, sockets, light switches, duct accessories, data and security devices, fabrication parts. Categories you have mapped yourself, and Export to IFC As on a type, are respected. The model is not changed."/>
                             <CheckBox x:Name="IfcBackgroundCheck" Margin="0,11,0,0"
                                       Content="Export in the background (trial)"
                                       ToolTip="A second Revit exports a copy of the model, so this one stays free to work in. The copy is the model as last saved. It needs enough memory to have the model open twice."/>
