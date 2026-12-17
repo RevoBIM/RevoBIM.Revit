@@ -445,3 +445,7 @@ button.icon svg { width:14px; height:14px; fill:none; stroke:currentColor; strok
 #lines .grip.ring.z .shaft { stroke:#4aa8ff; } #lines .grip.ring.z .bubble, #lines .grip.ring.z .hub { fill:#4aa8ff; }
 #lines .grip.ring:hover .shaft, #lines .grip.ring.on .shaft { stroke:var(--orange); }
 #lines .grip.ring:hover .bubble, #lines .grip.ring.on .bubble, #lines .grip.ring:hover .hub, #lines .grip.ring.on .hub { fill:var(--orange); }
+/* Move, copy and rotate by points (MV, CC, RO): the points and the line between them. */
+#lines .ptsLine { stroke:var(--orange); stroke-width:2.5; stroke-dasharray:7 5; fill:none; pointer-events:none; }
+#lines .ptsDot { fill:#fff; stroke:var(--orange); stroke-width:3; pointer-events:none; }
+#lines .ptsDot.pivot { fill:var(--orange); stroke:#fff; }

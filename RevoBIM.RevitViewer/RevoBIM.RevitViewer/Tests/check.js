@@ -74,6 +74,7 @@
     await stand();
     check('what is outside the box is cut away', !seen(middle(of('Floors')[0])) || seen(middle(of('Floors')[0])).index !== of('Floors')[0]);
     press('c');
+    await new Promise(r => setTimeout(r, 600)); // C waits a moment, in case it is CC (copy)
     check('C takes the box away', !state().boxed && $('cutter').hidden);
 
     // How it is drawn.

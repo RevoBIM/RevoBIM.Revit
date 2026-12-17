@@ -793,6 +793,7 @@ canvas.addEventListener('pointerdown', e => {
 canvas.addEventListener('pointermove', e => {
   if (grip) { if (grip.one.gizmo !== undefined) slideGizmo(e.offsetX, e.offsetY, e.shiftKey); else slide(e.offsetX, e.offsetY); return; }
   if (placing && (!drag || !drag.moved)) { placing.mouse = { x: e.offsetX, y: e.offsetY }; redraw(); }
+  if (pts && tool && (!drag || !drag.moved)) ptsAim(e.offsetX, e.offsetY, e.shiftKey);
   if (!drag) return;
   const x = e.offsetX, y = e.offsetY, dx = x - drag.x, dy = y - drag.y;
   if (!drag.moved && Math.hypot(x - drag.x0, y - drag.y0) < 4) return;
@@ -831,6 +832,7 @@ canvas.addEventListener('pointerup', e => {
     if (mode === 'measure') { if (was.hit) measure(was.hit.place); }
     else if (mode === 'cut') { if (was.hit) cutAt(was.hit); }
     else if (placing) { placing.mouse = { x: e.offsetX, y: e.offsetY }; placing.at = aimAt(e.offsetX, e.offsetY); placing.done = placing.mouse; placeHere(); }
+    else if (pts && tool) ptsClick(e.offsetX, e.offsetY, e.shiftKey);
     else if (!clickTool(was)) pick(was.hit ? was.hit.index : -1, e.ctrlKey || e.shiftKey);
   } else if (!was.moved && was.button === 2) {
     if (was.hit) { if (!sel.has(was.hit.index)) pick(was.hit.index); menu(e.clientX, e.clientY, elementMenu(was.hit)); } else menu(e.clientX, e.clientY, emptyMenu());
@@ -868,6 +870,8 @@ stage.addEventListener('wheel', e => {
   redraw();
 }, { passive: false });
 
+const SHORTS = { mv: 'move', cc: 'copy', ro: 'rotate' };
+let typed = '', typedAt = 0, typedWait = 0;
 addEventListener('keydown', e => {
   if (e.key === 'Shift') keys.add('shift');
   if (e.key === 'Alt') { keys.add('alt'); e.preventDefault(); }
@@ -884,6 +888,19 @@ addEventListener('keydown', e => {
   // Moving about in every mode, as in Enscape: W A S D or the arrows, E up and Q down (not when walking: the floor holds you). Settings changes the keys.
   if ((Object.values(set.keys).includes(key) || /^arrow(up|down|left|right)$/.test(key)) && !e.ctrlKey) { keys.add(key); fitting = false; e.preventDefault(); glide = null; redraw(); return; }
   if (e.ctrlKey) return;
+  if (!e.altKey && ptsKey(e)) { e.preventDefault(); return; }
+  if (e.key === 'Shift' && pts && pts.mouse) { ptsAim(pts.mouse.x, pts.mouse.y, true); return; }
+  // Two-letter shortcuts, as in Revit: MV move, CC copy, RO rotate. C alone is still Box cut, a moment later.
+  if (!e.altKey && /^[a-z]$/.test(key)) {
+    const now = performance.now(), two = (now - typedAt < 900 ? typed : '') + key, short = SHORTS[two.slice(-2)];
+    if (short) { clearTimeout(typedWait); typed = ''; startPoints(short); e.preventDefault(); return; }
+    if (Object.keys(SHORTS).some(s => s[0] === key)) {
+      clearTimeout(typedWait); typed = key; typedAt = now;
+      if (key === 'c') typedWait = setTimeout(() => { if (typed === 'c') { typed = ''; $('boxCut').click(); } }, 450);
+      e.preventDefault(); return;
+    }
+    typed = '';
+  }
   // The number keys set the speed, as in Twinmotion: 1 slowest, 9 fastest.
   if (/^[1-9]$/.test(e.key) || /^Digit[1-9]$/.test(e.code)) {
     settings({ speed: +(e.code.slice(-1) || e.key) });
@@ -895,7 +912,6 @@ addEventListener('keydown', e => {
   if (key === 'f') fit();
   else if (key === 'home') go('home');
   else if (key === 'p') $('ortho').click();
-  else if (key === 'c') $('boxCut').click();
   else if (key === ' ' && active) straight(active);
   // Space turns what is selected of the live model 90°, each about its own middle, as Revit's Space does while placing; with nothing
   // selected it walks, as in Enscape's walk toggle: again to stop.
@@ -917,7 +933,7 @@ addEventListener('keydown', e => {
 // The window lost the keyboard (another window, Alt+Tab): no key stays held, no drag goes on, the cursor is the mode's again.
 addEventListener('blur', () => { keys.clear(); drag = null; if (grip && grip.one.gizmo !== undefined) dropGizmo(); grip = null; $('band').style.display = 'none'; setMode(mode); });
 canvas.addEventListener('lostpointercapture', () => { if (drag && drag.button !== 0) drag = null; });
-addEventListener('keyup', e => { keys.delete(e.key.toLowerCase()); if (e.key === 'Alt') e.preventDefault(); });
+addEventListener('keyup', e => { keys.delete(e.key.toLowerCase()); if (e.key === 'Shift' && pts && pts.mouse) ptsAim(pts.mouse.x, pts.mouse.y, false); if (e.key === 'Alt') e.preventDefault(); });
 addEventListener('blur', () => { keys.clear(); closeMenus(); });
 
 for (const b of document.querySelectorAll('[data-face]')) b.onclick = () => go(b.dataset.face);
@@ -1187,7 +1203,7 @@ function drawOver() {
     tags.push(tag);
   }
   const g = drawGizmo(), pl = drawPlacing();
-  $('lines').innerHTML = luxDots() + svg + drawBox() + grips + g.svg + pl.svg;
+  $('lines').innerHTML = luxDots() + svg + drawBox() + grips + g.svg + pl.svg + drawPts();
   $('tags').replaceChildren(...tags, ...g.tags, ...pl.tags);
 }
 
@@ -1554,7 +1570,7 @@ function gravity(passed) {
 
 // ============================================================ changing the model in Revit from here (CoordScape 1.2)
 
-let liveOn = false, liveShown = false, liveAxes = null, asked = 0, can = '', canFor = 0, tool = null, pending = null, waiting = 0;
+let liveOn = false, liveShown = false, liveAxes = null, asked = 0, can = '', canFor = 0, tool = null, pts = null, pending = null, waiting = 0;
 const selIds = new Set(); // what was selected of the live model, by element id: selected again when Revit sends the parts again
 const edit = { offset: [0, 0, 0], axis: -1, angle: 0 };
 const isLive = i => !!(home[i] && home[i].group);
@@ -1599,7 +1615,7 @@ function reselect() {
 }
 let partsCame = false, pendingEnd = 0, canSoon = 0;
 /** What was drawn of a change ends: the gizmo is round the elements where they are now, from nought. */
-function donePending() { clearTimeout(pendingEnd); pending = null; partsCame = false; edit.offset = [0, 0, 0]; edit.angle = 0; }
+function donePending() { clearTimeout(pendingEnd); pending = null; partsCame = false; edit.offset = [0, 0, 0]; edit.angle = 0; setTimeout(ptsNext); }
 function editBar() {
   const show = liveOn && sel.size > 0 && [...sel].some(isLive);
   $('edit').hidden = !show;
@@ -1629,11 +1645,14 @@ function editBar() {
   }
 }
 function toolHelp() {
-  return { move: 'Drag a red, green or blue arrow along X, Y or Z, or type the distance. It goes to Revit when you let go.', copy: 'Drag an arrow to where the copy goes, or type the distance.',
-    rotate: 'Drag a coloured ring to turn about that axis; Shift for 15° steps.', split: 'Click the selected element where it is to be split (' + set.gap + ' mm gap, in Settings).' }[tool] || '';
+  return { move: 'Move (MV): click the point to move from, then where it goes; Shift keeps it straight along X or Y at the same height. Or drag an arrow.',
+    copy: 'Copy (CC): click the point to copy from, then each click makes a copy there, until Esc. Shift keeps it straight along X or Y at the same height.',
+    rotate: 'Rotate (RO): turns about Z through the middle. Click to start the angle, click again to end it, or type the degrees and Enter. Shift: 15° steps.', split: 'Click the selected element where it is to be split (' + set.gap + ' mm gap, in Settings).' }[tool] || '';
 }
 function setTool(to) {
   tool = to;
+  pts = to === 'move' || to === 'copy' || to === 'rotate' ? { kind: to, base: null, to: null, num: '', queue: [], made: 0 } : null;
+  if (pts) setTimeout(() => hint(toolHelp(), true));
   if (!pending) { edit.offset = [0, 0, 0]; edit.angle = 0; edit.axis = -1; }
   delete $('editWhy').dataset.kept;
   if (to === 'split') hint(toolHelp(), true); else hint('');
@@ -1822,6 +1841,120 @@ function dropGizmo() {
 function letGoGizmo() {
   if (tool === 'rotate') { if (Math.abs(edit.angle) > 1e-6) send('rotate', { numbers: [edit.axis, edit.angle] }); }
   else if (edit.offset.some(v => Math.abs(v) > 1e-6)) send(tool, { numbers: [...edit.offset] });
+}
+
+// Move, copy and rotate by points, as in Revit (MV, CC, RO, or the buttons). Move and copy: a click for the point it goes from, then
+// one for where it goes (Shift: straight along Revit's X or Y, at the same height); copy goes on making copies from the same point until
+// Esc. Rotate: about Z through the middle of what is selected; a click starts the angle and a second click ends it. A number typed then
+// Enter does it too: millimetres the way the pointer is, or degrees (anticlockwise seen from above, as in Revit). (pts is declared with tool.)
+/** Where the mouse ray at x, y meets the level plane at height h. */
+function planeAt(x, y, h) {
+  const ray = new T.Raycaster();
+  ray.setFromCamera(new T.Vector2(x / width * 2 - 1, 1 - y / height * 2), camera());
+  const o = ray.ray.origin, d = ray.ray.direction;
+  if (Math.abs(d.y) < 1e-4) return null;
+  const t = (h - o.y) / d.y;
+  return t > 0 ? o.clone().addScaledVector(d, t) : null;
+}
+/** The point under the pointer: on what is there, else (or flat) on the level through the first point, or through the selection's middle. */
+function ptAt(x, y, flat) {
+  if (!flat) { const hit = under(x, y, true); if (hit) return hit.place.clone(); }
+  const m = gizmoMiddle();
+  return planeAt(x, y, pts.base ? pts.base.y : m ? m.y : ground);
+}
+/** The angle of a point about the selection's middle, in Revit's plan (X towards Y). */
+function angOf(p) { const d = p.clone().sub(gizmoMiddle()); return Math.atan2(d.dot(axisV(1)), d.dot(axisV(0))); }
+function startPoints(kind) {
+  const ids = hostIds();
+  if (!liveOn || !sel.size || !ids || !ids.length) { hint('Select elements of the live model first, then ' + { move: 'MV', copy: 'CC', rotate: 'RO' }[kind] + '.'); return; }
+  const has = can.split(','), ok = kind === 'rotate' ? (has.find(one => one.startsWith('rotate:')) || '').includes('z') : has.includes(kind);
+  if (!ok) { hint(canFor ? 'Asking Revit what these allow: try again in a moment.' : 'Revit does not allow these to ' + kind + ' from here.'); return; }
+  if (mode !== 'orbit' && mode !== 'pan') setMode('orbit');
+  setTool(kind);
+}
+function ptsAim(x, y, shiftKey) {
+  if (!pts || pending && pts.kind !== 'copy') return;
+  pts.mouse = { x, y }; pts.shift = shiftKey;
+  if (pts.kind === 'rotate') {
+    const m = gizmoMiddle(), p = m && planeAt(x, y, m.y);
+    if (!p) return;
+    pts.to = p;
+    if (pts.base && !pts.num) { const step = (shiftKey ? 15 : 1) * Math.PI / 180; let d = angOf(p) - angOf(pts.base); d = Math.atan2(Math.sin(d), Math.cos(d)); edit.axis = 2; edit.angle = Math.round(d / step) * step; }
+  } else if (pts.base) {
+    const p = ptAt(x, y, shiftKey);
+    if (!p) return;
+    const d = p.sub(pts.base), off = [0, 1, 2].map(k => d.dot(axisV(k)));
+    if (shiftKey) { off[2] = 0; if (Math.abs(off[0]) >= Math.abs(off[1])) off[1] = 0; else off[0] = 0; }
+    if (!pts.num) edit.offset = off.map(v => Math.round(v * 1000) / 1000);
+  } else pts.to = ptAt(x, y, false);
+  editBar(); redraw();
+}
+/** A click on the model while moving, copying or rotating by points. */
+function ptsClick(x, y, shiftKey) {
+  if (pending && pts.kind !== 'copy') { hint('Revit is still doing the last change.'); return; }
+  if (!pts.base) {
+    pts.base = pts.kind === 'rotate' ? (() => { const m = gizmoMiddle(); return m && planeAt(x, y, m.y); })() : ptAt(x, y, false);
+    if (!pts.base) return;
+    edit.offset = [0, 0, 0]; edit.angle = 0; edit.axis = pts.kind === 'rotate' ? 2 : -1;
+    hint(pts.kind === 'rotate' ? 'Now click where the angle ends, or type the angle in degrees and Enter. Shift: 15° steps.' : 'Now click where it goes (Shift: straight along X or Y, same height), or type the distance in mm and Enter.', true);
+    ptsAim(x, y, shiftKey);
+    return;
+  }
+  ptsAim(x, y, shiftKey);
+  ptsGo();
+}
+/** The change goes to Revit: a copy stays ready for the next one, from the same point. */
+function ptsGo() {
+  if (pts.kind === 'rotate') {
+    if (Math.abs(edit.angle) < 1e-6) return;
+    send('rotate', { numbers: [2, edit.angle] });
+    pts = null; hint('');
+    return;
+  }
+  if (!edit.offset.some(v => Math.abs(v) > 1e-6)) return;
+  if (pts.kind === 'move') { send('move', { numbers: [...edit.offset] }); pts = null; hint(''); return; }
+  if (pending || waiting) pts.queue.push([...edit.offset]); else send('copy', { numbers: [...edit.offset] });
+  pts.num = ''; pts.made++;
+  hint(pts.made + ' cop' + (pts.made === 1 ? 'y' : 'ies') + ' made. Click for another, Esc when done.', true);
+}
+/** The next copy that was clicked while Revit was making the last one. */
+function ptsNext() { if (pts && pts.queue.length && !pending && !waiting) { const off = pts.queue.shift(); edit.offset = off; send('copy', { numbers: off }); } }
+/** A key while moving, copying or rotating by points: a number, Backspace, Enter. True when it took it. */
+function ptsKey(e) {
+  if (!pts || !(pts.base || pts.kind === 'rotate')) return false;
+  if (/^[0-9.]$/.test(e.key) || e.key === '-' && !pts.num) pts.num += e.key;
+  else if (e.key === 'Backspace' && pts.num) pts.num = pts.num.slice(0, -1);
+  else if (e.key === 'Enter' && pts.num) {
+    const v = parseFloat(pts.num);
+    if (!isFinite(v)) { pts.num = ''; return true; }
+    if (pts.kind === 'rotate') { edit.axis = 2; edit.angle = v * Math.PI / 180; }
+    else {
+      const long = Math.hypot(...edit.offset);
+      if (long < 1e-6) { hint('Move the pointer the way it is to go first, then type the distance.', true); return true; }
+      edit.offset = edit.offset.map(o => Math.round(o / long * v) / 1000);
+    }
+    pts.num = '';
+    ptsGo(); editBar(); redraw();
+    return true;
+  } else return false;
+  if (pts.num) hint((pts.kind === 'rotate' ? 'Angle: ' + pts.num + '°' : 'Distance: ' + pts.num + ' mm') + '   Enter to ' + pts.kind + ', Backspace to correct.', true);
+  return true;
+}
+/** What is drawn of a move, copy or rotate by points: the points, and the line between. */
+function drawPts() {
+  if (!pts || !tool) return '';
+  const dot = (p, cls) => { const q = p && project(p); return q ? `<circle class="ptsDot ${cls}" cx="${q[0]}" cy="${q[1]}" r="${cls === 'pivot' ? 7 : 5.5}"/>` : ''; };
+  const line = (a, b) => { const p = a && project(a), q = b && project(b); return p && q ? `<line class="ptsLine" x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"/>` : ''; };
+  if (pts.kind === 'rotate') {
+    const m = gizmoMiddle();
+    if (!m) return '';
+    let end = pts.to;
+    if (pts.base && end) { const r = pts.base.clone().sub(m), turned = r.applyAxisAngle(axisV(2), edit.angle); end = m.clone().add(turned); }
+    return (pts.base ? line(m, pts.base) : '') + (end ? line(m, end) : '') + dot(m, 'pivot') + dot(pts.base, 'base') + (pts.base ? dot(end, 'to') : '');
+  }
+  if (!pts.base) return dot(pts.to, 'to');
+  const end = pts.base.clone().add(shiftNow());
+  return line(pts.base, end) + dot(pts.base, 'base') + dot(end, 'to');
 }
 
 // Coordination issue: where the selected elements meet (their boxes' overlap), or else the middle of them all.
@@ -2765,7 +2898,7 @@ if (host) host.addEventListener('message', e => { if (e.data && e.data.type !== 
 // For the app's own checks.
 window.viewer = {
   light, drawings, settings, card, get set() { return set; }, get pace() { return { ease, easy, ratio: gl.getPixelRatio() }; }, pace_: pace, redraw, gl, keyOf: i => home[i].key, paintNow() { sync(); render(true); },
-  T, hear, setMode, setStyle, go, fit, under, project, eye, pick, cutAt, boxRound, uncut, shift, straight, hideKind, isolateKind, vanish, showAll, unIsolate, spare, cuts, models, toggle, elementMenu, menu, measure, canvas,
+  T, hear, setMode, setStyle, go, fit, under, startPoints, ptsAim, ptsClick, ptsKey, get pts() { return pts; }, get editNow() { return edit; }, get tool() { return tool; }, axisV, gizmoMiddle, project, eye, pick, cutAt, boxRound, uncut, shift, straight, hideKind, isolateKind, vanish, showAll, unIsolate, spare, cuts, models, toggle, elementMenu, menu, measure, canvas,
   get box() { return box; }, get whole() { return whole; }, get rows() { return rows; }, code: i => dots[i * 4 + 3], size: i => [...boxes.slice(i * 6, i * 6 + 6)], cell,
   stop() { if (glide) glide.at = -1e6; },
   get rbox() { return rbox; }, get auto() { return auto; }, pullBox, letGoBox, setTool, edit, letGoGizmo, issue, probe, sel, get can() { return can; }, get speed() { return set.speed; }, rboxOn(on) { rboxOn = on; redraw(); }, get fov() { return eye.fov; },

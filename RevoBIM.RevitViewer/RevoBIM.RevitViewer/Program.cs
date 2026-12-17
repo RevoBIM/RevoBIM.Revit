@@ -698,6 +698,21 @@ namespace RevoBIM.RevitViewer
                         if (!turnOk) code = 1;
                         if (turnAsk != null) new CsAnswer { Verb = "rotate", Number = turnAsk.Number, Ok = false, Text = "test" }.Write(doneFile);
                         await Task.Delay(400);
+                        // Revit's shortcuts by points: MV starts Move; CC copies from a clicked point to the next click, Shift keeping it straight along X
+                        // at the same height, and copies again on the next click; RO turns about Z by a typed angle.
+                        string keyed = await window.Try("(() => { const k = key => dispatchEvent(new KeyboardEvent('keydown', { key })); k('m'); k('v'); const a = viewer.tool; k('Escape'); return a + ' ' + viewer.tool; })()");
+                        CsAsk copyAsk = await Asked("(() => { const k = key => dispatchEvent(new KeyboardEvent('keydown', { key })); k('c'); k('c'); const m = viewer.gizmoMiddle(), p = viewer.project(m); viewer.ptsClick(p[0], p[1], false); const b = viewer.pts.base.clone().addScaledVector(viewer.axisV(0), 1).addScaledVector(viewer.axisV(1), 0.2), q = viewer.project(b); viewer.ptsClick(q[0], q[1], true); })()", "copy");
+                        string copyMore = await window.Try("viewer.tool + ' ' + (viewer.pts ? viewer.pts.made : -1)");
+                        if (copyAsk != null) new CsAnswer { Verb = "copy", Number = copyAsk.Number, Ok = false, Text = "test" }.Write(doneFile);
+                        await Task.Delay(400);
+                        CsAsk roAsk = await Asked("(() => { const k = key => dispatchEvent(new KeyboardEvent('keydown', { key })); k('Escape'); k('r'); k('o'); for (const c of '45') k(c); k('Enter'); })()", "rotate");
+                        bool shortsOk = keyed == "\"move null\"" && copyAsk != null && copyAsk.Verb == "copy" && copyAsk.Numbers.Length == 3 && Math.Abs(copyAsk.Numbers[0] - 1 / 0.3048) < 1e-3 && Math.Abs(copyAsk.Numbers[1]) < 1e-9 && Math.Abs(copyAsk.Numbers[2]) < 1e-9
+                            && copyMore == "\"copy 1\"" && roAsk != null && roAsk.Numbers.Length == 2 && roAsk.Numbers[0] == 2 && Math.Abs(roAsk.Numbers[1] - Math.PI / 4) < 1e-9;
+                        log.AppendLine((shortsOk ? "PASS" : "FAIL") + " MV starts Move (" + keyed + "), CC copies from a point to a click, Shift straight along X at the same height (" + (copyAsk == null ? "no ask" : string.Join(" ", copyAsk.Numbers.Select(v => v.ToString("0.###")))) + ") and stays on for more (" + copyMore + "), RO 45 Enter turns 45° about Z (" + (roAsk == null ? "no ask" : string.Join(" ", roAsk.Numbers.Select(v => v.ToString("0.###")))) + ")");
+                        if (!shortsOk) code = 1;
+                        if (roAsk != null) new CsAnswer { Verb = "rotate", Number = roAsk.Number, Ok = false, Text = "test" }.Write(doneFile);
+                        await Task.Delay(400);
+                        await window.Try("dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
                         // Show in 3D view: Revit is asked to show the selection, and Always in front goes off; a tool done in Revit brings the window back.
                         CsAsk showAsk = await Asked("document.getElementById('editShow').click()", "show");
                         string frontAfter = await window.Try("document.getElementById('front').classList.contains('on')");
