@@ -29,7 +29,7 @@ namespace RevoBIM.Tools.CoordScape
     /// </summary>
     internal sealed class CsSession
     {
-        internal const string Version = "1.1.0";
+        internal const string Version = "1.2.0";
         internal const string Title = "CoordScape";
         private const int PartSize = 2500;
 
@@ -527,12 +527,22 @@ namespace RevoBIM.Tools.CoordScape
                     string ask = CsLive.AskOf(session.live), auto = CsLive.AutoOf(session.live), box = CsLive.BoxOf(session.live);
                     bool update = File.Exists(ask);
                     string turn = Take(auto), move = Take(box);
+                    CsAsk edit = File.Exists(CsLive.DoOf(session.live)) ? CsAsk.Read(CsLive.DoOf(session.live)) : null;
+                    if (edit != null) Delete(CsLive.DoOf(session.live));
                     if (update) Delete(ask);
-                    if (!update && turn == null && move == null) return;
+                    if (!update && turn == null && move == null && edit == null) return;
                     if (!session.Doc.IsValidObject) return;
+                    if (edit != null)
+                    {
+                        // The answer goes first, so the viewer can say what happened while Revit sends the changed parts.
+                        CsAnswer answer = CsEdits.Do(session.Doc, edit);
+                        answer.Write(CsLive.DoneOf(session.live));
+                        if (edit.Verb != "can" && answer.Ok) update = true;
+                    }
                     View3D view = app.ActiveUIDocument?.Document.Equals(session.Doc) == true ? app.ActiveUIDocument.ActiveView as View3D : null;
                     if (view == null || view.IsTemplate) view = session.Doc.GetElement(session.LastView) as View3D;
                     if (view == null) return;
+                    if (edit != null && !update && turn == null && move == null) return;
                     if (move != null && session.MoveBox(move)) { view = session.Doc.GetElement(session.LastView) as View3D ?? view; update = true; }
                     if (turn != null)
                     {

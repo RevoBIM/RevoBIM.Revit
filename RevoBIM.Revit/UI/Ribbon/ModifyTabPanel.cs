@@ -58,7 +58,7 @@ namespace RevoBIM.UI.Ribbon
         public const string CadPanelName = "CAD Link";
         /// <summary>The "FAB Parts" panel (FAB Connect) shown while a fabrication ductwork part is selected.</summary>
         public const string FabPanelName = "FAB Parts";
-        /// <summary>The "CoordScape" panel (CoordScape) shown while a 3D view's section box is selected.</summary>
+        /// <summary>The "CoordScape" panel (CoordScape) shown while a 3D view is the active view (and while a section box is selected).</summary>
         public const string BoxPanelName = "CoordScape";
         private const string ModifyTabId = "Modify";
 
@@ -367,6 +367,9 @@ namespace RevoBIM.UI.Ribbon
                 return;
             try
             {
+                // When the sender gives no view, the idle check keeps in3D right.
+                UIDocument open = (sender as UIApplication)?.ActiveUIDocument;
+                if (open != null) in3D = Is3D(open);
                 Decide(args.GetDocument(), args.GetSelectedElements(), "selection");
             }
             catch (Exception err)
@@ -406,12 +409,32 @@ namespace RevoBIM.UI.Ribbon
                     return;
                 }
                 ICollection<ElementId> ids = uidoc.Selection.GetElementIds();
-                if (Token(uidoc.Document, ids) != seenToken)
+                // Another view made active changes nothing selected, but may want the CoordScape panel or not.
+                bool now3D = Is3D(uidoc);
+                if (Token(uidoc.Document, ids) != seenToken || now3D != in3D)
+                {
+                    in3D = now3D;
                     Decide(uidoc.Document, ids, "idle");
+                }
             }
             catch (Exception)
             {
                 // Idling must never throw into Revit; the next selection event sets things right.
+            }
+        }
+
+        /// <summary>The active view is a 3D view (not a template): CoordScape can show it.</summary>
+        private static bool in3D;
+
+        private static bool Is3D(UIDocument uidoc)
+        {
+            try
+            {
+                return uidoc != null && !uidoc.Document.IsFamilyDocument && uidoc.ActiveView is View3D view && !view.IsTemplate;
+            }
+            catch (Exception)
+            {
+                return false;
             }
         }
 
@@ -472,7 +495,7 @@ namespace RevoBIM.UI.Ribbon
             bool wantedWire = project && wires > 0;
             bool wantedCad = cads > 0;
             bool wantedFab = project && fabs > 0;
-            bool wantedBox = project && boxes > 0;
+            bool wantedBox = project && (boxes > 0 || in3D);
             bool changed = wantedSheet != wantSheet || wantedNudge != wantNudge || wantedCloud != wantCloud || wantedWire != wantWire ||
                            wantedCad != wantCad || wantedFab != wantFab || wantedBox != wantBox;
             wantBox = wantedBox;
@@ -485,7 +508,7 @@ namespace RevoBIM.UI.Ribbon
 
             // One line per different kind of selection, not per click.
             string kind = sheets + "/" + views + "/" + viewports + "/" + clouds + "/" + models + "/" + other + "/" + wires + "/" +
-                          cads + "/" + fabs + "/" + boxes + "/" + string.Join(",", otherKinds);
+                          cads + "/" + fabs + "/" + boxes + "/" + in3D + "/" + string.Join(",", otherKinds);
             if (changed || kind != lastKind)
             {
                 lastKind = kind;
@@ -497,7 +520,7 @@ namespace RevoBIM.UI.Ribbon
                     doc == null ? "" : "  doc=" + doc.Title, wires, wantWire ? "SHOWN" : "hidden") +
                     "  | CAD links=" + cads + " -> CAD Link panel " + (wantCad ? "SHOWN" : "hidden") +
                     "  | FAB ducts=" + fabs + " -> FAB Parts panel " + (wantFab ? "SHOWN" : "hidden") +
-                    "  | section boxes=" + boxes + " -> CoordScape panel " + (wantBox ? "SHOWN" : "hidden"));
+                    "  | section boxes=" + boxes + ", 3D view=" + in3D + " -> CoordScape panel " + (wantBox ? "SHOWN" : "hidden"));
                 if (changed && (wantSheet || wantNudge || wantCloud || wantWire || wantCad || wantFab || wantBox))
                     DumpTabs("when a panel is wanted");
             }

@@ -511,7 +511,7 @@ namespace RevoBIM.RevitViewer
             watcher.EnableRaisingEvents = true;
             // A watcher can miss a change: a look every second as well.
             poll = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            poll.Tick += (s, e) => Apply();
+            poll.Tick += (s, e) => { Apply(); Answered(); };
             poll.Start();
             Apply();
         }
@@ -590,7 +590,128 @@ namespace RevoBIM.RevitViewer
                 o = turn(b, 0, true), axes = new[] { turn(b, 3, false), turn(b, 6, false), turn(b, 9, false) },
                 low = new[] { b[12] * Metre, b[13] * Metre, b[14] * Metre }, high = new[] { b[15] * Metre, b[16] * Metre, b[17] * Metre },
             };
-            Send(new { type = "live", auto = current.Auto, box, update = current.Update });
+            // Revit's X, Y and Z on the page: the edit arrows go along them.
+            double[] x = { 1, 0, 0 }, y = { 0, 1, 0 }, z = { 0, 0, 1 };
+            Send(new { type = "live", auto = current.Auto, box, update = current.Update, axes = new[] { turn(x, 0, false), turn(y, 0, false), turn(z, 0, false) } });
+        }
+
+        /// <summary>The page's metres back into Revit's feet: a point on the page as Revit has it. Null until the live model is up.</summary>
+        private double[] Unturn(double[] p)
+        {
+            Entry live = models.FirstOrDefault(one => one.Part != null && one.Scene != null);
+            if (live == null || frame == null || p == null || p.Length < 3) return null;
+            double[] at = Place(frame, live.Scene, live.Way), o = live.Scene.Origin;
+            double cos = Math.Cos(at[3]), sin = Math.Sin(at[3]), tx = p[0] - at[0], ty = p[1] - at[1], tz = p[2] - at[2];
+            double px = tx * cos - tz * sin, pz = tx * sin + tz * cos;
+            return new[] { px / Metre + o[0], o[1] - pz / Metre, ty / Metre + o[2] };
+        }
+
+        // ============================================================ changes asked of Revit (CoordScape)
+
+        private FileSystemWatcher answers;
+
+        /// <summary>
+        /// The page asks Revit to change the model: verb, Revit element ids, numbers in the page's terms (metres along Revit's axes, radians,
+        /// points on the page, a gap in mm), a family file. Written for Revit as CsAsk, in feet and Revit's coordinates.
+        /// </summary>
+        private void AskEdit(Dictionary<string, object> message)
+        {
+            try
+            {
+                double[] Numbers(string name) { return message.TryGetValue(name, out object v) && v is IEnumerable list ? list.Cast<object>().Select(Convert.ToDouble).ToArray() : new double[0]; }
+                string verb = Convert.ToString(message["verb"]);
+                var ask = new CsAsk
+                {
+                    Verb = verb, Number = Convert.ToInt32(message["number"]),
+                    Ids = message["ids"] is IEnumerable ids ? ids.Cast<object>().Select(one => long.Parse(Convert.ToString(one), System.Globalization.CultureInfo.InvariantCulture)).ToList() : new List<long>(),
+                    Text = message.TryGetValue("text", out object text) ? Convert.ToString(text) : "",
+                    About = message.TryGetValue("about", out object about) ? Convert.ToString(about) : "",
+                };
+                double[] n = Numbers("numbers"), point = Unturn(Numbers("point"));
+                switch (verb)
+                {
+                    case "move": case "copy": ask.Numbers = n.Take(3).Select(v => v / Metre).ToArray(); break;
+                    case "rotate": ask.Numbers = n.Take(2).ToArray(); break;
+                    case "split":
+                        if (point == null) throw new InvalidOperationException("the point clicked could not be found in Revit's terms");
+                        ask.Numbers = point.Concat(new[] { (n.Length > 0 ? n[0] : 0) / 304.8 }).ToArray();
+                        break;
+                    case "issue":
+                        if (point == null) throw new InvalidOperationException("the middle of the elements could not be found in Revit's terms");
+                        ask.Numbers = point.Concat(new[] { n.Length > 0 ? n[0] : 0 }).ToArray();
+                        break;
+                }
+                if (answers == null)
+                {
+                    answers = new FileSystemWatcher(Path.GetDirectoryName(LiveFile), Path.GetFileName(CsLive.DoneOf(LiveFile))) { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName };
+                    FileSystemEventHandler heard = (s, e) => Dispatcher.BeginInvoke(new Action(Answered));
+                    answers.Created += heard;
+                    answers.Changed += heard;
+                    answers.Renamed += (s, e) => Dispatcher.BeginInvoke(new Action(Answered));
+                    answers.EnableRaisingEvents = true;
+                }
+                ask.Write(CsLive.DoOf(LiveFile));
+                Trace.WriteLine("asked Revit: " + verb + " " + ask.Number + " " + string.Join(",", ask.Ids) + " | " + string.Join(" ", ask.Numbers.Select(v => v.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture))));
+            }
+            catch (Exception error)
+            {
+                Send(new { type = "answer", verb = message.TryGetValue("verb", out object v) ? v : "", number = message.TryGetValue("number", out object k) ? k : 0, ok = false, can = "", text = "Revit could not be asked: " + error.Message });
+            }
+        }
+
+        /// <summary>Revit's answer to the last ask, for the page.</summary>
+        private void Answered()
+        {
+            if (closed || LiveFile.Length == 0) return;
+            string file = CsLive.DoneOf(LiveFile);
+            if (!File.Exists(file)) return;
+            CsAnswer answer = CsAnswer.Read(file);
+            if (answer == null) return;
+            try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            Send(new { type = "answer", verb = answer.Verb, number = answer.Number, ok = answer.Ok, can = answer.Can, text = answer.Text });
+        }
+
+        /// <summary>The page's Browse button for the coordination issue family.</summary>
+        private void BrowseFamily(string now)
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Title = "The coordination issue family", Filter = "Revit families (*.rfa)|*.rfa", CheckFileExists = true };
+            try { if (now.Length > 0 && Directory.Exists(Path.GetDirectoryName(now))) dialog.InitialDirectory = Path.GetDirectoryName(now); } catch (ArgumentException) { }
+            if (dialog.ShowDialog(this) == true) Send(new { type = "family", path = dialog.FileName });
+        }
+
+        /// <summary>
+        /// The Debug button: one file with what the viewer and Revit know of the live session (versions, the live file, the page's state and its
+        /// last messages, the end of Revit's CoordScape log), opened in Notepad. Kept in %AppData%\RevoBIM\logs.
+        /// </summary>
+        private void DebugReport(Dictionary<string, object> message)
+        {
+            try
+            {
+                var text = new System.Text.StringBuilder();
+                System.Reflection.Assembly me = System.Reflection.Assembly.GetExecutingAssembly();
+                text.AppendLine("RevoBIM Revit Viewer debug report, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+                text.AppendLine("viewer " + FileVersionInfo.GetVersionInfo(me.Location).ProductVersion + " | " + me.Location + " | written " + File.GetLastWriteTime(me.Location).ToString("yyyy-MM-dd HH:mm:ss"));
+                text.AppendLine("Windows " + Environment.OSVersion.Version + ", " + (Environment.Is64BitProcess ? "64" : "32") + " bit");
+                text.AppendLine().AppendLine("== live file: " + (LiveFile.Length > 0 ? LiveFile : "none (not a CoordScape window)"));
+                if (LiveFile.Length > 0 && File.Exists(LiveFile)) { try { text.AppendLine(string.Join(Environment.NewLine, CsLive.ReadLines(LiveFile))); } catch (IOException error) { text.AppendLine("not read: " + error.Message); } }
+                if (LiveFile.Length > 0)
+                    foreach (string side in new[] { CsLive.AskOf(LiveFile), CsLive.AutoOf(LiveFile), CsLive.BoxOf(LiveFile), CsLive.DoOf(LiveFile), CsLive.DoneOf(LiveFile) })
+                        text.AppendLine(Path.GetFileName(side) + ": " + (File.Exists(side) ? "waiting since " + File.GetLastWriteTime(side).ToString("HH:mm:ss") + " (Revit has not taken it: is Revit busy, or closed?)" : "none"));
+                text.AppendLine().AppendLine("== models on show");
+                foreach (Entry one in models) text.AppendLine(one.Key + " " + (one.Part ?? "file") + " " + Path.GetFileName(one.File) + (one.Replaces != null ? " (replacing " + one.Replaces.Key + ")" : ""));
+                text.AppendLine().AppendLine("== the page");
+                foreach (var pair in message.Where(pair => pair.Key != "type")) text.AppendLine(pair.Key + ": " + (pair.Value is IEnumerable list && !(pair.Value is string) ? string.Join(Environment.NewLine + "  ", list.Cast<object>()) : Convert.ToString(pair.Value)));
+                string revitLog = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevoBIM", "logs", "coordscape.txt");
+                text.AppendLine().AppendLine("== Revit's CoordScape log, the end: " + revitLog);
+                if (File.Exists(revitLog)) { try { text.AppendLine(string.Join(Environment.NewLine, CsLive.ReadLines(revitLog).Take(1).Concat(CsLive.ReadLines(revitLog).Reverse().Take(120).Reverse()))); } catch (IOException error) { text.AppendLine("not read: " + error.Message); } }
+                else text.AppendLine("not there: Revit has not run CoordScape on this computer");
+                string report = Path.Combine(Path.GetDirectoryName(revitLog), "coordscape_viewer_debug.txt");
+                Directory.CreateDirectory(Path.GetDirectoryName(report));
+                File.WriteAllText(report, text.ToString());
+                Process.Start(new ProcessStartInfo(report) { UseShellExecute = true });
+                Status("Debug report written: " + report);
+            }
+            catch (Exception error) { Status("The debug report could not be written: " + error.Message); }
         }
 
         /// <summary>The page's Auto Sync button: Revit is asked, and the live file it writes says whether it is on.</summary>
@@ -642,6 +763,8 @@ namespace RevoBIM.RevitViewer
             poll = null;
             watcher?.Dispose();
             watcher = null;
+            answers?.Dispose();
+            answers = null;
         }
 
         // ============================================================ to and from the page
@@ -660,6 +783,9 @@ namespace RevoBIM.RevitViewer
             Entry one = message.TryGetValue("key", out object key) ? models.FirstOrDefault(entry => entry.Key == (string)key) : null;
             // Not from within the page's own message: a dialog would hold the page up.
             void Later(Action what) { Dispatcher.BeginInvoke(what); }
+            if (type == "debug") { Later(() => DebugReport(message)); return; }
+            if (type == "browseFamily") { Later(() => BrowseFamily(message.TryGetValue("now", out object now) ? Convert.ToString(now) : "")); return; }
+            if (LiveFile.Length > 0 && type == "edit") { AskEdit(message); return; }
             if (LiveFile.Length > 0 && type == "auto") { AskAuto(Equals(message["on"], true)); return; }
             if (LiveFile.Length > 0 && type == "sectionbox" && message["by"] is IEnumerable by) { AskBox(by.Cast<object>().Select(Convert.ToDouble).ToArray()); return; }
             if (one != null && one.Part != null && type != "measured")

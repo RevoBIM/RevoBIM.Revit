@@ -225,3 +225,33 @@ body:not([data-look=category]) .chip { opacity:.25; }
 #lines .grip.ring.y .disc, #lines .grip.ring.y .knob { stroke:#3ddc6a; fill:#3ddc6a; }
 #lines .grip.ring.z .disc, #lines .grip.ring.z .knob { stroke:#4aa8ff; fill:#4aa8ff; }
 #lines .grip.ring:hover .disc, #lines .grip.ring.on .disc { fill-opacity:.55; stroke:#fff; }
+/* ============================================================ CoordScape 1.2: editing in Revit from here */
+#settings .head2 { margin-top:6px; font-weight:600; color:var(--text); }
+#settings label.stack { display:flex; flex-direction:column; gap:4px; }
+#settings label.stack .line input { flex:1; min-width:0; background:var(--field); border:1px solid var(--edge); border-radius:4px; padding:4px 6px; }
+#edit { position:absolute; left:12px; top:14px; z-index:3; width:330px; padding:8px; display:flex; flex-direction:column; gap:6px; background:color-mix(in srgb, var(--bar) 94%, transparent); border:1px solid var(--edge); border-radius:8px; box-shadow:0 3px 12px rgba(0,0,0,.25); }
+#edit .head { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#edit .tools { display:flex; flex-wrap:wrap; gap:4px; }
+#edit .tools button { padding:4px 8px; }
+#edit .tools button.on { background:var(--select); border-color:var(--blue); }
+#edit .tools button.issue { background:linear-gradient(180deg, #e8912d, #c8731a); color:#fff; border-color:#ffb35c; font-weight:700; }
+#edit .tools button.issue:hover { filter:brightness(1.1); }
+#edit .tools button:disabled.issue { filter:grayscale(1); }
+#editType input { width:62px; background:var(--field); border:1px solid var(--edge); border-radius:4px; padding:3px 4px; }
+#editType span { color:var(--muted); }
+#editWhy { color:var(--muted); }
+#editWhy.alert { color:var(--red); }
+#ask { position:absolute; inset:0; z-index:9; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.35); }
+#askBox { max-width:440px; padding:16px; background:var(--card); border:1px solid var(--edge); border-radius:8px; display:flex; flex-direction:column; gap:12px; box-shadow:0 8px 30px rgba(0,0,0,.4); }
+#askBox .line { justify-content:flex-end; }
+#lines .gizmo { pointer-events:auto; cursor:grab; }
+#lines .gizmo .area { stroke:transparent; stroke-width:18; fill:none; }
+#lines .gizmo .knob { stroke-width:4; fill:none; stroke-linecap:round; }
+#lines .gizmo .tip { stroke:none; }
+#lines .gizmo.x .knob { stroke:#ff4d4d; } #lines .gizmo.x .tip { fill:#ff4d4d; }
+#lines .gizmo.y .knob { stroke:#3ddc6a; } #lines .gizmo.y .tip { fill:#3ddc6a; }
+#lines .gizmo.z .knob { stroke:#4aa8ff; } #lines .gizmo.z .tip { fill:#4aa8ff; }
+#lines .gizmo:hover .knob, #lines .gizmo.on .knob { stroke:#fff; } #lines .gizmo:hover .tip, #lines .gizmo.on .tip { fill:#fff; }
+#lines line.ghostbox { stroke:#ffd34d; stroke-width:1.5; stroke-dasharray:4 3; }
+#lines circle.hub { fill:#fff; stroke:#333; stroke-width:1.5; }
+#tags div.edit { border-color:#ffd34d; font-weight:600; }

@@ -128,5 +128,124 @@ namespace RevoBIM.Tools.CoordScape
         }
 
         private static string Clean(string text) { return (text ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); }
+
+        /// <summary>The file the viewer writes to ask Revit to change the model (CsAsk).</summary>
+        public static string DoOf(string live) { return live + ".do"; }
+
+        /// <summary>The file Revit writes with what came of the viewer's last ask (CsAnswer).</summary>
+        public static string DoneOf(string live) { return live + ".done"; }
+
+        /// <summary>Written to a new file, then moved in place: the other side never reads one half written.</summary>
+        internal static void WriteWhole(string path, IEnumerable<string> lines)
+        {
+            string fresh = path + ".new";
+            System.IO.File.WriteAllLines(fresh, lines, new UTF8Encoding(false));
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    if (System.IO.File.Exists(path)) System.IO.File.Replace(fresh, path, null);
+                    else System.IO.File.Move(fresh, path);
+                    return;
+                }
+                catch (IOException) when (attempt < 20) { System.Threading.Thread.Sleep(50); }
+                catch (UnauthorizedAccessException) when (attempt < 20) { System.Threading.Thread.Sleep(50); }
+            }
+        }
+
+        internal static string[] ReadLines(string path)
+        {
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var reader = new StreamReader(stream, Encoding.UTF8))
+                return reader.ReadToEnd().Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
+        }
+    }
+
+    /// <summary>
+    /// A change to the model asked for in the viewer: what is to be done, to which host elements, and with what. Distances and points are feet in
+    /// Revit's internal coordinates (the viewer turns its metres into them), angles radians.
+    /// Verbs: "can" (which changes each element allows: the answer's Can), "move" and "copy" (Numbers: X, Y, Z), "rotate" (Numbers: the axis,
+    /// 0 X, 1 Y, 2 Z, then the angle about the middle of the elements), "split" (one element; Numbers: the point, then the gap),
+    /// "issue" (a coordination issue family at a point; Numbers: the point, then 1 when the family may be loaded; Text: the family's file).
+    /// </summary>
+    public sealed class CsAsk
+    {
+        private const string Mark = "RevoBIM ask 1";
+        private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+        public string Verb = "";
+        /// <summary>Counts up in the viewer: the answer has the same.</summary>
+        public int Number;
+        public List<long> Ids = new List<long>();
+        public double[] Numbers = new double[0];
+        /// <summary>What the elements are, for the coordination issue's comment.</summary>
+        public string Text = "", About = "";
+
+        public void Write(string path)
+        {
+            CsLive.WriteWhole(path, new[]
+            {
+                Mark, Verb + "\t" + Number.ToString(Inv), string.Join("\t", Ids.Select(id => id.ToString(Inv))),
+                string.Join("\t", Numbers.Select(value => value.ToString("R", Inv))), Clean(Text), Clean(About),
+            });
+        }
+
+        public static CsAsk Read(string path)
+        {
+            try
+            {
+                string[] lines = CsLive.ReadLines(path);
+                if (lines.Length < 6 || lines[0] != Mark) return null;
+                string[] head = lines[1].Split('\t');
+                return new CsAsk
+                {
+                    Verb = head[0], Number = head.Length > 1 ? int.Parse(head[1], Inv) : 0,
+                    Ids = lines[2].Split('\t').Where(one => one.Length > 0).Select(one => long.Parse(one, Inv)).ToList(),
+                    Numbers = lines[3].Split('\t').Where(one => one.Length > 0).Select(one => double.Parse(one, Inv)).ToArray(),
+                    Text = lines[4], About = lines[5],
+                };
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+            catch (FormatException) { return null; }
+            catch (OverflowException) { return null; }
+        }
+
+        private static string Clean(string text) { return (text ?? "").Replace('\r', ' ').Replace('\n', ' '); }
+    }
+
+    /// <summary>What came of an ask: done or not, why, and for "can" what the elements allow ("move,copy,rotate:xyz,split").</summary>
+    public sealed class CsAnswer
+    {
+        private const string Mark = "RevoBIM answer 1";
+        private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+        public string Verb = "";
+        public int Number;
+        public bool Ok;
+        /// <summary>For "can": what may be done. For "issue": "nofamily" when the family is not in the project.</summary>
+        public string Can = "";
+        public string Text = "";
+
+        public void Write(string path)
+        {
+            CsLive.WriteWhole(path, new[] { Mark, Verb + "\t" + Number.ToString(Inv) + "\t" + (Ok ? "1" : "0"), Can.Replace('\n', ' '), Text.Replace('\r', ' ').Replace('\n', ' ') });
+        }
+
+        public static CsAnswer Read(string path)
+        {
+            try
+            {
+                string[] lines = CsLive.ReadLines(path);
+                if (lines.Length < 4 || lines[0] != Mark) return null;
+                string[] head = lines[1].Split('\t');
+                if (head.Length < 3) return null;
+                return new CsAnswer { Verb = head[0], Number = int.Parse(head[1], Inv), Ok = head[2] == "1", Can = lines[2], Text = lines[3] };
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+            catch (FormatException) { return null; }
+            catch (OverflowException) { return null; }
+        }
     }
 }

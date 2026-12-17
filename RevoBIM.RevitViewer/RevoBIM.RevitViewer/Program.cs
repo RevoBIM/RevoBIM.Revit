@@ -199,7 +199,8 @@ namespace RevoBIM.RevitViewer
             else
             {
                 live.Parts.Add(new CsPart { Key = "p1", File = CsLive.SceneName("check", 1, 1), Count = 30 });
-                Part("p2", 2, 25, Second, 60);
+                // Update 3: the second part changed again, the camera as it was.
+                Part("p2", 2, update == 2 ? 25 : 24, Second, 60);
                 double ex = 1, ey = 1, ez = -0.4, size = Math.Sqrt(ex * ex + ey * ey + ez * ez);
                 live.Camera = new[] { 5000000 - 60.0, 300 - 120.0, 40, ex / size, ey / size, ez / size, 0.25, 0.25, 0.935, 1, 0 };
                 // Auto Sync on, and a section box: origin, X, Y and Z, Min and Max, feet.
@@ -540,6 +541,54 @@ namespace RevoBIM.RevitViewer
                         if (turned != "0") code = 1;
                         if (File.Exists(boxFile)) File.Delete(boxFile);
                         if (File.Exists(autoFile)) File.Delete(autoFile);
+
+                        // Update 3: a change to the model with Revit's camera as it was leaves the view where it is.
+                        string still = await window.Try("viewer.eye.position.toArray().map(v => v.toFixed(3)).join(' ')");
+                        Live(livePath, 3);
+                        for (int wait = 0; wait < 300 && await window.Try("[...viewer.models.values()].map(m => m.count).join('+')") != "\"29+24\""; wait++) await Task.Delay(200);
+                        await Task.Delay(1000);
+                        string stayed = await window.Try("viewer.eye.position.toArray().map(v => v.toFixed(3)).join(' ')");
+                        log.AppendLine((stayed == still ? "PASS" : "FAIL") + " a model change with the camera as it was leaves the view still (" + still + " then " + stayed + ")");
+                        if (stayed != still) code = 1;
+
+                        // Changing the model from the viewer: a selection asks Revit what it allows; the answer sets the edit bar; a move and a
+                        // coordination issue go to Revit in feet.
+                        string doFile = CsLive.DoOf(livePath), doneFile = CsLive.DoneOf(livePath);
+                        async Task<CsAsk> Asked(string script)
+                        {
+                            if (File.Exists(doFile)) File.Delete(doFile);
+                            await window.Try(script);
+                            for (int wait = 0; wait < 40 && !File.Exists(doFile); wait++) await Task.Delay(100);
+                            CsAsk read = File.Exists(doFile) ? CsAsk.Read(doFile) : null;
+                            if (File.Exists(doFile)) File.Delete(doFile);
+                            return read;
+                        }
+                        CsAsk canAsk = await Asked("viewer.pick([...viewer.models.values()][0].first + 1)");
+                        bool canOk = canAsk != null && canAsk.Verb == "can" && canAsk.Ids.Count == 1;
+                        if (canAsk != null) new CsAnswer { Verb = "can", Number = canAsk.Number, Ok = true, Can = "move,copy,rotate:z,split" }.Write(doneFile);
+                        string bar = "";
+                        for (int wait = 0; wait < 40; wait++)
+                        {
+                            bar = await window.Try("[document.getElementById('edit').hidden, document.getElementById('editMove').disabled, document.getElementById('editRotate').disabled, viewer.can].join(' ')");
+                            if (bar == "\"false false false move,copy,rotate:z,split\"") break;
+                            await Task.Delay(100);
+                        }
+                        canOk = canOk && bar == "\"false false false move,copy,rotate:z,split\"";
+                        log.AppendLine((canOk ? "PASS" : "FAIL") + " a selection asks Revit what it allows (" + (canAsk == null ? "no ask" : canAsk.Verb + " " + string.Join(",", canAsk.Ids)) + "), and the edit bar follows the answer (" + bar + ")");
+                        if (!canOk) code = 1;
+                        CsAsk moveAsk = await Asked("viewer.setTool('move'); viewer.edit.offset[0] = 0.3048; viewer.letGoGizmo()");
+                        bool moveOk = moveAsk != null && moveAsk.Verb == "move" && moveAsk.Ids.Count == 1 && moveAsk.Numbers.Length == 3 && Math.Abs(moveAsk.Numbers[0] - 1) < 1e-6 && Math.Abs(moveAsk.Numbers[1]) < 1e-9 && Math.Abs(moveAsk.Numbers[2]) < 1e-9;
+                        log.AppendLine((moveOk ? "PASS" : "FAIL") + " the move arrow pulled 0.3048 m along X asks Revit to move 1 ft along X (" + (moveAsk == null ? "no ask" : string.Join(" ", moveAsk.Numbers)) + ")");
+                        if (!moveOk) code = 1;
+                        CsAsk issueAsk = await Asked("viewer.setTool(null); viewer.issue(false)");
+                        bool issueOk = issueAsk != null && issueAsk.Verb == "issue" && issueAsk.Numbers.Length == 4 && issueAsk.Numbers[0] > 4999000 && issueAsk.About.Length > 0;
+                        log.AppendLine((issueOk ? "PASS" : "FAIL") + " Coordination issue asks Revit to place the family at the elements, in Revit's feet (" + (issueAsk == null ? "no ask" : string.Join(" ", issueAsk.Numbers.Select(v => v.ToString("0.###"))) + " | " + issueAsk.About) + ")");
+                        if (!issueOk) code = 1;
+                        string probed = await window.Try("(() => { const i = [...viewer.models.values()][0].first + 1, s = viewer.size(i), to = new viewer.T.Vector3((s[0] + s[3]) / 2, (s[1] + s[4]) / 2, (s[2] + s[5]) / 2); const h = viewer.probe(viewer.eye.position.clone(), to.sub(viewer.eye.position), 5000, /./); return h ? 'hit ' + h.distance.toFixed(2) : 'none'; })()");
+                        bool probeOk = probed.StartsWith("\"hit", StringComparison.Ordinal);
+                        log.AppendLine((probeOk ? "PASS" : "FAIL") + " walking looks for floors and walls along a line (" + probed + ")");
+                        if (!probeOk) code = 1;
+                        if (File.Exists(doneFile)) File.Delete(doneFile);
                     }
                     log.AppendLine("ready after " + clock.Elapsed.TotalSeconds.ToString("0.0") + " s " + trouble).AppendLine(await window.Try("JSON.stringify(viewer.state)"));
                     await Task.Delay(600);

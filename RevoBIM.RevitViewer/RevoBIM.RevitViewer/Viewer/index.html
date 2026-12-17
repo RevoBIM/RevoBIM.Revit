@@ -53,6 +53,14 @@
       <label><input id="sunMirror" type="checkbox"> Reflections</label>
       <div class="part">Speed</div>
       <label title="Only when the graphics card cannot keep up. The view is sharp again as soon as it stands still"><input id="easeOn" type="checkbox"> Less sharp while moving, if that keeps it smooth</label>
+      <div class="small head2">Moving about</div>
+      <label class="slide" title="Number keys 1 to 9 set it too, as in Twinmotion. Shift goes three times as fast, Alt a third as fast">Speed <input id="speed" type="range" min="1" max="9" step="1"><output></output></label>
+      <label class="slide" title="Walk: how high the eye is above the floor. Walls, floors, stairs and roofs hold you; doors let you through">Eye height <input id="eyeHeight" type="range" min="1" max="2.2" step="0.05"><output></output></label>
+      <div class="small head2">CoordScape</div>
+      <label class="slide" title="Split: the gap left between the two halves">Split gap <input id="gap" type="range" min="0" max="200" step="5"><output></output></label>
+      <label class="stack" title="The family Coordination issue places. Its name is what is looked for in the project; the file is loaded from when the project does not have it">Coordination issue family
+        <span class="line"><input id="family" type="text" spellcheck="false" placeholder="BGL_GEN_Clash Sphere.rfa"><button id="familyBrowse">Browse...</button></span></label>
+      <button id="debugButton" title="Writes what the viewer and Revit know of this session into one file and opens it: send it with any problem">Debug report</button>
       <div id="card" class="small"></div>
       <button id="settingsUsual">Standard settings</button>
     </div>
@@ -60,14 +68,14 @@
   </div>
   <div id="bar">
     <div class="set">
-      <button data-mode="orbit" title="Select and orbit (1). Left drag turns, middle or right drag pans, the wheel zooms to the pointer, right click for more">Orbit</button>
-      <button data-mode="pan" title="Pan (2). Left drag slides the view">Pan</button>
-      <button data-mode="window" title="Zoom window (3). Drag a box round what you want to see">Zoom window</button>
-      <button data-mode="walk" title="Walk (4). W A S D or the arrows move, Q and E go down and up, drag to look, Shift is faster">Walk</button>
-      <button data-mode="measure" title="Measure (5). Click two points. Esc clears">Measure</button>
+      <button data-mode="orbit" title="Select and orbit. Left drag turns, right drag looks round, middle drag pans, the wheel zooms to the pointer. Ctrl + click selects more. W A S D or the arrows move, Q up, E down, number keys 1 to 9 the speed">Orbit</button>
+      <button data-mode="pan" title="Pan. Left drag slides the view">Pan</button>
+      <button data-mode="window" title="Zoom window. Drag a box round what you want to see">Zoom window</button>
+      <button data-mode="walk" title="Walk, held to the floor at the eye height in Settings: W A S D or the arrows move, drag to look, number keys 1 to 9 the speed, Shift faster. Walls and floors hold you; doors let you through">Walk</button>
+      <button data-mode="measure" title="Measure. Click two points. Esc clears">Measure</button>
     </div>
     <div class="set">
-      <button data-mode="cut" title="Cut (6). Click a floor for a horizontal cut, or a wall for a vertical one. Up to six at once">Cut</button>
+      <button data-mode="cut" title="Cut. Click a floor for a horizontal cut, or a wall for a vertical one. Up to six at once">Cut</button>
       <button id="boxCut" title="Box cut (C), round what is selected or isolated, or the whole model. Drag its arrows">Box cut</button>
       <button id="uncut" title="Remove all cuts">Remove cuts</button>
       <button id="sectionBox" title="Revit's section box: show or hide it. Click its outline to pull its faces; Revit takes the new box and sends the view again" hidden>Section box</button>
@@ -85,6 +93,19 @@
     </div>
   </div>
   <button id="sync" hidden title="Auto Sync: every change in Revit comes here by itself, as soon as Revit is idle: the model, the view and its camera"><i></i><b>AUTO SYNC</b><span>OFF</span></button>
+  <div id="edit" hidden>
+    <div class="head"><span id="editWhat"></span></div>
+    <div class="tools">
+      <button id="editMove" title="Move in Revit: drag the red, green or blue arrow (X, Y, Z)">Move</button>
+      <button id="editCopy" title="Copy in Revit: drag an arrow; the copy goes there">Copy</button>
+      <button id="editRotate" title="Rotate in Revit: drag the red, green or blue ring (about X, Y, Z). Shift: by 15°">Rotate</button>
+      <button id="editSplit" title="Split with gap in Revit: then click the element where it is to be split (the gap is in Settings)">Split</button>
+      <button id="editIssue" class="issue" title="Coordination issue: places the coordination issue family (Settings) in Revit where the selected elements meet, for review">Coordination issue</button>
+    </div>
+    <div id="editType" class="line" hidden><span id="editLabel"></span><input id="editA" type="number" step="any"><input id="editB" type="number" step="any"><input id="editC" type="number" step="any"><button id="editApply">Apply</button></div>
+    <div id="editWhy" class="small"></div>
+  </div>
+  <div id="ask" hidden><div id="askBox"><div id="askText"></div><div class="line"><button id="askYes"></button><button id="askNo">Cancel</button></div></div></div>
   <div id="cube"><div id="box">
     <button data-face="front">FRONT</button><button data-face="back">BACK</button><button data-face="right">RIGHT</button>
     <button data-face="left">LEFT</button><button data-face="top">TOP</button><button data-face="bottom">BOTTOM</button>
