@@ -1393,10 +1393,8 @@ function aim(c, jump) {
   };
   $('fold').onclick = () => fold(true);
   $('unfold').onclick = () => fold(false);
-  // Folded away until opened: the view has the room.
-  let kept = null;
-  try { kept = localStorage.getItem('folded'); } catch { /* folded */ }
-  if (kept !== '0') fold(true, true);
+  // Folded away every time it opens, whatever it was left as: the view has the room.
+  fold(true, true);
 }
 
 // ============================================================ Auto Sync and Revit's section box (CoordScape)
@@ -2277,10 +2275,8 @@ new ResizeObserver(() => { $('bar').style.left = Math.max(200, $('displayRow').g
 function famsLive(on) {
   $('fams').hidden = !on;
   if (!on) { stopPlacing(); return; }
-  let folded = null;
-  try { folded = localStorage.getItem('famsFolded'); } catch { /* folded */ }
-  $('fams').classList.toggle('folded', folded !== '0');
-  if (folded === '0' && !fams.length && !famsAsked) askFamilies();
+  // Folded every time CoordScape opens, whatever it was left as: the view has the room. Opened, it asks Revit for the families.
+  $('fams').classList.add('folded');
 }
 
 // ---------------------------------------------------------------- placing

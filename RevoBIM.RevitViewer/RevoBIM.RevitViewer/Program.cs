@@ -664,7 +664,7 @@ namespace RevoBIM.RevitViewer
                         if (runAsk != null) new CsAnswer { Verb = "run", Number = runAsk.Number, Ok = true, Can = "revit", Text = "3D Align is running in Revit." }.Write(doneFile);
                         await Task.Delay(400);
                         // The family panel (CoordScape 1.5): opened, it asks Revit for the families; the list comes grouped, a search asks for pictures.
-                        CsAsk famAsk = await Asked("viewer.pick(-1); document.getElementById('famsCollapse').click(); document.getElementById('famsOpen').click(); document.getElementById('famsRefresh').click()", "families");
+                        CsAsk famAsk = await Asked("viewer.pick(-1); document.getElementById('famsCollapse').click(); document.getElementById('famsOpen').click()", "families");
                         bool famShown = await window.Try("document.getElementById('fams').hidden || document.getElementById('fams').classList.contains('folded')") == "false";
                         if (famAsk != null) new CsAnswer { Verb = "families", Number = famAsk.Number, Ok = true, Lines = new List<string> {
                             "501\tSocket\tDouble\tElectrical Fixtures\tlevel\twall\t3\t-0.2,-0.05,0,0.2,0.05,0.3\t0,1,0\t\tElectrical", "502\tDamper\tFire\tDuct Accessories\tlevel\tbreak\t0\t\t\tduct\tMechanical & Plumbing",
