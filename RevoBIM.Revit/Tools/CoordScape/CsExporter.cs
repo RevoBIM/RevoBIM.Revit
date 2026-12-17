@@ -54,6 +54,8 @@ namespace RevoBIM.Tools.CoordScape
         private readonly Dictionary<long, string[]> types = new Dictionary<long, string[]>();
         private readonly Dictionary<long, string> levels = new Dictionary<long, string>();
         private readonly Action<string> note;
+        private CsLights lights;
+        private Element drawingElement;
 
         internal int Elements, Drawn, Meshes, Links, Failed;
         internal string FirstTrouble = "";
@@ -110,6 +112,7 @@ namespace RevoBIM.Tools.CoordScape
             if (one == null) return RenderNodeAction.Skip;
             writer = into;
             drawing = key;
+            drawingElement = one;
             I2rPart part = I2rReview.Describe(Doc, one, new Dictionary<ElementId, string[]>(), new Dictionary<ElementId, string>());
             if (sources.Peek() != "h") part.Name = part.Name + " (linked)";
             writer.Begin(part);
@@ -120,6 +123,18 @@ namespace RevoBIM.Tools.CoordScape
         public void OnElementEnd(ElementId elementId)
         {
             if (writer == null || drawing != Key(elementId)) return;
+            // A light fitting's light source goes with it: where the family draws it, or else just under the fitting.
+            if (drawingElement != null && CsLights.IsFitting(drawingElement))
+            {
+                try
+                {
+                    if (lights == null) lights = new CsLights(host, note);
+                    I2rLight light = lights.Of(Doc, (FamilyInstance)drawingElement, places.Peek());
+                    if (light != null) { if (light.At != null) writer.Light(light); else writer.LightUnder(light); }
+                }
+                catch (Exception error) { if (Failed++ == 0) FirstTrouble = drawing + " (its light): " + error.Message; }
+            }
+            drawingElement = null;
             if (writer.End()) Drawn++;
             writer = null;
             drawing = null;
@@ -253,6 +268,6 @@ namespace RevoBIM.Tools.CoordScape
             return reader.Copy(from, to);
         }
 
-        internal void Report() { foreach (I2rFinishes one in looks.Values) one.Report(); }
+        internal void Report() { foreach (I2rFinishes one in looks.Values) one.Report(); if (lights != null) lights.Report(); }
     }
 }

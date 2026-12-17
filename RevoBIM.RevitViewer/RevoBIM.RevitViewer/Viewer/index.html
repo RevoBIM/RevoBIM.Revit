@@ -51,10 +51,15 @@
       <label class="slide" title="The light from all round, which reaches into shadows too">Daylight <input id="sunAround" type="range" min="20" max="200" step="5"><output></output></label>
       <label><input id="sunShadows" type="checkbox"> Shadows</label>
       <label><input id="sunMirror" type="checkbox"> Reflections</label>
+      <label class="slide" title="How bright the light fittings are (Lights on, at the bottom left). Their photometric web, colour and intensity come from Revit">Light fittings <input id="lampBright" type="range" min="10" max="400" step="10"><output></output></label>
+      <label class="slide" title="Light fittings that throw shadows: the nearest ones to the eye. More is slower">Shadows of <input id="lampShades" type="range" min="0" max="4" step="1"><output></output></label>
+      <label title="Materials that give off light (self illumination in Revit) glow, the more so the darker it is"><input id="glowOn" type="checkbox"> Glowing materials</label>
+      <label title="Bump maps of the Revit materials: the surface looks rough or patterned"><input id="bumpOn" type="checkbox"> Bump maps</label>
       <div class="part">Speed</div>
       <label title="Only when the graphics card cannot keep up. The view is sharp again as soon as it stands still"><input id="easeOn" type="checkbox"> Less sharp while moving, if that keeps it smooth</label>
       <div class="small head2">Moving about</div>
       <label class="slide" title="Number keys 1 to 9 set it too, as in Twinmotion. Shift goes three times as fast, Alt a third as fast">Speed <input id="speed" type="range" min="1" max="9" step="1"><output></output></label>
+      <div id="keyList" title="Click a key, then press the one you want in its place. The arrow keys always move too"></div>
       <label class="slide" title="Walk: how high the eye is above the floor. Walls, floors, stairs and roofs hold you; doors let you through">Eye height <input id="eyeHeight" type="range" min="1" max="2.2" step="0.05"><output></output></label>
       <div class="small head2">CoordScape</div>
       <label class="slide" title="Split: the gap left between the two halves">Split gap <input id="gap" type="range" min="0" max="200" step="5"><output></output></label>
@@ -64,7 +69,7 @@
       <div id="card" class="small"></div>
       <button id="settingsUsual">Standard settings</button>
     </div>
-    <div id="displayRow"><button id="styleButton" title="Model display"><i></i><span></span></button><button id="settingsButton" title="Settings: background, light and speed"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3M4 4l2.1 2.1M13.9 13.9L16 16M16 4l-2.1 2.1M6.1 13.9L4 16"/></svg></button></div>
+    <div id="displayRow"><button id="styleButton" title="Model display"><i></i><span></span></button><button id="lampsButton" hidden title="Light fittings: their light, as Revit's photometric webs throw it, with shadows from the nearest ones. Settings has how bright"></button><button id="settingsButton" title="Settings: background, light and speed"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3M4 4l2.1 2.1M13.9 13.9L16 16M16 4l-2.1 2.1M6.1 13.9L4 16"/></svg></button></div>
   </div>
   <div id="bar">
     <div class="set">
@@ -92,6 +97,7 @@
       <label title="How much of the other elements shows through when something is isolated">Others <input id="ghost" type="range" min="0" max="40" value="10"></label>
     </div>
   </div>
+  <button id="front" hidden title="Always in front: CoordScape stays over Revit and every other window. Click to let other windows go over it"><i></i><b>ALWAYS IN FRONT</b><span>ON</span></button>
   <button id="sync" hidden title="Auto Sync: every change in Revit comes here by itself, as soon as Revit is idle: the model, the view and its camera"><i></i><b>AUTO SYNC</b><span>OFF</span></button>
   <div id="edit" hidden>
     <div class="head"><span id="editWhat"></span></div>
@@ -120,6 +126,8 @@
     <div class="head"><span id="infoName"></span><button id="infoClose" title="Close">&#10005;</button></div>
     <div class="line buttons"><button id="infoIsolate">Isolate category</button><button id="infoHide">Hide category</button></div>
     <div id="infoFacts"></div>
+    <input id="propFind" type="search" placeholder="Search the properties" spellcheck="false" hidden>
+    <div id="infoProps"></div>
   </div>
   <div id="foot"></div>
   <div id="wait"><div id="waitBox"><div id="waitText">Starting the viewer...</div><div id="waitBar"><div></div></div></div></div>

@@ -255,3 +255,38 @@ body:not([data-look=category]) .chip { opacity:.25; }
 #lines line.ghostbox { stroke:#ffd34d; stroke-width:1.5; stroke-dasharray:4 3; }
 #lines circle.hub { fill:#fff; stroke:#333; stroke-width:1.5; }
 #tags div.edit { border-color:#ffd34d; font-weight:600; }
+/* CoordScape 1.3: icons on the tools, Always in front, keys, Revit's properties, light fittings */
+svg.icon { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; vertical-align:-3px; margin-right:6px; }
+.set button, #edit .tools button, #lampsButton { display:inline-flex; align-items:center; }
+#edit .tools button svg.icon { margin-right:5px; }
+#front { position:absolute; top:66px; right:124px; display:flex; align-items:center; gap:9px; padding:7px 14px 7px 12px; border-radius:20px; border:2px solid #5aa9ff; cursor:pointer;
+  background:linear-gradient(180deg, #3a8ef0, #2367c4); color:#fff; box-shadow:0 3px 10px rgba(0,0,0,.25); transition:transform .12s, background .25s, border-color .25s; }
+#front b { font-weight:800; letter-spacing:.06em; font-size:11.5px; }
+#front span { font-weight:700; font-size:10.5px; padding:2px 7px; border-radius:9px; background:rgba(0,0,0,.22); }
+#front i { width:9px; height:9px; border-radius:50%; background:#d6e9ff; flex:none; }
+#front:hover { transform:translateY(-1px); filter:brightness(1.08); }
+#front:active { transform:translateY(1px) scale(.97); }
+#front.on { background:linear-gradient(180deg, #2fbf63, #1f9a4b); border-color:#5ff096; }
+#front.on i { background:#eaffef; box-shadow:0 0 7px #b9ffd0; }
+#lampsButton { margin-left:6px; gap:2px; }
+#lampsButton.on { background:linear-gradient(180deg, #f3c54a, #d9a21f); color:#2a2000; border-color:#ffe08a; }
+#keyList { display:grid; grid-template-columns:repeat(3, 1fr); gap:4px 8px; margin:2px 0 6px; }
+#keyList label { display:flex; align-items:center; justify-content:space-between; gap:6px; color:var(--muted); font-size:11.5px; }
+#keyList button { min-width:34px; padding:2px 6px; font-weight:700; text-transform:uppercase; }
+#keyList button.wait { border-color:var(--orange); color:var(--orange); }
+#propFind { margin:2px 0; }
+#infoProps { overflow:auto; font-size:11.5px; user-select:text; min-height:0; }
+#infoProps .group { margin-top:6px; }
+#infoProps .group > .name { display:flex; align-items:center; gap:6px; font-weight:700; padding:4px 6px; border-radius:4px; background:var(--field); cursor:pointer; user-select:none; }
+#infoProps .group > .name::before { content:'\25BE'; color:var(--muted); width:10px; }
+#infoProps .group.shut > .name::before { content:'\25B8'; }
+#infoProps .group.shut > .param { display:none; }
+#infoProps .group.fav > .name { background:color-mix(in srgb, #f3c54a 22%, var(--field)); }
+#infoProps .param { display:grid; grid-template-columns:18px 120px 1fr; gap:6px; padding:2px 0 2px 2px; overflow-wrap:anywhere; align-items:start; }
+#infoProps .param b { color:var(--muted); font-weight:400; }
+#infoProps .param i { font-style:normal; color:var(--muted); font-size:10px; margin-left:4px; }
+#infoProps .star { border:none; background:none; padding:0; width:16px; height:16px; color:var(--muted); cursor:pointer; font-size:13px; line-height:14px; }
+#infoProps .star.on { color:#f3c54a; }
+#infoProps .wait { color:var(--muted); padding:6px 2px; }
+#info #infoFacts { flex:0 1 auto; max-height:40%; }
+#info #infoProps { flex:1 1 auto; }

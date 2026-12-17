@@ -126,6 +126,59 @@ namespace RevoBIM.Tools.IfcToRevit
             if (!Flag(Find("color_by_object")))
                 finish.Paint = new[] { "generic_diffuse", "opaque_albedo", "metal_f0", "layered_diffuse", "wallpaint_color", "metallicpaint_base_color", "concrete_color", "plasticvinyl_color", "ceramic_color" }
                     .Select(name => Paint(Find(name))).FirstOrDefault(one => one != null);
+
+            // The bump map: Generic's, or the relief of a ceramic, stone, masonry, metal or concrete pattern, or an advanced material's normal.
+            // Only a picture of heights is taken; a normal map, a noise or a checker is left out.
+            foreach (AssetProperty one in all.Where(one => Relief.IsMatch(one.Name ?? "")))
+            {
+                if (one.NumberOfConnectedProperties == 0 || !(one.GetSingleConnectedAsset() is Asset map)) continue;
+                if (!((map.FindByName("bumpmap_Bitmap") ?? map.FindByName("unifiedbitmap_Bitmap")) is AssetPropertyString bitmap)) continue;
+                if ((Number(map.FindByName("bumpmap_Type")) ?? 0) == 1) continue;
+                string file = Picture(bitmap.Value);
+                if (file.Length == 0) continue;
+                finish.Bump = file;
+                finish.BumpWide = Metres(map.FindByName("texture_RealWorldScaleX"));
+                finish.BumpHigh = Metres(map.FindByName("texture_RealWorldScaleY"));
+                finish.BumpTurn = Number(map.FindByName("texture_WAngle")) ?? 0;
+                // How deep: the map's own depth, else the amount beside it (Generic's goes about -2 to 2), a millimetre and a half each.
+                string stem = one.Name.Substring(0, one.Name.LastIndexOf('_') + 1);
+                double? amount = Number(all.FirstOrDefault(other => other.Name.StartsWith(stem, StringComparison.OrdinalIgnoreCase) && Depth.IsMatch(other.Name.Substring(stem.Length))));
+                double deep = map.FindByName("bumpmap_Depth") is AssetPropertyDistance depth ? UnitUtils.Convert(depth.Value, depth.GetUnitTypeId(), UnitTypeId.Meters) : 0;
+                finish.BumpDepth = Math.Abs(deep) > 1e-6 ? deep * (amount ?? 1) : 0.0015 * (amount ?? 1);
+                finish.BumpDepth = Math.Max(-0.02, Math.Min(0.02, finish.BumpDepth));
+                break;
+            }
+
+            // How much it reflects, straight on and from the side (Generic's reflectivity).
+            double? straight = Number(Find("_reflectivity_at_0deg")), side = Number(Find("_reflectivity_at_90deg"));
+            if (straight != null) finish.Reflect0 = Share(straight.Value);
+            if (side != null) finish.Reflect90 = Share(side.Value);
+            if (finish.Reflect0 >= 0 && finish.Reflect90 < 0) finish.Reflect90 = Math.Max(finish.Reflect0, 0.5);
+
+            // Self illumination: Generic's luminance, its filter colour and its colour temperature; an advanced material's emission.
+            double? glow = Number(Find("_self_illum_luminance")) ?? Number(Find("opaque_luminance")) ?? Number(Find("_luminance"));
+            if (glow != null && glow.Value > 0)
+            {
+                finish.Glow = glow.Value;
+                double[] colour = Paint(Find("_self_illum_filter_map")) ?? Paint(Find("opaque_luminance_color")) ?? Paint(Find("opaque_emission")) ?? new double[] { 1, 1, 1 };
+                double? kelvin = Number(Find("_self_illum_color_temperature"));
+                if (kelvin != null && kelvin.Value > 500) colour = colour.Zip(Kelvin(kelvin.Value), (a, b) => a * b).ToArray();
+                finish.GlowColour = colour;
+            }
+        }
+
+        private static readonly Regex Relief = new Regex("bump_map$|_bm_map$|pattern_map$|^surface_normal$|relief_pattern_map$", RegexOptions.IgnoreCase);
+        private static readonly Regex Depth = new Regex("^(bump_amount|bm_amount|pattern_amount|pattern_height|pattern_depth|relief_amount|amount|depth|height)$", RegexOptions.IgnoreCase);
+
+        private static double Share(double value) { return Math.Max(0, Math.Min(1, value > 1 ? value / 100 : value)); }
+
+        /// <summary>The colour of light of a temperature in kelvins, red, green, blue to 1 (Tanner Helland's fit of the black body).</summary>
+        internal static double[] Kelvin(double kelvin)
+        {
+            double t = Math.Max(1000, Math.Min(40000, kelvin)) / 100, r, g, b;
+            if (t <= 66) { r = 255; g = 99.4708025861 * Math.Log(t) - 161.1195681661; b = t <= 19 ? 0 : 138.5177312231 * Math.Log(t - 10) - 305.0447927307; }
+            else { r = 329.698727446 * Math.Pow(t - 60, -0.1332047592); g = 288.1221695283 * Math.Pow(t - 60, -0.0755148492); b = 255; }
+            return new[] { r, g, b }.Select(one => Math.Max(0, Math.Min(255, one)) / 255).ToArray();
         }
 
         /// <summary>The path in a material can be whole, from one of the folders on, or several with a bar between.</summary>

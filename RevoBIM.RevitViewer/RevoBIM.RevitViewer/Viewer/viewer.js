@@ -83,7 +83,7 @@ const looks = {
 };
 const glassLook = material('kind == 2 && coat.a < 0.98', 'if (skin.a >= 0.98) discard; float a = max(skin.a, 0.12); colour = vec4(skin.rgb * light * a, a);', over);
 const glassLit = material('kind == 2 && coat.a < 0.98', `if (skin.a >= 0.98) discard;
-  Look l = Look(skin.rgb, 0.95, 0.0); vec3 own, mirrored;
+  Look l = plain(skin.rgb, 0.95, 0.0); vec3 own, mirrored;
   shine(l, own, mirrored);
   float a = max(skin.a, 0.12); vec3 m = screen(mirrored);
   a = max(a, min(0.9, max(m.r, max(m.g, m.b)))); colour = vec4(min(screen(own) * max(skin.a, 0.12) + m, vec3(a)), a);`, over, light.surface + light.lighting);
@@ -136,6 +136,7 @@ const sheetScene = new T.Scene().add(sheet);
 
 // Both are read from the first frame on, so they have to be there even when nothing has been drawn in them.
 gl.initRenderTarget(light.far.target); gl.initRenderTarget(light.near.target);
+for (const one of light.lampShades) gl.initRenderTarget(one.target);
 
 let dirty = true, still = 0; // when the view last moved: lines are drawn finer once it stands
 const redraw = () => { dirty = true; };
@@ -193,12 +194,16 @@ function next() {
     own.uniforms = m.looks.texture.uniforms; m.looks.real.uniforms = own.uniforms;
     dress(m); redraw();
   }).catch(() => { /* its plain colours, then */ });
+  // Its light fittings (CoordScape): lit in Realistic with Lights on.
+  if (m.lights) light.lampsOf(m.lights).then(list => { if (m.dropped) return; m.lamps = list; lampsChanged(); }).catch(() => { /* no lights, then */ });
 }
 /** The model that was waiting to be told where it goes. */
 function putUp(m, at, how) {
   loading = null;
   m.at = at; m.how = how;
-  const fresh = models.size === 0;
+  // A part sent again is dropped before it comes back, so for a moment there may be no model at all: that is not a fresh start.
+  const fresh = models.size === 0 && !m.again && !(m.group && liveShown);
+  if (m.group) liveShown = true;
   // A new part of a live model that was hidden stays hidden.
   const others = m.group ? [...models.values()].filter(one => one.group === m.group) : [];
   if (others.length && others.every(one => one.hidden)) m.hidden = true;
@@ -218,8 +223,10 @@ function putUp(m, at, how) {
   }
   place(m);
   rebuild();
-  // A part of the live model (CoordScape) comes in where the camera is: an update never moves the view.
-  if (fresh || !m.again && !m.stay) go('home', fresh);
+  lampsChanged();
+  // A part of the live model (CoordScape), new or again, comes in where the camera is: an update never moves the view.
+  if (fresh) { if (m.group && camera_) aim(camera_, true); else go('home', true); }
+  else if (!m.again && !m.group) go('home');
   tell({ type: 'loaded', key: m.key, elements: m.count });
   if (m.group) reselect();
   next();
@@ -265,6 +272,7 @@ function place(m) {
     box.min.toArray(boxes, (m.first + n) * 6); box.max.toArray(boxes, (m.first + n) * 6 + 3);
   }
   stale = true;
+  lampsChanged();
 }
 function drop(m) {
   if (m.worker) { m.worker.terminate(); m.worker = null; }
@@ -272,6 +280,7 @@ function drop(m) {
   m.lumps = [];
   m.dropped = true;
   if (m.finish) { m.finish.dispose(); m.looks.texture.dispose(); m.looks.real.dispose(); m.finish = m.looks = null; }
+  if (m.lamps) { m.lamps = null; lampsChanged(); }
   if (!models.delete(m.key)) return;
   for (let i = m.first; i < m.first + m.count; i++) { home[i] = undefined; gone[i] = 0; loose.delete(i); solo.delete(i); sel.delete(i); }
   while (total && !home[total - 1]) total--;
@@ -284,7 +293,8 @@ function remove(key) {
   if (loading && loading.key === key) { const m = loading; loading = null; drop(m); }
   const m = models.get(key);
   if (m) drop(m);
-  if (!models.size) { uncut(); goneKinds.clear(); measures.length = 0; first = null; chosen.clear(); }
+  // The live model's parts come and go with each update: what was cut, hidden or measured stays.
+  if (!models.size && !liveOn) { uncut(); goneKinds.clear(); measures.length = 0; first = null; chosen.clear(); }
   rebuild();
   next();
 }
@@ -461,7 +471,7 @@ function fillModels() {
     const button = (text, title, type) => { const b = make('button', 'mini', text, title); b.onclick = e => { e.stopPropagation(); tell({ type, key: m.key }); }; return b; };
     const followButton = () => {
       const b = make('button', 'mini' + (follow ? ' on' : ''), '⌖', follow ? 'Following Revit\'s camera at each update. Click to stay where you are' : 'Staying where you are. Click to follow Revit\'s camera at each update');
-      b.onclick = e => { e.stopPropagation(); follow = !follow; try { localStorage.setItem('follow', follow ? '1' : '0'); } catch { /* not remembered */ } fillModels(); if (follow && camera_) aim(camera_); };
+      b.onclick = e => { e.stopPropagation(); follow = !follow; try { localStorage.setItem('followRevit', follow ? '1' : '0'); } catch { /* not remembered */ } fillModels(); if (follow && camera_) aim(camera_); };
       return b;
     };
     div.append(eyeButton(hidden ? 'off' : 'on', hidden ? 'Show this model' : 'Hide this model', () => { for (const one of all) veil(one, !hidden); }), make('span', 'name', m.name, m.about + '\nClick to zoom to it'), make('span', 'count', say(count)),
@@ -521,6 +531,7 @@ const titleOf = one => titles[one] || 'Colour by ' + SHORT[way];
 function showStyle() {
   for (const b of document.querySelectorAll('[data-style]')) { const one = b.dataset.style; b.replaceChildren(make('i', one), make('span', '', titleOf(one))); b.classList.toggle('on', one === style); }
   $('styleButton').firstChild.className = style; $('styleButton').lastChild.textContent = titleOf(style);
+  $('lampsButton').hidden = style !== 'real';
   stage.dataset.look = document.body.dataset.look = style;
   backdrop();
 }
@@ -544,7 +555,8 @@ function bareHint() {
 
 // ============================================================ settings: what is behind the model, and the light
 
-const usual = { back: 'theme', top: '#3d4a5c', foot: '#1d232c', blend: true, from: 215, high: 50, sun: 100, around: 100, shadows: true, mirror: true, ease: true, fov: 50, parallel: false, speed: 4, eyeHeight: 1.65, gap: 25, family: '' };
+const usual = { back: 'theme', top: '#3d4a5c', foot: '#1d232c', blend: true, from: 215, high: 50, sun: 100, around: 100, shadows: true, mirror: true, ease: true, fov: 50, parallel: false, speed: 4, eyeHeight: 1.65, gap: 25, family: '',
+  keys: { forward: 'w', back: 's', left: 'a', right: 'd', up: 'e', down: 'q' }, favourites: [], lamps: true, lampBright: 100, lampShades: 4, glow: true, bump: true };
 /** Metres a second for the number keys 1 to 9 (Twinmotion's 1 to 6 go from inspecting to flying). */
 const SPEEDS = [0.3, 0.8, 1.6, 3.5, 7, 15, 30, 60, 120];
 /** The field of view, degrees up the screen: never wider than this, which bends the edges. */
@@ -553,6 +565,9 @@ const ready = { theme: null, white: ['#ffffff', '#ffffff'], grey: ['#c9ced6', '#
 let set = { ...usual };
 try { const kept = JSON.parse(localStorage.getItem('settings') || '{}'); for (const key in usual) if (typeof kept[key] === typeof usual[key]) set[key] = kept[key]; } catch { /* the usual ones */ }
 if (!(set.back in ready) && set.back !== 'own') set.back = 'theme';
+// Keys moved from one version to the next keep what was set, and take the usual for any not set.
+set.keys = { ...usual.keys, ...(set.keys && !Array.isArray(set.keys) ? set.keys : {}) };
+if (!Array.isArray(set.favourites)) set.favourites = [];
 const behind = () => set.back === 'own' ? [set.top, set.blend ? set.foot : set.top] : ready[set.back];
 /** The page's own background: the model is drawn over it with nothing behind. */
 function backdrop() {
@@ -573,13 +588,19 @@ function settings(change) {
   set.fov = Math.min(FOV[1], Math.max(FOV[0], Math.round(set.fov) || usual.fov));
   $('fov').value = set.fov; $('fovOut').textContent = set.fov + '°';
   if (eye.fov !== set.fov) { eye.fov = set.fov; eye.updateProjectionMatrix(); tangent = Math.tan(eye.fov * Math.PI / 360); }
-  if (parallel !== set.parallel) { parallel = set.parallel; $('ortho').textContent = parallel ? 'Parallel' : 'Perspective'; }
+  if (parallel !== set.parallel) { parallel = set.parallel; label($('ortho'), parallel ? 'Parallel' : 'Perspective', parallel ? 'parallel' : 'perspective'); }
   $('fovBox').classList.toggle('off', parallel);
   set.speed = Math.min(9, Math.max(1, Math.round(set.speed) || usual.speed));
   $('speed').value = set.speed; $('speed').nextElementSibling.textContent = set.speed + ': ' + SPEEDS[set.speed - 1] + ' m/s';
   $('eyeHeight').value = set.eyeHeight; $('eyeHeight').nextElementSibling.textContent = set.eyeHeight.toFixed(2) + ' m';
   $('gap').value = set.gap; $('gap').nextElementSibling.textContent = set.gap + ' mm';
   if (document.activeElement !== $('family')) $('family').value = set.family;
+  showKeys();
+  set.lampBright = Math.min(400, Math.max(10, Math.round(set.lampBright) || usual.lampBright)); set.lampShades = Math.min(4, Math.max(0, Math.round(set.lampShades)));
+  $('lampBright').value = set.lampBright; $('lampBright').nextElementSibling.textContent = set.lampBright + '%';
+  $('lampShades').value = set.lampShades; $('lampShades').nextElementSibling.textContent = set.lampShades ? 'the ' + set.lampShades + ' nearest' : 'none';
+  $('glowOn').checked = set.glow; $('bumpOn').checked = set.bump;
+  showLamps();
   light.aim(set.from, set.high);
   const u = light.uniforms;
   u.sunlight.value = set.sun / 100; u.around.value = set.around / 100; u.mirror.value = set.mirror ? 1 : 0; u.shadesOn.value = set.shadows;
@@ -603,6 +624,11 @@ $('fov').min = FOV[0]; $('fov').max = FOV[1];
 $('speed').oninput = () => settings({ speed: +$('speed').value });
 $('eyeHeight').oninput = () => settings({ eyeHeight: +$('eyeHeight').value });
 $('gap').oninput = () => settings({ gap: +$('gap').value });
+$('lampBright').oninput = () => settings({ lampBright: +$('lampBright').value });
+$('lampShades').oninput = () => settings({ lampShades: +$('lampShades').value });
+$('glowOn').onchange = () => settings({ glow: $('glowOn').checked });
+$('bumpOn').onchange = () => settings({ bump: $('bumpOn').checked });
+$('lampsButton').onclick = () => settings({ lamps: !set.lamps });
 $('family').onchange = () => settings({ family: $('family').value.trim().replace(/^"|"$/g, '') });
 $('familyBrowse').onclick = () => tell({ type: 'browseFamily', now: set.family });
 $('debugButton').onclick = () => debugReport();
@@ -785,11 +811,12 @@ stage.addEventListener('wheel', e => {
 addEventListener('keydown', e => {
   if (e.key === 'Shift') keys.add('shift');
   if (e.key === 'Alt') { keys.add('alt'); e.preventDefault(); }
+  if (keyWanted && takeKey(e)) return;
   if (/^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range') return;
   if (!$('ask').hidden) { if (e.key === 'Escape') $('askNo').click(); else if (e.key === 'Enter') $('askYes').click(); return; }
   const key = e.key.toLowerCase();
-  // Moving about in every mode, as in Enscape: W A S D or the arrows, Q up and E down (not when walking: the floor holds you).
-  if (/^([wasdqe]|arrow(up|down|left|right))$/.test(key) && !e.ctrlKey) { keys.add(key); e.preventDefault(); glide = null; redraw(); return; }
+  // Moving about in every mode, as in Enscape: W A S D or the arrows, E up and Q down (not when walking: the floor holds you). Settings changes the keys.
+  if ((Object.values(set.keys).includes(key) || /^arrow(up|down|left|right)$/.test(key)) && !e.ctrlKey) { keys.add(key); e.preventDefault(); glide = null; redraw(); return; }
   if (e.ctrlKey) return;
   // The number keys set the speed, as in Twinmotion: 1 slowest, 9 fastest.
   if (/^[1-9]$/.test(e.key) || /^Digit[1-9]$/.test(e.code)) {
@@ -850,6 +877,7 @@ function pick(index, add) {
   const name = cell(index, CATEGORY);
   $('infoName').textContent = cell(index, NAME) || name;
   $('infoIsolate').title = 'Isolate ' + name; $('infoHide').title = 'Hide ' + name;
+  props(index);
   $('infoFacts').replaceChildren(...[['Category', CATEGORY], ['Family', FAMILY], ['Type', TYPE], ['Level', LEVEL], ['IFC class', CLASS], ['IFC GUID', GUID], ['Element id', ID]].map(pair => [pair[0], cell(index, pair[1])])
     .concat([['Model', home[index].name]]).filter(pair => pair[1]).map(pair => { const d = make('div'); d.append(make('b', '', pair[0]), make('span', '', pair[1])); return d; }));
 }
@@ -1106,6 +1134,7 @@ function sunlit(sharp) {
 function render(sharp) {
   const c = camera(), others = shared.ghost.value > 0 && chosen.size + solo.size > 0;
   if (style === 'real') {
+    lampsLit(stale);
     if (set.shadows) sunlit(sharp);
     if (parallel) light.uniforms.eyeAt.value.set(...ahead().negate(), 0); else light.uniforms.eyeAt.value.set(...eye.position, 1);
   }
@@ -1116,6 +1145,9 @@ function render(sharp) {
     // Shadows on the ground, seen from over it.
     const level = set.shadows && !whole.isEmpty() && light.ground(whole);
     if (level !== false && (parallel ? ahead().y < 0 : eye.position.y > level)) { gl.autoClear = false; gl.render(light.groundScene, c); gl.autoClear = true; }
+    // The light sources glow where they are.
+    if (set.lamps && glowCount) { gl.autoClear = false; gl.render(light.glowScene, c); gl.autoClear = true; }
+    stale = false;
   }
   else if (style !== 'line') gl.render(scene, c);
   else {
@@ -1158,7 +1190,7 @@ function frame(now) {
     dirty = true;
   }
   const on = (...names) => names.some(name => keys.has(name)) ? 1 : 0;
-  const forward = on('w', 'arrowup') - on('s', 'arrowdown'), across = on('d', 'arrowright') - on('a', 'arrowleft'), rise = mode === 'walk' ? 0 : on('q') - on('e');
+  const k = set.keys, forward = on(k.forward, 'arrowup') - on(k.back, 'arrowdown'), across = on(k.right, 'arrowright') - on(k.left, 'arrowleft'), rise = mode === 'walk' ? 0 : on(k.up) - on(k.down);
   if (forward || across || rise) {
     // The speed of the number keys, Shift three times it, Alt a third.
     const speed = SPEEDS[set.speed - 1] * (keys.has('shift') ? 3 : 1) * (keys.has('alt') ? 1 / 3 : 1) * passed;
@@ -1204,14 +1236,17 @@ function hear(message) {
     case 'ground': ground = message.height; showCuts(); break;
     case 'idle': idle = message; if (!loading) settle(); break;
     case 'camera': {
-      // Only a camera Revit has moved is followed: a change to the model leaves the view where it is.
+      // Revit's camera is taken when the live view opens. After that the view stays where it is, whatever changes (Auto Sync, an edit,
+      // a coordination issue), unless following Revit's camera is on and Revit's camera itself moved.
       const same = camera_ && ['eye', 'ahead', 'up'].every(k => message[k].every((v, n) => Math.abs(v - camera_[k][n]) < 1e-3)) && !!message.parallel === !!camera_.parallel && Math.abs((message.half || 0) - (camera_.half || 0)) < 1e-3;
+      const opening = !camera_;
       camera_ = message;
-      if (follow && !same) aim(message);
+      if (opening && models.size) aim(message, true);
+      else if (!opening && follow && !same) aim(message);
       break;
     }
-    case 'liveOn': $('sync').hidden = false; liveOn = true; break;
-    case 'liveOff': $('sync').hidden = true; $('sectionBox').hidden = true; rbox = null; liveOn = false; tool = null; editBar(); redraw(); break;
+    case 'liveOn': $('sync').hidden = false; liveOn = true; $('front').hidden = false; showFront(); break;
+    case 'liveOff': liveOn = false; showFront(); $('sync').hidden = true; $('sectionBox').hidden = true; rbox = null; liveOn = false; liveShown = false; tool = null; camera_ = null; $('front').hidden = true; editBar(); redraw(); break;
     case 'answer': heardAnswer(message); break;
     case 'family': settings({ family: message.path }); if (issueAfterBrowse) { issueAfterBrowse = false; issue(true); } break;
     case 'live': heardLive(message); break;
@@ -1220,10 +1255,11 @@ function hear(message) {
 
 // ============================================================ Revit's camera (CoordScape)
 
-let follow = true, camera_ = null;
-try { follow = localStorage.getItem('follow') !== '0'; } catch { /* the usual */ }
+// Off unless chosen (the ⌖ button beside the live model): the view never moves by itself.
+let follow = false, camera_ = null;
+try { follow = localStorage.getItem('followRevit') === '1'; } catch { /* the usual */ }
 /** Looks the way Revit does: eye, ahead and up in the page's metres, and for a parallel view the half height of what is seen. */
-function aim(c) {
+function aim(c, jump) {
   const ahead_ = V(...c.ahead).normalize(), top = V(...c.up).normalize();
   if (ahead_.lengthSq() < 0.5) return;
   // The viewer keeps its own projection (perspective, unless chosen otherwise): a parallel Revit view is looked at from as far back as shows the same.
@@ -1234,7 +1270,8 @@ function aim(c) {
     at = at.addScaledVector(ahead_, -far);
   } else if (!whole.isEmpty()) far = Math.max(1, whole.getCenter(V()).sub(at).dot(ahead_));
   const turn = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(V(0, 0, 0), ahead_, top));
-  glide = { at: performance.now(), p0: eye.position.clone(), q0: eye.quaternion.clone(), r0: reach, p1: at, q1: turn, r1: far };
+  if (jump) { glide = null; eye.position.copy(at); eye.quaternion.copy(turn); reach = far; redraw(); return; }
+  glide ={ at: performance.now(), p0: eye.position.clone(), q0: eye.quaternion.clone(), r0: reach, p1: at, q1: turn, r1: far };
   redraw();
 }
 // ============================================================ the model tree folds away to the left
@@ -1407,7 +1444,7 @@ function gravity(passed) {
 
 // ============================================================ changing the model in Revit from here (CoordScape 1.2)
 
-let liveOn = false, liveAxes = null, asked = 0, can = '', canFor = 0, tool = null, pending = null, waiting = 0;
+let liveOn = false, liveShown = false, liveAxes = null, asked = 0, can = '', canFor = 0, tool = null, pending = null, waiting = 0;
 const selIds = new Set(); // what was selected of the live model, by element id: selected again when Revit sends the parts again
 const edit = { offset: [0, 0, 0], axis: -1, angle: 0 };
 const isLive = i => !!(home[i] && home[i].group);
@@ -1619,6 +1656,7 @@ function heardAnswer(m) {
   if (m.verb === 'can') {
     if (m.number !== canFor) return;
     canFor = 0; can = m.can || '';
+    if (m.lines && m.lines.length) showProps(m.lines);
     $('editWhy').textContent = can ? (m.text ? 'Some changes are not offered: ' + m.text + '.' : 'Ctrl + click selects more.') : (m.text || 'Revit allows no changes to these from here.') + (can ? '' : '.');
     $('editWhy').dataset.kept = '1';
     editBar(); redraw();
@@ -1639,6 +1677,203 @@ function heardAnswer(m) {
 }
 let issueAfterBrowse = false;
 
+// ============================================================ icons on the tools (CoordScape 1.3)
+
+// var, not const: settings() runs before this part of the page has, and finds these not yet there.
+var ICONS = {
+  orbit: '<ellipse cx="10" cy="10" rx="8.2" ry="3.4"/><circle cx="10" cy="10" r="2.4"/><path d="M14.8 4.4l2.9 2-3.3 1"/>',
+  pan: '<path d="M7 11V4.6a1.2 1.2 0 0 1 2.4 0V10M9.4 9.6V3.4a1.2 1.2 0 0 1 2.4 0V10M11.8 10V4.6a1.2 1.2 0 0 1 2.4 0V11M14.2 11V7a1.2 1.2 0 0 1 2.4 0v5c0 3.3-2.4 6-5.8 6h-.6c-2 0-3.3-.9-4.4-2.5l-2.4-3.7a1.3 1.3 0 0 1 2-1.6L7 12"/>',
+  window: '<path d="M2.5 6V2.5H6M10 2.5h1.5M2.5 10v1.5"/><circle cx="11.5" cy="11.5" r="4.5"/><path d="M14.8 14.8L18 18M9.5 11.5h4M11.5 9.5v4"/>',
+  walk: '<circle cx="11.5" cy="3.4" r="1.7"/><path d="M11 6.4L9.6 11.5l3 2.6V18M9.6 11.5L7.4 17.6M10.6 7.2L7 9.2v2.4M11.4 7.4l2.6 2.6 2 .4"/>',
+  measure: '<path d="M2.3 13.7L13.7 2.3l4 4L6.3 17.7z"/><path d="M5.6 10.4l1.6 1.6M8 8l2 2M10.4 5.6l1.6 1.6"/>',
+  cut: '<path d="M10 2.5l7 4v7l-7 4-7-4v-7z"/><path d="M1 10.5h18" stroke-dasharray="2 2"/>',
+  box: '<path d="M10 2l7 4v8l-7 4-7-4V6z"/><path d="M3 6l7 4 7-4M10 10v8"/>',
+  uncut: '<path d="M10 2l7 4v8l-7 4-7-4V6z"/><path d="M7.2 8l5.6 5.6M12.8 8l-5.6 5.6"/>',
+  section: '<path d="M4 6l6-3.5L16 6v8l-6 3.5L4 14z" stroke-dasharray="2.2 1.6"/><circle cx="10" cy="2.5" r="1.4"/><circle cx="16" cy="10" r="1.4"/><circle cx="4" cy="10" r="1.4"/>',
+  hide: '<path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.4"/><path d="M3.5 17L16.5 3"/>',
+  show: '<path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.4"/>',
+  fit: '<path d="M2.5 7V2.5H7M13 2.5h4.5V7M17.5 13v4.5H13M7 17.5H2.5V13"/><rect x="7" y="7" width="6" height="6" rx="1"/>',
+  home: '<path d="M2.5 9.5L10 3l7.5 6.5M4.5 8v9h11V8M8.3 17v-4.6h3.4V17"/>',
+  perspective: '<path d="M2 17.5L7.5 3h5L18 17.5z"/><path d="M4.4 11.2h11.2M10 3v14.5"/>',
+  parallel: '<rect x="3" y="3" width="14" height="14" rx="1"/><path d="M3 10h14M10 3v14"/>',
+  move: '<path d="M10 2v16M2 10h16M7.5 4.5L10 2l2.5 2.5M7.5 15.5L10 18l2.5-2.5M4.5 7.5L2 10l2.5 2.5M15.5 7.5L18 10l-2.5 2.5"/>',
+  copy: '<rect x="7" y="7" width="10.5" height="10.5" rx="1.5"/><path d="M13 7V4a1.5 1.5 0 0 0-1.5-1.5h-7A1.5 1.5 0 0 0 3 4v7a1.5 1.5 0 0 0 1.5 1.5H7"/>',
+  rotate: '<path d="M16.5 10a6.5 6.5 0 1 1-2.2-4.9"/><path d="M16.5 2.5v4h-4"/>',
+  split: '<path d="M2 10h6M12 10h6M8 5.5v9M12 5.5v9"/>',
+  issue: '<circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="3.5"/><path d="M10 1v3M10 16v3M1 10h3M16 10h3"/>',
+  lamp: '<path d="M7 13.3a5.5 5.5 0 1 1 6 0V15H7z"/><path d="M8 17.6h4M10 15v-3.5"/>',
+};
+function icon(name) { return '<svg class="icon" viewBox="0 0 20 20" aria-hidden="true">' + (ICONS && ICONS[name] || '') + '</svg>'; }
+/** A button's words, kept beside its icon. */
+function label(b, text, name) {
+  if (!b.querySelector('svg.icon')) { b.innerHTML = icon(name) + '<span></span>'; }
+  else if (name) b.firstElementChild.outerHTML = icon(name);
+  b.lastElementChild.textContent = text;
+}
+for (const b of document.querySelectorAll('[data-mode]')) label(b, b.textContent, b.dataset.mode);
+for (const [id, name] of [['boxCut', 'box'], ['uncut', 'uncut'], ['sectionBox', 'section'], ['hide', 'hide'], ['show', 'show'], ['fit', 'fit'], ['home', 'home'],
+  ['editMove', 'move'], ['editCopy', 'copy'], ['editRotate', 'rotate'], ['editSplit', 'split'], ['editIssue', 'issue']]) label($(id), $(id).textContent, name);
+label($('ortho'), parallel ? 'Parallel' : 'Perspective', parallel ? 'parallel' : 'perspective');
+
+// ============================================================ Always in front (CoordScape 1.3)
+
+let front = true;
+try { front = localStorage.getItem('front') !== '0'; } catch { /* on */ }
+/** Blue while off, green while on; the app keeps the window over all others while the live view is open and it is on. */
+function showFront() {
+  const b = $('front');
+  b.classList.toggle('on', front);
+  b.lastElementChild.textContent = front ? 'ON' : 'OFF';
+  b.title = front ? 'Always in front: CoordScape stays over Revit and every other window. Click to let other windows go over it' : 'Always in front is off: other windows can go over CoordScape. Click to keep it in front';
+  tell({ type: 'front', on: front && liveOn });
+}
+showKeys();
+$('front').onclick = () => { front = !front; try { localStorage.setItem('front', front ? '1' : '0'); } catch { /* not remembered */ } showFront(); };
+
+// ============================================================ the keys for moving about, in Settings (CoordScape 1.3)
+
+var KEYS = [['forward', 'Forward'], ['back', 'Back'], ['left', 'Left'], ['right', 'Right'], ['up', 'Up'], ['down', 'Down']];
+var keyWanted = null;
+const keyName = key => key === ' ' ? 'Space' : key.length === 1 ? key.toUpperCase() : key.replace(/^arrow/, '') .replace(/^./, c => c.toUpperCase());
+function showKeys() {
+  if (!KEYS) return;
+  $('keyList').replaceChildren(...KEYS.map(([name, title]) => {
+    const l = make('label', '', title), b = make('button', keyWanted === name ? 'wait' : '', keyWanted === name ? '...' : keyName(set.keys[name]), 'Click, then press the key for ' + title.toLowerCase());
+    b.onclick = e => { e.preventDefault(); keyWanted = keyWanted === name ? null : name; showKeys(); };
+    l.append(b);
+    return l;
+  }));
+}
+/** The key pressed after a key's button was clicked takes its place. One that another already had swaps with it. Esc leaves it as it was. */
+function takeKey(e) {
+  const key = e.key.toLowerCase(), name = keyWanted;
+  if (/^(shift|alt|control|meta|tab|capslock)$/.test(key)) return false;
+  e.preventDefault();
+  keyWanted = null;
+  if (key === 'escape' || /^[1-9]$/.test(key) || /^arrow/.test(key)) { showKeys(); if (key !== 'escape') hint('The number keys set the speed and the arrows always move: choose another key.'); return true; }
+  const keys_ = { ...set.keys }, other = Object.keys(keys_).find(one => keys_[one] === key && one !== name);
+  if (other) keys_[other] = keys_[name];
+  keys_[name] = key;
+  settings({ keys: keys_ });
+  hint(keyName(key) + ' is now ' + KEYS.find(one => one[0] === name)[1].toLowerCase() + (other ? '; ' + keyName(keys_[other]) + ' is ' + KEYS.find(one => one[0] === other)[1].toLowerCase() : '') + '.');
+  return true;
+}
+
+// ============================================================ Revit's properties of the element clicked, with favourites (CoordScape 1.3)
+
+const shutGroups = new Set();
+try { for (const name of JSON.parse(localStorage.getItem('shutGroups') || '[]')) shutGroups.add(name); } catch { /* all open */ }
+let propLines = null;
+/** Clicked: a live element of the host model has its properties from Revit (with the answer to what it allows); others only what the model carries. */
+function props(index) {
+  propLines = null;
+  const live = index >= 0 && liveOn && isLive(index) && !isLinked(index) && sel.size === 1;
+  $('propFind').hidden = !live;
+  $('infoProps').replaceChildren(...(live ? [make('div', 'wait', 'Reading the properties from Revit...')] : index >= 0 && isLive(index) && isLinked(index) ? [make('div', 'wait', 'The properties of a linked element are in its own model.')] : []));
+}
+function showProps(lines) {
+  propLines = lines.filter(line => line.includes('\t')).map(line => { const [group, name, value, type] = line.split('\t'); return { group: group || 'Other', name: name || '', value: value || '', type: type === '1' }; });
+  fillProps();
+}
+function fillProps() {
+  if (!propLines) return;
+  const words = $('propFind').value.trim().toLowerCase(), favs = new Set(set.favourites), groups = new Map();
+  const fits_ = p => !words || (p.name + ' ' + p.value + ' ' + p.group).toLowerCase().includes(words);
+  const favourites = propLines.filter(p => favs.has(p.name) && fits_(p));
+  if (favourites.length) groups.set('★ Favourites', favourites);
+  for (const p of propLines) if (fits_(p)) { if (!groups.has(p.group)) groups.set(p.group, []); groups.get(p.group).push(p); }
+  const out = [...groups].map(([name, some]) => {
+    const g = make('div', 'group' + (shutGroups.has(name) && !words ? ' shut' : '') + (name.startsWith('★') ? ' fav' : '')), head = make('div', 'name', name);
+    head.append(make('span', 'small', '(' + some.length + ')'));
+    head.onclick = () => { if (!shutGroups.delete(name)) shutGroups.add(name); try { localStorage.setItem('shutGroups', JSON.stringify([...shutGroups])); } catch { /* not remembered */ } g.classList.toggle('shut', shutGroups.has(name)); };
+    g.append(head, ...some.map(p => {
+      const row = make('div', 'param'), star = make('button', 'star' + (favs.has(p.name) ? ' on' : ''), favs.has(p.name) ? '★' : '☆', favs.has(p.name) ? 'Take it out of the favourites' : 'Add to the favourites: shown first, for every element that has it');
+      star.onclick = e => { e.stopPropagation(); settings({ favourites: favs.has(p.name) ? set.favourites.filter(one => one !== p.name) : [...set.favourites, p.name] }); fillProps(); };
+      const name_ = make('b', '', p.name, p.name);
+      if (p.type) name_.append(make('i', '', 'type'));
+      row.append(star, name_, make('span', '', p.value));
+      return row;
+    }));
+    return g;
+  });
+  $('infoProps').replaceChildren(...(out.length ? out : [make('div', 'wait', 'No property fits the search.')]));
+}
+$('propFind').oninput = fillProps;
+
+// ============================================================ light fittings, in Realistic (CoordScape 1.3)
+
+var lampList = [], lampsDirty = true, lampKey = '', glowCount = 0, lampWebs = 0;
+function lampsChanged() { lampsDirty = true; redraw(); }
+/** Every light source of the models on show, in the page's world, with its web's layer. */
+function allLamps() {
+  if (!lampsDirty) return lampList;
+  lampsDirty = false;
+  lampList = [];
+  const webs = [];
+  for (const m of models.values()) {
+    if (!m.lamps || !m.at) continue;
+    const turn = new T.Matrix4().makeRotationY(m.at[3]).setPosition(m.at[0], m.at[1], m.at[2]), way = new T.Matrix3().setFromMatrix4(turn);
+    for (const one of m.lamps) {
+      let layer = 0;
+      if (one.web) { layer = webs.indexOf(one.web); if (layer < 0) layer = webs.push(one.web) - 1; }
+      lampList.push({ ...one, index: m.first + one.owner, world: one.at.clone().applyMatrix4(turn), downW: one.down.clone().applyMatrix3(way).normalize(), acrossW: one.across.clone().applyMatrix3(way).normalize(), layer });
+    }
+  }
+  light.setWebs(webs.slice(0, 64));
+  lampWebs = webs.length;
+  lampKey = '';
+  return lampList;
+}
+/**
+ * The light fittings nearest the eye light the model; the nearest of those throw shadows, their shadow maps made again only when the
+ * fittings chosen or the model change. All of them glow.
+ */
+function lampsLit(staleNow) {
+  const u = light.uniforms;
+  if (!set.lamps) { u.lampCount.value = 0; glowCount = 0; return; }
+  const on = allLamps().filter(one => shown(one.index));
+  const near = on.map(one => [one, one.world.distanceToSquared(eye.position)]).sort((a, b) => a[1] - b[1]).slice(0, light.LAMPS).map(pair => pair[0]);
+  const shades = Math.min(set.lampShades, near.length, light.SHADES), key = near.map(one => one.index + '@' + one.world.x.toFixed(2)).join(',') + '|' + shades;
+  near.forEach((one, k) => {
+    const strength = one.peak, c = one.colour;
+    u.lampAt.value[k].set(one.world.x, one.world.y, one.world.z, one.kind);
+    u.lampDown.value[k].set(one.downW.x, one.downW.y, one.downW.z, k < shades ? k : -1);
+    u.lampAcross.value[k].set(one.acrossW.x, one.acrossW.y, one.acrossW.z, 0);
+    u.lampPower.value[k].set(c[0] * strength, c[1] * strength, c[2] * strength, 0);
+    u.lampSpot.value[k].set(one.hot, one.spill, one.layer, 0);
+  });
+  u.lampCount.value = near.length;
+  if (shades && (staleNow || key !== lampKey)) {
+    ghosts.visible = glass.visible = false;
+    scene.overrideMaterial = shadeLook;
+    for (let k = 0; k < shades; k++) {
+      const one = near[k], reach = Math.min(60, Math.max(4, Math.sqrt(one.peak * u.lampScale.value / 0.003)));
+      light.lampShades[k].fit(one.world, one.downW, reach);
+      gl.setRenderTarget(light.lampShades[k].target); gl.render(scene, light.lampShades[k].camera);
+    }
+    scene.overrideMaterial = null;
+    gl.setRenderTarget(null);
+    ghosts.visible = glass.visible = true;
+  }
+  lampKey = key;
+  if (on.length !== glowCount || staleNow || key !== lampKey) light.setGlows(on, height * gl.getPixelRatio() / (2 * tangent));
+  glowCount = on.length;
+}
+/** The Lights button, and what Settings has for the light fittings and the materials. */
+function showLamps() {
+  const b = $('lampsButton'), count = (lampsDirty ? allLamps() : lampList).length;
+  label(b, set.lamps ? 'Lights on' : 'Lights off', 'lamp');
+  b.classList.toggle('on', set.lamps);
+  b.title = (set.lamps ? 'The light fittings light the model' : 'The light fittings are off') + (count ? ' (' + say(count) + ' light sources from Revit' + (lampWebs ? ', ' + lampWebs + ' photometric webs' : '') + ')' : ' (none in the models on show: light fittings come with CoordScape)') + '. Click to turn them ' + (set.lamps ? 'off' : 'on') + '. Settings has how bright';
+  const u = light.uniforms;
+  u.lampScale.value = set.lampBright / 100 / 350;
+  u.glowOn.value = set.glow; u.bumpOn.value = set.bump;
+  // How dark it is: no sun and little daylight is night, when lights and glowing materials stand out.
+  u.night.value = Math.min(1, Math.max(0, 1 - 0.55 * (set.sun + set.around) / 100));
+  lampKey = ''; stale = true;
+  redraw();
+}
+
 // ============================================================ the debug report
 
 function debugReport() {
@@ -1647,6 +1882,8 @@ function debugReport() {
     type: 'debug', page: JSON.stringify(state), settings: JSON.stringify(set), selected: [...sel].slice(0, 30).map(i => cell(i, CATEGORY) + ' ' + cell(i, ID) + ' ' + (cell(i, NAME) || '')),
     camera: 'eye ' + eye.position.toArray().map(v => v.toFixed(3)).join(' ') + ', ahead ' + ahead().toArray().map(v => v.toFixed(3)).join(' ') + ', fov ' + eye.fov + (parallel ? ', parallel' : ''),
     mode: mode + (tool ? ', tool ' + tool : '') + ', speed ' + set.speed + ', live ' + liveOn + ', can [' + can + '], waiting ' + waiting + ', revit camera ' + JSON.stringify(camera_),
+    lights: say(lampList.length) + ' light sources, ' + lampWebs + ' webs, lights ' + (set.lamps ? 'on' : 'off') + ', in use ' + light.uniforms.lampCount.value + ', night ' + light.uniforms.night.value.toFixed(2),
+    materials: [...models.values()].map(m => m.name + ': ' + (m.finish ? m.finish.pictures + ' pictures, ' + m.finish.bumps + ' bump maps, ' + m.finish.glows + ' glowing, ' + m.finish.mirrors + ' with reflectivity' : 'plain colours')).join('; '),
     card: card.name + (card.soft ? ' (software)' : ''), size: width + ' x ' + height + ' at ' + devicePixelRatio, log: pageLog.slice(-120),
   });
 }
@@ -1659,6 +1896,7 @@ window.viewer = {
   get box() { return box; }, get whole() { return whole; }, get rows() { return rows; }, code: i => dots[i * 4 + 3], size: i => [...boxes.slice(i * 6, i * 6 + 6)], cell,
   stop() { if (glide) glide.at = -1e6; },
   get rbox() { return rbox; }, get auto() { return auto; }, pullBox, letGoBox, setTool, edit, letGoGizmo, issue, probe, sel, get can() { return can; }, get speed() { return set.speed; }, rboxOn(on) { rboxOn = on; redraw(); }, get fov() { return eye.fov; },
+  get lamps() { return { all: allLamps().length, webs: lampWebs, used: light.uniforms.lampCount.value }; },
   get state() { const n = [0, 0, 0, 0]; each(i => n[dots[i * 4 + 3] & 3]++); return { models: models.size, total, rows: rows.length, gone: n[0], ghost: n[1], solid: n[2] + n[3], spared: count(i => dots[i * 4 + 3] & 4), cuts: cuts.length, boxed: !!box, style }; },
 };
 settings();

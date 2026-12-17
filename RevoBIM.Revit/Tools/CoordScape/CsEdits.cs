@@ -24,7 +24,7 @@ namespace RevoBIM.Tools.CoordScape
             {
                 switch (ask.Verb)
                 {
-                    case "can": answer.Can = Can(doc, ask.Ids, out string why); answer.Text = why; answer.Ok = true; break;
+                    case "can": answer.Can = Can(doc, ask.Ids, out string why); answer.Text = why; answer.Ok = true; answer.Lines = Properties(doc, ask.Ids); break;
                     case "move": case "copy": Move(doc, ask, answer); break;
                     case "rotate": Rotate(doc, ask, answer); break;
                     case "split": Split(doc, ask, answer); break;
@@ -339,5 +339,62 @@ namespace RevoBIM.Tools.CoordScape
         private static string Mm(double feet) { return (feet * 304.8).ToString("0.#", CultureInfo.InvariantCulture); }
 
         private static string Count(int n) { return n == 1 ? "1 element" : n + " elements"; }
+
+        /// <summary>
+        /// One element's parameters, then its type's, in the order and the groups of Revit's Properties palette: group, name, value as Revit
+        /// shows it, and 1 for a type parameter. None for several elements, or one of a link.
+        /// </summary>
+        private static List<string> Properties(Document doc, List<long> ids)
+        {
+            var lines = new List<string>();
+            if (ids.Count != 1) return lines;
+            Element element = doc.GetElement(RevoBIM.Helpers.RevitCompat.Id(ids[0]));
+            if (element == null) return lines;
+            string Clean(string text) { return (text ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); }
+            void Add(Element owner, bool type)
+            {
+                IList<Parameter> all;
+                try { all = owner.GetOrderedParameters(); }
+                catch (Exception) { all = owner.Parameters.Cast<Parameter>().ToList(); }
+                foreach (Parameter one in all)
+                {
+                    if (one == null || one.Definition == null) continue;
+                    string group = "";
+                    try
+                    {
+                        ForgeTypeId kind = one.Definition.GetGroupTypeId();
+                        if (kind != null && !string.IsNullOrEmpty(kind.TypeId)) group = LabelUtils.GetLabelForGroup(kind);
+                    }
+                    catch (Exception) { group = ""; }
+                    if (string.IsNullOrEmpty(group)) group = "Other";
+                    string value;
+                    try { value = Value(doc, one); }
+                    catch (Exception) { value = ""; }
+                    lines.Add(Clean(group) + "\t" + Clean(one.Definition.Name) + "\t" + Clean(value) + "\t" + (type ? "1" : "0"));
+                }
+            }
+            Add(element, false);
+            Element itsType = doc.GetElement(element.GetTypeId());
+            if (itsType != null) Add(itsType, true);
+            return lines;
+        }
+
+        /// <summary>A parameter's value as Revit shows it, with its units; an element it names by that element's name.</summary>
+        private static string Value(Document doc, Parameter one)
+        {
+            if (!one.HasValue) return "";
+            switch (one.StorageType)
+            {
+                case StorageType.String: return one.AsString() ?? "";
+                case StorageType.ElementId:
+                    string shown = one.AsValueString();
+                    if (!string.IsNullOrEmpty(shown)) return shown;
+                    ElementId id = one.AsElementId();
+                    return id == null || id == ElementId.InvalidElementId ? "" : doc.GetElement(id)?.Name ?? "";
+                case StorageType.Integer: return one.AsValueString() ?? one.AsInteger().ToString(System.Globalization.CultureInfo.InvariantCulture);
+                case StorageType.Double: return one.AsValueString() ?? one.AsDouble().ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+                default: return "";
+            }
+        }
     }
 }

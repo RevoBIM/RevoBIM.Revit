@@ -130,11 +130,13 @@ namespace RevoBIM.RevitViewer
         };
 
         /// <summary>A made-up model: rows of boxes and round columns, a category to each row. Windows are of glass. Feet, Z up.</summary>
-        private static void MakeScene(string path, string model, int count, string[] categories, double south, double[] shared, bool materials = false)
+        private static void MakeScene(string path, string model, int count, string[] categories, double south, double[] shared, bool materials = false, bool lights = false)
         {
             using (var writer = new I2rSceneWriter(path) { Copy = (from, to) => { File.Copy(from, to + ".png", true); return Path.GetFileName(to) + ".png"; } })
             {
-                int bricks = !materials ? 0 : writer.Finish(new I2rFinish { Gloss = 0.1, Picture = Bricks() }), steel = !materials ? 0 : writer.Finish(new I2rFinish { Gloss = 0.8, Metal = true, Paint = new[] { 0.75, 0.76, 0.78 } });
+                int bricks = !materials ? 0 : writer.Finish(new I2rFinish { Gloss = 0.1, Picture = Bricks(), Bump = lights ? Bricks() : "", BumpDepth = 0.004 }), steel = !materials ? 0 : writer.Finish(new I2rFinish { Gloss = 0.8, Metal = true, Paint = new[] { 0.75, 0.76, 0.78 }, Reflect0 = 0.6, Reflect90 = 0.9 });
+                // CoordScape's light fittings: a glowing lens, and a downlight with a photometric web over each Generic Model.
+                int lens = !lights ? 0 : writer.Finish(new I2rFinish { Gloss = 0.5, Paint = new[] { 1.0, 0.97, 0.9 }, Glow = 3000, GlowColour = new[] { 1.0, 0.92, 0.75 } });
                 if (shared != null) writer.Place(shared);
                 for (int index = 0; index < count; index++)
                 {
@@ -143,6 +145,7 @@ namespace RevoBIM.RevitViewer
                     writer.Begin(new I2rPart { Id = (1000 + index).ToString(), Category = category, Family = "Family", Type = "T" + along % 3, Name = "One\t" + index, Class = "IfcWall", Level = kind < 3 ? "Level 1" : "" });
                     double x = 5000000 + along % 40 * 10, y = 300 - south + kind * 12 + along / 40 * 80, high = 4 + kind * 2;
                     int coat = category == "Windows" ? I2rSceneWriter.Coat(0x80, 0xC0, 0xE8, 70) : Coats[kind];
+                    if (lights && category == "Floors" && along % 2 == 0) writer.Light(new I2rLight { Kind = 3, Web = Web(), Lumens = 4000, At = new[] { x + 9, y + 7.5, high + 9 }, Colour = new[] { 1.0, 0.85, 0.65 } });
                     if (category == "Structural Columns" || category == "Pipes" || category == "Ducts")
                     {
                         var round = new List<double>();
@@ -166,12 +169,20 @@ namespace RevoBIM.RevitViewer
                             box[corner * 3 + 2] = (corner & 4) > 0 ? high : 0;
                         }
                         // Outwards all round, as Revit gives them.
-                        writer.Shape(box, new[] { 0, 3, 1, 0, 2, 3, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 7, 3, 2, 6, 7, 0, 6, 2, 0, 4, 6, 1, 3, 7, 1, 7, 5 }, coat, category == "Walls" ? bricks : 0);
+                        writer.Shape(box, new[] { 0, 3, 1, 0, 2, 3, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 7, 3, 2, 6, 7, 0, 6, 2, 0, 4, 6, 1, 3, 7, 1, 7, 5 }, coat, category == "Walls" ? bricks : category == "Generic Models" ? lens : 0);
                     }
                     writer.End();
                 }
                 writer.Finish(model, "2024");
             }
+        }
+
+        /// <summary>A downlight's photometric web (IES, LM-63): most of its light straight down, none above.</summary>
+        private static string Web()
+        {
+            string file = Path.Combine(Path.GetTempPath(), "revobim sample downlight.ies");
+            File.WriteAllText(file, "IESNA:LM-63-2002\r\n[TEST] RevoBIM viewer check\r\nTILT=NONE\r\n1 1000 1 5 1 1 2 0.6 0.6 0\r\n1 1 30\r\n0 22.5 45 67.5 90\r\n0\r\n300 280 200 80 0\r\n");
+            return file;
         }
 
         /// <summary>
@@ -187,11 +198,13 @@ namespace RevoBIM.RevitViewer
             void Part(string key, int index, int count, string[] kinds, double south)
             {
                 string file = CsLive.SceneName("check", index, update);
-                MakeScene(Path.Combine(folder, file), model, count, kinds, south, null);
+                MakeScene(Path.Combine(folder, file), model, count, kinds, south, null, true, true);
                 live.Parts.Add(new CsPart { Key = key, File = file, Count = count });
             }
             if (update == 1)
             {
+                // Revit's camera when the live view opens: taken. Later ones are not followed unless asked.
+                live.Camera = new[] { 5000000 + 200.0, 300 - 150.0, 60, -0.6, 0.7, -0.4, -0.25, 0.3, 0.92, 1, 0 };
                 Part("p1", 1, 30, First, 0);
                 Part("p2", 2, 20, Second, 60);
                 Part("p3", 3, 10, Second, 120);
@@ -512,11 +525,11 @@ namespace RevoBIM.RevitViewer
                         after = await window.Try("JSON.stringify(viewer.state)");
                         string moved = await window.Try("viewer.eye.position.toArray().map(v => v.toFixed(2)).join(' ')"), lines = await window.Try("document.querySelectorAll('#models .model').length");
                         log.AppendLine("update 2 after " + second.Elapsed.TotalSeconds.ToString("0.0") + " s: " + after + " eye " + moved + ", model lines " + lines);
-                        bool ok = after.Contains("\\\"models\\\":2") && after.Contains("\\\"total\\\":") && lines == "1" && moved != eye;
+                        bool ok = after.Contains("\\\"models\\\":2") && after.Contains("\\\"total\\\":") && lines == "1" && moved == eye;
                         string totals = await window.Try("[...viewer.models.values()].map(m => m.count).join('+')");
                         // The first made-up model's eighth element has nothing to draw; in the second it is a duct, which has.
                         bool right = ok && totals == "\"29+25\"";
-                        log.AppendLine((right ? "PASS" : "FAIL") + " the live model: one line, the changed part loaded again, the one gone taken away, the camera moved to Revit's (" + totals + ")");
+                        log.AppendLine((right ? "PASS" : "FAIL") + " the live model: one line, the changed part loaded again, the one gone taken away, the view left where it was though Revit's camera moved (" + totals + ")");
                         if (!right) code = 1;
                         // Auto Sync and the section box came with it; a face pulled out 10 feet goes to Revit when let go.
                         string sync = await window.Try("document.getElementById('sync').hidden + ' ' + document.getElementById('sync').className"), edges = await window.Try("document.querySelectorAll('#lines line.rbox').length");
@@ -565,7 +578,8 @@ namespace RevoBIM.RevitViewer
                         }
                         CsAsk canAsk = await Asked("viewer.pick([...viewer.models.values()][0].first + 1)");
                         bool canOk = canAsk != null && canAsk.Verb == "can" && canAsk.Ids.Count == 1;
-                        if (canAsk != null) new CsAnswer { Verb = "can", Number = canAsk.Number, Ok = true, Can = "move,copy,rotate:z,split" }.Write(doneFile);
+                        if (canAsk != null) new CsAnswer { Verb = "can", Number = canAsk.Number, Ok = true, Can = "move,copy,rotate:z,split",
+                            Lines = new List<string> { "Constraints\tLevel\tLevel 1\t0", "Constraints\tOffset\t0 mm\t0", "Identity Data\tMark\tA-12\t0", "Identity Data\tComments\t\t0", "Dimensions\tWidth\t600 mm\t1" } }.Write(doneFile);
                         string bar = "";
                         for (int wait = 0; wait < 40; wait++)
                         {
@@ -574,6 +588,14 @@ namespace RevoBIM.RevitViewer
                             await Task.Delay(100);
                         }
                         canOk = canOk && bar == "\"false false false move,copy,rotate:z,split\"";
+                        // Revit's properties came with the answer: grouped as Revit's Properties palette, and a star makes one a favourite, shown first.
+                        string groups = await window.Try("[...document.querySelectorAll('#infoProps .group > .name')].map(e => e.firstChild.textContent).join('|')");
+                        await window.Try("[...document.querySelectorAll('#infoProps .param')].find(p => p.children[1].textContent.startsWith('Mark')).firstChild.click()");
+                        string starred = await window.Try("[...document.querySelectorAll('#infoProps .group > .name')].map(e => e.firstChild.textContent).join('|')");
+                        await window.Try("viewer.settings({ favourites: [] })");
+                        bool propsOk = groups == "\"Constraints|Identity Data|Dimensions\"" && starred == "\"\u2605 Favourites|Constraints|Identity Data|Dimensions\"";
+                        log.AppendLine((propsOk ? "PASS" : "FAIL") + " Revit's properties are shown by group (" + groups + "), and a starred one is a favourite at the top (" + starred + ")");
+                        if (!propsOk) code = 1;
                         log.AppendLine((canOk ? "PASS" : "FAIL") + " a selection asks Revit what it allows (" + (canAsk == null ? "no ask" : canAsk.Verb + " " + string.Join(",", canAsk.Ids)) + "), and the edit bar follows the answer (" + bar + ")");
                         if (!canOk) code = 1;
                         CsAsk moveAsk = await Asked("viewer.setTool('move'); viewer.edit.offset[0] = 0.3048; viewer.letGoGizmo()");
@@ -589,6 +611,19 @@ namespace RevoBIM.RevitViewer
                         log.AppendLine((probeOk ? "PASS" : "FAIL") + " walking looks for floors and walls along a line (" + probed + ")");
                         if (!probeOk) code = 1;
                         if (File.Exists(doneFile)) File.Delete(doneFile);
+
+                        // Light fittings and materials: a web read, the fittings lighting the model in Realistic, glowing and bump-mapped materials read.
+                        await window.Try("viewer.pick(-1); viewer.setStyle('real'); viewer.settings({ lamps: true, sun: 0, around: 25 })");
+                        string lamps = "";
+                        for (int wait = 0; wait < 50; wait++) { lamps = await window.Try("JSON.stringify(viewer.lamps)"); if (lamps.Contains("\\\"used\\\":") && !lamps.Contains("\\\"used\\\":0")) break; await Task.Delay(100); }
+                        string looksRead = await window.Try("[...viewer.models.values()].map(m => m.finish ? m.finish.bumps + '/' + m.finish.glows + '/' + m.finish.mirrors : '-').join(' ')");
+                        bool lit = lamps.Contains("\\\"webs\\\":1") && !lamps.Contains("\\\"used\\\":0") && looksRead.Contains("1/1/1");
+                        log.AppendLine((lit ? "PASS" : "FAIL") + " light fittings with a photometric web light the model at night (" + lamps + "), bump maps, glowing and reflective materials read (" + looksRead + ")");
+                        if (!lit) code = 1;
+                        string keysNow = await window.Try("viewer.set.keys.up + viewer.set.keys.down");
+                        log.AppendLine((keysNow == "\"eq\"" ? "PASS" : "FAIL") + " E goes up and Q down unless Settings says otherwise (" + keysNow + ")");
+                        if (keysNow != "\"eq\"") code = 1;
+                        await Task.Delay(1500);
                     }
                     log.AppendLine("ready after " + clock.Elapsed.TotalSeconds.ToString("0.0") + " s " + trouble).AppendLine(await window.Try("JSON.stringify(viewer.state)"));
                     await Task.Delay(600);

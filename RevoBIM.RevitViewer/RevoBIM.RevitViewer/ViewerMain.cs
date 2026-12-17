@@ -234,6 +234,7 @@ namespace RevoBIM.RevitViewer
                 {
                     type = "load", key = one.Key, name = LiveName, url = Address(one.Scene.Path), list = Address(I2rScene.ListOf(one.Scene.Path)), group = "live", stay = true,
                     skins = File.Exists(I2rScene.MaterialsOf(one.Scene.Path)) ? Address(I2rScene.FilesOf(one.Scene.Path)) + "/materials.txt" : "",
+                    lights = File.Exists(I2rScene.LightsOf(one.Scene.Path)) ? Address(I2rScene.FilesOf(one.Scene.Path)) + "/lights.txt" : "",
                     about = "Live from Revit " + current.Revit + " by CoordScape: the 3D view " + current.View + " of " + current.Model + "\nUpdate " + current.Update + " at " + current.Time.ToString("HH:mm:ss") + ": " + current.Said,
                 });
                 return;
@@ -242,6 +243,7 @@ namespace RevoBIM.RevitViewer
             {
                 type = "load", key = one.Key, name, url = Address(one.Scene.Path), list = Address(I2rScene.ListOf(one.Scene.Path)), drawings = Drawings(one),
                 skins = File.Exists(I2rScene.MaterialsOf(one.Scene.Path)) ? Address(I2rScene.FilesOf(one.Scene.Path)) + "/materials.txt" : "",
+                    lights = File.Exists(I2rScene.LightsOf(one.Scene.Path)) ? Address(I2rScene.FilesOf(one.Scene.Path)) + "/lights.txt" : "",
                 about = one.File + "\nRead by " + (one.Scene.Revit.StartsWith("Navisworks") ? "" : "Revit ") + one.Scene.Revit + (one.Scene.Shapeless > 0 ? ". " + one.Scene.Shapeless.ToString("N0") + " elements have nothing to draw" : "") +
                         (one.Touched ? "\nIts date has changed since. Read again if you saved it." : ""),
             });
@@ -668,7 +670,7 @@ namespace RevoBIM.RevitViewer
             CsAnswer answer = CsAnswer.Read(file);
             if (answer == null) return;
             try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            Send(new { type = "answer", verb = answer.Verb, number = answer.Number, ok = answer.Ok, can = answer.Can, text = answer.Text });
+            Send(new { type = "answer", verb = answer.Verb, number = answer.Number, ok = answer.Ok, can = answer.Can, text = answer.Text, lines = answer.Lines });
         }
 
         /// <summary>The page's Browse button for the coordination issue family.</summary>
@@ -784,6 +786,8 @@ namespace RevoBIM.RevitViewer
             // Not from within the page's own message: a dialog would hold the page up.
             void Later(Action what) { Dispatcher.BeginInvoke(what); }
             if (type == "debug") { Later(() => DebugReport(message)); return; }
+            // Always in front (CoordScape): over Revit and every other window while it is on.
+            if (type == "front") { bool on = Equals(message["on"], true); Later(() => Topmost = on); return; }
             if (type == "browseFamily") { Later(() => BrowseFamily(message.TryGetValue("now", out object now) ? Convert.ToString(now) : "")); return; }
             if (LiveFile.Length > 0 && type == "edit") { AskEdit(message); return; }
             if (LiveFile.Length > 0 && type == "auto") { AskAuto(Equals(message["on"], true)); return; }

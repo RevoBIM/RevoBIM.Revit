@@ -37,6 +37,32 @@ namespace RevoBIM.Tools.IfcToRevit
         public double Fade = 1;
         /// <summary>The colour it has when rendered, where that is not the one of a shaded view: red, green, blue, 0 to 1. Or null.</summary>
         public double[] Paint;
+        /// <summary>The bump map's picture on this computer, or "": light is height. Its depth in metres (less than nought: dents), its size and turn.</summary>
+        public string Bump = "";
+        public double BumpDepth, BumpWide = 1, BumpHigh = 1, BumpTurn;
+        /// <summary>How much it reflects looked at straight on and from the side, 0 to 1; less than nought when the material does not say.</summary>
+        public double Reflect0 = -1, Reflect90 = -1;
+        /// <summary>Self illumination: candelas a square metre, 0 for none, and its colour.</summary>
+        public double Glow;
+        public double[] GlowColour = { 1, 1, 1 };
+    }
+
+    /// <summary>
+    /// A light fitting's light source, as Revit renders it: where it is (feet, Z up), the way it shines (Revit's "down" for the light) and its
+    /// photometric web's 0 degree plane, how it spreads, how strong and its colour.
+    /// </summary>
+    public sealed class I2rLight
+    {
+        /// <summary>0 all round, 1 a hemisphere, 2 a spot, 3 a photometric web.</summary>
+        public int Kind;
+        public double[] At = { 0, 0, 0 }, Down = { 0, 0, -1 }, Across = { 1, 0, 0 };
+        /// <summary>Lumens, with the light loss factor.</summary>
+        public double Lumens = 1000;
+        public double[] Colour = { 1, 0.9, 0.78 };
+        /// <summary>A spot's full angles, degrees.</summary>
+        public double Hotspot = 60, Spill = 90;
+        /// <summary>The IES file on this computer, or "".</summary>
+        public string Web = "";
     }
 
     /// <summary>One sheet of the model, as a PDF beside its scene.</summary>
@@ -116,6 +142,8 @@ namespace RevoBIM.Tools.IfcToRevit
 
         public static string FilesOf(string scene) { return System.IO.Path.ChangeExtension(scene, ".files"); }
         public static string MaterialsOf(string scene) { return System.IO.Path.Combine(FilesOf(scene), "materials.txt"); }
+        /// <summary>The light fittings' light sources: one a line (I2rSceneWriter.Light).</summary>
+        public static string LightsOf(string scene) { return System.IO.Path.Combine(FilesOf(scene), "lights.txt"); }
 
         /// <summary>Null when there is none, or it is not whole.</summary>
         public static I2rScene Read(string path, bool parts = true)
@@ -236,11 +264,41 @@ namespace RevoBIM.Tools.IfcToRevit
                 pictures[one.Picture] = picture = Copy(one.Picture, Path.Combine(I2rScene.FilesOf(path), "picture" + (pictures.Count + 1)));
             }
             double[] paint = one.Paint ?? new double[] { -1, -1, -1 };
-            string look = string.Join("\t", new[] { one.Gloss, one.Metal ? 1 : 0, one.Wide, one.High, one.Turn, one.Fade }.Concat(one.Tint).Concat(paint).Select(Number)) + "\t" + picture;
+            string bump = "";
+            if (one.Bump.Length > 0 && !pictures.TryGetValue(one.Bump, out bump))
+            {
+                Directory.CreateDirectory(I2rScene.FilesOf(path));
+                pictures[one.Bump] = bump = Copy(one.Bump, Path.Combine(I2rScene.FilesOf(path), "picture" + (pictures.Count + 1)));
+            }
+            // The first thirteen cells as before (older viewers read only those), then the bump map, reflectance and self illumination.
+            string look = string.Join("\t", new[] { one.Gloss, one.Metal ? 1 : 0, one.Wide, one.High, one.Turn, one.Fade }.Concat(one.Tint).Concat(paint).Select(Number)) + "\t" + picture +
+                          "\t" + bump + "\t" + string.Join("\t", new[] { bump.Length > 0 ? one.BumpDepth : 0, one.BumpWide, one.BumpHigh, one.BumpTurn, one.Reflect0, one.Reflect90, one.Glow }.Concat(one.GlowColour ?? new double[] { 1, 1, 1 }).Select(Number));
             if (finishes.TryGetValue(look, out int number)) return number;
             if (looks.Count >= MostFinishes) return 0;
             looks.Add(look);
             return finishes[look] = looks.Count;
+        }
+
+        private readonly List<KeyValuePair<int, I2rLight>> lights = new List<KeyValuePair<int, I2rLight>>();
+        private readonly List<I2rLight> waiting = new List<I2rLight>();
+        private readonly Dictionary<string, string> webs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>A light source of the element begun, in feet. It goes with the element if that is drawn.</summary>
+        public void Light(I2rLight one) { if (one != null) waiting.Add(one); }
+
+        /// <summary>Whether the element begun has a light source yet.</summary>
+        public bool HasLight { get { return waiting.Count > 0; } }
+
+        /// <summary>
+        /// For a light fitting whose light source Revit did not report: one just under the middle of what was drawn of it, shining down. The
+        /// writer's own box is in the page's metres, so this is worked back into feet.
+        /// </summary>
+        public void LightUnder(I2rLight one)
+        {
+            if (one == null || !drawn || away == null) return;
+            double x = (own[0] + own[3]) / 2 / Feet + away[0], y = away[1] - (own[2] + own[5]) / 2 / Feet, z = own[1] / Feet + away[2] - 0.05;
+            one.At = new[] { x, y, z };
+            waiting.Add(one);
         }
 
         private static float[] Empty() { return new[] { float.MaxValue, float.MaxValue, float.MaxValue, float.MinValue, float.MinValue, float.MinValue }; }
@@ -315,7 +373,9 @@ namespace RevoBIM.Tools.IfcToRevit
         /// <summary>The element is complete. False: it had nothing to draw, and is only counted.</summary>
         public bool End()
         {
-            if (!drawn) { scene.Shapeless++; return false; }
+            if (!drawn) { scene.Shapeless++; waiting.Clear(); return false; }
+            foreach (I2rLight one in waiting) lights.Add(new KeyValuePair<int, I2rLight>(scene.Parts.Count, one));
+            waiting.Clear();
             scene.Parts.Add(part);
             drawn = false;
             boxes.AddRange(own);
@@ -365,8 +425,39 @@ namespace RevoBIM.Tools.IfcToRevit
                 Directory.CreateDirectory(I2rScene.FilesOf(path));
                 File.WriteAllLines(I2rScene.MaterialsOf(path), looks, new UTF8Encoding(false));
             }
+            if (lights.Count > 0 && away != null) WriteLights();
             scene.WriteList();
             finished = true;
+        }
+
+        /// <summary>
+        /// One a line: the element's number in the scene; where the light is, the way down for it and its 0 degree plane, in the page's metres
+        /// (Y up); its kind, lumens, colour, spot angles and IES file, copied beside the scene.
+        /// </summary>
+        private void WriteLights()
+        {
+            string Number(double value) { return Math.Round(value, 5).ToString("R", CultureInfo.InvariantCulture); }
+            double[] Spot(double[] p) { return new[] { (p[0] - away[0]) * Feet, (p[2] - away[2]) * Feet, (away[1] - p[1]) * Feet }; }
+            double[] Way(double[] v) { return new[] { v[0], v[2], -v[1] }; }
+            Directory.CreateDirectory(I2rScene.FilesOf(path));
+            var lines = new List<string>();
+            foreach (KeyValuePair<int, I2rLight> pair in lights)
+            {
+                I2rLight one = pair.Value;
+                string web = "";
+                if (one.Web.Length > 0 && !webs.TryGetValue(one.Web, out web))
+                {
+                    web = "web" + (webs.Count + 1) + ".ies";
+                    try { File.Copy(one.Web, Path.Combine(I2rScene.FilesOf(path), web), true); }
+                    catch (Exception) { web = ""; }
+                    webs[one.Web] = web;
+                }
+                // A web that could not be had shines as a hemisphere does.
+                double kind = web.Length > 0 ? 3 : one.Kind == 3 ? 1 : one.Kind;
+                lines.Add(pair.Key.ToString(CultureInfo.InvariantCulture) + "\t" + string.Join("\t", Spot(one.At).Concat(Way(one.Down)).Concat(Way(one.Across))
+                    .Concat(new[] { kind, one.Lumens }).Concat(one.Colour).Concat(new[] { one.Hotspot, one.Spill }).Select(Number)) + "\t" + web);
+            }
+            File.WriteAllLines(I2rScene.LightsOf(path), lines, new UTF8Encoding(false));
         }
 
         public void Dispose()

@@ -226,10 +226,13 @@ namespace RevoBIM.Tools.CoordScape
         /// <summary>For "can": what may be done. For "issue": "nofamily" when the family is not in the project.</summary>
         public string Can = "";
         public string Text = "";
+        /// <summary>For "can" with one element: its parameters as Revit's Properties palette has them, one a line: group, name, value, 1 for a type's.</summary>
+        public List<string> Lines = new List<string>();
 
         public void Write(string path)
         {
-            CsLive.WriteWhole(path, new[] { Mark, Verb + "\t" + Number.ToString(Inv) + "\t" + (Ok ? "1" : "0"), Can.Replace('\n', ' '), Text.Replace('\r', ' ').Replace('\n', ' ') });
+            CsLive.WriteWhole(path, new[] { Mark, Verb + "\t" + Number.ToString(Inv) + "\t" + (Ok ? "1" : "0"), Can.Replace('\n', ' '), Text.Replace('\r', ' ').Replace('\n', ' ') }
+                .Concat(Lines.Select(line => line.Replace('\r', ' ').Replace('\n', ' '))).ToArray());
         }
 
         public static CsAnswer Read(string path)
@@ -240,7 +243,7 @@ namespace RevoBIM.Tools.CoordScape
                 if (lines.Length < 4 || lines[0] != Mark) return null;
                 string[] head = lines[1].Split('\t');
                 if (head.Length < 3) return null;
-                return new CsAnswer { Verb = head[0], Number = int.Parse(head[1], Inv), Ok = head[2] == "1", Can = lines[2], Text = lines[3] };
+                return new CsAnswer { Verb = head[0], Number = int.Parse(head[1], Inv), Ok = head[2] == "1", Can = lines[2], Text = lines[3], Lines = lines.Skip(4).Where(line => line.Contains("\t")).ToList() };
             }
             catch (IOException) { return null; }
             catch (UnauthorizedAccessException) { return null; }
