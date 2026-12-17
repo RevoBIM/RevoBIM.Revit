@@ -70,7 +70,7 @@ namespace RevoBIM.NightShift
                 Ui.Spaced(Ui.Muted("A central model is opened as a new local file, which is deleted afterwards. Your own local files are not touched."), 0, 8, 0, 0));
 
             // Routines
-            Border what = Section("Routines, in this order", routines, Ui.Spaced(Ui.Row(Ui.Button("Add a routine", () => EditRoutine(-1))), 0, 8, 0, 0));
+            Border what = Section("Routines", Ui.Muted("Each model is opened once. All of these run in it one after another, from top to bottom, and only then is it synchronised and closed. If one fails, the rest still run."), Ui.Spaced(routines, 0, 4, 0, 0), Ui.Spaced(Ui.Row(Ui.Button("Add a routine", () => EditRoutine(-1))), 0, 8, 0, 0));
 
             // Finish
             finish = Ui.Combo(new[] { Ui.Choice(NsShift.Sync, "Synchronise with central and relinquish everything"), Ui.Choice(NsShift.Discard, "Close without saving") }, shift.Finish, 380);
@@ -200,7 +200,12 @@ namespace RevoBIM.NightShift
                 Button up = Ui.Button("↑", () => Move(at, -1), "BaseButton", "Earlier"), down = Ui.Button("↓", () => Move(at, 1), "BaseButton", "Later");
                 up.IsEnabled = at > 0;
                 down.IsEnabled = at < Shift.Routines.Count - 1;
-                routines.Children.Add(Line(text, up, down, Ui.Button("Edit", () => EditRoutine(at)), Ui.Button("Remove", () => { Shift.Routines.RemoveAt(at); ShowRoutines(); })));
+                DockPanel icon = new DockPanel();
+                Image picture = Ui.Icon(routine.Kind, 26);
+                picture.Margin = new Thickness(0, 0, 10, 0);
+                icon.Children.Add(picture);
+                icon.Children.Add(text);
+                routines.Children.Add(Line(icon, up, down, Ui.Button("Edit", () => EditRoutine(at)), Ui.Button("Remove", () => { Shift.Routines.RemoveAt(at); ShowRoutines(); })));
             }
         }
 
@@ -214,11 +219,14 @@ namespace RevoBIM.NightShift
 
         private void EditRoutine(int at)
         {
-            var window = new RoutineWindow(at < 0 ? null : Shift.Routines[at], Cards()) { Owner = this };
-            if (window.ShowDialog() != true) return;
-            if (at < 0) Shift.Routines.Add(window.Result);
-            else Shift.Routines[at] = window.Result;
-            ShowRoutines();
+            // A new one can be followed by another without closing the window, so each is taken as it comes.
+            var window = new RoutineWindow(at < 0 ? null : Shift.Routines[at], Cards(), made =>
+            {
+                if (at < 0) Shift.Routines.Add(made);
+                else Shift.Routines[at] = made;
+                ShowRoutines();
+            }) { Owner = this };
+            window.ShowDialog();
         }
 
         private void Save()

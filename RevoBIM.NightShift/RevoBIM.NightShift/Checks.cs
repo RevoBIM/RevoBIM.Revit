@@ -55,7 +55,7 @@ namespace RevoBIM.NightShift
             return new NsShift
             {
                 Name = "Weekly issue, \u00fc & <b>", Year = "2024", Models = models.Select(name => new NsModel { Name = name, Path = Path.Combine(Ns.Work, name + ".rvt") }).ToList(),
-                Routines = { new NsRoutine { Template = "Issue", TemplateFile = @"C:\t=x\Issue.txt", Rules = { new NsRule { Field = "BGL_Sheet Series", Values = "Ventilation; Pipework" } } }, new NsRoutine { Kind = NsRoutine.Health } },
+                Routines = { new NsRoutine { Template = "Issue", TemplateFile = @"C:\t=x\Issue.txt", Sets = { "Stage 4", "For; comment" }, Published = true, AnyRule = true, Rules = { new NsRule { Field = "BGL_Sheet Series", Values = "Ventilation; Pipework" } } }, new NsRoutine { Kind = NsRoutine.Health } },
             };
         }
 
@@ -91,6 +91,12 @@ namespace RevoBIM.NightShift
                 bool Rule(string way, string values, params string[] found) { return new NsRule { Field = "f", Way = way, Values = values }.Allows(found); }
                 Check("rules", Rule(NsRule.Is, "a; B", "b") && !Rule(NsRule.Is, "a", "ab") && Rule(NsRule.Not, "a", "b") && !Rule(NsRule.Not, "a;b", "B") && Rule(NsRule.Has, "ent", "Ventilation") && Rule(NsRule.Starts, "ven", "Ventilation") &&
                                !Rule(NsRule.Starts, "ent", "Ventilation") && !Rule(NsRule.Is, "a") && Rule(NsRule.Not, "a") && Rule(NsRule.Is, "", "x"));
+
+                var chosen = new Dictionary<string, List<string>> { ["Level"] = new List<string> { "01" }, ["Series"] = new List<string> { "a", "b" } };
+                List<NsRule> merged = RulesWindow.Merge(new List<NsRule> { new NsRule { Field = "Series", Values = "c" }, new NsRule { Field = "Series", Way = NsRule.Not, Values = "z" }, new NsRule { Field = "Gone", Values = "x" }, new NsRule() }, chosen);
+                Check("ticked rules", string.Join(" | ", merged) == "Series is a or b | Series is not z | Level is 01", string.Join(" | ", merged));
+                string said = back.Routines[0].Detail();
+                Check("sheet sets in words", said.StartsWith("sheet sets: the published sets, Stage 4, For; comment; of those, BGL_Sheet Series is"), said);
 
                 // When
                 var monday = new DateTime(2026, 12, 14, 21, 0, 0);
@@ -217,8 +223,8 @@ namespace RevoBIM.NightShift
 
             var card = new NsCard
             {
-                Year = "2024", Model = new NsModel { Name = "SMP-ZZ-XX-M3-M-0001", Path = @"N:\Projects\Sample\SMP-ZZ-XX-M3-M-0001.rvt" }, Worksets = { "M_Ventilation", "M_Pipework", "Shared Levels and Grids" }, Views = { "Coordination", "Export - NWC" },
-                Fields = { ["Sheet Set"] = new List<string> { "Stage 4" }, ["BGL_Sheet Series"] = new List<string> { "Ventilation", "Pipework", "Schematics" } },
+                Year = "2024", Model = new NsModel { Name = "SMP-ZZ-XX-M3-M-0001", Path = @"N:\Projects\Sample\SMP-ZZ-XX-M3-M-0001.rvt" }, Worksets = { "M_Ventilation", "M_Pipework", "Shared Levels and Grids" }, Views = { "Coordination", "Export - NWC" }, Sets = { "Stage 4", "Stage 4 - Ventilation", "For comment" }, Published = { "Stage 4" },
+                Fields = { ["Sheet Set"] = new List<string> { "Stage 4" }, ["BGL_Sheet Series"] = new List<string> { "Ventilation", "Pipework", "Schematics" }, ["Sheet Issue Date"] = new List<string> { "01/12/26" }, ["Level"] = new List<string> { "00", "01", "02" } },
             };
             NsShift week = Sample(), month = Sample();
             week.Name = "Friday issue";
@@ -256,7 +262,8 @@ namespace RevoBIM.NightShift
 
             Window window = new MainWindow();
             if (how.Contains("shift")) window = new ShiftWindow(week.Copy(), false) { Height = 1500 };
-            if (how.Contains("routine")) window = new RoutineWindow(week.Routines[0], new List<NsCard> { card });
+            if (how.Contains("routine")) window = new RoutineWindow(how.Contains("new") ? null : week.Routines[0], new List<NsCard> { card }, made => { });
+            if (how.Contains("pick")) window = new RulesWindow(new List<NsCard> { card }, "BGL_Sheet Series", week.Routines[0].Rules);
             if (how.Contains("run"))
             {
                 var runner = new Runner(month, "", "") { Headline = card.Model.Name + ": Pro Sheets, PDF 12 of 48", Detail = "M-012 Ventilation layout, level 3", Progress = 0.25 };

@@ -66,7 +66,9 @@ namespace RevoBIM.Commands
 
             List<PsModel.Row> sheets = PsModel.ReadRows(doc).Where(row => !row.IsPlaceholder).ToList();
             Dictionary<string, HashSet<long>> sets = PsModel.ReadSheetSets(doc);
-            if (sets.Count > 0) card.Fields[NsRule.SheetSet] = sets.Keys.OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            card.Sets = sets.Keys.OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            card.Published = Tools.IfcToRevit.I2rSheetReader.PublishedSets(doc, note => { }).Select(set => set.Name).ToList();
+            if (sets.Count > 0) card.Fields[NsRule.SheetSet] = card.Sets;
             var names = new HashSet<string>(StringComparer.Ordinal);
             foreach (PsModel.Row row in sheets) names.UnionWith(PsModel.ParameterNames(row.Element));
             foreach (string name in names.OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase))

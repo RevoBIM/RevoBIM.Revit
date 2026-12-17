@@ -18,7 +18,7 @@ namespace RevoBIM.Tools.NightShift
         /// <summary>Set only on the Revit the app starts: the job folder it was started for.</summary>
         public const string EnvironmentName = "REVOBIM_NIGHTSHIFT_JOB";
         /// <summary>The first add-in that knows what to do with a job. An older one would just open as an ordinary Revit.</summary>
-        public static readonly Version FirstAddin = new Version(0, 142, 0);
+        public static readonly Version FirstAddin = new Version(0, 143, 0);
 
         internal static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -113,8 +113,13 @@ namespace RevoBIM.Tools.NightShift
         /// <summary>Where to. For Pro Sheets, instead of the template's root folder; "" keeps the template's.</summary>
         public string Folder = "";
         public string FileName = "{Project File Name} - {View Name}";
-        /// <summary>All of them have to allow a sheet or view.</summary>
         public List<NsRule> Rules = new List<NsRule>();
+        /// <summary>One of the rules is enough. Otherwise all of them have to allow a sheet or view.</summary>
+        public bool AnyRule;
+        /// <summary>Sheets in one of these saved sheet sets only; none means every sheet. The rules then choose among them.</summary>
+        public List<string> Sets = new List<string>();
+        /// <summary>The same for the sets that are ticked in the model's Publish Settings on the night.</summary>
+        public bool Published;
 
         public string KindName { get { return Kinds.First(kind => kind.Key == Kind).Value; } }
 
@@ -146,7 +151,9 @@ namespace RevoBIM.Tools.NightShift
         public string Detail()
         {
             if (Kind == Health) return "Warnings, views, links and other counts, compared with the last run";
-            string which = Rules.Count == 0 ? (Kind == ProSheets ? "every sheet" : "no views chosen") : string.Join(", and ", Rules.Select(rule => rule.ToString()));
+            string which = Rules.Count == 0 ? (Kind == ProSheets ? "every sheet" : "no views chosen") : string.Join(AnyRule ? ", or " : ", and ", Rules.Select(rule => rule.ToString()));
+            List<string> sets = (Published ? new[] { "the published sets" } : new string[0]).Concat(Sets).ToList();
+            if (sets.Count > 0) which = "sheet sets: " + string.Join(", ", sets) + (Rules.Count > 0 ? "; of those, " + which : "");
             string where = Folder.Trim().Length > 0 ? Folder.Trim() : Kind == ProSheets ? "the template's folder" : "no folder chosen";
             return which + "  >  " + where;
         }
@@ -159,6 +166,9 @@ namespace RevoBIM.Tools.NightShift
             values[at + "setup"] = Setup;
             values[at + "folder"] = Folder;
             values[at + "file"] = FileName;
+            values[at + "sets"] = Ns.Join(Sets);
+            values[at + "published"] = Ns.Put(Published);
+            values[at + "any_rule"] = Ns.Put(AnyRule);
             values[at + "rules"] = Ns.Put(Rules.Count);
             for (int index = 0; index < Rules.Count; index++)
             {
@@ -174,6 +184,7 @@ namespace RevoBIM.Tools.NightShift
             {
                 Kind = Ns.Text(values, at + "kind"), Template = Ns.Text(values, at + "template"), TemplateFile = Ns.Text(values, at + "template_file"),
                 Setup = Ns.Text(values, at + "setup"), Folder = Ns.Text(values, at + "folder"), FileName = Ns.Text(values, at + "file"),
+                Sets = Ns.Split(Ns.Text(values, at + "sets")), Published = Ns.Flag(values, at + "published"), AnyRule = Ns.Flag(values, at + "any_rule"),
             };
             if (Kinds.All(kind => kind.Key != routine.Kind)) return null; // from a later version
             for (int index = 0; index < Ns.Number(values, at + "rules"); index++)
@@ -362,6 +373,8 @@ namespace RevoBIM.Tools.NightShift
         public string Year = "";
         public DateTime Seen;
         public List<string> Worksets = new List<string>(), Views = new List<string>(), Templates = new List<string>(), Setups = new List<string>();
+        /// <summary>The saved sheet sets, and those of them ticked in Publish Settings.</summary>
+        public List<string> Sets = new List<string>(), Published = new List<string>();
         /// <summary>The sheets' parameters and the values in use, for the rules.</summary>
         public Dictionary<string, List<string>> Fields = new Dictionary<string, List<string>>();
 
@@ -370,7 +383,7 @@ namespace RevoBIM.Tools.NightShift
             var values = new Dictionary<string, string>
             {
                 ["year"] = Year, ["seen"] = DateTime.Now.ToString("s", Ns.Inv), ["worksets"] = Ns.Join(Worksets), ["views"] = Ns.Join(Views), ["templates"] = Ns.Join(Templates), ["setups"] = Ns.Join(Setups),
-                ["fields"] = Ns.Put(Fields.Count),
+                ["sets"] = Ns.Join(Sets), ["published"] = Ns.Join(Published), ["fields"] = Ns.Put(Fields.Count),
             };
             Model.Write(values, "model.");
             int index = 0;
@@ -398,7 +411,7 @@ namespace RevoBIM.Tools.NightShift
             var card = new NsCard
             {
                 Year = Ns.Text(values, "year"), Worksets = Ns.Split(Ns.Text(values, "worksets")), Views = Ns.Split(Ns.Text(values, "views")), Templates = Ns.Split(Ns.Text(values, "templates")),
-                Setups = Ns.Split(Ns.Text(values, "setups")), Model = NsModel.Read(values, "model."),
+                Setups = Ns.Split(Ns.Text(values, "setups")), Sets = Ns.Split(Ns.Text(values, "sets")), Published = Ns.Split(Ns.Text(values, "published")), Model = NsModel.Read(values, "model."),
             };
             DateTime.TryParse(Ns.Text(values, "seen"), Ns.Inv, DateTimeStyles.None, out card.Seen);
             for (int index = 0; index < Ns.Number(values, "fields"); index++) card.Fields[Ns.Text(values, "field." + Ns.Put(index) + ".name")] = Ns.Split(Ns.Text(values, "field." + Ns.Put(index) + ".values"));

@@ -51,7 +51,7 @@ namespace RevoBIM.Tools.NightShift
 
             List<PsModel.Row> rows = Pick(uiapp, doc, mode, routine, out int all);
             if (PsConfig.GetBool(profile, "filter.active_only")) rows = rows.Where(row => row.OnSheetList).ToList();
-            if (rows.Count == 0) return new NsOutcome { Message = "None of the " + Ns.Plural(all, mode == "views" ? "view" : "sheet") + " in the model matches the rules." };
+            if (rows.Count == 0) return new NsOutcome { Message = "None of the " + Ns.Plural(all, mode == "views" ? "view" : "sheet") + " in the model " + (routine.Sets.Count > 0 || routine.Published ? "is in the chosen sheet sets and matches the rules." : "matches the rules.") };
 
             // A print driver can sit waiting on a window of its own, so at night it is always Revit's own PDF export.
             string printer = PsConfig.GetText(profile, "pdf.printer").Trim();
@@ -172,20 +172,35 @@ namespace RevoBIM.Tools.NightShift
         private static List<PsModel.Row> Pick(UIApplication uiapp, Document doc, string mode, NsRoutine routine, out int all)
         {
             List<PsModel.Row> rows = PsModel.ReadRows(doc, mode).Where(row => !row.IsPlaceholder).ToList();
-            PsModel.TagRowsWithSets(rows, PsModel.ReadSheetSets(doc));
+            Dictionary<string, HashSet<long>> sets = PsModel.ReadSheetSets(doc);
+            PsModel.TagRowsWithSets(rows, sets);
             all = rows.Count;
+            if (routine.Sets.Count > 0 || routine.Published)
+            {
+                var wanted = new HashSet<string>(routine.Sets);
+                string missing = string.Join(", ", wanted.Where(name => !sets.ContainsKey(name)));
+                if (missing.Length > 0) throw new InvalidOperationException("The model no longer has the sheet set " + missing + ".");
+                if (routine.Published)
+                {
+                    List<string> ticked = IfcToRevit.I2rSheetReader.PublishedSets(doc, PsExport.DebugTo).Select(set => set.Name).ToList();
+                    if (ticked.Count == 0) throw new InvalidOperationException("No sheet set is ticked in the model's Publish Settings.");
+                    wanted.UnionWith(ticked);
+                }
+                rows = rows.Where(row => row.Sets.Any(wanted.Contains)).ToList();
+            }
             List<NsRule> rules = routine.Rules.Where(rule => rule.Field.Trim().Length > 0).ToList();
             // A misspelt parameter would be empty on every sheet, and "is not" would then let all of them through.
             foreach (NsRule rule in rules)
                 if (rule.Field.Trim() != NsRule.SheetSet && rule.Field.Trim() != "Sheet Size" && rows.Count > 0 && rows.All(row => row.Element?.LookupParameter(rule.Field.Trim()) == null))
                     throw new InvalidOperationException("No " + (mode == "views" ? "view" : "sheet") + " in the model has the parameter \"" + rule.Field.Trim() + "\" that a rule asks for.");
             // Only the sheet's own value: a file name falls back to Project Information, which would make every empty sheet match.
-            return rows.Where(row => rules.All(rule =>
+            bool Passes(PsModel.Row row, NsRule rule)
             {
                 string field = rule.Field.Trim();
                 if (field == NsRule.SheetSet) return rule.Allows(row.Sets);
                 return rule.Allows(new[] { field == "Sheet Size" ? new PsModel.RowLookup(doc, row).Invoke(field) : PsModel.ParamText(row.Element, field) });
-            })).ToList();
+            }
+            return rows.Where(row => rules.Count == 0 || (routine.AnyRule ? rules.Any(rule => Passes(row, rule)) : rules.All(rule => Passes(row, rule)))).ToList();
         }
 
         private static List<PsExport.Job> Jobs(UIApplication uiapp, Document doc, List<PsModel.Row> rows, List<PsNaming.Rule> naming, Func<PsModel.RowLookup, string, string> folder, List<string> formats, PsExport.Report report)

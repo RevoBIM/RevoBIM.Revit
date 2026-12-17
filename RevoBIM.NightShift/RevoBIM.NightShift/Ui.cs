@@ -83,6 +83,16 @@ namespace RevoBIM.NightShift
         internal static string Chosen(ComboBox combo) { return (combo.SelectedItem as ComboBoxItem)?.Tag as string ?? ""; }
         internal static KeyValuePair<string, string> Choice(string key, string text) { return new KeyValuePair<string, string>(key, text); }
         internal static CheckBox Tick(string text, bool on, string tip = null) { return new CheckBox { Content = text, IsChecked = on, ToolTip = tip, Margin = new Thickness(0, 8, 18, 0), VerticalAlignment = VerticalAlignment.Center }; }
+        /// <summary>A routine's own icon, as on the ribbon.</summary>
+        internal static Image Icon(string kind, double size)
+        {
+            var image = new Image { Source = Picture(kind), Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            return image;
+        }
+
+        internal static ImageSource Picture(string kind) { return new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/RevoBIM.NightShift;component/shared/" + kind + ".png")); }
+
         internal static T Spaced<T>(T element, double left, double top, double right, double bottom) where T : FrameworkElement { element.Margin = new Thickness(left, top, right, bottom); return element; }
         internal static T Shown<T>(T element, bool shown) where T : UIElement { element.Visibility = shown ? Visibility.Visible : Visibility.Collapsed; return element; }
 

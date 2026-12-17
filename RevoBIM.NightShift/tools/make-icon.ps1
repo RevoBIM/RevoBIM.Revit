@@ -87,4 +87,18 @@ $bw.Close(); $fs.Close()
 $bmp = New-Frame 96
 $bmp.Save($pngPath, [System.Drawing.Imaging.ImageFormat]::Png)
 $bmp.Dispose()
-Write-Host "Wrote $icoPath and $pngPath"
+# The health check routine: a pulse across the same tile.
+$bmp = New-Object System.Drawing.Bitmap 96, 96, ([System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+$g.SmoothingMode = 'AntiAlias'
+$g.PixelOffsetMode = 'HighQuality'
+$g.FillPath((New-Object System.Drawing.SolidBrush (C '#1C1C1F')), (Rounded 0 0 96 96 21))
+$g.FillPath((New-Object System.Drawing.SolidBrush (C '#4FA3E3')), (Rounded 18 76 60 6 3))
+$pulse = New-Object System.Drawing.Pen (C '#3FA75A'), ([float]8)
+$pulse.LineJoin = 'Round'; $pulse.StartCap = 'Round'; $pulse.EndCap = 'Round'
+$line = foreach ($at in @(14, 44), @(30, 44), @(41, 20), @(54, 62), @(64, 44), @(82, 44)) { New-Object System.Drawing.PointF ([float]$at[0]), ([float]$at[1]) }
+$g.DrawLines($pulse, [System.Drawing.PointF[]]$line)
+$g.Dispose()
+$bmp.Save((Join-Path $root 'RevoBIM.NightShift\health.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+$bmp.Dispose()
+Write-Host "Wrote $icoPath, $pngPath and health.png"

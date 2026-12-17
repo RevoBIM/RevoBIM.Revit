@@ -21,7 +21,7 @@
     <ApplicationIcon>nightshift.ico</ApplicationIcon>
     <PlatformTarget>x64</PlatformTarget>
     <DebugType>embedded</DebugType>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Product>RevoBIM Night Shift</Product>
     <Company>RevoBIM LTD</Company>
   </PropertyGroup>
@@ -43,6 +43,11 @@
     <Page Include="..\..\RevoBIM.IfcConverter\RevoBIM.IfcConverter\Shell.xaml" Link="Shared\Shell.xaml" />
     <Page Include="..\..\RevoBIM.Revit\UI\ModelCleanup\Layouts\Theme.xaml" Link="Shared\Theme.xaml" />
     <Resource Include="..\..\RevoBIM.Revit\Resources\NightShift\icon.png" Link="Shared\icon.png" />
+    <!-- The routines' own icons, as on the ribbon. The health check has none there: tools\make-icon.ps1 draws it. -->
+    <Resource Include="..\..\RevoBIM.Revit\Resources\ProSheetsExporter\icon.png" Link="Shared\prosheets.png" />
+    <Resource Include="..\..\RevoBIM.Revit\Resources\IfcExport\icon.png" Link="Shared\ifc.png" />
+    <Resource Include="..\..\RevoBIM.Revit\Resources\NwcExport\icon.png" Link="Shared\nwc.png" />
+    <Resource Include="health.png" Link="Shared\health.png" />
   </ItemGroup>
 
 </Project>

@@ -64,10 +64,25 @@ namespace RevoBIM.Tools.IfcToRevit
             return text;
         }
 
-        /// <summary>The sheets of the sets ticked in Publish Settings. Revit keeps the ids of those sets in a schema of its own on the project information.</summary>
+        /// <summary>The sheets of the sets ticked in Publish Settings.</summary>
         private static List<ViewSheet> Published(Document doc, Action<string> note)
         {
             var found = new Dictionary<ElementId, ViewSheet>();
+            foreach (ViewSheetSet set in PublishedSets(doc, note))
+                try
+                {
+                    int before = found.Count;
+                    foreach (View view in set.Views) if (view is ViewSheet sheet) found[sheet.Id] = sheet;
+                    note("sheets: published set " + set.Name + ", " + (found.Count - before) + " more sheets");
+                }
+                catch (Exception error) { note("sheets: a published set could not be read: " + error.Message); }
+            return found.Values.ToList();
+        }
+
+        /// <summary>The sets ticked in Publish Settings. Revit keeps their ids in a schema of its own on the project information. Night Shift asks for these too.</summary>
+        internal static List<ViewSheetSet> PublishedSets(Document doc, Action<string> note)
+        {
+            var found = new List<ViewSheetSet>();
             try
             {
                 foreach (Schema schema in Schema.ListSchemas().Where(one => one.SchemaName == "ExportViewSheetSetListSchema"))
@@ -80,16 +95,13 @@ namespace RevoBIM.Tools.IfcToRevit
                         if (ids == null) { note("sheets: the publish settings are kept as " + field.ValueType.Name + ", which is not known"); continue; }
                         foreach (object id in ids)
                         {
-                            if (!(doc.GetElement(id as ElementId ?? RevitCompat.Id((int)id)) is ViewSheetSet set)) continue;
-                            int before = found.Count;
-                            foreach (View view in set.Views) if (view is ViewSheet sheet) found[sheet.Id] = sheet;
-                            note("sheets: published set " + set.Name + ", " + (found.Count - before) + " more sheets");
+                            if (doc.GetElement(id as ElementId ?? RevitCompat.Id((int)id)) is ViewSheetSet set && found.All(one => one.Id != set.Id)) found.Add(set);
                         }
                     }
                 }
             }
             catch (Exception error) { note("sheets: the publish settings could not be read: " + error.Message); }
-            return found.Values.ToList();
+            return found;
         }
 
         /// <summary>The copy lies elsewhere than the model, so links given by where they are from there are not found. How many are still not there.</summary>
