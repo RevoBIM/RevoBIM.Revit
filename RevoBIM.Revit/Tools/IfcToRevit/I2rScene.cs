@@ -11,13 +11,15 @@ namespace RevoBIM.Tools.IfcToRevit
     public sealed class I2rPart
     {
         public string Id = "", Category = "", Family = "", Type = "", Name = "", Class = "", Level = "", Guid = "";
+        /// <summary>The colour the view gives it over its material (CoordScape: view filters and overrides), "#rrggbb", or "".</summary>
+        public string Tint = "";
 
-        internal string[] Fields() { return new[] { Id, Category, Family, Type, Name, Class, Level, Guid }; }
+        internal string[] Fields() { return new[] { Id, Category, Family, Type, Name, Class, Level, Guid, Tint }; }
 
         internal static I2rPart From(string[] fields)
         {
             string At(int index) { return index < fields.Length ? fields[index] : ""; }
-            return new I2rPart { Id = At(0), Category = At(1), Family = At(2), Type = At(3), Name = At(4), Class = At(5), Level = At(6), Guid = At(7) };
+            return new I2rPart { Id = At(0), Category = At(1), Family = At(2), Type = At(3), Name = At(4), Class = At(5), Level = At(6), Guid = At(7), Tint = At(8) };
         }
     }
 

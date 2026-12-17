@@ -449,3 +449,5 @@ button.icon svg { width:14px; height:14px; fill:none; stroke:currentColor; strok
 #lines .ptsLine { stroke:var(--orange); stroke-width:2.5; stroke-dasharray:7 5; fill:none; pointer-events:none; }
 #lines .ptsDot { fill:#fff; stroke:var(--orange); stroke-width:3; pointer-events:none; }
 #lines .ptsDot.pivot { fill:var(--orange); stroke:#fff; }
+/* Shaded (CoordScape 1.8): flat colours, as Revit's. */
+#display i.shade { background:linear-gradient(135deg, #f0a040 0 50%, #4fa3e3 50%); }

@@ -34,6 +34,7 @@
     <div id="styles" hidden>
       <button data-style="category"></button>
       <button data-style="line">Hidden line</button>
+      <button data-style="shade" title="Shaded, as in Revit: the materials' colours, or the colours the view's filters and overrides give (cable tray by system and the like)">Shaded</button>
       <button data-style="texture" title="The pictures of the Revit materials, with no shadows">Textured</button>
       <button data-style="real" title="The Revit materials in sunlight, with reflections and shadows">Realistic</button>
       <button data-style="lux" title="Lighting heat map: the lux the light fittings put on every surface, through their photometric webs, in false colours">Lighting heat map</button>
@@ -46,6 +47,10 @@
         <button data-back="black"><i></i>Black</button><button data-back="sky"><i></i>Sky</button><button data-back="own" title="Any colour, or one running into another"><i></i>Your own</button>
       </div>
       <div id="backOwn" class="line"><input id="backTop" type="color" title="The colour, or the one at the top"> <label><input id="backBlend" type="checkbox"> running into</label> <input id="backFoot" type="color" title="The colour at the bottom"></div>
+      <div class="part">Lines</div>
+      <label title="Lines along the edges in Shaded, Textured and Realistic, as Hidden line draws them"><input id="edgesOn" type="checkbox"> Edges in Shaded, Textured and Realistic</label>
+      <label class="slide" title="How thick the lines are, in Hidden line and as edges">Line thickness <input id="edgeWidth" type="range" min="1" max="4" step="1"><output></output></label>
+      <label title="The sun's shadows in Hidden line, from where the sun is set below"><input id="lineShadows" type="checkbox"> Shadows in Hidden line</label>
       <div class="part">Light, in Realistic</div>
       <label class="slide" title="Where the sun is, in degrees clockwise from project north">Sun from <input id="sunFrom" type="range" min="0" max="355" step="5"><output></output></label>
       <label class="slide" title="How high the sun stands">Sun height <input id="sunHigh" type="range" min="5" max="90" step="1"><output></output></label>
@@ -100,7 +105,7 @@
       <button id="fit" title="Zoom to what is selected or isolated, or to the whole model (F)">Zoom to fit</button>
       <button id="home" title="Whole model from the corner (Home)">Home</button>
       <button id="ortho" title="Perspective or parallel view (P)">Perspective</button>
-      <label id="fovBox" title="Field of view: how wide the perspective camera sees">Field of view <input id="fov" type="range" min="30" max="75" step="1"><output id="fovOut"></output></label>
+      <label id="fovBox" title="Field of view: how wide the perspective camera sees">Field of view <input id="fov" type="range" min="30" max="110" step="1"><output id="fovOut"></output></label>
       <label title="How much of the other elements shows through when something is isolated">Others <input id="ghost" type="range" min="0" max="40" value="10"></label>
     </div>
   </div>

@@ -7,10 +7,11 @@ async function list(url) {
   const lines = (await answer.text()).split(/\r?\n/);
   if (lines[0] !== 'RevoBIM review 2') throw new Error('It was read by another version');
   const count = +lines[1].split('\t')[5];
-  const columns = Array.from({ length: 8 }, () => new Array(count));
+  // The ninth: the colour the view gives it (CoordScape: view filters and overrides), "#rrggbb" or empty.
+  const columns = Array.from({ length: 9 }, () => new Array(count));
   for (let i = 0; i < count; i++) {
     const cells = (lines[i + 2] || '').split('\t');
-    for (let c = 0; c < 8; c++) columns[c][i] = cells[c] || '';
+    for (let c = 0; c < 9; c++) columns[c][i] = cells[c] || '';
   }
   return columns;
 }

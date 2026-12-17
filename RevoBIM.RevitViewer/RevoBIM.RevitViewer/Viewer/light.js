@@ -226,7 +226,8 @@ void shine(Look l, out vec3 own, out vec3 mirrored) {
   if (dot(N, E) < 0.0) N = -N;
   bool told = l.reflect.x >= 0.0;
   vec3 base = pow(l.paint, vec3(2.2)), f0 = mix(vec3(told ? l.reflect.x : 0.04), base, l.metal), matt = base * (1.0 - 0.7 * l.metal * mirror) * (told ? 1.0 - 0.6 * l.reflect.x : 1.0);
-  float dull = clamp(1.0 - l.gloss, 0.08, 1.0), ne = max(dot(N, E), 1e-3);
+  // A material that says how much it reflects (Revit's reflectivity) is at least that smooth, so what it mirrors is seen sharp.
+  float dull = clamp(1.0 - max(l.gloss, told ? min(0.95, l.reflect.x * 1.5) : 0.0), 0.08, 1.0), ne = max(dot(N, E), 1e-3);
   // Revit's reflectivity from the side, where it says; else smooth surfaces mirror more the flatter they are looked at.
   vec3 F = f0 + ((told ? vec3(max(l.reflect.y, l.reflect.x)) : max(vec3(1.0 - dull), f0)) - f0) * pow(1.0 - ne, 5.0);
   own = matt * (mix(vec3(0.27, 0.25, 0.23), vec3(0.50, 0.55, 0.62), N.y * 0.5 + 0.5) + 0.14 * ne) * around;

@@ -29,7 +29,7 @@ namespace RevoBIM.Tools.CoordScape
     /// </summary>
     internal sealed class CsSession
     {
-        internal const string Version = "1.7.0";
+        internal const string Version = "1.8.0";
         internal const string Title = "CoordScape";
         private const int PartSize = 2500;
 
@@ -180,7 +180,7 @@ namespace RevoBIM.Tools.CoordScape
             update++;
             LastView = view.Id;
             string print = Fingerprint(view);
-            if (print != fingerprint) { if (fingerprint.Length > 0) Log("the view's detail level, section box, phase or the view itself changed: all is drawn again"); everything = true; }
+            if (print != fingerprint) { if (fingerprint.Length > 0) Log("the view's detail level, section box, phase, filter colours or the view itself changed: all is drawn again"); everything = true; }
             fingerprint = print;
             Log("update " + update + " of " + view.Name + ": " + changed.Count + " elements changed in the model since" + (everything ? ", everything to draw" : "") + (links ? ", a link changed" : ""));
 
@@ -228,7 +228,7 @@ namespace RevoBIM.Tools.CoordScape
             {
                 var writers = new Dictionary<string, I2rSceneWriter>();
                 // All parts are measured from one point, the first corner ever drawn, so they lie together and keep their precision.
-                var draw = new CsExporter(Doc, Log) { Wanted = new Dictionary<string, I2rSceneWriter>(), Origin = first => origin ?? (origin = first), LinkInstances = scan.LinkInstances };
+                var draw = new CsExporter(Doc, Log) { Wanted = new Dictionary<string, I2rSceneWriter>(), Origin = first => origin ?? (origin = first), LinkInstances = scan.LinkInstances, Tints = new CsTints(view, Log) };
                 try
                 {
                     double[] shared = Shared();
@@ -455,6 +455,7 @@ namespace RevoBIM.Tools.CoordScape
                 if (parameter != null) text.Append('|').Append(parameter.AsElementId().Value);
             }
             text.Append('|').Append(view.PartsVisibility);
+            text.Append(CsTints.Print(view));
             return text.ToString();
         }
 

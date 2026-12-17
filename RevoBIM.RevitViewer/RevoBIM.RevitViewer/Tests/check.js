@@ -78,12 +78,23 @@
     check('C takes the box away', !state().boxed && $('cutter').hidden);
 
     // How it is drawn.
-    const last = { category: null, line: null, texture: null, real: null };
+    const last = { category: null, line: null, shade: null, texture: null, real: null };
     for (const one of Object.keys(last)) {
       document.querySelector(`button[data-style=${one}]`).click(); await stand(); await wait(250);
       last[one] = $('styleButton').textContent;
     }
-    check('four displays: ' + Object.values(last).join(', '), Object.values(last).join() === 'Colour by category,Hidden line,Textured,Realistic');
+    check('five displays: ' + Object.values(last).join(', '), Object.values(last).join() === 'Colour by category,Hidden line,Shaded,Textured,Realistic');
+    // CoordScape 1.8: edges over Shaded and Realistic, thicker lines, and the sun's shadows in Hidden line, all drawn without a fault.
+    {
+      const glc = v.gl.getContext(), faults = [];
+      for (const [look, change] of [['shade', { edges: true, edgeWidth: 3 }], ['real', { edges: true, edgeWidth: 1 }], ['line', { lineShadows: true, edgeWidth: 2 }]]) {
+        v.setStyle(look); v.settings(change); v.paintNow(); await wait(100); v.paintNow();
+        const e = glc.getError(); if (e) faults.push(look + ' ' + e);
+      }
+      v.settings({ edges: false, edgeWidth: 1, lineShadows: false }); v.setStyle('real');
+      check('the view filter colours are read for Shaded and Realistic: ' + v.tintCount, v.tintCount > 0);
+      check('edges, thicker lines and Hidden line shadows draw' + (faults.length ? ': ' + faults.join(', ') : ''), !faults.length);
+    }
     const colours = (p, more) => { const q = v.project(p), gl = v.gl.getContext(), dots = [], r = v.gl.getPixelRatio(); more && more(); v.paintNow(); for (let dx = -20; dx <= 20; dx += 4) { const four = new Uint8Array(4); gl.readPixels(Math.round((q[0] + dx) * r), Math.round(gl.drawingBufferHeight - q[1] * r), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, four); dots.push([...four].slice(0, 3)); } return dots; };
     const mean = dots => dots.flat().reduce((a, b) => a + b, 0) / dots.length / 3;
 

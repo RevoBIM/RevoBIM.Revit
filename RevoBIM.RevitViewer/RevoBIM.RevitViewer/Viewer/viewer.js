@@ -28,21 +28,21 @@ const up = V(0, 1, 0);
 
 const shared = {
   ...light.uniforms,
-  states: { value: null }, ghost: { value: 0.1 }, planes: { value: Array.from({ length: MOST }, () => new T.Vector4()) }, planeCount: { value: 0 },
+  states: { value: null }, tints: { value: null }, ghost: { value: 0.1 }, planes: { value: Array.from({ length: MOST }, () => new T.Vector4()) }, planeCount: { value: 0 },
   boxed: { value: false }, low: { value: V(0, 0, 0) }, high: { value: V(0, 0, 0) },
 };
 const corner = `
 precision highp float; precision highp int; precision highp sampler2D;
-uniform mat4 modelMatrix, viewMatrix, projectionMatrix; uniform sampler2D states;
+uniform mat4 modelMatrix, viewMatrix, projectionMatrix; uniform sampler2D states, tints;
 in vec3 position; in vec4 normal; in uint owner; in vec4 coat;
-out vec3 place, facing, turned, local, localTurn; flat out int made, shiny; out vec4 skin; out float deep; flat out vec3 paint; flat out int kind; flat out int spared; flat out uint who;
+out vec3 place, facing, turned, local, localTurn; flat out int made, shiny; out vec4 skin; out float deep; flat out vec3 paint; flat out int kind; flat out int spared; flat out uint who; flat out vec4 tint;
 void main() {
   vec4 state = texelFetch(states, ivec2(int(owner) % ${WIDE}, int(owner) / ${WIDE}), 0);
   int code = int(state.a * 255.0 + 0.5);
   kind = code & 3; spared = code & 4; shiny = code & 8;
   if (!(WANTED)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec4 world = modelMatrix * vec4(position, 1.0), seen = viewMatrix * world;
-  paint = state.rgb; skin = coat; who = owner; place = world.xyz; turned = mat3(modelMatrix) * normal.xyz; local = position; localTurn = normal.xyz;
+  paint = state.rgb; skin = coat; who = owner; tint = texelFetch(tints, ivec2(int(owner) % ${WIDE}, int(owner) / ${WIDE}), 0); place = world.xyz; turned = mat3(modelMatrix) * normal.xyz; local = position; localTurn = normal.xyz;
   int number = int(round(normal.w * 127.0)); made = number < 0 ? 127 - number : number; // I2rScene.cs, Shape
   facing = mat3(viewMatrix) * turned; deep = -seen.z;
   gl_Position = projectionMatrix * seen;
@@ -50,7 +50,7 @@ void main() {
 const dot = (body, more = '') => `
 precision highp float; precision highp int;
 uniform vec4 planes[${MOST}]; uniform int planeCount; uniform bool boxed; uniform vec3 low, high; uniform float ghost;
-in vec3 place, facing, turned, local, localTurn; flat in int made, shiny; in vec4 skin; in float deep; flat in vec3 paint; flat in int kind; flat in int spared; flat in uint who;
+in vec3 place, facing, turned, local, localTurn; flat in int made, shiny; in vec4 skin; in float deep; flat in vec3 paint; flat in int kind; flat in int spared; flat in uint who; flat in vec4 tint;
 out vec4 colour;
 ${more}
 void main() {
@@ -71,6 +71,7 @@ const over = { depthWrite: false, premultipliedAlpha: true, blending: T.CustomBl
 const textured = more => material('kind >= 2', 'if (kind == 2 && skin.a < 0.98) discard; vec3 c = lookOf().paint * light; colour = vec4(kind == 3 ? mix(c, marked, 0.75) : c, 1.0);', more, light.surface);
 const lit = more => material('kind >= 2', `if (kind == 2 && skin.a < 0.98) discard;
   Look l = lookOf(); vec3 own, mirrored;
+  if (tint.a > 0.5) l.paint = tint.rgb; // the view's filter or override colour, where it gives one
   if (filled) { colour = vec4(l.paint * 0.5, 1.0); return; }
   shine(l, own, mirrored);
   vec3 c = screen(own + mirrored);
@@ -88,6 +89,8 @@ const looks = {
   lux: luxLook,
   category: material('kind >= 2', 'colour = vec4(kind == 3 ? mix(paint * light, marked, 0.75) : paint * light, 1.0);'),
   texture: textured(), real: lit(),
+  // Shaded, as Revit has it: the materials' shading colours, or the colour the view's filters and overrides give (cable tray by system).
+  shade: material('kind >= 2', 'if (kind == 2 && skin.a < 0.98) discard; vec3 c = (tint.a > 0.5 ? tint.rgb : skin.rgb) * light; colour = vec4(kind == 3 ? mix(c, marked, 0.75) : c, 1.0);'),
   // Not a picture yet: whose it is, how far off, and which way it faces. The lines are found in that afterwards.
   line: material('kind >= 2', 'vec3 n = normalize(facing + vec3(0.0, 0.0, 1e-5)); if (n.z < 0.0) n = -n; colour = filled ? vec4(float(who) + 1.0, -1.0, 0.0, 0.0) : vec4(float(who) + 1.0, deep, n.xy);', { blending: T.NoBlending }),
 };
@@ -100,6 +103,13 @@ const glassLit = material('kind == 2 && coat.a < 0.98', `if (skin.a >= 0.98) dis
 const ghostLook = material('kind == 1', 'colour = vec4(paint * light * ghost, ghost);', over);
 // What the sun sees: no colour, only how far off. What is cut away or see-through throws no shadow.
 const shadeLook = material('kind >= 2', 'if (skin.a < 0.98) discard; colour = vec4(1.0);', { colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 });
+// Hidden line with shadows: how much of the sun reaches each point (red), 1 where nothing was drawn.
+const sunMask = material('kind >= 2', `if (filled) { colour = vec4(1.0); return; }
+  vec3 N = normalize(turned), E = eyeAt.w > 0.0 ? normalize(eyeAt.xyz - place) : eyeAt.xyz;
+  if (dot(N, E) < 0.0) N = -N;
+  float s = dot(N, sun);
+  colour = vec4(s > 0.0 ? sunny(place, N) * smoothstep(0.0, 0.2, s) : 0.0, 0.0, 0.0, 1.0);`, { blending: T.NoBlending }, light.surface + light.lighting);
+const sunTarget = new T.WebGLRenderTarget(1, 1, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, type: T.HalfFloatType });
 const pickLook = material('kind >= 2', 'colour = vec4(place, float(who) + 1.0);', { blending: T.NoBlending });
 const faceLook = material('kind >= 2', 'colour = vec4(turned, 1.0);', { blending: T.NoBlending });
 const exact = { type: T.FloatType, format: T.RGBAFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter };
@@ -108,11 +118,11 @@ const spot = new T.WebGLRenderTarget(1, 1, exact), drawn = new T.WebGLRenderTarg
 // Hidden line: white, with a line wherever the element, the direction or the depth changes.
 const ink = new T.RawShaderMaterial({
   glslVersion: T.GLSL3, depthTest: false, ...over,
-  uniforms: { drawn: { value: drawn.texture }, states: shared.states, fine: { value: 1 }, dotSize: { value: 0 }, parallel: { value: false } },
+  uniforms: { drawn: { value: drawn.texture }, states: shared.states, fine: { value: 1 }, dotSize: { value: 0 }, parallel: { value: false }, width: { value: 1 }, bare: { value: false }, sunlit: { value: sunTarget.texture }, sunOn: { value: false } },
   vertexShader: 'in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: `
 precision highp float; precision highp int; precision highp sampler2D;
-uniform sampler2D drawn, states; uniform int fine; uniform float dotSize; uniform bool parallel;
+uniform sampler2D drawn, states, sunlit; uniform int fine, width; uniform float dotSize; uniform bool parallel, bare, sunOn;
 out vec4 colour;
 float edge(vec4 a, vec4 b) {
   if (a.r != b.r) return 1.0;
@@ -130,7 +140,17 @@ void main() {
     ivec2 at = min(start + ivec2(x, y), most);
     vec4 here = texelFetch(drawn, at, 0);
     float line = max(edge(here, texelFetch(drawn, min(at + ivec2(fine, 0), most), 0)), edge(here, texelFetch(drawn, min(at + ivec2(0, fine), most), 0)));
+    // Thicker lines: an edge found within the width round the dot.
+    int r = width - 1;
+    if (r > 0 && line < 1.0) for (int oy = -3; oy <= 3; oy++) for (int ox = -3; ox <= 3; ox++) {
+      if (ox * ox + oy * oy > r * r || ox == 0 && oy == 0 || line >= 1.0) continue;
+      ivec2 p = clamp(at + ivec2(ox, oy) * fine, ivec2(0), most);
+      vec4 h = texelFetch(drawn, p, 0);
+      line = max(line, max(edge(h, texelFetch(drawn, min(p + ivec2(fine, 0), most), 0)), edge(h, texelFetch(drawn, min(p + ivec2(0, fine), most), 0))));
+    }
+    if (bare) { sum += vec4(vec3(0.06) * line * 0.85, line * 0.85); continue; }
     vec3 paper = here.g < 0.0 ? vec3(0.62) : vec3(1.0);
+    if (sunOn && here.r > 0.0 && here.g >= 0.0) paper *= mix(0.6, 1.0, texelFetch(sunlit, at, 0).r);
     if (here.r > 0.0) {
       int one = int(here.r) - 1;
       if ((int(texelFetch(states, ivec2(one % ${WIDE}, one / ${WIDE}), 0).a * 255.0 + 0.5) & 3) == 3) paper = vec3(1.0, 0.86, 0.35);
@@ -254,6 +274,7 @@ function putUp(m, at, how) {
     states.minFilter = states.magFilter = T.NearestFilter;
     shared.states.value = states;
   }
+  tintAll(tall);
   place(m);
   rebuild();
   lampsChanged();
@@ -267,6 +288,29 @@ function putUp(m, at, how) {
   if (m.group) reselect();
   next();
 }
+/** The colours the view gives elements (CoordScape: filters and overrides), one dot each as the states have it; alpha 255 where there is one. */
+let tintDots = null, tintTex = null;
+function tintAll(tall) {
+  if (!tintTex || tintTex.image.height < tall) {
+    if (tintTex) tintTex.dispose();
+    tintDots = new Uint8Array(WIDE * tall * 4);
+    tintTex = new T.DataTexture(tintDots, WIDE, tall, T.RGBAFormat, T.UnsignedByteType);
+    tintTex.minFilter = tintTex.magFilter = T.NearestFilter;
+    shared.tints.value = tintTex;
+  }
+  tintDots.fill(0);
+  let some = 0;
+  each(i => {
+    const m = home[i], hex = m.columns && m.columns[8] ? m.columns[8][i - m.first] : '';
+    if (!hex || hex.length !== 7) return;
+    const n = parseInt(hex.slice(1), 16);
+    tintDots.set([n >> 16 & 255, n >> 8 & 255, n & 255, 255], i * 4);
+    some++;
+  });
+  tintCount = some;
+  tintTex.needsUpdate = true;
+}
+let tintCount = 0;
 let fitting = false;
 /** The whole model fits the view: seen from where Revit looks in the live view, else from the usual corner. */
 function fitAll() {
@@ -570,7 +614,7 @@ $('show').onclick = showAll;
 // ============================================================ how the model is drawn
 
 let style = 'category';
-const titles = { line: 'Hidden line', texture: 'Textured', real: 'Realistic', lux: 'Lighting heat map' };
+const titles = { line: 'Hidden line', shade: 'Shaded', texture: 'Textured', real: 'Realistic', lux: 'Lighting heat map' };
 const titleOf = one => titles[one] || 'Colour by ' + SHORT[way];
 function showStyle() {
   for (const b of document.querySelectorAll('[data-style]')) { const one = b.dataset.style; b.replaceChildren(make('i', one), make('span', '', titleOf(one))); b.classList.toggle('on', one === style); }
@@ -603,11 +647,12 @@ function bareHint() {
 
 const usual = { back: 'theme', top: '#3d4a5c', foot: '#1d232c', blend: true, from: 215, high: 50, sun: 100, around: 100, shadows: true, mirror: true, ease: true, fov: 50, parallel: false, speed: 4, eyeHeight: 1.65, gap: 25, family: '',
   keys: { forward: 'w', back: 's', left: 'a', right: 'd', up: 'e', down: 'q' }, favourites: [], lamps: true, lampBright: 100, lampShades: 4, glow: true, bump: true,
-  generic: false, luxMax: 750, luxSteps: 10, luxLines: true, luxSpots: false, luxGrid: 70, luxLow: 10, luxLog: true, luxDot: 100, luxText: 100, luxGap: 1 };
+  generic: false, luxMax: 750, luxSteps: 10, luxLines: true, luxSpots: false, luxGrid: 70, luxLow: 10, luxLog: true, luxDot: 100, luxText: 100, luxGap: 1,
+  edges: false, edgeWidth: 1, lineShadows: false };
 /** Metres a second for the number keys 1 to 9 (Twinmotion's 1 to 6 go from inspecting to flying). */
 const SPEEDS = [0.3, 0.8, 1.6, 3.5, 7, 15, 30, 60, 120];
 /** The field of view, degrees up the screen: never wider than this, which bends the edges. */
-const FOV = [30, 75];
+const FOV = [30, 110];
 const ready = { theme: null, white: ['#ffffff', '#ffffff'], grey: ['#c9ced6', '#c9ced6'], dark: ['#2b2f36', '#2b2f36'], black: ['#000000', '#000000'], sky: ['#7fb2e5', '#eef4fa'] };
 let set = { ...usual };
 try { const kept = JSON.parse(localStorage.getItem('settings') || '{}'); for (const key in usual) if (typeof kept[key] === typeof usual[key]) set[key] = kept[key]; } catch { /* the usual ones */ }
@@ -647,6 +692,9 @@ function settings(change) {
   $('lampBright').value = set.lampBright; $('lampBright').nextElementSibling.textContent = set.lampBright + '%';
   $('lampShades').value = set.lampShades; $('lampShades').nextElementSibling.textContent = set.lampShades ? 'the ' + set.lampShades + ' nearest' : 'none';
   $('glowOn').checked = set.glow; $('bumpOn').checked = set.bump;
+  set.edgeWidth = Math.min(4, Math.max(1, Math.round(set.edgeWidth) || 1));
+  $('edgesOn').checked = set.edges; $('lineShadows').checked = set.lineShadows;
+  $('edgeWidth').value = set.edgeWidth; $('edgeWidth').nextElementSibling.textContent = set.edgeWidth + ' px';
   set.luxMax = Math.min(100000, Math.max(1, +set.luxMax || usual.luxMax)); set.luxSteps = Math.min(21, Math.max(2, Math.round(set.luxSteps) || usual.luxSteps));
   set.luxLow = Math.min(set.luxMax / 1.5, Math.max(0.1, +set.luxLow || usual.luxLow)); set.luxLog = set.luxLog !== false;
   set.luxDot = Math.min(400, Math.max(25, +set.luxDot || 100)); set.luxText = Math.min(400, Math.max(25, +set.luxText || 100)); set.luxGap = Math.min(5, Math.max(0.25, +set.luxGap || 1));
@@ -682,6 +730,9 @@ $('glowOn').onchange = () => settings({ glow: $('glowOn').checked });
 $('genericOn').onchange = () => { settings({ generic: $('genericOn').checked }); lampKey = ''; stale = true; };
 $('genericLux').onchange = () => { settings({ generic: $('genericLux').checked }); lampKey = ''; stale = true; };
 $('bumpOn').onchange = () => settings({ bump: $('bumpOn').checked });
+$('edgesOn').onchange = () => settings({ edges: $('edgesOn').checked });
+$('lineShadows').onchange = () => { stale = true; settings({ lineShadows: $('lineShadows').checked }); };
+$('edgeWidth').oninput = () => settings({ edgeWidth: +$('edgeWidth').value });
 $('lampsButton').onclick = () => settings({ lamps: !set.lamps });
 $('family').onchange = () => settings({ family: $('family').value.trim().replace(/^"|"$/g, '') });
 $('familyBrowse').onclick = () => tell({ type: 'browseFamily', now: set.family });
@@ -1238,7 +1289,7 @@ function render(sharp) {
     if (parallel) light.uniforms.eyeAt.value.set(...ahead().negate(), 0); else light.uniforms.eyeAt.value.set(...eye.position, 1);
   }
   ghosts.visible = others;
-  glass.visible = style === 'real' || style === 'texture';
+  glass.visible = style === 'real' || style === 'texture' || style === 'shade';
   if (style === 'real') {
     gl.render(scene, c);
     // Shadows on the ground, seen from over it.
@@ -1251,23 +1302,43 @@ function render(sharp) {
   }
   else if (style !== 'line') { gl.render(scene, c); if (style === 'lux') { stale = false; drawLuxMarks(c); } }
   else {
+    // Hidden line with shadows: how much sun reaches each point is drawn first, and the white is shaded by it.
+    const shady = set.lineShadows && !whole.isEmpty();
+    if (shady) { sunlit(sharp); if (parallel) light.uniforms.eyeAt.value.set(...ahead().negate(), 0); else light.uniforms.eyeAt.value.set(...eye.position, 1); }
     solids.visible = false;
     gl.render(scene, c); // the see-through others, or only a clean sheet
     solids.visible = true;
     ghosts.visible = false;
-    const size = gl.getDrawingBufferSize(new T.Vector2()), fine = sharp && size.x * size.y < 5e6 ? 2 : 1;
-    if (drawn.width !== size.x * fine || drawn.height !== size.y * fine) drawn.setSize(size.x * fine, size.y * fine);
-    gl.setRenderTarget(drawn);
-    gl.render(scene, c);
-    gl.setRenderTarget(null);
-    ink.uniforms.fine.value = fine;
-    ink.uniforms.parallel.value = parallel;
-    ink.uniforms.dotSize.value = 2 * tangent * (parallel ? reach : 1) / size.y;
-    gl.autoClear = false;
-    gl.render(sheetScene, c);
-    gl.autoClear = true;
+    inked(c, sharp, false, shady);
   }
+  // Edges over the Shaded, Textured and Realistic displays, when asked for.
+  if (set.edges && (style === 'shade' || style === 'texture' || style === 'real')) { ghosts.visible = glass.visible = false; inked(c, sharp, true, false); }
   ghosts.visible = glass.visible = true;
+}
+/** The lines of hidden line, drawn over what is there: with the white (and the sun on it), or bare, the lines alone. */
+function inked(c, sharp, bare, shady) {
+  const size = gl.getDrawingBufferSize(new T.Vector2()), fine = sharp && size.x * size.y < 5e6 && set.edgeWidth <= 2 ? 2 : 1;
+  if (drawn.width !== size.x * fine || drawn.height !== size.y * fine) drawn.setSize(size.x * fine, size.y * fine);
+  const was = scene.overrideMaterial;
+  if (bare) scene.overrideMaterial = looks.line;
+  gl.setRenderTarget(drawn);
+  gl.render(scene, c);
+  if (shady) {
+    if (sunTarget.width !== drawn.width || sunTarget.height !== drawn.height) sunTarget.setSize(drawn.width, drawn.height);
+    scene.overrideMaterial = sunMask;
+    light.uniforms.shadesOn.value = true; // its own Shadows tick, whatever Realistic's is
+    gl.setRenderTarget(sunTarget);
+    gl.render(scene, c);
+    light.uniforms.shadesOn.value = set.shadows;
+  }
+  scene.overrideMaterial = was;
+  gl.setRenderTarget(null);
+  const u = ink.uniforms;
+  u.fine.value = fine; u.parallel.value = parallel; u.dotSize.value = 2 * tangent * (parallel ? reach : 1) / size.y;
+  u.width.value = Math.min(4, Math.max(1, set.edgeWidth)); u.bare.value = bare; u.sunOn.value = !!shady;
+  gl.autoClear = false;
+  gl.render(sheetScene, c);
+  gl.autoClear = true;
 }
 
 let before = performance.now(), ran = false; // ran: the last frame was drawn too
@@ -2894,7 +2965,7 @@ if (host) host.addEventListener('message', e => { if (e.data && e.data.type !== 
 // For the app's own checks.
 window.viewer = {
   light, drawings, settings, card, get set() { return set; }, get pace() { return { ease, easy, ratio: gl.getPixelRatio() }; }, pace_: pace, redraw, gl, keyOf: i => home[i].key, paintNow() { sync(); render(true); },
-  T, hear, setMode, setStyle, go, fit, under, startPoints, ptsAim, ptsClick, ptsKey, get pts() { return pts; }, get editNow() { return edit; }, get tool() { return tool; }, axisV, gizmoMiddle, project, eye, pick, cutAt, boxRound, uncut, shift, straight, hideKind, isolateKind, vanish, showAll, unIsolate, spare, cuts, models, toggle, elementMenu, menu, measure, canvas,
+  get tintCount() { return tintCount; }, T, hear, setMode, setStyle, go, fit, under, startPoints, ptsAim, ptsClick, ptsKey, get pts() { return pts; }, get editNow() { return edit; }, get tool() { return tool; }, axisV, gizmoMiddle, project, eye, pick, cutAt, boxRound, uncut, shift, straight, hideKind, isolateKind, vanish, showAll, unIsolate, spare, cuts, models, toggle, elementMenu, menu, measure, canvas,
   get box() { return box; }, get whole() { return whole; }, get rows() { return rows; }, code: i => dots[i * 4 + 3], size: i => [...boxes.slice(i * 6, i * 6 + 6)], cell,
   stop() { if (glide) glide.at = -1e6; },
   get rbox() { return rbox; }, get auto() { return auto; }, pullBox, letGoBox, setTool, edit, letGoGizmo, issue, probe, sel, get can() { return can; }, get speed() { return set.speed; }, rboxOn(on) { rboxOn = on; redraw(); }, get fov() { return eye.fov; },

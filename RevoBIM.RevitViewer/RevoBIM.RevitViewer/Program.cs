@@ -142,7 +142,7 @@ namespace RevoBIM.RevitViewer
                 {
                     int kind = index % categories.Length, along = index / categories.Length;
                     string category = categories[kind];
-                    writer.Begin(new I2rPart { Id = (1000 + index).ToString(), Category = category, Family = "Family", Type = "T" + along % 3, Name = "One\t" + index, Class = "IfcWall", Level = kind < 3 ? "Level 1" : "" });
+                    writer.Begin(new I2rPart { Id = (1000 + index).ToString(), Category = category, Family = "Family", Type = "T" + along % 3, Name = "One\t" + index, Class = "IfcWall", Level = kind < 3 ? "Level 1" : "", Tint = index % 7 == 0 ? "#ff8000" : "" });
                     double x = 5000000 + along % 40 * 10, y = 300 - south + kind * 12 + along / 40 * 80, high = 4 + kind * 2;
                     int coat = category == "Windows" ? I2rSceneWriter.Coat(0x80, 0xC0, 0xE8, 70) : Coats[kind];
                     if (lights && category == "Floors" && along % 2 == 0) writer.Light(new I2rLight { Kind = 3, Web = Web(), Lumens = 4000, At = new[] { x + 9, y + 7.5, high + 9 }, Colour = new[] { 1.0, 0.85, 0.65 } });

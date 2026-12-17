@@ -43,6 +43,8 @@ namespace RevoBIM.Tools.CoordScape
         internal Dictionary<string, I2rSceneWriter> Wanted;
         /// <summary>Given the first corner drawn, the point all parts are measured from.</summary>
         internal Func<double[], double[]> Origin;
+        /// <summary>Draw: the view's own colours for elements (filters, overrides), or null.</summary>
+        internal CsTints Tints;
 
         private I2rSceneWriter writer;
         private string drawing;
@@ -115,6 +117,8 @@ namespace RevoBIM.Tools.CoordScape
             drawingElement = one;
             I2rPart part = I2rReview.Describe(Doc, one, new Dictionary<ElementId, string[]>(), new Dictionary<ElementId, string>());
             if (sources.Peek() != "h") part.Name = part.Name + " (linked)";
+            // The colour the view gives it over its material (filters, overrides): Shaded and Realistic show it.
+            if (Tints != null) part.Tint = Tints.Of(Doc, one);
             writer.Begin(part);
             Elements++;
             return RenderNodeAction.Proceed;
@@ -268,6 +272,6 @@ namespace RevoBIM.Tools.CoordScape
             return reader.Copy(from, to);
         }
 
-        internal void Report() { foreach (I2rFinishes one in looks.Values) one.Report(); if (lights != null) lights.Report(); }
+        internal void Report() { foreach (I2rFinishes one in looks.Values) one.Report(); if (lights != null) lights.Report(); if (Tints != null) Tints.Report(); }
     }
 }
