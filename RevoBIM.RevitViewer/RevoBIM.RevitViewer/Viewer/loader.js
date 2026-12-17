@@ -15,11 +15,23 @@ async function list(url) {
   return columns;
 }
 
-/** first: the number of the model's first element, as all models on show are numbered through. */
-async function shapes(url, first, columns) {
+/** The file as it comes (read while it is drawn), or, read ahead, whole: either way a reader of its parts and its size. */
+async function open(url) {
   const answer = await fetch(url, { cache: 'no-store' });
   if (!answer.ok) throw new Error('The file could not be opened (' + answer.status + ')');
-  const size = +answer.headers.get('content-length') || 0, reader = answer.body.getReader();
+  return { size: +answer.headers.get('content-length') || 0, reader: answer.body.getReader() };
+}
+async function whole(url) {
+  const answer = await fetch(url, { cache: 'no-store' });
+  if (!answer.ok) throw new Error('The file could not be opened (' + answer.status + ')');
+  const bytes = new Uint8Array(await answer.arrayBuffer());
+  let given = false;
+  return { size: bytes.length, reader: { read: async () => given ? { done: true } : (given = true, { done: false, value: bytes }) } };
+}
+
+/** first: the number of the model's first element, as all models on show are numbered through. */
+async function shapes(file, first, columns) {
+  const { size, reader } = file;
   let part = new Uint8Array(0), at = 0, gone = 0;
   const take = async count => {
     const out = new Uint8Array(count);
@@ -53,7 +65,16 @@ async function shapes(url, first, columns) {
   postMessage({ type: 'done', count, faces, boxes: new Float32Array(await take(count * 24)), columns });
 }
 
+// Read now: the file as it comes. Read ahead (the page has more models waiting and the processor more cores): the list and the whole file are
+// read at once, on a core of their own, while the model before is drawn; the numbering, known only when its turn comes, is given with "go".
+let ahead = null;
 onmessage = async e => {
-  try { await shapes(e.data.url, e.data.first, await list(e.data.list)); }
+  const d = e.data;
+  try {
+    if (d.type === 'ahead') { ahead = Promise.all([list(d.list), whole(d.url)]); ahead.catch(() => { /* said at go */ }); return; }
+    if (d.type === 'go') { const [columns, file] = await ahead; ahead = null; await shapes(file, d.first, columns); return; }
+    const columns = await list(d.list);
+    await shapes(await open(d.url), d.first, columns);
+  }
   catch (error) { postMessage({ type: 'failed', text: String(error && error.message || error) }); }
 };

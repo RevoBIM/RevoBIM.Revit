@@ -89,7 +89,6 @@ namespace RevoBIM.RevitViewer
         protected override string Unharmed { get { return "Open fewer models at once. The models themselves are not affected."; } }
 
         // On a computer with two, Windows would give the page the slower graphics card. And an older card is still faster than none.
-        protected override string Switches { get { return "--force_high_performance_gpu --ignore-gpu-blocklist --enable-gpu-rasterization"; } }
         protected override void Attach(Microsoft.Web.WebView2.Core.CoreWebView2 core) { sheets.Attach(core); }
 
         // ============================================================ which models
@@ -232,7 +231,7 @@ namespace RevoBIM.RevitViewer
                 // A part of the live model: listed as one model with the others, and put up where the camera is.
                 Send(new
                 {
-                    type = "load", key = one.Key, name = LiveName, url = Address(one.Scene.Path), list = Address(I2rScene.ListOf(one.Scene.Path)), group = "live", stay = true,
+                    type = "load", key = one.Key, name = LiveName, url = Address(one.Scene.Path), list = Address(I2rScene.ListOf(one.Scene.Path)), group = "live", stay = true, bytes = Bytes(one.Scene.Path),
                     skins = File.Exists(I2rScene.MaterialsOf(one.Scene.Path)) ? Address(I2rScene.FilesOf(one.Scene.Path)) + "/materials.txt" : "",
                     lights = File.Exists(I2rScene.LightsOf(one.Scene.Path)) ? Address(I2rScene.FilesOf(one.Scene.Path)) + "/lights.txt" : "",
                     about = "Live from Revit " + current.Revit + " by CoordScape: the 3D view " + current.View + " of " + current.Model + "\nUpdate " + current.Update + " at " + current.Time.ToString("HH:mm:ss") + ": " + current.Said,
@@ -241,7 +240,7 @@ namespace RevoBIM.RevitViewer
             }
             Send(new
             {
-                type = "load", key = one.Key, name, url = Address(one.Scene.Path), list = Address(I2rScene.ListOf(one.Scene.Path)), drawings = Drawings(one),
+                type = "load", key = one.Key, name, url = Address(one.Scene.Path), list = Address(I2rScene.ListOf(one.Scene.Path)), drawings = Drawings(one), bytes = Bytes(one.Scene.Path),
                 skins = File.Exists(I2rScene.MaterialsOf(one.Scene.Path)) ? Address(I2rScene.FilesOf(one.Scene.Path)) + "/materials.txt" : "",
                     lights = File.Exists(I2rScene.LightsOf(one.Scene.Path)) ? Address(I2rScene.FilesOf(one.Scene.Path)) + "/lights.txt" : "",
                 about = one.File + "\nRead by " + (one.Scene.Revit.StartsWith("Navisworks") ? "" : "Revit ") + one.Scene.Revit + (one.Scene.Shapeless > 0 ? ". " + one.Scene.Shapeless.ToString("N0") + " elements have nothing to draw" : "") +
@@ -613,6 +612,9 @@ namespace RevoBIM.RevitViewer
         private FileSystemWatcher answers;
 
         [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int process);
+
+        /// <summary>How big a scene file is, for the page to know which it may read ahead whole.</summary>
+        private static double Bytes(string path) { try { return new FileInfo(path).Length; } catch (Exception) { return 0; } }
 
         /// <summary>
         /// The page asks Revit to change the model: verb, Revit element ids, numbers in the page's terms (metres along Revit's axes, radians,

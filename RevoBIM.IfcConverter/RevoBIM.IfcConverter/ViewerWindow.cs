@@ -64,8 +64,35 @@ namespace RevoBIM.IfcConverter
         protected virtual string Models { get { return Source.Length > 0 ? Path.GetDirectoryName(Source) : ""; } }
         /// <summary>What is safe when the page runs out of memory.</summary>
         protected virtual string Unharmed { get { return "Your matches are not affected."; } }
-        /// <summary>For the browser the page runs in.</summary>
+        /// <summary>For the browser the page runs in, beside the graphics card switches every viewer has (Gpu).</summary>
         protected virtual string Switches { get { return ""; } }
+
+        /// <summary>
+        /// The page draws on the graphics card, on every machine: the high-performance one where a laptop has two (as Windows' "High performance"
+        /// graphics setting does), rasterising and uploading on the card, and drivers Chromium would otherwise refuse are tried too. Where the
+        /// graphics process failed twice, the next start keeps to Chromium's own list of safe drivers (and its own drawing with the processor,
+        /// SwiftShader or WARP, where none is), so a bad driver never leaves the viewer black. Chromium's processes (page, graphics, workers)
+        /// already spread over the processor's cores.
+        /// </summary>
+        private static string Gpu
+        {
+            get
+            {
+                string safe = "--force_high_performance_gpu --enable-gpu-rasterization --enable-zero-copy";
+                return File.Exists(SafeMark) ? safe : safe + " --ignore-gpu-blocklist";
+            }
+        }
+
+        /// <summary>There: the graphics process failed with all drivers allowed, so only Chromium's safe ones are used. Taken away after 14 days.</summary>
+        private static string SafeMark { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevoBIM", Settings.App + "_gpu_safe.txt"); } }
+
+        private static void CheckSafeMark()
+        {
+            try { if (File.Exists(SafeMark) && (DateTime.Now - File.GetLastWriteTime(SafeMark)).TotalDays > 14) File.Delete(SafeMark); }
+            catch (Exception) { }
+        }
+
+        private int gpuFailures;
         /// <summary>Before the page is opened.</summary>
         protected virtual void Attach(CoreWebView2 core) { }
         /// <summary>The page is up and has been told what to draw.</summary>
@@ -79,7 +106,8 @@ namespace RevoBIM.IfcConverter
                 if (!File.Exists(Path.Combine(Folder, "index.html"))) return "Its files are missing. Install the RevoBIM " + Settings.Title + " again.";
                 string data = Settings.Keep ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevoBIM", Settings.App == "ifc_converter" ? "IfcViewer" : "RevitViewer")
                     : Path.Combine(Path.GetTempPath(), "revobim_" + Settings.App + "_page");
-                CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, data, new CoreWebView2EnvironmentOptions(Switches));
+                CheckSafeMark();
+                CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, data, new CoreWebView2EnvironmentOptions((Gpu + " " + Switches).Trim()));
                 await view.EnsureCoreWebView2Async(environment);
                 CoreWebView2 core = view.CoreWebView2;
                 core.Settings.AreDevToolsEnabled = core.Settings.AreDefaultContextMenusEnabled = core.Settings.IsStatusBarEnabled = core.Settings.IsZoomControlEnabled = false;
@@ -103,6 +131,14 @@ namespace RevoBIM.IfcConverter
                 };
                 core.ProcessFailed += (s, e) =>
                 {
+                    if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.GpuProcessExited)
+                    {
+                        // Chromium starts the graphics process again by itself. Twice failed: next time, only the drivers it knows to be safe.
+                        Trace.WriteLine("RevoBIM viewer: the graphics process stopped (" + e.Reason + ", exit " + e.ExitCode + ")");
+                        if (++gpuFailures >= 2 && !File.Exists(SafeMark))
+                            try { Directory.CreateDirectory(Path.GetDirectoryName(SafeMark)); File.WriteAllText(SafeMark, DateTime.Now.ToString("s") + " the graphics process stopped twice: " + e.Reason); } catch (Exception) { }
+                        return;
+                    }
                     if (e.ProcessFailedKind != CoreWebView2ProcessFailedKind.RenderProcessExited) return;
                     Dispatcher.BeginInvoke(new Action(() =>
                     {

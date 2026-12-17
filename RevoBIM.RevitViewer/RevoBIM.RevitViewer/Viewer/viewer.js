@@ -176,7 +176,10 @@ function next() {
   document.body.dataset.ready = '';
   Object.assign(m, { first: total, count: 0, lumps: [], columns: null, hidden: false, share: 0 });
   wait();
-  const worker = m.worker = new Worker(m.kinds ? 'ifc.js' : 'loader.js', { type: 'module' });
+  // Read ahead already (on another core, while the model before was drawn): it only needs its numbering now.
+  const worker = m.worker = m.ahead || new Worker(m.kinds ? 'ifc.js' : 'loader.js', { type: 'module' });
+  const wasAhead = !!m.ahead;
+  m.ahead = null;
   const end = () => { worker.terminate(); m.worker = null; loading = null; };
   const fail = text => { end(); drop(m); m.trouble = text; tell({ type: 'failed', key: m.key, text }); next(); };
   worker.onerror = e => fail(e.message || 'The viewer could not start');
@@ -193,7 +196,8 @@ function next() {
       tell({ type: 'measured', key: m.key, origin: got.origin, shared: got.shared });
     }
   };
-  worker.postMessage({ url: m.url, list: m.list, first: m.first, kinds: m.kinds });
+  worker.postMessage(wasAhead ? { type: 'go', first: m.first } : { url: m.url, list: m.list, first: m.first, kinds: m.kinds });
+  readAhead();
   if (m.skins) light.skinsOf(m.skins, gl.capabilities.getMaxAnisotropy(), redraw).then(own => {
     if (!own) return;
     if (m.dropped) { own.dispose(); return; }
@@ -204,6 +208,23 @@ function next() {
   }).catch(() => { /* its plain colours, then */ });
   // Its light fittings (CoordScape): lit in Realistic with Lights on.
   if (m.lights) light.lampsOf(m.lights).then(list => { if (m.dropped) return; m.lamps = list; lampsChanged(); }).catch(() => { /* no lights, then */ });
+}
+/**
+ * The processor's other cores read the models waiting next (their lists and files), each in a worker of its own, while this one is drawn:
+ * a live model's many parts, or several models opened at once, come up in about the time the biggest takes. As many at once as there are
+ * cores to spare (at most 6), and not those of IFC files, which web-ifc reads with all it has. A read-ahead file is held whole, so only those
+ * under 400 MB are.
+ */
+const SPARE = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 2) - 2));
+function readAhead() {
+  let running = queue.filter(m => m.ahead).length;
+  for (const m of queue) {
+    if (running >= SPARE) break;
+    if (m.ahead || m.kinds || !(m.bytes > 0 && m.bytes < 400e6)) continue;
+    m.ahead = new Worker('loader.js', { type: 'module' });
+    m.ahead.postMessage({ type: 'ahead', url: m.url, list: m.list });
+    running++;
+  }
 }
 /** The model that was waiting to be told where it goes. */
 function putUp(m, at, how) {
@@ -308,7 +329,7 @@ function drop(m) {
   if (picked >= 0 && !home[picked]) picked = -1;
 }
 function remove(key) {
-  for (let n = queue.length - 1; n >= 0; n--) if (queue[n].key === key) queue.splice(n, 1);
+  for (let n = queue.length - 1; n >= 0; n--) if (queue[n].key === key) { if (queue[n].ahead) queue[n].ahead.terminate(); queue.splice(n, 1); }
   if (loading && loading.key === key) { const m = loading; loading = null; drop(m); }
   const m = models.get(key);
   if (m) drop(m);
@@ -2135,7 +2156,7 @@ function debugReport() {
     mode: mode + (tool ? ', tool ' + tool : '') + ', speed ' + set.speed + ', live ' + liveOn + ', can [' + can + '], waiting ' + waiting + ', revit camera ' + JSON.stringify(camera_),
     lights: say(lampList.length) + ' light sources, ' + lampWebs + ' webs, lights ' + (set.lamps ? 'on' : 'off') + ', in use ' + light.uniforms.lampCount.value + ', night ' + light.uniforms.night.value.toFixed(2),
     materials: [...models.values()].map(m => m.name + ': ' + (m.finish ? m.finish.pictures + ' pictures, ' + m.finish.bumps + ' bump maps, ' + m.finish.glows + ' glowing, ' + m.finish.mirrors + ' with reflectivity' : 'plain colours')).join('; '),
-    card: card.name + (card.soft ? ' (software)' : ''), size: width + ' x ' + height + ' at ' + devicePixelRatio, log: pageLog.slice(-120),
+    card: card.name + (card.soft ? ' (software)' : ''), cores: (navigator.hardwareConcurrency || '?') + ' (' + SPARE + ' reading models ahead)', memory: (navigator.deviceMemory || '?') + ' GB or more', size: width + ' x ' + height + ' at ' + devicePixelRatio, log: pageLog.slice(-120),
   });
 }
 

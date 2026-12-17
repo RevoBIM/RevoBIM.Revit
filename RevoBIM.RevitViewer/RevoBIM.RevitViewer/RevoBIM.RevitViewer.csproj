@@ -20,7 +20,7 @@
     <ApplicationIcon>viewer.ico</ApplicationIcon>
     <PlatformTarget>x64</PlatformTarget>
     <DebugType>embedded</DebugType>
-    <Version>0.8.0</Version>
+    <Version>0.8.1</Version>
     <Product>RevoBIM Revit Viewer</Product>
     <Company>RevoBIM LTD</Company>
   </PropertyGroup>
