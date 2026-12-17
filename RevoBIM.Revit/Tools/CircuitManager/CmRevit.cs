@@ -808,7 +808,7 @@ namespace RevoBIM.Tools.CircuitManager
                 {
                     var rk = Tuple.Create(eid, kv.Key);
                     if (results[rk] != null) continue;
-                    CircuitRow now = ReadRow(es, kv.Key.StartsWith(ParamPrefix, StringComparison.Ordinal) ? new[] { kv.Key } : new string[0], reader);
+                    CircuitRow now = ReadRow(es, kv.Key.StartsWith(ParamPrefix, StringComparison.Ordinal) ? new[] { kv.Key } : Array.Empty<string>(), reader);
                     string kind = now.Kind(kv.Key);
                     if (kind == "double") continue;   // Revit formats it its own way; SetValueString said yes
                     string want = kv.Value;

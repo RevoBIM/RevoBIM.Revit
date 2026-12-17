@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Autodesk.Revit.DB;
-using RevoBIM.Helpers;
 
 namespace RevoBIM.Tools.AutoRevCloud
 {

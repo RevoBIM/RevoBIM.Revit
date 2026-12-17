@@ -49,7 +49,7 @@ namespace RevoBIM.UI.ProSheets
         public static string Here(params string[] parts)
         {
             var all = new List<string> { HereFolder };
-            all.AddRange(parts ?? new string[0]);
+            all.AddRange(parts ?? Array.Empty<string>());
             return Path.Combine(all.ToArray());
         }
 

@@ -7,7 +7,6 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Threading;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
@@ -15,7 +14,6 @@ using RevoBIM.Helpers;
 using RevoBIM.Tools.MepSystemManager;
 
 using Border = System.Windows.Controls.Border;
-using Grid = System.Windows.Controls.Grid;
 using Point = System.Windows.Point;
 using TextBox = System.Windows.Controls.TextBox;
 using Visibility = System.Windows.Visibility;

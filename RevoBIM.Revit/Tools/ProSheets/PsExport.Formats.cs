@@ -120,12 +120,18 @@ namespace RevoBIM.Tools.ProSheets
                 if (Flag(profile, "out.overwrite", true))
                 {
                     RemoveIfPresent(target);
+                    if (File.Exists(target))
+                    {
+                        report.Add(new Outcome(job.Key, job.Label, "DWG", target, false, HeldOpen));
+                        continue;
+                    }
                 }
                 else
                 {
                     target = PsPaths.UniqueOnDisk(folder, baseName, ".dwg");
                     baseName = SplitextStem(Basename(target));
                 }
+                Dictionary<string, DateTime> before = FilesNow(folder);
 
                 try
                 {
@@ -144,7 +150,7 @@ namespace RevoBIM.Tools.ProSheets
                     // exporting a view rather than a sheet. Take whichever file it actually
                     // made and rename it, rather than reporting a failure for a file that is
                     // sitting right there under another name.
-                    landed = ClaimStrayDwg(folder, baseName, target);
+                    landed = ClaimStrayDwg(folder, baseName, target, before);
                 }
                 report.Add(new Outcome(job.Key, job.Label, "DWG", target, landed,
                                        landed ? "" : "Revit reported no error but no file appeared"));
@@ -155,13 +161,39 @@ namespace RevoBIM.Tools.ProSheets
             return report;
         }
 
-        internal static bool ClaimStrayDwg(string folder, string baseName, string target)
+        /// <summary>What is in the folder before an export, with when each file was written.</summary>
+        private static Dictionary<string, DateTime> FilesNow(string folder)
+        {
+            var files = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (string entry in ListDir(folder))
+                    files[entry] = File.GetLastWriteTimeUtc(PathJoin(folder, entry));
+            }
+            catch (Exception)
+            {
+            }
+            return files;
+        }
+
+        /// <summary>
+        /// A file this export did not write: "Level 10" is never taken for "Level 1" because it begins the same.
+        /// </summary>
+        private static bool WasThere(string folder, string entry, Dictionary<string, DateTime> before)
+        {
+            DateTime written;
+            return before.TryGetValue(entry, out written) && written == File.GetLastWriteTimeUtc(PathJoin(folder, entry));
+        }
+
+        internal static bool ClaimStrayDwg(string folder, string baseName, string target, Dictionary<string, DateTime> before)
         {
             try
             {
                 string targetName = Basename(target);
                 foreach (string entry in ListDir(folder))
                 {
+                    if (WasThere(folder, entry, before))
+                        continue;
                     if (!entry.ToLowerInvariant().EndsWith(".dwg", StringComparison.Ordinal))
                         continue;
                     if (entry.ToLowerInvariant().StartsWith(baseName.ToLowerInvariant(), StringComparison.Ordinal) &&
@@ -316,6 +348,11 @@ namespace RevoBIM.Tools.ProSheets
                 if (Flag(profile, "out.overwrite", true))
                 {
                     RemoveIfPresent(target);
+                    if (File.Exists(target))
+                    {
+                        report.Add(new Outcome(job.Key, job.Label, "NWC", target, false, HeldOpen));
+                        continue;
+                    }
                 }
                 else
                 {
@@ -693,12 +730,18 @@ namespace RevoBIM.Tools.ProSheets
                 if (Flag(profile, "out.overwrite", true))
                 {
                     RemoveIfPresent(target);
+                    if (File.Exists(target))
+                    {
+                        report.Add(new Outcome(job.Key, job.Label, "IFC", target, false, HeldOpen));
+                        continue;
+                    }
                 }
                 else
                 {
                     target = PsPaths.UniqueOnDisk(folder, baseName, suffix);
                     baseName = SplitextStem(Basename(target));
                 }
+                Dictionary<string, DateTime> before = FilesNow(folder);
 
                 Debug(string.Format(Inv, "IFC: exporting \"{0}\" to {1}", job.Label, target));
                 // Revit's exporter throws the whole file away over one error in its last stage. Rather than leave nothing, it is run again
@@ -721,7 +764,7 @@ namespace RevoBIM.Tools.ProSheets
                     }
                     tries++;
                     string why = RunIfc(doc, job, tryProfile, folder, baseName, options, log);
-                    landed = WaitFor(target) || ClaimStray(folder, baseName, target, suffix);
+                    landed = WaitFor(target) || ClaimStray(folder, baseName, target, suffix, before);
                     if (landed)
                     {
                         if (tries > 1)
@@ -763,7 +806,7 @@ namespace RevoBIM.Tools.ProSheets
         /// file type's own casing in places, so a request for .ifc can land as .IFC. That is
         /// the same file under another name, not a failure.
         /// </summary>
-        internal static bool ClaimStray(string folder, string baseName, string target, string suffix)
+        internal static bool ClaimStray(string folder, string baseName, string target, string suffix, Dictionary<string, DateTime> before)
         {
             try
             {
@@ -771,6 +814,8 @@ namespace RevoBIM.Tools.ProSheets
                 string wanted = targetName.ToLowerInvariant();
                 foreach (string entry in ListDir(folder))
                 {
+                    if (WasThere(folder, entry, before))
+                        continue;
                     string lowered = entry.ToLowerInvariant();
                     if (lowered == wanted && entry != targetName)
                     {

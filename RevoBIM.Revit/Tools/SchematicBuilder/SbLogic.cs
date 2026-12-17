@@ -188,7 +188,7 @@ namespace RevoBIM.Tools.SchematicBuilder
         // settings version -> keys reset to default when a file older than it is read
         private static readonly Dictionary<int, string[]> Migrations = new Dictionary<int, string[]>
         {
-            { 2, new string[0] },
+            { 2, Array.Empty<string>() },
             { 3, new[] { "theme" } },
         };
 

@@ -49,15 +49,11 @@ using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using RevoBIM.Tools.ProSheets;
-using RvtDocument = Autodesk.Revit.DB.Document;
 using RvtElement = Autodesk.Revit.DB.Element;
 using RvtView = Autodesk.Revit.DB.View;
-using RvtViewSheet = Autodesk.Revit.DB.ViewSheet;
 using UIApplication = Autodesk.Revit.UI.UIApplication;
 using UIDocument = Autodesk.Revit.UI.UIDocument;
 

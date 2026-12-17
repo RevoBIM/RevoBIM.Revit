@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -15,7 +14,6 @@ using Border = System.Windows.Controls.Border;
 using Button = System.Windows.Controls.Button;
 using Color = System.Windows.Media.Color;
 using Grid = System.Windows.Controls.Grid;
-using Orientation = System.Windows.Controls.Orientation;
 
 namespace RevoBIM.UI.Wires
 {

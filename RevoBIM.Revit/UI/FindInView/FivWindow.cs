@@ -106,7 +106,7 @@ namespace RevoBIM.UI.FindInView
             CategoryIds = categoryIds;
             CategoryNames = categoryNames;
             this.alreadyTiled = alreadyTiled;
-            this.openViewIds = new HashSet<long>(openViewIds ?? new long[0]);
+            this.openViewIds = new HashSet<long>(openViewIds ?? Array.Empty<long>());
             reuseTile = FivCore.AsBool(FivCore.Get(settings, "reuse_tile"), true);
             themeMode = FivCore.CleanThemeMode(FivCore.Get(settings, "theme_mode"));
             palette = FivUi.PaletteFor(settings);

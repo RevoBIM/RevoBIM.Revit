@@ -4,7 +4,6 @@ using System.Data;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
@@ -110,6 +109,7 @@ namespace RevoBIM.UI.DuctAccessoryResize
         private readonly Dictionary<string, DarSection> sections = new Dictionary<string, DarSection>();
         private readonly Dictionary<long, Dictionary<string, double>> overrides = new Dictionary<long, Dictionary<string, double>>();
         private List<DarRow> rows = new List<DarRow>();
+        private Document rowsDoc;   // the model they were read from
         private DataTable table;
         private List<DataRow> tableRows = new List<DataRow>();
         private DataGrid grid;
@@ -169,6 +169,7 @@ namespace RevoBIM.UI.DuctAccessoryResize
                 log.Section("selection on open");
                 int skipped;
                 rows = DarRevit.ReadRows(doc, ids, DarSettings.Snapshot(), log, out skipped);
+                rowsDoc = doc;
                 SetStatus("Picked up " + rows.Count + " elements already selected in Revit");
             }
             Recompute();
@@ -698,6 +699,7 @@ namespace RevoBIM.UI.DuctAccessoryResize
             Submit("reread", app =>
             {
                 int skipped;
+                ModelGuard.RequireSame(rowsDoc, app.ActiveUIDocument.Document);
                 return DarRevit.ReadRows(app.ActiveUIDocument.Document, ids.Select(id => RevitCompat.Id(id)), settings, log, out skipped);
             }, (value, error) =>
             {
@@ -724,6 +726,7 @@ namespace RevoBIM.UI.DuctAccessoryResize
                 if (ids == null) return null;
                 int skipped;
                 List<DarRow> read = DarRevit.ReadRows(app.ActiveUIDocument.Document, ids, settings, log, out skipped);
+                rowsDoc = app.ActiveUIDocument.Document;
                 return Tuple.Create(read, skipped);
             }, (value, error) =>
             {
@@ -756,6 +759,7 @@ namespace RevoBIM.UI.DuctAccessoryResize
                 int dropped, skipped;
                 List<ElementId> ids = DarRevit.SelectedIds(app, out dropped);
                 List<DarRow> read = DarRevit.ReadRows(app.ActiveUIDocument.Document, ids, settings, log, out skipped);
+                rowsDoc = app.ActiveUIDocument.Document;
                 return Tuple.Create(read, dropped + skipped);
             }, (value, error) =>
             {
@@ -1078,6 +1082,7 @@ namespace RevoBIM.UI.DuctAccessoryResize
             Submit("resize", app =>
             {
                 DarResizeResult result;
+                ModelGuard.RequireSame(rowsDoc, app.ActiveUIDocument.Document);
                 using (new DialogGuard(app, log.Add))
                 {
                     result = DarRevit.ApplyResize(app, snapshot, shape, sizes, settings, log);

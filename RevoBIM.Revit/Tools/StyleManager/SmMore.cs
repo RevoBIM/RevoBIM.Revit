@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Visual;
+using RevoBIM.Helpers;
 
 using static RevoBIM.Tools.StyleManager.SmCore;
 
@@ -165,7 +166,7 @@ namespace RevoBIM.Tools.StyleManager
                         lines.AddRange(del.Lines);
                         deleted = del.Ids;
                     }
-                    trans.Commit();
+                    trans.CommitOrThrow();
                 }
                 catch (Exception ex)
                 {
@@ -888,7 +889,7 @@ namespace RevoBIM.Tools.StyleManager
                             }
                         }
                     }
-                    trans.Commit();
+                    trans.CommitOrThrow();
                 }
                 catch (Exception ex)
                 {

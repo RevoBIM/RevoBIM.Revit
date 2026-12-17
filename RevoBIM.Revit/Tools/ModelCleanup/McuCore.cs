@@ -520,7 +520,7 @@ namespace RevoBIM.Tools.ModelCleanup
         {
             name = SanitizeName(name);
             if (name.Length == 0) name = ExportPrefix;
-            var taken = new HashSet<string>((existing ?? new string[0]).Select(n => (n ?? "").ToLowerInvariant()));
+            var taken = new HashSet<string>((existing ?? Array.Empty<string>()).Select(n => (n ?? "").ToLowerInvariant()));
             if (!taken.Contains(name.ToLowerInvariant())) return name;
             int number = 2;
             while (taken.Contains((name + " (" + number + ")").ToLowerInvariant())) number++;
@@ -777,7 +777,7 @@ namespace RevoBIM.Tools.ModelCleanup
             ICollection<long> protectedIds, HashSet<string> kinds = null, HashSet<string> excludeKinds = null,
             ICollection<string> retained = null, Dictionary<long, string> decisions = null)
         {
-            var keep = (keepWords ?? new string[0]).ToList();
+            var keep = (keepWords ?? Array.Empty<string>()).ToList();
             var skipped = new Dictionary<long, string>();
             var chosen = new List<long>();
             var kept = new HashSet<long>();
@@ -926,7 +926,7 @@ namespace RevoBIM.Tools.ModelCleanup
         public static List<long> CascadeHits(IEnumerable<long> deletedIds, ICollection<long> guard)
         {
             if (guard == null || guard.Count == 0) return new List<long>();
-            return (deletedIds ?? new long[0]).Where(guard.Contains).Distinct().OrderBy(v => v).ToList();
+            return (deletedIds ?? Array.Empty<long>()).Where(guard.Contains).Distinct().OrderBy(v => v).ToList();
         }
 
         public static (Dictionary<long, string> Refused, Dictionary<long, string> Kept) SplitRefusals(Dictionary<long, string> failures)
@@ -947,7 +947,7 @@ namespace RevoBIM.Tools.ModelCleanup
         public static HashSet<long> ViewGuard(IEnumerable<long> allViewIds, ICollection<long> doomedIds, IEnumerable<long> placedIds)
         {
             var kept = new HashSet<long>(allViewIds.Where(v => !doomedIds.Contains(v)));
-            foreach (long id in placedIds ?? new long[0]) kept.Add(id);
+            foreach (long id in placedIds ?? Array.Empty<long>()) kept.Add(id);
             return kept;
         }
 
@@ -1047,14 +1047,14 @@ namespace RevoBIM.Tools.ModelCleanup
             string label;
             if (!ViewTypeLabels.TryGetValue(kind, out label)) label = SplitCamel(kind);
             if (TopLevelKinds.Contains(kind)) return new List<string> { label };
-            var folders = (orgFolders ?? new string[0]).Select(f => string.IsNullOrEmpty(f) ? "???" : f).ToList();
+            var folders = (orgFolders ?? Array.Empty<string>()).Select(f => string.IsNullOrEmpty(f) ? "???" : f).ToList();
             folders.Add(label);
             return folders;
         }
 
         public static List<string> SheetFolders(IEnumerable<string> orgFolders)
         {
-            var folders = (orgFolders ?? new string[0]).Select(f => string.IsNullOrEmpty(f) ? "???" : f).ToList();
+            var folders = (orgFolders ?? Array.Empty<string>()).Select(f => string.IsNullOrEmpty(f) ? "???" : f).ToList();
             if (folders.Count == 0) folders.Add("Sheets");
             return folders;
         }

@@ -8,6 +8,7 @@ using Autodesk.Revit.DB.Mechanical;
 using Autodesk.Revit.DB.Plumbing;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
+using RevoBIM.Helpers;
 
 namespace RevoBIM.Tools.ServiceSpacing
 {
@@ -926,7 +927,7 @@ namespace RevoBIM.Tools.ServiceSpacing
                     {
                         try { member.Pinned = true; } catch (Exception) { }
                     }
-                    transaction.Commit();
+                    transaction.CommitOrThrow();
                     result.Moved = moved;
                     result.Ok = true;
                 }

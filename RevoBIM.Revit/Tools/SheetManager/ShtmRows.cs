@@ -295,7 +295,7 @@ namespace RevoBIM.Tools.SheetManager
             }
 
             var rows = new List<ShtmRow>();
-            string[] previous = new string[0];
+            string[] previous = Array.Empty<string>();
             foreach (var bucket in buckets)
             {
                 string[] path = bucket.Key;

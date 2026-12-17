@@ -22,7 +22,7 @@ namespace RevoBIM.Tools.FamilyViewer
         public const string CategoryHead = "Category";
         public const string CountHead = "Count";
         public static readonly string[] ReadOnly = { IdHead, KindHead, CategoryHead, CountHead };
-        private const int SPlain = 0, SHead = 1, SLocked = 2, SEdit = 3, STitle = 4, SNote = 5;
+        private const int SHead = 1, SLocked = 2, SEdit = 3, STitle = 4, SNote = 5;
 
         private static string Esc(string text)
         {

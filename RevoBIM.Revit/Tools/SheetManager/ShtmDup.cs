@@ -222,6 +222,18 @@ namespace RevoBIM.Tools.SheetManager
             {
                 try
                 {
+                    // A number another edited sheet still holds is refused, so those sheets step aside first (101 -> 102 -> 103, or a swap).
+                    var parked = new Dictionary<long, string>();
+                    var numbered = edits.Where(e => e.Column == ShtmEdits.Number).ToList();
+                    var targets = new HashSet<string>(numbered.Select(e => (e.Value ?? "").Trim()), StringComparer.OrdinalIgnoreCase);
+                    foreach (ShtmEditStore.Job edit in numbered)
+                    {
+                        var held = doc.GetElement(ShtmModel.NewId(edit.Id)) as ViewSheet;
+                        if (held == null || !targets.Contains((held.SheetNumber ?? "").Trim())) continue;
+                        string was = held.SheetNumber;
+                        held.SheetNumber = "RevoBIM-tmp-" + edit.Id;
+                        parked[edit.Id] = was;
+                    }
                     foreach (ShtmEditStore.Job edit in edits)
                     {
                         var sheet = doc.GetElement(ShtmModel.NewId(edit.Id)) as ViewSheet;
@@ -230,7 +242,8 @@ namespace RevoBIM.Tools.SheetManager
                             report.Problems.Add("sheet " + edit.Id + " could not be read");
                             continue;
                         }
-                        string label = ShtmModel.SheetNumber(sheet);
+                        string label;
+                        if (!parked.TryGetValue(edit.Id, out label)) label = ShtmModel.SheetNumber(sheet);
                         trace("  " + label + " / " + edit.Column + ": '" + edit.Was + "' -> '" + edit.Value + "'");
                         try
                         {
@@ -251,6 +264,7 @@ namespace RevoBIM.Tools.SheetManager
                         catch (Exception error)
                         {
                             report.Problems.Add(label + " / " + edit.Column + ": " + Plainly(error));
+                            if (edit.Column == ShtmEdits.Number && parked.ContainsKey(edit.Id)) throw;   // never leave the stand-in number behind
                         }
                     }
                     status = transaction.Commit();

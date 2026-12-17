@@ -9,13 +9,12 @@ using System.Windows.Controls.Primitives;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Microsoft.Win32;
+using RevoBIM.Helpers;
 using RevoBIM.Tools.StyleManager;
 
 using static RevoBIM.Tools.StyleManager.SmCore;
 using ContextMenu = System.Windows.Controls.ContextMenu;
 using MenuItem = System.Windows.Controls.MenuItem;
-using Visibility = System.Windows.Visibility;
-using Button = System.Windows.Controls.Button;
 using Grid = System.Windows.Controls.Grid;
 
 namespace RevoBIM.UI.StyleManager
@@ -67,6 +66,7 @@ namespace RevoBIM.UI.StyleManager
         void RunMerge(UIApplication uiapp, List<SmRow> rows, SmMergeChoice result)
         {
             Document doc = uiapp.ActiveUIDocument.Document;
+            ModelGuard.RequireSame(ReadDoc, doc);
             var lines = MergeImpl(doc, rows, result);
             WriteRunLog(lines, "merge_" + Key);
             PostMany(lines);
@@ -146,6 +146,7 @@ namespace RevoBIM.UI.StyleManager
             var nameMap = new Dictionary<long, string>();
             for (int i = 0; i < ids.Count; i++) nameMap[ids[i]] = names[i];
             Document doc = uiapp.ActiveUIDocument.Document;
+            ModelGuard.RequireSame(ReadDoc, doc);
             List<string> lines;
             using (var trans = new Transaction(doc, "RevoBIM - Delete " + TabTitle))
             {
@@ -154,7 +155,7 @@ namespace RevoBIM.UI.StyleManager
                 try
                 {
                     lines = DeleteElements(doc, ids, TabTitle, nameMap).Lines;
-                    trans.Commit();
+                    trans.CommitOrThrow();
                 }
                 catch (Exception ex)
                 {

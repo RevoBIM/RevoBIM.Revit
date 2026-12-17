@@ -5,6 +5,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
+using RevoBIM.Helpers;
 
 namespace RevoBIM.Tools.CalloutTo3D
 {
@@ -551,11 +552,13 @@ namespace RevoBIM.Tools.CalloutTo3D
             {
                 results.Fail(name + ": the band is " + C3dCore.F0(baseMm) + "mm to " + C3dCore.F0(top) + "mm but the callout's own crop plane is at " +
                              C3dCore.F0(cropZ) + "mm, so they are not measured from the same datum. Nothing was built for it - see the debug panel");
+                try { doc.Delete(view.Id); } catch (Exception) { }
                 return null;
             }
             if (top <= baseMm + 1.0)
             {
                 results.Fail(name + ": the box would be " + C3dCore.F0(baseMm) + "mm to " + C3dCore.F0(top) + "mm, which is inside out - check the callout's view range");
+                try { doc.Delete(view.Id); } catch (Exception) { }
                 return null;
             }
             if (string.IsNullOrEmpty(row.LevelName))
@@ -1665,6 +1668,7 @@ namespace RevoBIM.Tools.CalloutTo3D
     public sealed class C3dRunHandler : IExternalEventHandler
     {
         public List<PlanGroup> Groups = new List<PlanGroup>();
+        public Document Doc;   // the model the plan was made for
         public Dictionary<string, string> Settings = new Dictionary<string, string>();
         public Action<C3dResults> OnDone;
         public Action<int, int, string> OnProgress;
@@ -1675,6 +1679,7 @@ namespace RevoBIM.Tools.CalloutTo3D
             try
             {
                 Document doc = uiapp.ActiveUIDocument.Document;
+                ModelGuard.RequireSame(Doc, doc);
                 C3dOps.HookDialogs(uiapp);
                 results = C3dOps.Run(doc, Groups, Settings, OnProgress);
             }

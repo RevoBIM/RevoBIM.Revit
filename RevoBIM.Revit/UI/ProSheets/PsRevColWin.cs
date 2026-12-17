@@ -349,7 +349,7 @@ namespace RevoBIM.UI.ProSheets
                         : "";
                 }
                 string kind = Kind();
-                string[] accepted = PsRevData.Accepts.TryGetValue(kind, out var a) ? a : new string[0];
+                string[] accepted = PsRevData.Accepts.TryGetValue(kind, out var a) ? a : Array.Empty<string>();
                 if (!accepted.Contains(storage))
                 {
                     return string.Format("\"{0}\" holds {1}; a {2} column needs {3}.",

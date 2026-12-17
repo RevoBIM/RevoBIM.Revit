@@ -15,7 +15,6 @@ namespace RevoBIM.Tools.FamilyCatalogue
     /// </summary>
     public static class RfaFile
     {
-        private const uint EndOfChain = 0xFFFFFFFE;
         private const uint MaxRegular = 0xFFFFFFFA;
         private static readonly byte[] Magic = { 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1 };
         private static readonly byte[] PngStart = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
@@ -100,7 +99,7 @@ namespace RevoBIM.Tools.FamilyCatalogue
             {
                 Directory.CreateDirectory(FcCore.ThumbDir());
                 if (png != null) File.WriteAllBytes(cached, png);
-                else File.WriteAllBytes(none, new byte[0]);
+                else File.WriteAllBytes(none, Array.Empty<byte>());
             }
             catch (Exception)
             {

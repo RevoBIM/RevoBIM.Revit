@@ -234,7 +234,7 @@ namespace RevoBIM.UI.ExcelForRevit
                 new[] { "both", "Fill and text" },
             }, "mode")));
 
-            int cellCount = cells.Count();
+            int cellCount = cells.Count;
             TextBlock count = Tb(string.Format(CultureInfo.InvariantCulture, "{0} cell{1} selected.",
                                                cellCount, cellCount == 1 ? "" : "s"),
                                  C_MUTED, 11, false, true);
@@ -535,7 +535,7 @@ namespace RevoBIM.UI.ExcelForRevit
             int hidden = host.ColumnValuesLimited(fi);
             if (hidden != 0)
             {
-                int shown = values.Count();
+                int shown = values.Count;
                 TextBlock limited = Tb(string.Format(CultureInfo.InvariantCulture,
                                                      "Showing the {0} value{1} the other columns' filters "
                                                      + "allow. {2} more {3} in this column but filtered out "
@@ -706,7 +706,7 @@ namespace RevoBIM.UI.ExcelForRevit
             }
 
             var dlg = new ThemedDialog("Set Level", 560, null, host.Window, C_ORANGE);
-            int rowCount = rows.Count();
+            int rowCount = rows.Count;
             dlg.Add(Tb(string.Format(CultureInfo.InvariantCulture,
                                      "{0} element{1} selected. Pick the level they should belong to.",
                                      rowCount, rowCount == 1 ? "" : "s"),

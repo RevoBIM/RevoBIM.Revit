@@ -4,7 +4,6 @@ using System.Data;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Markup;
@@ -17,7 +16,6 @@ using RevoBIM.Tools.ClashAnalysis;
 using Button = System.Windows.Controls.Button;
 using TextBox = System.Windows.Controls.TextBox;
 using CheckBox = System.Windows.Controls.CheckBox;
-using Grid = System.Windows.Controls.Grid;
 
 namespace RevoBIM.UI.ClashAnalysis
 {

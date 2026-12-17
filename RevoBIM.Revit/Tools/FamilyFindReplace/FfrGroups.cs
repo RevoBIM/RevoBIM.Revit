@@ -183,7 +183,15 @@ namespace RevoBIM.Tools.FamilyFindReplace
                 }
                 int before = report.NewIds.Count;
                 string message;
-                bool ok = ReplaceOne(doc, element, symbol, options, report, true, out message);
+                bool ok;
+                using (var sub = new SubTransaction(doc))
+                {
+                    // refused halfway (a circuit that will not take it) leaves nothing behind
+                    sub.Start();
+                    ok = ReplaceOne(doc, element, symbol, options, report, true, out message);
+                    if (ok) sub.Commit();
+                    else sub.RollBack();
+                }
                 if (ok && report.NewIds.Count > before)
                 {
                     final.Add(report.NewIds[report.NewIds.Count - 1]);

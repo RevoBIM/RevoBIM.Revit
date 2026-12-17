@@ -18,7 +18,6 @@ using ComboBox = System.Windows.Controls.ComboBox;
 using FcIcons = RevoBIM.UI.FamilyCatalogue.FcIcons;
 using Path = System.Windows.Shapes.Path;
 using TextBox = System.Windows.Controls.TextBox;
-using Visibility = System.Windows.Visibility;
 
 namespace RevoBIM.UI.FamilyManagementPlacer
 {

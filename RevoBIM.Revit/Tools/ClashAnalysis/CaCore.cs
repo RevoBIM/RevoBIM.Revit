@@ -87,7 +87,7 @@ namespace RevoBIM.Tools.ClashAnalysis
     /// </summary>
     public static class CaCore
     {
-        public const string Version = "1.4.2";
+        public const string Version = "1.4.3";
         public const string ToolName = "Clash Analysis";
         public const double MmPerFt = 304.8;
         public static double MmToFt(double mm) { return mm / MmPerFt; }
@@ -420,7 +420,7 @@ namespace RevoBIM.Tools.ClashAnalysis
 
             public CatalogTree(Dictionary<string, Dictionary<string, int>> catalog = null, IEnumerable<string> ticked = null)
             {
-                SetCatalog(catalog ?? new Dictionary<string, Dictionary<string, int>>(), ticked ?? new string[0]);
+                SetCatalog(catalog ?? new Dictionary<string, Dictionary<string, int>>(), ticked ?? Array.Empty<string>());
             }
 
             public void SetCatalog(Dictionary<string, Dictionary<string, int>> catalog, IEnumerable<string> ticked = null)

@@ -4,8 +4,6 @@ using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Autodesk.Revit.DB;
@@ -282,8 +280,8 @@ namespace RevoBIM.UI.StyleManager
 
         public void Log(string message) { WriteLines(new List<string> { message }); }
         public void Debug(string message) { WriteLines(new List<string> { message }, true); }
-        public void LogMany(IEnumerable<string> lines) { WriteLines((lines ?? new string[0]).ToList()); }
-        public void DebugMany(IEnumerable<string> lines) { WriteLines((lines ?? new string[0]).ToList(), true); }
+        public void LogMany(IEnumerable<string> lines) { WriteLines((lines ?? Array.Empty<string>()).ToList()); }
+        public void DebugMany(IEnumerable<string> lines) { WriteLines((lines ?? Array.Empty<string>()).ToList(), true); }
 
         public void Post(string message)
         {
@@ -298,7 +296,7 @@ namespace RevoBIM.UI.StyleManager
         /// <summary>LogMany from the Revit thread: one hop for the whole block.</summary>
         public void PostMany(IEnumerable<string> lines)
         {
-            var list = (lines ?? new string[0]).ToList();
+            var list = (lines ?? Array.Empty<string>()).ToList();
             if (list.Count == 0) return;
             try { Window.Dispatcher.Invoke(new Action(() => LogMany(list))); } catch (Exception) { }
         }
@@ -625,6 +623,7 @@ namespace RevoBIM.UI.StyleManager
                 try
                 {
                     var rows = p.Read(doc, reuseUsage);
+                    p.ReadDoc = doc;
                     results.Add(Tuple.Create(p, rows));
                     PostDebug("read " + p.TabTitle + ": " + rows.Count + " rows in " + (DateTime.Now - started).TotalSeconds.ToString("0.00", Inv) +
                               "s (reuse usage " + (reuseUsage ? "True" : "False") + ")");
@@ -749,6 +748,7 @@ namespace RevoBIM.UI.StyleManager
                 PostDebug("transaction started: " + trans.GetStatus());
                 try
                 {
+                    foreach (var s in snapshot) ModelGuard.RequireSame(s.Item1.ReadDoc, doc);
                     for (int i = 0; i < snapshot.Count; i++)
                     {
                         var s = snapshot[i];
@@ -761,7 +761,7 @@ namespace RevoBIM.UI.StyleManager
                         allLines.AddRange(r.Lines);
                         results.Add(Tuple.Create(s.Item1, new HashSet<long>(r.Ids)));
                     }
-                    trans.Commit();
+                    trans.CommitOrThrow();
                 }
                 catch (Exception ex)
                 {

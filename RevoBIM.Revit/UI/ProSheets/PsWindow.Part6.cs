@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Data;
-using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -146,7 +145,7 @@ namespace RevoBIM.UI.ProSheets
                 }
                 catch (Exception)
                 {
-                    entries = new DataRow[0];
+                    entries = Array.Empty<DataRow>();
                 }
                 foreach (DataRow entry in entries)
                 {

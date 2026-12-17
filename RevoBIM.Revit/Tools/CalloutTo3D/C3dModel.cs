@@ -717,7 +717,7 @@ namespace RevoBIM.Tools.CalloutTo3D
             string[] wanted;
             if (kind == "3d") wanted = new[] { "ThreeD", "ThreeDimensional" };
             else if (kind == "section") wanted = new[] { "Section", "Detail", "Elevation" };
-            else wanted = new string[0];
+            else wanted = Array.Empty<string>();
             string text = (viewType ?? "").ToLowerInvariant();
             return wanted.Any(w => text.Contains(w.ToLowerInvariant()));
         }

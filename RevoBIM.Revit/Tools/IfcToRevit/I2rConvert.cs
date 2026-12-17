@@ -8,7 +8,6 @@ using System.Reflection;
 using System.Text;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Events;
-using Autodesk.Revit.DB.IFC;
 using Autodesk.Revit.UI;
 using RevoBIM.Helpers;
 
@@ -50,7 +49,7 @@ namespace RevoBIM.Tools.IfcToRevit
     public sealed class I2rConvert
     {
         public const string ToolName = "IFC to Revit";
-        public const string Version = "0.9.2";
+        public const string Version = "0.9.3";
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 

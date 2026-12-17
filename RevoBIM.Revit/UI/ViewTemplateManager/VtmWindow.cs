@@ -8,7 +8,6 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Events;
 using Autodesk.Revit.UI;
 using RevoBIM.Helpers;
@@ -19,11 +18,8 @@ using Border = System.Windows.Controls.Border;
 using Grid = System.Windows.Controls.Grid;
 using TextBox = System.Windows.Controls.TextBox;
 using ComboBox = System.Windows.Controls.ComboBox;
-using CheckBox = System.Windows.Controls.CheckBox;
 using ToggleButton = System.Windows.Controls.Primitives.ToggleButton;
 using Panel = System.Windows.Controls.Panel;
-using Visibility = System.Windows.Visibility;
-using View = Autodesk.Revit.DB.View;
 using Document = Autodesk.Revit.DB.Document;
 
 namespace RevoBIM.UI.ViewTemplateManager

@@ -64,7 +64,7 @@ namespace RevoBIM.NightShift
         internal void Begin()
         {
             List<NsShift> all = NsShift.All();
-            Task.Run(() => all.Select(shift => Scheduler.Put(shift)).FirstOrDefault(problem => problem.Length > 0)).ContinueWith(task =>
+            Task.Run(() => all.Where(shift => !Scheduler.Waiting(shift)).Select(shift => Scheduler.Put(shift)).ToList().FirstOrDefault(problem => problem.Length > 0)).ContinueWith(task =>
             {
                 if (!string.IsNullOrEmpty(task.Result)) Dispatcher.BeginInvoke(new Action(() => Warn("Windows Task Scheduler did not take a shift: " + task.Result)));
             });

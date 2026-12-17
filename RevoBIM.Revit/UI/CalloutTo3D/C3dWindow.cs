@@ -5,7 +5,6 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -158,8 +157,6 @@ namespace RevoBIM.UI.CalloutTo3D
         }
 
         private T Find<T>(string name) where T : class { return Window.FindName(name) as T; }
-
-        private static string Inv(double value, string format) { return value.ToString(format, C3dCore.Inv); }
 
         // ------------------------------------------------------------------
         private void Wire()
@@ -1734,6 +1731,7 @@ namespace RevoBIM.UI.CalloutTo3D
             try
             {
                 _runHandler.Groups = _plan;
+            _runHandler.Doc = _doc;
                 _runHandler.Settings = new Dictionary<string, string>(_settings);
                 _runHandler.OnDone = OnDone;
                 _runHandler.OnProgress = OnProgress;

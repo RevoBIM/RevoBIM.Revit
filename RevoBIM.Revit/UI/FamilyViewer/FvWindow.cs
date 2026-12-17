@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -9,15 +8,12 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using Autodesk.Revit.DB.Events;
 using Autodesk.Revit.UI;
-using Autodesk.Revit.UI.Events;
 using RevoBIM.Helpers;
 using RevoBIM.Tools.FamilyViewer;
 
 using Border = System.Windows.Controls.Border;
 using CheckBox = System.Windows.Controls.CheckBox;
-using ComboBox = System.Windows.Controls.ComboBox;
 using Grid = System.Windows.Controls.Grid;
 using TextBox = System.Windows.Controls.TextBox;
 using Path = System.Windows.Shapes.Path;
@@ -651,36 +647,6 @@ namespace RevoBIM.UI.FamilyViewer
             }
             columnSignature = Signature();
             SaveColumns();
-        }
-
-        private void OnAddColumn()
-        {
-            var have = new HashSet<string>(columns.Select(c => c.Key));
-            if (!have.Contains(FvModel.KeyCategory))
-            {
-                columns.Add(new FvColumn(FvModel.KeyCategory, "Category", "fixed", 1.0, 90.0, 140.0));
-                columnSignature = null;
-                Rebuild();
-                return;
-            }
-            if (!have.Contains(FvModel.KeyCount))
-            {
-                columns.Add(new FvColumn(FvModel.KeyCount, "Count", "fixed", 0.55, 60.0, 74.0));
-                columnSignature = null;
-                Rebuild();
-                return;
-            }
-            if (result == null) return;
-            List<string> used = ParamColumnNames();
-            List<string> offer = result.ParamNames.Where(n => !used.Contains(n)).ToList();
-            if (offer.Count == 0)
-            {
-                SetStatus("Every parameter these categories carry is already a column.");
-                return;
-            }
-            columns.Add(NewParamColumn(offer[0]));
-            SaveColumns();
-            RequestRead();
         }
 
         public List<string> ParamOffer(FvColumn column)

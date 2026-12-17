@@ -61,7 +61,7 @@ namespace RevoBIM.Tools.ProSheets
                 }
                 catch (Exception)
                 {
-                    members = new MemberInfo[0];
+                    members = Array.Empty<MemberInfo>();
                 }
                 if (members.Length == 0)
                     continue;
@@ -933,6 +933,11 @@ namespace RevoBIM.Tools.ProSheets
                 if (Flag(profile, "out.overwrite", true))
                 {
                     RemoveIfPresent(target);
+                    if (File.Exists(target))
+                    {
+                        report.Add(new Outcome(job.Key, job.Label, "PDF", target, false, HeldOpen));
+                        continue;
+                    }
                 }
                 else
                 {
@@ -966,6 +971,9 @@ namespace RevoBIM.Tools.ProSheets
             return report;
         }
 
+        /// <summary>Said when the last issue's file cannot be replaced, rather than passing the old file off as the new one.</summary>
+        internal const string HeldOpen = "the existing file is open in another program or read-only, so it could not be replaced";
+
         /// <summary>Every job into one PDF, in the order given.</summary>
         public static Report ExportPdfCombined(Document doc, IList<Job> jobs, IDictionary<string, string> profile,
                                                string outName, Action<int, int, string, string> progress = null,
@@ -983,7 +991,10 @@ namespace RevoBIM.Tools.ProSheets
                 return report;
             }
 
-            PDFExportOptions options = BuildPdfOptions(profile, jobs[0].SizeInfo, log);
+            // One paper size holds for the whole file, so it is only set when every sheet has it; otherwise each page keeps its own.
+            PsModel.SheetSize first = jobs[0].SizeInfo;
+            bool same = first != null && jobs.All(job => job.SizeInfo != null && job.SizeInfo.Name == first.Name && job.SizeInfo.Landscape == first.Landscape);
+            PDFExportOptions options = BuildPdfOptions(profile, same ? first : null, log);
             if (options == null)
             {
                 report.Add(new Outcome(0, outName, "PDF", "", false, "no built-in PDF exporter on this Revit"));
@@ -995,7 +1006,20 @@ namespace RevoBIM.Tools.ProSheets
 
             string target = PathJoin(folder, outName + ".pdf");
             if (Flag(profile, "out.overwrite", true))
+            {
                 RemoveIfPresent(target);
+                if (File.Exists(target))
+                {
+                    report.Add(new Outcome(0, outName, "PDF", target, false, HeldOpen));
+                    return report;
+                }
+            }
+            else
+            {
+                target = PsPaths.UniqueOnDisk(folder, outName, ".pdf");
+                string stem = SplitextStem(Basename(target));
+                SetDirect(null, "FileName", () => options.FileName = stem);
+            }
 
             progress?.Invoke(1, 1, outName, "PDF");
 
@@ -1137,6 +1161,12 @@ namespace RevoBIM.Tools.ProSheets
                         target = PsPaths.UniqueOnDisk(folder, job.BaseName, ".pdf");
                     else
                         RemoveIfPresent(target);
+                    // a driver that prints to a staging folder says this itself when the file is moved across
+                    if (staging.Length == 0 && File.Exists(target))
+                    {
+                        report.Add(new Outcome(job.Key, job.Label, "PDF", target, false, HeldOpen));
+                        continue;
+                    }
 
                     Debug("--- " + job.Label);
                     Debug("target path: " + target);

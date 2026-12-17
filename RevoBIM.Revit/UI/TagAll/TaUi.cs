@@ -18,7 +18,6 @@ using RevoBIM.Tools.TagAll;
 
 using Button = System.Windows.Controls.Button;
 using TextBox = System.Windows.Controls.TextBox;
-using ComboBox = System.Windows.Controls.ComboBox;
 using Path = System.Windows.Shapes.Path;
 using Shape = System.Windows.Shapes.Shape;
 

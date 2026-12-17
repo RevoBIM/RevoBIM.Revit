@@ -4,8 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Reflection;
-using System.Text;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -16,7 +14,7 @@ namespace RevoBIM.Tools.ExcelForRevit
     public static partial class Efr
     {
         /// <summary>Tool version (efr_core.__version__).</summary>
-        public const string Version = "1.21.0";
+        public const string Version = "1.21.1";
 
         /// <summary>Why the Excel layer could not load (Python EXCEL_ERROR). Empty when it loaded.
         /// Nothing in the C# port can fail to load that layer, so this stays empty.</summary>

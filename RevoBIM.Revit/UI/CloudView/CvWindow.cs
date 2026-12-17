@@ -411,7 +411,7 @@ namespace RevoBIM.UI.CloudView
         }
 
         /// <summary>Keys another window or a Revit job writes straight to the file (the window's copy may be stale).</summary>
-        protected virtual string[] FileOwnedKeys => new string[0];
+        protected virtual string[] FileOwnedKeys => Array.Empty<string>();
 
         /// <summary>The window's settings with the file's current values for <see cref="FileOwnedKeys"/>.</summary>
         private Dictionary<string, string> MergeFresh(Dictionary<string, string> mine)

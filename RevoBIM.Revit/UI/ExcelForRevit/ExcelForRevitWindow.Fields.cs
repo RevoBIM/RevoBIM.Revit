@@ -1,7 +1,6 @@
 ﻿// Excel for Revit: every field of ExcelForRevitWindow (port of efr_core.py ExcelForRevitWindow.__init__, lines 4984-5100,
 // plus the attributes that other methods create first: Table, KeyIndex, FieldCols, GripHost).
 // The other window parts use these by the naming rule and do not declare them again.
-using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Windows;

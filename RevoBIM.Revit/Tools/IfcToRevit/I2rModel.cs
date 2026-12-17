@@ -69,7 +69,7 @@ namespace RevoBIM.Tools.IfcToRevit
         /// <summary>The things with a shape that a category can be given to.</summary>
         public List<I2rElement> Elements = new List<I2rElement>();
 
-        private static readonly string[] None = new string[0];
+        private static readonly string[] None = Array.Empty<string>();
         private readonly Dictionary<string, string> texts = new Dictionary<string, string>(StringComparer.Ordinal);
         private readonly Dictionary<int, I2rElement> things = new Dictionary<int, I2rElement>();
         private readonly Dictionary<int, KeyValuePair<string, string>> values = new Dictionary<int, KeyValuePair<string, string>>();
@@ -140,7 +140,7 @@ namespace RevoBIM.Tools.IfcToRevit
             if (kind.StartsWith("IFCMATERIAL", StringComparison.Ordinal))
             {
                 List<string> parts = Parts(line, open);
-                materials[id] = kind == "IFCMATERIAL" ? new KeyValuePair<string, int[]>(Shared(Text(parts[0])), new int[0])
+                materials[id] = kind == "IFCMATERIAL" ? new KeyValuePair<string, int[]>(Shared(Text(parts[0])), Array.Empty<int>())
                                                       : new KeyValuePair<string, int[]>("", parts.SelectMany(Ids).ToArray());
                 return;
             }

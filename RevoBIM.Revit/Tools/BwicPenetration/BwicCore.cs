@@ -72,14 +72,14 @@ namespace RevoBIM.Tools.BwicPenetration
 
         public static double DefaultClearanceMm = 50.0;
         public const string ElevationMode = "extents_centre";
-        public const string OriginVertical = "centre";
+        public static readonly string OriginVertical = "centre";
         public const bool DuplicateTypeIfTypeParams = true;
         public const string LevelParamName = "BHE_Level";
         public const string LevelParamKeyword = "Level";
         public static double RoundUpMm = 5.0;
         public const string WorksetKeyword = "BWIC";
         public const string QtyDelimiter = "_";
-        public const bool SuppressMessages = true;
+        public static readonly bool SuppressMessages = true;
 
         public static List<WallRule> WallRules = new List<WallRule>
         {

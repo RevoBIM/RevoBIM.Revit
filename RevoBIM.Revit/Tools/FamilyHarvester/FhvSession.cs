@@ -177,6 +177,7 @@ namespace RevoBIM.Tools.FamilyHarvester
         public void BuildPlan()
         {
             Manifest previous = ManifestStore.Load(Settings.RepositoryPath);
+            planManifest = previous;
             Plan = MirrorPlanner.Build(sources, previous, Settings.RepositoryPath, Settings.ForceRepublishAll, Settings.LargeDeleteFraction);
 
 
@@ -202,6 +203,8 @@ namespace RevoBIM.Tools.FamilyHarvester
         /// would: warnings dismissed, errors resolved with Revit's default resolution, plain dialogs given OK. Each one is
         /// logged and noted on the family's row. They are answered for the published copy; the container model only changes when the family is loaded back into it (Settings.NoWriteBack off).
         /// </summary>
+        private Manifest planManifest; // the library's list as it was when the plan was made
+
         private void HookPrompts(bool quiet)
         {
             if (!quiet) return;
@@ -266,7 +269,6 @@ namespace RevoBIM.Tools.FamilyHarvester
         public void BeginRun(bool quiet = true)
         {
             WrittenBack = 0;
-            HookPrompts(quiet);
             FhvCore.Log("Revit prompts: " + (quiet ? "suppressed" : "shown"));
             staging = Path.Combine(Path.GetTempPath(), "RevoBIM_FamilyHarvester", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(staging);
@@ -274,7 +276,8 @@ namespace RevoBIM.Tools.FamilyHarvester
             FtSettings s = HarvestSettings();
             FhvCore.Log("--- run start: staging " + staging + " | thumbnail view '" + s.ViewName + "' 3D " + s.D3View + " / " + s.D3Style + " / " + s.D3Detail
                         + " gradient=" + s.Gradient + " | 2D type images for " + (Settings.TypeImageFamilies == null ? 0 : Settings.TypeImageFamilies.Count) + " ticked families | write back to the model " + (Settings.NoWriteBack ? "off" : "on") + " | parameters " + s.ParamCreator + ", " + s.ParamRevision + ", " + s.ParamDate);
-            WhiteCanvas(); // last: nothing after it can throw and leave the canvas changed
+            HookPrompts(quiet); // these two last: nothing after them can throw and leave the prompts answered or the canvas changed
+            WhiteCanvas();
         }
 
         // ---- a white canvas for the run -----------------------------------------------------------------
@@ -558,7 +561,7 @@ namespace RevoBIM.Tools.FamilyHarvester
             string full = Path.Combine(Settings.RepositoryPath, relative);
             try
             {
-                string[] fresh = Directory.Exists(stagedFolder) ? Directory.GetFiles(stagedFolder, "*.png") : new string[0];
+                string[] fresh = Directory.Exists(stagedFolder) ? Directory.GetFiles(stagedFolder, "*.png") : Array.Empty<string>();
                 var keep = new HashSet<string>(fresh.Select(Path.GetFileName), StringComparer.OrdinalIgnoreCase);
                 if (Directory.Exists(full))
                     foreach (string old in Directory.GetFiles(full, "*.png"))
@@ -673,8 +676,18 @@ namespace RevoBIM.Tools.FamilyHarvester
 
                 // The Family Catalogue app writes groups, tags and hidden flags into the same file, perhaps while this run was
                 // going: read it again now and keep that part.
-                try { manifest.TakeCatalogueFrom(ManifestStore.Load(repo)); }
-                catch (Exception err) { FtCore.Swallowed("harvester.keep_catalogue", err); }
+                // Another program may be writing it at that moment, so it is tried again, and the plan's copy is kept if it never opens.
+                Manifest live = null;
+                for (int attempt = 0; attempt < 4 && live == null; attempt++)
+                {
+                    try { live = ManifestStore.Load(repo); }
+                    catch (Exception err)
+                    {
+                        FtCore.Swallowed("harvester.keep_catalogue", err);
+                        System.Threading.Thread.Sleep(400);
+                    }
+                }
+                if ((live ?? planManifest) != null) manifest.TakeCatalogueFrom(live ?? planManifest);
 
                 ManifestStore.Save(repo, manifest);
                 PruneThumbs(repo, manifest);

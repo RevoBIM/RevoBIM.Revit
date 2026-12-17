@@ -13,7 +13,6 @@ using Autodesk.Revit.UI;
 using RevoBIM.Helpers;
 using RevoBIM.Tools.PanelTemplateManager;
 
-using Border = System.Windows.Controls.Border;
 using Button = System.Windows.Controls.Button;
 using CheckBox = System.Windows.Controls.CheckBox;
 using Clipboard = System.Windows.Clipboard;
@@ -66,7 +65,6 @@ namespace RevoBIM.UI.PanelTemplateManager
         private List<string> colNames;
         private readonly Dictionary<string, long> displayToId = new Dictionary<string, long>();
         private readonly Dictionary<long, string> idToDisplay = new Dictionary<long, string>();
-        private List<PanelRow> visibleRows = new List<PanelRow>();
         private List<TemplateInfo> templateView = new List<TemplateInfo>();
         private string sortKey = "panel";
         private bool sortDesc;
@@ -768,7 +766,6 @@ namespace RevoBIM.UI.PanelTemplateManager
             foreach (PanelRow row in data.Rows)
                 if (RowPasses(row, needle)) rows.Add(row);
             rows = Sorted(rows);
-            visibleRows = rows;
             C<DataGrid>("PanelGrid").ItemsSource = new List<object>(rows);
             PstmChrome.SetText(Win, "PanelCountText", rows.Count + " of " + data.Rows.Count + " shown");
             int active = headers.Values.Count(h => h.SearchText.Length > 0 || h.Allowed != null);

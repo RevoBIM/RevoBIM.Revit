@@ -15,7 +15,7 @@ namespace RevoBIM.Tools.ServiceSpacing
     /// </summary>
     public sealed class SsSettings
     {
-        public const string Version = "1.2.1";
+        public const string Version = "1.2.2";
         public const int SettingsVersion = 3;
 
         public static readonly Dictionary<string, string> Defaults = new Dictionary<string, string>

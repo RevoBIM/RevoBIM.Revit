@@ -1,13 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Windows;
-using System.Windows.Controls;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using RevoBIM.Tools.NumberSequencer;
 using Button = System.Windows.Controls.Button;
-using CheckBox = System.Windows.Controls.CheckBox;
 using ComboBox = System.Windows.Controls.ComboBox;
 using ComboBoxItem = System.Windows.Controls.ComboBoxItem;
 
@@ -23,7 +20,6 @@ namespace RevoBIM.UI.NumberSequencer
     {
         private static readonly List<SequencerWindow> ClosingWindows = new List<SequencerWindow>();
 
-        private int _posVariant;
         private NsqRevit.ViewFrame _posFrame = new NsqRevit.ViewFrame();
         private List<long> _posOrder = new List<long>();
         private NsqRevit.OrderPreview _preview;

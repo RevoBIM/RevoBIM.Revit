@@ -1031,7 +1031,7 @@ namespace RevoBIM.UI.ModelCleanup
         private bool ExportPhase(string key, string kind, Dictionary<string, string> runTemplate, string folder, string stem)
         {
             bool save = !skipped;
-            var keys = EnabledOps(runTemplate).Select(o => o.Key).Concat(save ? new[] { "save" } : new string[0]);
+            var keys = EnabledOps(runTemplate).Select(o => o.Key).Concat(save ? new[] { "save" } : Array.Empty<string>());
             var plan = StagePlan(keys);
             Action<double, string> report = (local, label) => progress.Update(PlanFraction(plan, key, local), label);
             List<(string View, string Path)> written;

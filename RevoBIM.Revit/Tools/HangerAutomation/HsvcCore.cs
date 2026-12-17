@@ -44,7 +44,7 @@ namespace RevoBIM.Tools.HangerAutomation
     public sealed class GroupKey : IEquatable<GroupKey>
     {
         public readonly string[] Parts;
-        public GroupKey(string[] parts) { Parts = parts ?? new string[0]; }
+        public GroupKey(string[] parts) { Parts = parts ?? Array.Empty<string>(); }
 
         public bool Equals(GroupKey other)
         {

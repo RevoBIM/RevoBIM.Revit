@@ -887,6 +887,12 @@ namespace RevoBIM.UI.TagAll
         private List<TaViewRecord> ViewsFor(UIApplication uiapp, bool rooms, out string why)
         {
             why = null;
+            TaSource host = sources.FirstOrDefault(s => !s.IsLink);
+            if (host == null || !ModelGuard.IsSame(host.Doc, uiapp.ActiveUIDocument.Document))
+            {
+                why = "Tag All was opened on another model - go back to it, or close this and open it again here";
+                return null;
+            }
             bool sheets = rooms ? RoomListMode() == "sheets" : FamilySource() == "sheets";
             TaViewTable views = rooms ? roomViews : familyViews;
             TaSheetTable sheetTable = rooms ? roomSheets : familySheets;

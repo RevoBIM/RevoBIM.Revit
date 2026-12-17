@@ -15,8 +15,6 @@ using Grid = System.Windows.Controls.Grid;
 using Panel = System.Windows.Controls.Panel;
 using Visibility = System.Windows.Visibility;
 using TextBox = System.Windows.Controls.TextBox;
-using Image = System.Windows.Controls.Image;
-using Binding = System.Windows.Data.Binding;
 using ContextMenu = System.Windows.Controls.ContextMenu;
 
 namespace RevoBIM.UI.WorksetManagement

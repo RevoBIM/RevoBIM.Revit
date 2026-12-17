@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
+using RevoBIM.Helpers;
 
 using static RevoBIM.Tools.StyleManager.SmCore;
 
@@ -305,11 +306,12 @@ namespace RevoBIM.Tools.StyleManager
             {
             }
 
+            List<Family> allFamilies = Collect(() => new FilteredElementCollector(doc).OfClass(typeof(Family))).OfType<Family>().ToList();
             foreach (string parentName in parentOrder)
             {
                 var group = byParent[parentName];
                 var families = new List<Family>();
-                foreach (Family family in Collect(() => new FilteredElementCollector(doc).OfClass(typeof(Family))).OfType<Family>())
+                foreach (Family family in allFamilies)
                 {
                     try
                     {
@@ -617,7 +619,7 @@ namespace RevoBIM.Tools.StyleManager
                     {
                         try { famDoc.Delete(sub.Id); } catch (Exception) { }
                     }
-                    trans.Commit();
+                    trans.CommitOrThrow();
                     return Tuple.Create(moved, true, "");
                 }
                 catch (Exception ex)
@@ -689,7 +691,7 @@ namespace RevoBIM.Tools.StyleManager
                             if (current == null || !wanted.Contains(current.Value)) continue;
                             if (SetSubcategory(element, keepCat)) projectMoved++;
                         }
-                        trans.Commit();
+                        trans.CommitOrThrow();
                     }
                     catch (Exception ex)
                     {
@@ -789,7 +791,7 @@ namespace RevoBIM.Tools.StyleManager
                             SmResult del = DeleteElements(doc, drops.Select(d => d.Id).ToList(), "Object style", names);
                             lines.AddRange(del.Lines);
                             deleted = del.Ids;
-                            trans.Commit();
+                            trans.CommitOrThrow();
                         }
                         catch (Exception ex)
                         {

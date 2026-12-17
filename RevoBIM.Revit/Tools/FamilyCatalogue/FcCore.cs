@@ -17,7 +17,7 @@ namespace RevoBIM.Tools.FamilyCatalogue
     /// </summary>
     public static class FcCore
     {
-        public const string Version = "1.9.1";
+        public const string Version = "1.9.2";
         public const string ToolName = "Family Catalogue";
         public const string Ungrouped = "Ungrouped";
         public const string NoDiscipline = "Unassigned";
@@ -489,13 +489,21 @@ namespace RevoBIM.Tools.FamilyCatalogue
         public static FcSettings Load()
         {
             FcSettings s = null;
-            try
+            // The app and Revit share the file: one may be writing it as the other reads, so a failed read is tried again.
+            for (int attempt = 1; s == null && File.Exists(FcCore.SettingsPath()); attempt++)
             {
-                if (File.Exists(FcCore.SettingsPath())) s = JsonFile.Read<FcSettings>(FcCore.SettingsPath());
-            }
-            catch (Exception err)
-            {
-                FcCore.Log("settings unreadable, defaults used: " + err.Message);
+                try { s = JsonFile.Read<FcSettings>(FcCore.SettingsPath()) ?? new FcSettings(); }
+                catch (Exception err)
+                {
+                    if (attempt < 5)
+                    {
+                        System.Threading.Thread.Sleep(100);
+                        continue;
+                    }
+                    FcCore.Log("settings unreadable, defaults used (the file is kept beside it as .unreadable): " + err.Message);
+                    try { File.Copy(FcCore.SettingsPath(), FcCore.SettingsPath() + ".unreadable", true); } catch (Exception) { }
+                    break;
+                }
             }
             s = s ?? new FcSettings();
             if (s.Theme != "light") s.Theme = "dark";

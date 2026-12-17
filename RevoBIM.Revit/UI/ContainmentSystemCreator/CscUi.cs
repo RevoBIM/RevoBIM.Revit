@@ -17,7 +17,6 @@ using Color = System.Windows.Media.Color;
 using Panel = System.Windows.Controls.Panel;
 using CheckBox = System.Windows.Controls.CheckBox;
 using ComboBox = System.Windows.Controls.ComboBox;
-using Control = System.Windows.Controls.Control;
 using Orientation = System.Windows.Controls.Orientation;
 using TextBox = System.Windows.Controls.TextBox;
 using Visibility = System.Windows.Visibility;

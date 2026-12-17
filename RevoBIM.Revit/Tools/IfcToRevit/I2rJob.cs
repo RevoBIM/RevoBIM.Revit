@@ -86,7 +86,7 @@ namespace RevoBIM.Tools.IfcToRevit
         {
             for (int attempt = 0; ; attempt++)
             {
-                string[] left = Directory.Exists(WorkRoot()) ? Directory.GetDirectories(WorkRoot(), process.ToString(Inv) + "-*") : new string[0];
+                string[] left = Directory.Exists(WorkRoot()) ? Directory.GetDirectories(WorkRoot(), process.ToString(Inv) + "-*") : Array.Empty<string>();
                 if (left.Length == 0) return true;
                 if (attempt == 20) return false;
                 if (attempt > 0) Thread.Sleep(250);

@@ -728,7 +728,7 @@ namespace RevoBIM.Tools.AutoRevCloud
                 try
                 {
                     doc.Delete(live);
-                    transaction.Commit();
+                    transaction.CommitOrThrow();
                 }
                 catch (Exception)
                 {
@@ -760,7 +760,7 @@ namespace RevoBIM.Tools.AutoRevCloud
                     Put(() => revision.IssuedBy = issuedBy ?? "", "Issued by", notes);
                     Put(() => revision.IssuedTo = issuedTo ?? "", "Issued to", notes);
                     id = revision.Id.Value;
-                    transaction.Commit();
+                    transaction.CommitOrThrow();
                 }
                 catch (Exception)
                 {

@@ -151,9 +151,7 @@ namespace RevoBIM.UI.CircuitManager
         private string sortKey;
         private bool sortDesc;
         private bool editing;
-        private bool forceClose;
         private bool selPending;
-        private DataTable table;
         private DataView view;
         private readonly List<ContextMenu> dressed = new List<ContextMenu>();
         private List<string> paramKeys;
@@ -362,7 +360,6 @@ namespace RevoBIM.UI.CircuitManager
                 dtRows.Add(dt.Rows.Add(values.ToArray()));
             }
             dt.EndLoadData();
-            table = dt;
             dg.ItemsSource = null;
             dg.Columns.Clear();
             heads.Clear();
@@ -1904,7 +1901,6 @@ namespace RevoBIM.UI.CircuitManager
         // ================================================================== life cycle
         private void OnClosing(object sender, System.ComponentModel.CancelEventArgs args)
         {
-            if (forceClose) return;
             if (stage.Count > 0)
             {
                 int n = stage.Count;

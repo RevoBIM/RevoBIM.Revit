@@ -77,7 +77,7 @@ namespace RevoBIM.Tools.IfcToRevit
             {
                 if (!File.Exists(ListOf(scene))) return null;
                 string[] lines = File.ReadAllLines(ListOf(scene), Encoding.UTF8);
-                string[] head = lines.Length > 1 && lines[0] == Mark ? lines[1].Split('\t') : new string[0];
+                string[] head = lines.Length > 1 && lines[0] == Mark ? lines[1].Split('\t') : Array.Empty<string>();
                 if (head.Length < 4) return null;
                 var sheets = new I2rSheets { All = int.Parse(head[0], CultureInfo.InvariantCulture), Published = head[1] == "1", Finished = head[2] == "1", LinksMissing = int.Parse(head[3], CultureInfo.InvariantCulture) };
                 foreach (string[] cells in lines.Skip(2).Select(line => line.Split('\t')).Where(cells => cells.Length >= 5))

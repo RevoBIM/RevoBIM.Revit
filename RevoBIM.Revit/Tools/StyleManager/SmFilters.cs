@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Autodesk.Revit.DB;
+using RevoBIM.Helpers;
 
 using static RevoBIM.Tools.StyleManager.SmCore;
 
@@ -987,7 +988,7 @@ namespace RevoBIM.Tools.StyleManager
                                     v.RemoveFilter(dropEid);
                                     repointed++;
                                 }
-                                trans.Commit();
+                                trans.CommitOrThrow();
                                 viewHits++;
                                 lines.Add("  " + (v.IsTemplate ? "[Template] " : "") + vname + ": " + present.Count +
                                           " filter(s) repointed to \"" + keepName + "\"");
@@ -1023,7 +1024,7 @@ namespace RevoBIM.Tools.StyleManager
                                     doc.Delete(ids);
                                     lines.Add("Deleted " + names.Count + " filter(s): " + string.Join(", ", names));
                                 }
-                                trans.Commit();
+                                trans.CommitOrThrow();
                             }
                             catch (Exception ex)
                             {

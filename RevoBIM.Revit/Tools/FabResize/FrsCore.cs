@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Fabrication;
+using RevoBIM.Helpers;
 using RevoBIM.Tools.FabConnect;
 using RevoBIM.Tools.FabTools;
 
@@ -33,7 +34,7 @@ namespace RevoBIM.Tools.FabResize
     /// </summary>
     public static class FrsCore
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.0.1";
         public const string Tool = "FAB Resize / Change Service";
         public const string SettingsFile = "fab_resize.txt";
         public const string DebugFile = "fab_resize_debug.txt";
@@ -144,7 +145,7 @@ namespace RevoBIM.Tools.FabResize
                 List<KeyValuePair<FabricationPart, FabricationPart>> left = Fab.NearPairs(near, rejoinMm);
                 result.StillOpen = left.Count;
                 foreach (var p in left) { result.Problems.Add(p.Key.Id); result.Problems.Add(p.Value.Id); }
-                t.Commit();
+                t.CommitOrThrow();
             }
             result.Problems = result.Problems.Distinct().ToList();
             log.Write("result: rejoined " + result.Rejoined + ", still apart " + result.StillOpen);

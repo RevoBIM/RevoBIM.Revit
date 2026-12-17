@@ -177,8 +177,6 @@ namespace RevoBIM.UI.ProSheets
                 }
                 MarkPlanPending();
                 PsExport.DebugReset();
-                if (quiet)
-                    PsExport.BeginSuppression(Uiapp);
                 PsExport.Debug("RevoBIM Pro Sheets Exporter debug log");
                 string chosenPrinter = PsUi.ComboText(C<ComboBox>("PrinterCombo"));
                 if (string.IsNullOrEmpty(chosenPrinter))
@@ -196,7 +194,14 @@ namespace RevoBIM.UI.ProSheets
                 }
 
                 BeginProgress(FileCount(jobs, formats));
-                Queue(uiapp => DoExport(uiapp, jobs, formats, profile));
+                // Revit's own questions are only answered once the run starts: it may have to wait for a command to finish.
+                if (!Queue(uiapp =>
+                {
+                    if (quiet)
+                        PsExport.BeginSuppression(uiapp);
+                    DoExport(uiapp, jobs, formats, profile);
+                }))
+                    NotQueued();
             }
 
             // ------------------------------------------- Express Export
@@ -321,10 +326,23 @@ namespace RevoBIM.UI.ProSheets
                 PsExport.DebugReset();
                 PsExport.Debug("RevoBIM Pro Sheets Exporter debug log");
                 PsExport.Debug("no sheets ticked: the Document Register on its own");
-                if (ExpressRun)
-                    PsExport.BeginSuppression(Uiapp);
+                bool quiet = ExpressRun;
                 BeginProgress(1);
-                Queue(uiapp => DoExport(uiapp, new List<PsExport.Job>(), new List<string>(), profile));
+                if (!Queue(uiapp =>
+                {
+                    if (quiet)
+                        PsExport.BeginSuppression(uiapp);
+                    DoExport(uiapp, new List<PsExport.Job>(), new List<string>(), profile);
+                }))
+                    NotQueued();
+            }
+
+            /// <summary>Revit would not take the run: the window is put back as it was.</summary>
+            private void NotQueued()
+            {
+                ExpressRun = false;
+                EndProgress();
+                Say("Revit would not take the export; close and reopen the tool.");
             }
 
             /// <summary>

@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using RevoBIM.Helpers;
 using RevoBIM.Tools.FamilyFindReplace;
 
 using Button = System.Windows.Controls.Button;
@@ -22,7 +23,7 @@ namespace RevoBIM.UI.FamilyFindReplace
     /// </summary>
     internal sealed class FfrAdjustWindow
     {
-        private readonly Window parent;
+        private readonly Document runDoc;   // the model the replacements are in
         private readonly FfrJobHandler handler;
         private readonly ExternalEvent externalEvent;
         private readonly List<ElementId> ids;
@@ -34,9 +35,9 @@ namespace RevoBIM.UI.FamilyFindReplace
 
         public Window Window { get; private set; }
 
-        public FfrAdjustWindow(Window parent, FfrJobHandler handler, ExternalEvent externalEvent, IEnumerable<ElementId> ids, bool drafting, bool aboutCentre)
+        public FfrAdjustWindow(Window parent, Document runDoc, FfrJobHandler handler, ExternalEvent externalEvent, IEnumerable<ElementId> ids, bool drafting, bool aboutCentre)
         {
-            this.parent = parent;
+            this.runDoc = runDoc;
             this.handler = handler;
             this.externalEvent = externalEvent;
             this.ids = ids.ToList();
@@ -152,10 +153,18 @@ namespace RevoBIM.UI.FamilyFindReplace
             Apply(sender, args);
         }
 
+        private bool InRunModel(UIApplication uiapp)
+        {
+            if (ModelGuard.IsSame(runDoc, uiapp.ActiveUIDocument.Document)) return true;
+            Status("Go back to the model the replacements are in first.");
+            return false;
+        }
+
         private void SelectInModel(object sender, RoutedEventArgs args)
         {
             handler.Queue(uiapp =>
             {
+                if (!InRunModel(uiapp)) return;
                 FfrCore.SelectElements(uiapp.ActiveUIDocument, ids);
                 Status(ids.Count + " element(s) selected.");
             });
@@ -185,6 +194,7 @@ namespace RevoBIM.UI.FamilyFindReplace
             }
             handler.Queue(uiapp =>
             {
+                if (!InRunModel(uiapp)) return;
                 Document doc = uiapp.ActiveUIDocument.Document;
                 var problems = new List<string>();
                 int moved = FfrCore.AdjustElements(doc, ids, deltaDegrees, deltaZ, aboutCentre, problems);

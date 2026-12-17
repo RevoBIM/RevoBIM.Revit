@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using RevoBIM.Tools.IfcExport;
 
 namespace RevoBIM.Tools.IfcToRevit
@@ -28,7 +27,7 @@ namespace RevoBIM.Tools.IfcToRevit
             switch (field)
             {
                 case "class": return new[] { Class, TypeClass };
-                case "group": return Element == null ? new string[0] : Element.Tree();
+                case "group": return Element == null ? Array.Empty<string>() : Element.Tree();
                 case "system": return new[] { System };
                 case "layer": return new[] { Layer };
                 case "material": return new[] { Material };
@@ -91,7 +90,7 @@ namespace RevoBIM.Tools.IfcToRevit
             try
             {
                 if (File.Exists(path)) rules.Read(File.ReadAllLines(path));
-                else I2rMap.Save(path, new I2rRuleLine[0]);
+                else I2rMap.Save(path, Array.Empty<I2rRuleLine>());
             }
             catch (Exception error) { rules.Problems.Add(path + ": " + error.Message); }
             return rules;

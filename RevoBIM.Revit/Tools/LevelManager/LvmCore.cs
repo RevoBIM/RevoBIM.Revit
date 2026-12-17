@@ -1433,7 +1433,7 @@ namespace RevoBIM.Tools.LevelManager
         public static long? SingleLevel(IEnumerable<string> highlighted)
         {
             var lids = new List<long>();
-            foreach (string key in highlighted ?? new string[0])
+            foreach (string key in highlighted ?? Array.Empty<string>())
             {
                 string kind, cat;
                 long lid, eid;

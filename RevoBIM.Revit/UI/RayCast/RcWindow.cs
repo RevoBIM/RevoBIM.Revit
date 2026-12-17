@@ -13,7 +13,6 @@ using RevoBIM.Tools.RayCast;
 using Binding = System.Windows.Data.Binding;
 using CheckBox = System.Windows.Controls.CheckBox;
 using ComboBox = System.Windows.Controls.ComboBox;
-using Grid = System.Windows.Controls.Grid;
 using RadioButton = System.Windows.Controls.RadioButton;
 using TextBox = System.Windows.Controls.TextBox;
 
@@ -1039,7 +1038,13 @@ namespace RevoBIM.UI.RayCast
             List<long> previous = new List<long>(last3D);
             string direction = Direction();
             log.Add("preview 3d pressed: " + items.Count + " rows, clearing " + previous.Count);
-            Submit("preview 3d", app => RcRevit.Preview3D(app, items, previous, direction, log), (result, error) =>
+            string docKey = scan.DocKey;
+            Submit("preview 3d", app =>
+            {
+                if (app.ActiveUIDocument == null || RcRevit.DocKey(app.ActiveUIDocument.Document) != docKey)
+                    throw new InvalidOperationException("the active model is not the one listed");
+                return RcRevit.Preview3D(app, items, previous, direction, log);
+            }, (result, error) =>
             {
                 log.Write();
                 if (error != null)

@@ -1254,7 +1254,7 @@ namespace RevoBIM.Tools.WorksetManagement
             public ScopeRow(long eid, string name, IEnumerable<string> views = null, IEnumerable<string> datums = null, string workset = "")
             {
                 Key = "sb:" + eid; Eid = eid; Orig = Txt(name); Name = Txt(name);
-                Views = SortedNatural(views ?? new string[0]); Datums = SortedNatural(datums ?? new string[0]);
+                Views = SortedNatural(views ?? Array.Empty<string>()); Datums = SortedNatural(datums ?? Array.Empty<string>());
                 Workset = Txt(workset);
             }
 

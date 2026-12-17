@@ -60,7 +60,7 @@ namespace RevoBIM.Tools.Extend3D
         private static readonly string[][] PHeight = { new[] { "RBS_CABLETRAY_HEIGHT_PARAM" }, new[] { "Height" } };
         private static readonly string[][] PBend = { new[] { "RBS_CABLETRAY_BENDRADIUS_PARAM", "RBS_CURVE_BEND_RADIUS_PARAM" }, new[] { "Bend Radius" } };
         private static readonly string[][] PService = { new[] { "RBS_CTC_SERVICE_TYPE" }, new[] { "Service Type" } };
-        private static readonly string[][] PWorkset = { new[] { "ELEM_PARTITION_PARAM" }, new string[0] };
+        private static readonly string[][] PWorkset = { new[] { "ELEM_PARTITION_PARAM" }, Array.Empty<string>() };
         private static readonly string[][] PDiameter = { new[] { "RBS_PIPE_DIAMETER_PARAM" }, new[] { "Diameter" } };
         private static readonly string[][] PPipeSystem = { new[] { "RBS_PIPING_SYSTEM_TYPE_PARAM" }, new[] { "System Type" } };
         private static readonly string[][] PDuctWidth = { new[] { "RBS_CURVE_WIDTH_PARAM" }, new[] { "Width" } };

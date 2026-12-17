@@ -21,7 +21,6 @@ using CheckBox = System.Windows.Controls.CheckBox;
 using Control = System.Windows.Controls.Control;
 using ToggleButton = System.Windows.Controls.Primitives.ToggleButton;
 using DataGrid = System.Windows.Controls.DataGrid;
-using Grid = System.Windows.Controls.Grid;
 using Panel = System.Windows.Controls.Panel;
 using TextBox = System.Windows.Controls.TextBox;
 using Visibility = System.Windows.Visibility;

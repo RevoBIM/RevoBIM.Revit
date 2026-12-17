@@ -21,7 +21,6 @@ using Grid = System.Windows.Controls.Grid;
 using MenuItem = System.Windows.Controls.MenuItem;
 using Path = System.Windows.Shapes.Path;
 using TextBox = System.Windows.Controls.TextBox;
-using Color = System.Windows.Media.Color;
 using Point = System.Windows.Point;
 using ViewKey = System.Tuple<string, long>;
 

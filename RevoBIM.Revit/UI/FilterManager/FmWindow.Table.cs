@@ -7,9 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Autodesk.Revit.DB;
 using RevoBIM.Tools.FilterManager;
-using ComboBox = System.Windows.Controls.ComboBox;
 using TextBox = System.Windows.Controls.TextBox;
-using Panel = System.Windows.Controls.Panel;
 using Visibility = System.Windows.Visibility;
 
 using Grid = System.Windows.Controls.Grid;
@@ -31,14 +29,6 @@ namespace RevoBIM.UI.FilterManager
         private string tableLastRequest = "nothing sent yet";
 
         // -- column widths --------------------------------------------------------
-        private double TableColWidth(string key)
-        {
-            for (int index = 0; index < TableColumns.Length; index++)
-            {
-                if (TableColumns[index].Key == key) return ColumnWidths()[index];
-            }
-            return 100;
-        }
 
         /// <summary>What each column is currently worth, in pixels.</summary>
         private double[] ColumnWidths()

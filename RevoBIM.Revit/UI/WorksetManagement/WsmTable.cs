@@ -37,7 +37,7 @@ namespace RevoBIM.UI.WorksetManagement
         public Func<IList<WsmCore.StagedRow>, int> Validate;
         public Dictionary<string, Func<WsmCore.StagedRow, string>> Tips = new Dictionary<string, Func<WsmCore.StagedRow, string>>();
         /// <summary>Extra hidden columns the owner fills (the workset table's expander and swatch).</summary>
-        public string[] ExtraColumns = new string[0];
+        public string[] ExtraColumns = Array.Empty<string>();
         public Func<WsmCore.StagedRow, Dictionary<string, string>> Extra;
     }
 

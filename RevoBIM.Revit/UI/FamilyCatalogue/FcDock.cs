@@ -1093,7 +1093,7 @@ namespace RevoBIM.UI.FamilyCatalogue
         /// <summary>The families the open project already holds: greyed, tagged, and (unless the user says otherwise) listed last.</summary>
         public void SetInProject(IEnumerable<string> names)
         {
-            var next = new HashSet<string>(names ?? new string[0], StringComparer.OrdinalIgnoreCase);
+            var next = new HashSet<string>(names ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
             if (next.SetEquals(inProject)) return;
             inProject = next;
             Rebuild(true);

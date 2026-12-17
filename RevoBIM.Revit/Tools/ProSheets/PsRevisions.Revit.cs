@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using RevoBIM.Helpers;
 
 namespace RevoBIM.Tools.ProSheets
 {
@@ -365,7 +366,7 @@ namespace RevoBIM.Tools.ProSheets
                 }
                 try
                 {
-                    transaction.Commit();
+                    transaction.CommitOrThrow();
                 }
                 catch (Exception err)
                 {
@@ -923,7 +924,7 @@ namespace RevoBIM.Tools.ProSheets
                 }
                 try
                 {
-                    transaction.Commit();
+                    transaction.CommitOrThrow();
                 }
                 catch (Exception err)
                 {
@@ -1035,7 +1036,7 @@ namespace RevoBIM.Tools.ProSheets
                 }
                 try
                 {
-                    transaction.Commit();
+                    transaction.CommitOrThrow();
                 }
                 catch (Exception err)
                 {
@@ -1461,7 +1462,7 @@ namespace RevoBIM.Tools.ProSheets
                 }
                 try
                 {
-                    transaction.Commit();
+                    transaction.CommitOrThrow();
                 }
                 catch (Exception err)
                 {

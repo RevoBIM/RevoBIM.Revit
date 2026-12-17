@@ -30,7 +30,7 @@ namespace RevoBIM.UI.FabCutIn
             Heading("What to put in");
             _service = Combo(services.Select(s => s.Name), startService ?? _s.Get("service"));
             Row("Service", _service);
-            _button = Combo(new string[0]);
+            _button = Combo(Array.Empty<string>());
             Row("Button", _button);
             _service.SelectionChanged += (o, e) => FillButtons(null);
             FillButtons(_s.Get("button"));

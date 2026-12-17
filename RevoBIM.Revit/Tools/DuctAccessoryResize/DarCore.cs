@@ -17,7 +17,7 @@ namespace RevoBIM.Tools.DuctAccessoryResize
     /// </summary>
     public static class DarCore
     {
-        public const string Version = "1.5.0";
+        public const string Version = "1.5.1";
         public const string ToolName = "Duct Accessory Resize";
 
         public const double MmPerFoot = 304.8;

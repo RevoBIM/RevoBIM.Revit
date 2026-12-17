@@ -33,7 +33,7 @@ namespace RevoBIM.Tools.FabHealthCheck
     /// </summary>
     public static class FhcCore
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.0.1";
         public const string Tool = "FAB Health Check";
         public const string SettingsFile = "fab_health_check.txt";
         public const string DebugFile = "fab_health_check_debug.txt";

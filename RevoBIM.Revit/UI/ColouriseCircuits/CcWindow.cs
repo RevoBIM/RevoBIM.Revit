@@ -23,7 +23,7 @@ namespace RevoBIM.UI.ColouriseCircuits
     /// </summary>
     internal sealed class CcWindow : ThemedWindow
     {
-        private static readonly ChromeConfig Config = new ChromeConfig
+        private static new readonly ChromeConfig Config = new ChromeConfig
         {
             LayoutPrefix = "RevoBIM.UI.CircuitManager.Layouts.",   // shares Circuit Manager's Theme.xaml
             IconResource = "RevoBIM.Resources.ColouriseCircuits.icon.png",

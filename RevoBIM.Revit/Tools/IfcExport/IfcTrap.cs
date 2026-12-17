@@ -93,7 +93,7 @@ namespace RevoBIM.Tools.IfcExport
         private static List<string> Frames(StackTrace stack)
         {
             var names = new List<string>();
-            foreach (StackFrame frame in stack?.GetFrames() ?? new StackFrame[0])
+            foreach (StackFrame frame in stack?.GetFrames() ?? Array.Empty<StackFrame>())
             {
                 var method = frame?.GetMethod();
                 if (method != null) names.Add((method.DeclaringType == null ? "" : method.DeclaringType.FullName + ".") + method.Name);

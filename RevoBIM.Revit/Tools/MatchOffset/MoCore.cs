@@ -490,11 +490,11 @@ namespace RevoBIM.Tools.MatchOffset
         private static readonly SortedDictionary<int, string[]> Migrations = new SortedDictionary<int, string[]>
         {
             { 2, new[] { "move_source_on_round" } },
-            { 3, new string[0] },
+            { 3, Array.Empty<string>() },
             { 4, new[] { "categories" } },
             { 5, new[] { "categories", "point_measure" } },
-            { 6, new string[0] },
-            { 7, new string[0] },
+            { 6, Array.Empty<string>() },
+            { 7, Array.Empty<string>() },
         };
 
         // Categories added since a version, ticked onto a saved list rather than resetting it.

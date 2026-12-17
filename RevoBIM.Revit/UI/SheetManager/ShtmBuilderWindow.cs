@@ -1,11 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
-using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Autodesk.Revit.DB;
@@ -15,7 +13,6 @@ using Border = System.Windows.Controls.Border;
 using Button = System.Windows.Controls.Button;
 using CheckBox = System.Windows.Controls.CheckBox;
 using ComboBox = System.Windows.Controls.ComboBox;
-using Control = System.Windows.Controls.Control;
 using Grid = System.Windows.Controls.Grid;
 using Panel = System.Windows.Controls.Panel;
 using RadioButton = System.Windows.Controls.RadioButton;
@@ -342,7 +339,7 @@ namespace RevoBIM.UI.SheetManager
                 line.Text = "Split on " + Delimiter() + ", in order.";
                 return;
             }
-            Dictionary<string, string> parts = ShtmBatchRules.NamePushValues(sample, slots, new string[0], Delimiter());
+            Dictionary<string, string> parts = ShtmBatchRules.NamePushValues(sample, slots, Array.Empty<string>(), Delimiter());
             line.Text = "e.g.  " + sample + "\n" + string.Join("\n", mapped.Select(p =>
             {
                 string value;

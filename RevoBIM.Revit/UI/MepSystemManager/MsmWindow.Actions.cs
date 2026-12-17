@@ -6,14 +6,11 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Windows;
-using System.Windows.Controls;
 using Autodesk.Revit.DB;
-using Autodesk.Revit.UI;
 using RevoBIM.Helpers;
 using RevoBIM.Tools.MepSystemManager;
 
 using ComboBox = System.Windows.Controls.ComboBox;
-using TextBox = System.Windows.Controls.TextBox;
 using Visibility = System.Windows.Visibility;
 using CheckBox = System.Windows.Controls.CheckBox;
 
@@ -1079,7 +1076,7 @@ namespace RevoBIM.UI.MepSystemManager
                 if (done.Count > 0 && MsmUi.Message(Win, "Resize runs", string.Join("\n", lines), "Show in 3D", "Close", Theme))
                 {
                     SetBusy(true, "Isolating the resized runs...");
-                    Run(MsmOps.HighlightJob(done, new long[0], ChosenViewId(), Settings.Resolved()), HighlightDone);
+                    Run(MsmOps.HighlightJob(done, Array.Empty<long>(), ChosenViewId(), Settings.Resolved()), HighlightDone);
                 }
                 return;
             }

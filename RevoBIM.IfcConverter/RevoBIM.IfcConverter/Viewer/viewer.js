@@ -221,11 +221,11 @@ function take(message) {
 }
 function join() {
   owner = new Map();
-  for (const row of rows) { row.there = row.ids.map(id => byId.get(id)).filter(index => index !== undefined); row.lostThere = new Set(row.lostIds.map(id => byId.get(id))); for (const index of row.there) owner.set(index, row); }
+  for (const row of rows) { row.there = row.ids.map(id => byId.get(id)).filter(index => index !== undefined); row.lostThere = new Set(row.lostIds.map(id => byId.get(id)).filter(index => index !== undefined)); for (const index of row.there) owner.set(index, row); }
 }
 function update(message) {
   const by = new Map(message.rows.map(row => [row.key, row]));
-  for (const row of rows) { Object.assign(row, by.get(row.key) || {}); row.lostThere = new Set(row.lostIds.map(id => byId.get(id))); if (lostOnly && !row.lost) chosen.delete(row.key); }
+  for (const row of rows) { Object.assign(row, by.get(row.key) || {}); row.lostThere = new Set(row.lostIds.map(id => byId.get(id)).filter(index => index !== undefined)); if (lostOnly && !row.lost) chosen.delete(row.key); }
   fill();
   colour();
 }

@@ -20,7 +20,7 @@ namespace RevoBIM.Tools.RayCast
     public static class RcCore
     {
         public const string ToolName = "Ray Cast";
-        public const string Version = "1.2.0";
+        public const string Version = "1.2.1";
 
         public const double MmPerFoot = 304.8;
         /// <summary>A move shorter than this (mm) counts as already there.</summary>

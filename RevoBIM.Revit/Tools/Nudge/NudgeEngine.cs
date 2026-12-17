@@ -5,7 +5,6 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Electrical;
 using Autodesk.Revit.DB.Mechanical;
 using Autodesk.Revit.DB.Plumbing;
-using Autodesk.Revit.Exceptions;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
 
@@ -465,14 +464,6 @@ namespace RevoBIM.Tools.Nudge
             {
             }
             return null;
-        }
-
-        private static string Describe(Element element)
-        {
-            string name = "Element", category = "Element";
-            try { name = element.Name; } catch (Exception) { }
-            try { category = element.Category.Name; } catch (Exception) { }
-            return category + ": " + name;
         }
 
         // ------------------------------------------------------------------ mode one: the selection

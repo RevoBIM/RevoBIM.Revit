@@ -4,7 +4,6 @@ using System.Globalization;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using RevoBIM.Tools.WorksetManagement;
 
 namespace RevoBIM.Tools.WorksetManagement
 {

@@ -5,6 +5,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Electrical;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
+using RevoBIM.Helpers;
 
 namespace RevoBIM.Tools.PanelTemplateManager
 {
@@ -173,7 +174,7 @@ namespace RevoBIM.Tools.PanelTemplateManager
             try
             {
                 JobResult result = fn();
-                trans.Commit();
+                trans.CommitOrThrow();
                 return result;
             }
             catch (Exception ex)
@@ -237,7 +238,7 @@ namespace RevoBIM.Tools.PanelTemplateManager
                     try
                     {
                         Tuple<bool, string> r = applyOne(items[i]);
-                        trans.Commit();
+                        trans.CommitOrThrow();
                         results[i] = r;
                     }
                     catch (Exception ex)
@@ -280,7 +281,7 @@ namespace RevoBIM.Tools.PanelTemplateManager
                             doneHere++;
                             results[i] = applyOne(items[i]);
                         }
-                        trans.Commit();
+                        trans.CommitOrThrow();
                         seen += count;
                     }
                     catch (Exception)
@@ -683,9 +684,9 @@ namespace RevoBIM.Tools.PanelTemplateManager
             }
             catch (Exception ex)
             {
-                return Tuple.Create(false, "rebuild refused: " + ex.Message);
+                throw new InvalidOperationException("rebuild refused, so the old schedule was put back: " + ex.Message, ex);
             }
-            if (made == null) return Tuple.Create(false, "rebuild made no panel schedule");
+            if (made == null) throw new InvalidOperationException("the rebuild made no panel schedule, so the old one was put back");
             RegenerateQuietly(doc);
             if (TemplateOn(made) != tid.Value)
                 throw new InvalidOperationException("rebuilt the schedule and it still did not take the template, so it was put back");
@@ -970,7 +971,7 @@ namespace RevoBIM.Tools.PanelTemplateManager
                 Run = app =>
                 {
                     JobResult result = ApplyMoves(doc, moves, progress, allowRebuild);
-                    if (result.Failed.Count == 0 && deleteIds.Count > 0)
+                    if (result.Failed.Count == 0 && result.Locked.Count == 0 && deleteIds.Count > 0)
                     {
                         var output = RunBatches(doc, "RevoBIM merge templates", deleteIds.ToList(), item =>
                         {
@@ -999,7 +1000,7 @@ namespace RevoBIM.Tools.PanelTemplateManager
                 Run = app =>
                 {
                     var result = new JobResult();
-                    var held = new HashSet<string>((taken ?? new string[0]).Select(n => (n ?? "").ToLowerInvariant()));
+                    var held = new HashSet<string>((taken ?? Array.Empty<string>()).Select(n => (n ?? "").ToLowerInvariant()));
                     foreach (var pair in pairs) held.Remove((pair.Value ?? "").ToLowerInvariant());
                     var parked = new List<Tuple<Element, string, string>>();
                     int total = pairs.Count * 2;

@@ -8,13 +8,8 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Autodesk.Revit.DB;
 using RevoBIM.Tools.FilterManager;
-using ComboBox = System.Windows.Controls.ComboBox;
-using TextBox = System.Windows.Controls.TextBox;
-using Panel = System.Windows.Controls.Panel;
 using Grid = System.Windows.Controls.Grid;
-using Point = System.Windows.Point;
 using View = Autodesk.Revit.DB.View;
-using Visibility = System.Windows.Visibility;
 
 namespace RevoBIM.UI.FilterManager
 {

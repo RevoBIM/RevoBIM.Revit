@@ -8,7 +8,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
@@ -17,7 +16,6 @@ using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using RevoBIM.Tools.ExcelForRevit;
 using static RevoBIM.Tools.ExcelForRevit.Efr;
 
 namespace RevoBIM.UI.ExcelForRevit

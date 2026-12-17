@@ -4,6 +4,7 @@ using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Electrical;
 using Autodesk.Revit.UI;
+using RevoBIM.Helpers;
 
 namespace RevoBIM.Tools.FamilyFindReplace
 {
@@ -153,6 +154,7 @@ namespace RevoBIM.Tools.FamilyFindReplace
                 for (int begin = 0; begin < looseIds.Count; begin += ChunkSize)
                 {
                     List<ElementId> chunk = looseIds.Skip(begin).Take(ChunkSize).ToList();
+                    Action undoCount = report.Counted();
                     var transaction = new Transaction(doc, "Replace families");
                     transaction.Start();
                     SetFailureHandling(transaction);
@@ -189,7 +191,7 @@ namespace RevoBIM.Tools.FamilyFindReplace
                                 report.Add("fail", "Element " + Eid(elementId) + ": " + err.Message);
                             }
                         }
-                        transaction.Commit();
+                        transaction.CommitOrThrow();
                     }
                     catch (Exception err)
                     {
@@ -200,6 +202,7 @@ namespace RevoBIM.Tools.FamilyFindReplace
                         catch (Exception)
                         {
                         }
+                        undoCount();
                         report.Add("fail", "A batch of " + chunk.Count + " was rolled back: " + err.Message);
                     }
                     done += chunk.Count;
@@ -210,6 +213,7 @@ namespace RevoBIM.Tools.FamilyFindReplace
                 // that fails rolls back whole, and the gap between two of them is somewhere safe to repaint.
                 foreach (GroupWork item in groupWork)
                 {
+                    Action undoCount = report.Counted();
                     var transaction = new Transaction(doc, "Replace families in group");
                     transaction.Start();
                     SetFailureHandling(transaction);
@@ -222,6 +226,7 @@ namespace RevoBIM.Tools.FamilyFindReplace
                         {
                             // the fast route moved something: undo all of it and rebuild every instance in place instead
                             attempt.RollBack();
+                            undoCount();
                             report.Add("warn", "Group \"" + item.TypeName + "\": moving the other instances onto the new type shifted them, so every " +
                                                "instance was rebuilt in place instead. Slower, but nothing moved.");
                             outcome = ReplaceInGroupTypeSlow(doc, item, symbol, sourceTypeIds, options, report);
@@ -230,7 +235,7 @@ namespace RevoBIM.Tools.FamilyFindReplace
 
                         if (outcome.Swapped > 0)
                         {
-                            transaction.Commit();
+                            transaction.CommitOrThrow();
                             report.GroupsDone += item.GroupIds.Count;
                             if (outcome.DetailGroups > 0)
                                 report.Add("warn", "Group \"" + item.TypeName + "\": " + outcome.DetailGroups +
@@ -240,6 +245,7 @@ namespace RevoBIM.Tools.FamilyFindReplace
                         else
                         {
                             transaction.RollBack();
+                            undoCount();
                             report.GroupsFailed += item.GroupIds.Count;
                             string detail = outcome.Problems.Count > 0 ? outcome.Problems[0] : "nothing inside it matched the family being replaced";
                             report.Add("fail", "Group \"" + item.TypeName + "\" was left alone - " + detail);
@@ -254,6 +260,7 @@ namespace RevoBIM.Tools.FamilyFindReplace
                         catch (Exception)
                         {
                         }
+                        undoCount();
                         report.GroupsFailed += item.GroupIds.Count;
                         report.Add("fail", "Group \"" + item.TypeName + "\" was left alone: " + err.Message);
                     }

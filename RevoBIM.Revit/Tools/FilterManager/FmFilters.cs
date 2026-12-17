@@ -59,7 +59,7 @@ namespace RevoBIM.Tools.FilterManager
         {
             try
             {
-                return string.Join(",", (categoryIds ?? new ElementId[0]).Select(c => FmCore.EidValue(c)).OrderBy(v => v).Select(v => v.ToString()));
+                return string.Join(",", (categoryIds ?? Array.Empty<ElementId>()).Select(c => FmCore.EidValue(c)).OrderBy(v => v).Select(v => v.ToString()));
             }
             catch (Exception) { return ""; }
         }
@@ -246,7 +246,7 @@ namespace RevoBIM.Tools.FilterManager
         public static List<Tuple<ElementId, string>> CommonParameters(Document doc, IEnumerable<ElementId> categoryIds)
         {
             var result = new List<Tuple<ElementId, string>>();
-            List<ElementId> cats = (categoryIds ?? new ElementId[0]).ToList();
+            List<ElementId> cats = (categoryIds ?? Array.Empty<ElementId>()).ToList();
             if (cats.Count == 0) return result;
 
             string signature = CategorySignature(cats);
@@ -269,7 +269,7 @@ namespace RevoBIM.Tools.FilterManager
         /// <summary>A ParameterProbe per set of categories, not per filter: sampling elements is the most expensive thing the tool does.</summary>
         public static ParameterProbe ProbeFor(Document doc, IEnumerable<ElementId> categoryIds)
         {
-            List<ElementId> cats = (categoryIds ?? new ElementId[0]).ToList();
+            List<ElementId> cats = (categoryIds ?? Array.Empty<ElementId>()).ToList();
             string signature = CategorySignature(cats);
             ParameterProbe probe;
             if (!ProbesCache.TryGetValue(signature, out probe))
@@ -287,7 +287,7 @@ namespace RevoBIM.Tools.FilterManager
         /// </summary>
         public static Dictionary<string, Tuple<ElementId, string>> ParameterLookup(Document doc, IEnumerable<ElementId> categoryIds)
         {
-            List<ElementId> cats = (categoryIds ?? new ElementId[0]).ToList();
+            List<ElementId> cats = (categoryIds ?? Array.Empty<ElementId>()).ToList();
             string signature = CategorySignature(cats);
             Dictionary<string, Tuple<ElementId, string>> cached;
             if (LookupsCache.TryGetValue(signature, out cached)) return cached;
@@ -957,7 +957,7 @@ namespace RevoBIM.Tools.FilterManager
         public static Dictionary<long, int> TemplateFilterCounts(Document doc, IEnumerable<View> templates)
         {
             var counts = new Dictionary<long, int>();
-            foreach (View view in templates ?? new View[0])
+            foreach (View view in templates ?? Array.Empty<View>())
             {
                 try { counts[FmCore.EidValue(view.Id)] = view.GetFilters().Count; }
                 catch (Exception) { counts[FmCore.EidValue(view.Id)] = 0; }
@@ -1003,7 +1003,7 @@ namespace RevoBIM.Tools.FilterManager
 
         private void Collect(IEnumerable<ElementId> categoryIds, int sampleSize)
         {
-            List<ElementId> ids = (categoryIds ?? new ElementId[0]).ToList();
+            List<ElementId> ids = (categoryIds ?? Array.Empty<ElementId>()).ToList();
             if (ids.Count == 0) return;
             try
             {

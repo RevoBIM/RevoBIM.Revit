@@ -34,7 +34,7 @@ namespace RevoBIM.UI.FabResize
             _doService = Check("Change the service to", false);
             _service = Combo(services.Select(s => s.Name), _s.Get("service"));
             Row("   service", _service);
-            _palette = Combo(new string[0]);
+            _palette = Combo(Array.Empty<string>());
             Row("   palette", _palette);
             _service.SelectionChanged += (o, e) => { FillPalettes(); _doService.IsChecked = true; };
             FillPalettes();

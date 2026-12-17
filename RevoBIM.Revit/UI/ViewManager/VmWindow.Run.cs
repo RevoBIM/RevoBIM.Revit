@@ -4,8 +4,6 @@ using System.Diagnostics;
 using System.Linq;
 using System.Windows.Threading;
 using Autodesk.Revit.DB;
-using Autodesk.Revit.UI;
-using RevoBIM.Helpers;
 using RevoBIM.Tools.ViewManager;
 
 namespace RevoBIM.UI.ViewManager

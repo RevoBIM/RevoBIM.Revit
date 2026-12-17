@@ -7,7 +7,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
-using System.Windows.Input;
 using RevoBIM.Helpers;
 using RevoBIM.Tools.SchematicBuilder;
 
@@ -270,10 +269,10 @@ namespace RevoBIM.UI.SchematicBuilder
         {
             Templates = templates.Select(t => new SbLogic.Template { Name = t.Name, Pairs = t.Pairs.ToList() }).ToList();
             this.categoryParams = categoryParams ?? new Dictionary<string, List<string>>();
-            var union = new HashSet<string>(extraFrom ?? new string[0]);
+            var union = new HashSet<string>(extraFrom ?? Array.Empty<string>());
             foreach (List<string> list in this.categoryParams.Values) union.UnionWith(list);
             allFrom = union.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
-            this.toNames = (toNames ?? new string[0]).Distinct().OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+            this.toNames = (toNames ?? Array.Empty<string>()).Distinct().OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
 
             namesGrid = Part<DataGrid>("names_grid");
             pairsGrid = Part<DataGrid>("pairs_grid");

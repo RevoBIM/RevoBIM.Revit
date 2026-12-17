@@ -51,6 +51,21 @@ namespace RevoBIM.NightShift
             catch (Exception error) { return Missing(error) ? "" : error.Message; }
         }
 
+        // Last night's result window may still be open when the next run is due. Runs that overlap wait their turn (Runner).
+        private const string Together = "<MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>";
+
+        /// <summary>Whether a missed run may still be waiting to be caught up: making its task again would lose that run.</summary>
+        internal static bool Waiting(NsShift shift)
+        {
+            if (!shift.CatchUp) return false;
+            try
+            {
+                dynamic task = Root().GetFolder(Folder).GetTask(shift.Id);
+                return (bool)task.Enabled && ((string)task.Xml).Contains(Together);
+            }
+            catch (Exception) { return false; }
+        }
+
         /// <summary>Whether Windows has the task, and when it will next run it.</summary>
         internal static bool Has(string id, out DateTime next)
         {
@@ -101,7 +116,7 @@ namespace RevoBIM.NightShift
                    "<RegistrationInfo><Author>RevoBIM Night Shift</Author><Description>" + Safe(shift.Name + ". " + shift.When() + ". Change it in the RevoBIM Night Shift app.") + "</Description></RegistrationInfo>" +
                    "<Triggers>" + trigger + "</Triggers>" +
                    "<Principals><Principal id=\"Author\"><UserId>" + Safe(user) + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>" +
-                   "<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" +
+                   "<Settings>" + Together + "<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" +
                    "<AllowHardTerminate>true</AllowHardTerminate><StartWhenAvailable>" + Flag(shift.CatchUp) + "</StartWhenAvailable><RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>" +
                    "<IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Hidden>false</Hidden>" +
                    "<RunOnlyIfIdle>false</RunOnlyIfIdle><WakeToRun>" + Flag(shift.Wake) + "</WakeToRun><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>5</Priority></Settings>" +

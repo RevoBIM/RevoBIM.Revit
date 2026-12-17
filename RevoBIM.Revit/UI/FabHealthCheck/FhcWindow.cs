@@ -7,7 +7,6 @@ using System.Windows.Controls;
 using ComboBox = System.Windows.Controls.ComboBox;
 using TextBox = System.Windows.Controls.TextBox;
 using Binding = System.Windows.Data.Binding;
-using System.Windows.Data;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using RevoBIM.Helpers;
@@ -164,6 +163,8 @@ namespace RevoBIM.UI.FabHealthCheck
             return o;
         }
 
+        private Document _scanDoc;   // the model the list was made from
+
         private void RunCheck()
         {
             FhcOptions o = Options();
@@ -172,7 +173,9 @@ namespace RevoBIM.UI.FabHealthCheck
             {
                 var log = new FabLog(FhcCore.DebugFile, FhcCore.Tool, FhcCore.Version);
                 Document doc = app.ActiveUIDocument.Document;
-                return FhcCore.Scan(doc, doc.ActiveView, o, log);
+                var found = FhcCore.Scan(doc, doc.ActiveView, o, log);
+                _scanDoc = doc;
+                return found;
             }, (result, error) =>
             {
                 if (error != null) { _summary.Text = "The check failed: " + error.Split('\n')[0]; return; }
@@ -205,6 +208,7 @@ namespace RevoBIM.UI.FabHealthCheck
             _runner.Submit("show", app =>
             {
                 UIDocument uidoc = app.ActiveUIDocument;
+                ModelGuard.RequireSame(_scanDoc, uidoc.Document);
                 List<ElementId> live = ids.Where(id => uidoc.Document.GetElement(id) != null).ToList();
                 uidoc.Selection.SetElementIds(live);
                 if (live.Count > 0) uidoc.ShowElements(live);
@@ -219,6 +223,7 @@ namespace RevoBIM.UI.FabHealthCheck
             _runner.Submit("connect", app =>
             {
                 Document doc = app.ActiveUIDocument.Document;
+                ModelGuard.RequireSame(_scanDoc, doc);
                 var settings = FcnCore.Load();
                 var log = new FcnLog();
                 int ok = 0;

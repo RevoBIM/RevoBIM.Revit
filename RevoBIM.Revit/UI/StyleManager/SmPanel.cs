@@ -1,19 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Data;
-using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using Microsoft.Win32;
+using RevoBIM.Helpers;
 using RevoBIM.Tools.StyleManager;
 
 using static RevoBIM.Tools.StyleManager.SmCore;
@@ -56,7 +53,7 @@ namespace RevoBIM.UI.StyleManager
         public abstract string TabTitle { get; }
         public virtual string NavLabel { get { return null; } }
         public virtual bool AllowDuplicates { get { return true; } }
-        public virtual IList<SmDupRule> DupRules { get { return new SmDupRule[0]; } }
+        public virtual IList<SmDupRule> DupRules { get { return Array.Empty<SmDupRule>(); } }
         public virtual IList<SmField> Fields { get { return null; } }
         public virtual string GroupColumn { get { return null; } }
         public virtual bool HeaderRows { get { return false; } }
@@ -64,7 +61,7 @@ namespace RevoBIM.UI.StyleManager
         public virtual string Thing { get { return "style"; } }
         public virtual string SheetName { get { return "Styles"; } }
         public abstract IList<SmCol> Columns { get; }
-        public virtual IList<Tuple<string, string>> ExcelNotes { get { return new Tuple<string, string>[0]; } }
+        public virtual IList<Tuple<string, string>> ExcelNotes { get { return Array.Empty<Tuple<string, string>>(); } }
         /// <summary>(PostableCommand names, dialog captions), or null where Revit has no dialog to open.</summary>
         public virtual Tuple<string[], string[]> RevitDialogs { get { return null; } }
         public virtual string DeleteWarning { get { return "These styles will be deleted."; } }
@@ -86,6 +83,8 @@ namespace RevoBIM.UI.StyleManager
         HashSet<long> _clickSelection = new HashSet<long>();
         Tuple<long, string, List<long>> _editSession;
         int _leadingColumns;
+        /// <summary>The model the rows were read from: their ids are only written back to that one.</summary>
+        internal Document ReadDoc;
         Dictionary<long, SmRow> _rowIndex = new Dictionary<long, SmRow>();
         HashSet<string> _pickedGroups = new HashSet<string>(StringComparer.Ordinal);
         bool _batch;
@@ -479,7 +478,7 @@ namespace RevoBIM.UI.StyleManager
         /// <summary>Options for a dropdown column, from the field behind it.</summary>
         public virtual IList<string> ChoicesFor(string name)
         {
-            foreach (SmField f in Fields ?? new SmField[0])
+            foreach (SmField f in Fields ?? Array.Empty<SmField>())
             {
                 if (f.Column != name) continue;
                 if (f.Kind == "bool") return SmStyles.YesNoChoices.ToList();
@@ -1058,6 +1057,7 @@ namespace RevoBIM.UI.StyleManager
         void RunGroupMerge(UIApplication uiapp, List<SmRow> rows, List<Tuple<string, string, SmMergeChoice>> jobs)
         {
             Document doc = uiapp.ActiveUIDocument.Document;
+            ModelGuard.RequireSame(ReadDoc, doc);
             var lines = new List<string>();
             int done = 0;
             for (int i = 0; i < jobs.Count; i++)
@@ -1401,6 +1401,7 @@ namespace RevoBIM.UI.StyleManager
         void RunAnalyze(UIApplication uiapp, List<SmRow> rows)
         {
             Document doc = uiapp.ActiveUIDocument.Document;
+            ModelGuard.RequireSame(ReadDoc, doc);
             Dictionary<long, SmObjects.Analysis> results;
             var lines = Analyze(doc, rows, out results);
             PostMany(lines);

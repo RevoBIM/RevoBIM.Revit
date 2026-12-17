@@ -5,17 +5,13 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Media;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using RevoBIM.Helpers;
 using RevoBIM.Tools.FilterManager;
 using ComboBox = System.Windows.Controls.ComboBox;
 using TextBox = System.Windows.Controls.TextBox;
-using Panel = System.Windows.Controls.Panel;
-using Point = System.Windows.Point;
 using View = Autodesk.Revit.DB.View;
-using Visibility = System.Windows.Visibility;
 
 using Grid = System.Windows.Controls.Grid;
 
@@ -60,9 +56,9 @@ namespace RevoBIM.UI.FilterManager
     {
         // ---- two switches, as in the pyRevit tool
         // False opens the tool as an ordinary modal dialog (no ExternalEvent at all).
-        public const bool Modeless = true;
+        public static readonly bool Modeless = true;
         // False skips counting how many views use each filter: the one thing the tool does at start up that has to touch every view.
-        public const bool ReadFilterUsage = true;
+        public static readonly bool ReadFilterUsage = true;
 
         // the columns whose width is remembered between sessions
         public static readonly string[] LayoutColumns = { "colPusherA", "colPusherB", "colPusherC" };
@@ -151,7 +147,7 @@ namespace RevoBIM.UI.FilterManager
         private string sortKey = "name";
         private bool sortAscending = true;
         private Grid header;
-        private double[] widthsNow = new double[0];
+        private double[] widthsNow = Array.Empty<double>();
         private Dictionary<string, string> columnSearch = new Dictionary<string, string>
         {
             { "name", "" }, { "uses", "" }, { "categories", "" }, { "parameter", "" }, { "operator", "" }, { "value", "" },

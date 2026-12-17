@@ -9,10 +9,7 @@ using RevoBIM.Helpers;
 using RevoBIM.Tools.WorksetManagement;
 using Grid = System.Windows.Controls.Grid;
 using Panel = System.Windows.Controls.Panel;
-using Visibility = System.Windows.Visibility;
 using TextBox = System.Windows.Controls.TextBox;
-using Image = System.Windows.Controls.Image;
-using Binding = System.Windows.Data.Binding;
 
 namespace RevoBIM.UI.WorksetManagement
 {

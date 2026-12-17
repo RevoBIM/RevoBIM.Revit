@@ -5,7 +5,6 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
 using Autodesk.Revit.UI;
 using RevoBIM.Tools.FamilyHarvester;
-using RevoBIM.Tools.FamilyManagementPlacer;
 
 using static RevoBIM.Tools.FamilyManagementPlacer.FmpCore;
 

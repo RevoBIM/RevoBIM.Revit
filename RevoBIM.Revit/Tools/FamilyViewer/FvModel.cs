@@ -1000,7 +1000,7 @@ namespace RevoBIM.Tools.FamilyViewer
                                                                 long phaseId, string phaseMode, int cap, out int seen)
         {
             columns = columns ?? new List<string>();
-            var wanted = new HashSet<long>(typeIds ?? new long[0]);
+            var wanted = new HashSet<long>(typeIds ?? Array.Empty<long>());
             var found = wanted.ToDictionary(v => v, v => new List<FvRow>());
             seen = 0;
             if (wanted.Count == 0) return found;

@@ -167,6 +167,8 @@ namespace RevoBIM.Tools.ClickToRvt
     /// <summary>What a box job hands back to the window.</summary>
     public sealed class RunResult
     {
+        /// <summary>The model it was read from: its ids are only used there.</summary>
+        public Document Doc;
         public List<Rec> Recs;
         public List<Candidate> Cands;
         public Catalogue Cat;

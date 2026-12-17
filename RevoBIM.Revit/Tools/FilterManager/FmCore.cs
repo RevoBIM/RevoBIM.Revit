@@ -14,7 +14,7 @@ namespace RevoBIM.Tools.FilterManager
     /// </summary>
     public static class FmCore
     {
-        public const string Version = "v3.31.0";
+        public const string Version = "v3.31.1";
         public const string ToolName = "Filter Manager";
         public const string BreadcrumbFile = "filter_manager_last_run.txt";
         public const string LayoutFile = "filter_manager_layout.txt";
@@ -187,7 +187,7 @@ namespace RevoBIM.Tools.FilterManager
         {
             string[] words = (search ?? "").ToLowerInvariant().Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             if (words.Length == 0) return true;
-            string hay = string.Join(" ", (haystacks ?? new string[0]).Select(h => h ?? "")).ToLowerInvariant();
+            string hay = string.Join(" ", (haystacks ?? Array.Empty<string>()).Select(h => h ?? "")).ToLowerInvariant();
             foreach (string word in words)
                 if (hay.IndexOf(word, StringComparison.Ordinal) < 0) return false;
             return true;

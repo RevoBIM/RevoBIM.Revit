@@ -19,7 +19,6 @@ using DockPanel = System.Windows.Controls.DockPanel;
 using Grid = System.Windows.Controls.Grid;
 using TextBox = System.Windows.Controls.TextBox;
 using Panel = System.Windows.Controls.Panel;
-using Point = System.Windows.Point;
 using Control = System.Windows.Controls.Control;
 
 namespace RevoBIM.UI.NumberSequencer
@@ -129,7 +128,6 @@ namespace RevoBIM.UI.NumberSequencer
 
         private bool _busy;
         private NetworkData _data;
-        private List<KeyValuePair<string, int>> _paramsPlaceholder;
         private List<NsqCore.ParamRow> _params = new List<NsqCore.ParamRow>();
         private Dictionary<long, string> _typeOf = new Dictionary<long, string>();
         private List<long> _order = new List<long>();
@@ -151,7 +149,6 @@ namespace RevoBIM.UI.NumberSequencer
         private bool _tagClosing;
         private Tuple<List<ElementId>, bool> _wantSelect;
         private bool _selectQueued;
-        private List<NsqCore.KeyMsg> _lastErrors = new List<NsqCore.KeyMsg>();
         private bool _loading = true;
         private Chrome _chrome;
         private DispatcherTimer _watchdog;
@@ -707,6 +704,7 @@ namespace RevoBIM.UI.NumberSequencer
         {
             NetworkData data = NsqRevit.ReadNetwork(doc, elems, Log);
             NsqRevit.ParamMap(elems, out data.Storages, out data.PerElem);
+            data.DocKey = NsqRevit.DocKey(doc);
             return data;
         }
 
@@ -746,22 +744,6 @@ namespace RevoBIM.UI.NumberSequencer
             }
             if (res.Reads.Count == 0 && res.Starts.Count == 0) return null;
             res.Tags = NsqRevit.TagChoices(doc);
-            return res;
-        }
-
-        private object JobPickStart(UIApplication uiapp)
-        {
-            UIDocument uidoc = uiapp.ActiveUIDocument;
-            Document doc = uidoc.Document;
-            Element el = NsqRevit.PickDuctElement(uidoc, "RevoBIM Number Sequencer: click the element to start numbering from");
-            if (el == null) return null;
-            long k = NsqRevit.EidValue(el.Id);
-            var res = new AddResult();
-            res.Starts.Add(k);
-            if (Known().Contains(k)) return res;
-            HashSet<long> known = Known();
-            var elems = NsqRevit.CollectNetwork(doc, el).Where(e => !known.Contains(NsqRevit.EidValue(e.Id))).ToList();
-            if (elems.Count > 0) res.Reads.Add(Read(doc, elems));
             return res;
         }
 
@@ -836,7 +818,7 @@ namespace RevoBIM.UI.NumberSequencer
 
         private List<long> Merge(NetworkData data)
         {
-            if (_data == null) _data = new NetworkData();
+            if (_data == null) _data = new NetworkData { DocKey = data.DocKey };
             NetworkData d = _data;
             var newKeys = data.Nodes.Keys.Where(k => !d.Nodes.ContainsKey(k)).ToList();
             foreach (long k in newKeys)
@@ -1554,8 +1536,12 @@ namespace RevoBIM.UI.NumberSequencer
                 Log.Add("  " + it.Key + " -> " + it.Text + "  " + (labels.TryGetValue(it.Key, out label) ? label : ""));
             }
             var snapshotPlan = plan;
+            NetworkData held = Tab == "sel" ? Sel.St().Data : _data;
+            string wantDoc = held != null ? held.DocKey ?? "" : "";
             QueueBusy(src.Verb.ToLowerInvariant(), uiapp =>
             {
+                if (wantDoc.Length > 0 && NsqRevit.DocKey(uiapp.ActiveUIDocument.Document) != wantDoc)
+                    throw new InvalidOperationException("The active model is not the one the systems were read from. Go back to it, or read them again here.");
                 ClearPreviewNow(uiapp);   // the order lines go before the numbers are written
                 Document doc = uiapp.ActiveUIDocument.Document;
                 List<NsqCore.WriteItem> writes; List<long> same; List<NsqCore.KeyMsg> errors;
@@ -1621,7 +1607,6 @@ namespace RevoBIM.UI.NumberSequencer
         private void ShowResults(List<NsqCore.KeyMsg> errors, NumSource src)
         {
             src = src ?? Src();
-            _lastErrors = errors;
             try
             {
                 var rw = (Window)NsqUi.LoadXaml("NumberSequencerResults.xaml");

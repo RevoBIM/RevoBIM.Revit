@@ -286,6 +286,7 @@ namespace RevoBIM.Tools.TableGen
                         catch (Exception err)
                         {
                             if (t.HasStarted() && !t.HasEnded()) t.RollBack();
+                            builder = new TgBuilder(doc);   // the types it made went with the rollback
                             result.Note = err is TgException ? err.Message : "Revit refused the change: " + err.Message;
                             TgLog.Write("update: '" + link.ViewName + "' failed: " + err);
                         }

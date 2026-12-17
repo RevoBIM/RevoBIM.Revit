@@ -103,7 +103,7 @@ namespace RevoBIM.UI.ViewManager
 
         protected abstract IList<VmCore.Field> DefaultFields { get; }
         /// <summary>Built-in columns the picker offers besides parameters.</summary>
-        protected virtual IList<VmCore.Field> OfferedFields { get { return new VmCore.Field[0]; } }
+        protected virtual IList<VmCore.Field> OfferedFields { get { return Array.Empty<VmCore.Field>(); } }
         protected abstract List<VmCore.RefRow> ReadRows(List<string> paramNames);
         protected abstract void ApplyItems(List<VmCore.EditItem> items, out List<VmCore.CellKey> applied, out Dictionary<VmCore.CellKey, string> failed);
         protected abstract string SummaryText(int shown, int total, int ticked, int edits);

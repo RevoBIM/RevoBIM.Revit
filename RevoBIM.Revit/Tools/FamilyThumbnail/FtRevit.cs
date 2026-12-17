@@ -688,7 +688,7 @@ namespace RevoBIM.Tools.FamilyThumbnail
             }
 
             string[] styleNames;
-            if (!FtCore.StyleEnum.TryGetValue(appearance.Style ?? "", out styleNames)) styleNames = new string[0];
+            if (!FtCore.StyleEnum.TryGetValue(appearance.Style ?? "", out styleNames)) styleNames = Array.Empty<string>();
             DisplayStyle? style = FtCore.EnumMember<DisplayStyle>(styleNames);
             if (style.HasValue) TryStep("display style not applied", () => view.DisplayStyle = style.Value, notes);
             ViewDetailLevel? detail = FtCore.EnumMember<ViewDetailLevel>(appearance.Detail ?? "");

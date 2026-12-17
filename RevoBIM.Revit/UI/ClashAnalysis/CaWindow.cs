@@ -24,13 +24,8 @@ using TextBox = System.Windows.Controls.TextBox;
 using ComboBox = System.Windows.Controls.ComboBox;
 using CheckBox = System.Windows.Controls.CheckBox;
 using ListBox = System.Windows.Controls.ListBox;
-using Grid = System.Windows.Controls.Grid;
 using Image = System.Windows.Controls.Image;
-using Path = System.Windows.Shapes.Path;
-using Border = System.Windows.Controls.Border;
 using Orientation = System.Windows.Controls.Orientation;
-using Visibility = System.Windows.Visibility;
-using Color = System.Windows.Media.Color;
 using Ellipse = System.Windows.Shapes.Ellipse;
 using ContextMenu = System.Windows.Controls.ContextMenu;
 using MenuItem = System.Windows.Controls.MenuItem;
@@ -671,7 +666,12 @@ namespace RevoBIM.UI.ClashAnalysis
                     Status(label + " finished, but showing it failed");
                 }
             };
-            bool queued = runner.Submit(app => work(app), (result, error) =>
+            bool queued = runner.Submit(app =>
+            {
+                if (app.ActiveUIDocument == null || !ModelGuard.IsSame(doc, app.ActiveUIDocument.Document))
+                    throw new InvalidOperationException("Clash Analysis was opened on another model. Go back to that one, or close this and open it again here.");
+                return (object)work(app);
+            }, (result, error) =>
             {
                 // hand back to the window's dispatcher, so Revit's Execute returns before any prompt opens or the next job is raised
                 try { window.Dispatcher.BeginInvoke(new Action(() => deliver(result, error))); }
@@ -816,7 +816,7 @@ namespace RevoBIM.UI.ClashAnalysis
         {
             var output = new Dictionary<string, CaTest>();
             string[] files;
-            try { files = Directory.GetFiles(testsDir); } catch (Exception) { files = new string[0]; }
+            try { files = Directory.GetFiles(testsDir); } catch (Exception) { files = Array.Empty<string>(); }
             foreach (string fn in files)
             {
                 if (!fn.ToLowerInvariant().EndsWith(".txt")) continue;
@@ -940,6 +940,12 @@ namespace RevoBIM.UI.ClashAnalysis
                 return null;
             }
             string old = currentName;
+            string clean, taken = CaCore.CheckTestName(test.Name, old, tests.Keys, out clean);   // never over another saved test
+            if (taken != null)
+            {
+                Tell("Clash test not saved", taken);
+                return null;
+            }
             if (!string.IsNullOrEmpty(old) && old != test.Name && tests.ContainsKey(old))
             {
                 try { File.Delete(TestPath(old)); } catch (Exception) { }

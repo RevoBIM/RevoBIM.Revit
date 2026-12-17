@@ -1,11 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Electrical;
-using Autodesk.Revit.UI;
-using Autodesk.Revit.UI.Selection;
 using RevoBIM.Helpers;
 
 using Wire = Autodesk.Revit.DB.Electrical.Wire;
@@ -1255,7 +1252,7 @@ namespace RevoBIM.Tools.Wires
         /// <summary>Deletes wires connected at one end only - Revit's panel home runs.</summary>
         public static int RemovePanelHomeRuns(Document doc, IEnumerable<Wire> wires, IEnumerable<long> keepIds = null)
         {
-            var keep = new HashSet<long>(keepIds ?? new long[0]);
+            var keep = new HashSet<long>(keepIds ?? Array.Empty<long>());
             int removed = 0;
             foreach (Wire wire in wires)
             {

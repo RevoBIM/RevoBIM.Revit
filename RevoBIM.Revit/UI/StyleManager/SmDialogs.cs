@@ -4,15 +4,12 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media.Animation;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 using RevoBIM.Tools.StyleManager;
 
 using static RevoBIM.Tools.StyleManager.SmCore;
 using Visibility = System.Windows.Visibility;
 using Button = System.Windows.Controls.Button;
-using Grid = System.Windows.Controls.Grid;
 
 namespace RevoBIM.UI.StyleManager
 {

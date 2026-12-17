@@ -11,7 +11,6 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
@@ -21,7 +20,6 @@ using RevoBIM.Tools.ParaManager;
 
 using Binding = System.Windows.Data.Binding;
 using ComboBox = System.Windows.Controls.ComboBox;
-using Grid = System.Windows.Controls.Grid;
 using Path = System.Windows.Shapes.Path;
 using TextBox = System.Windows.Controls.TextBox;
 using Visibility = System.Windows.Visibility;
@@ -513,13 +511,18 @@ namespace RevoBIM.UI.ParaManager
             Dictionary<string, Dictionary<string, ForgeTypeId>> lists = data.Specs;
             string disc = lists.ContainsKey("Common") ? "Common" : lists.Keys.OrderBy(k => k, StringComparer.Ordinal).First();
             string ptype = lists[disc].ContainsKey("Text") ? "Text" : lists[disc].Keys.OrderBy(k => k, StringComparer.Ordinal).First();
-            var rec = new Rec(NewRid(), name, PmCore.KindShared, disc, ptype, DefaultGroup(), PmCore.Instance, new string[0], source: "typed");
+            var rec = new Rec(NewRid(), name, PmCore.KindShared, disc, ptype, DefaultGroup(), PmCore.Instance, Array.Empty<string>(), source: "typed");
             AppendRec(rec);
             Log("add: typed " + name + " (" + disc + " / " + ptype + ")");
         }
 
         private void OnAddFromFile()
         {
+            if (!doc.IsValidObject)
+            {
+                PmDialog.Tell(this, "Add from Shared Parameter File", "That model is no longer open.");
+                return;
+            }
             string path = PmCore.ToText(doc.Application.SharedParametersFilename);
             var guids = new HashSet<string>(recs.Where(r => r.Guid.Length > 0).Select(r => r.Guid.ToLowerInvariant()));
             var names = new HashSet<string>(recs.Select(r => r.Name.ToLowerInvariant()));
@@ -542,7 +545,7 @@ namespace RevoBIM.UI.ParaManager
             {
                 string label = PmSpFile.TypeLabel(row.Dtype);
                 if (common != null && !common.Contains(label)) common.Add(label);
-                AppendRec(new Rec(NewRid(), row.Name, PmCore.KindShared, "Common", label, group, PmCore.Instance, new string[0],
+                AppendRec(new Rec(NewRid(), row.Name, PmCore.KindShared, "Common", label, group, PmCore.Instance, Array.Empty<string>(),
                                   guid: row.Guid, source: "file", spPath: source));
             }
             Log("add: " + window.Chosen.Count + " from " + source);
@@ -787,6 +790,11 @@ namespace RevoBIM.UI.ParaManager
         {
             SetBusy(false);
             Log("Apply: " + result);
+            if (!doc.IsValidObject)
+            {
+                PmDialog.Tell(this, "Apply", "That model is no longer open, so there was nothing to write to.");
+                return;
+            }
             Reload();
             if (result.Failed.Count > 0)
                 PmDialog.Tell(this, "Apply", result.Landed + " change(s) landed.\n\n" +

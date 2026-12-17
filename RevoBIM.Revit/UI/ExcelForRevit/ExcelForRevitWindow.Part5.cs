@@ -5,7 +5,6 @@ using System.Data;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -13,7 +12,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using RevoBIM.Tools.ExcelForRevit;
 using static RevoBIM.Tools.ExcelForRevit.Efr;
-using static RevoBIM.UI.ExcelForRevit.EfrUi;
 
 namespace RevoBIM.UI.ExcelForRevit
 {

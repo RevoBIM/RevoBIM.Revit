@@ -492,7 +492,7 @@ namespace RevoBIM.Tools.FabTools
     public sealed class FabLog
     {
         private readonly string _path;
-        private readonly StringBuilder _text = new StringBuilder();
+        private bool _started;
 
         public FabLog(string file, string tool, string version)
         {
@@ -505,11 +505,12 @@ namespace RevoBIM.Tools.FabTools
 
         public void Write(string line)
         {
-            _text.Append(line).Append("\r\n");
             try
             {
                 Directory.CreateDirectory(RevoBuild.DataDir());
-                File.WriteAllText(_path, _text.ToString(), new UTF8Encoding(false));
+                if (_started) File.AppendAllText(_path, line + "\r\n", new UTF8Encoding(false));
+                else File.WriteAllText(_path, line + "\r\n", new UTF8Encoding(false));
+                _started = true;
             }
             catch (Exception) { }
         }

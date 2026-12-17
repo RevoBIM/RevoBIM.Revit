@@ -334,7 +334,7 @@ namespace RevoBIM.UI.StyleManager
             int total = rows.Count;
             var outList = new List<string>();
             if (total == 0) return outList;
-            foreach (SmField f in fields ?? new SmField[0])
+            foreach (SmField f in fields ?? Array.Empty<SmField>())
             {
                 int blank = rows.Count(r => r.Value(f.Column).Trim().Length == 0);
                 if (blank == 0) continue;

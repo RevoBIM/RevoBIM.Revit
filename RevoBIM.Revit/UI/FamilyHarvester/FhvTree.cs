@@ -393,12 +393,12 @@ namespace RevoBIM.UI.FamilyHarvester
         /// </summary>
         private IEnumerable<SourceFamily> Range(TreeViewItem item, SourceFamily from, SourceFamily to)
         {
-            if (from == null || ReferenceEquals(from, to) || (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift) == 0) return new SourceFamily[0];
+            if (from == null || ReferenceEquals(from, to) || (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift) == 0) return Array.Empty<SourceFamily>();
             var parent = ItemsControl.ItemsControlFromItemContainer(item) as TreeViewItem;
             Row above;
-            if (parent == null || !rows.TryGetValue(parent, out above) || above.Items == null) return new SourceFamily[0];
+            if (parent == null || !rows.TryGetValue(parent, out above) || above.Items == null) return Array.Empty<SourceFamily>();
             int a = above.Items.IndexOf(from), b = above.Items.IndexOf(to);
-            if (a < 0 || b < 0) return new SourceFamily[0];
+            if (a < 0 || b < 0) return Array.Empty<SourceFamily>();
             return above.Items.GetRange(Math.Min(a, b), Math.Abs(a - b) + 1);
         }
 

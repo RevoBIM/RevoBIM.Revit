@@ -112,16 +112,18 @@ namespace RevoBIM.NightShift
             }
         }
 
+        private bool tooLong;   // ran into the time limit: another try would only take as long again
+
         private void Model(int index, ModelRun one)
         {
             one.Went = Went.Running;
             one.Before = Health.Last(one.Model);
             Stopwatch clock = Stopwatch.StartNew();
-            string problem = "";
+            string problem = "", before = Stamp(one.Model);
             for (one.Attempts = 1; ; one.Attempts++)
             {
                 problem = Attempt(index, one, clock);
-                if (problem.Length == 0 || stopping || one.Attempts > Shift.Retries) break;
+                if (problem.Length == 0 || stopping || tooLong || one.Attempts > Shift.Retries) break;
                 one.Text = "Trying again: " + problem;
                 Headline = one.Model.Name + ": trying again in a moment";
                 Changed();
@@ -137,12 +139,13 @@ namespace RevoBIM.NightShift
                 string unkept = Health.Add(one.Model, Record.Started, pair.Value.Facts);
                 if (unkept.Length > 0) pair.Value.Notes.Add(unkept);
             }
-            if (one.Went == Went.Good) Remember(one.Model);
+            if (one.Went == Went.Good) Remember(one.Model, before);
         }
 
         /// <summary>One Revit for one model. Returns why it has to be done again, or "" when Revit got to the end of it.</summary>
         private string Attempt(int index, ModelRun one, Stopwatch whole)
         {
+            tooLong = false;
             ClearOld();
             one.Outcomes.Clear();
             one.Finish = null;
@@ -208,6 +211,7 @@ namespace RevoBIM.NightShift
                     }
                     Thread.Sleep(PollMilliseconds);
                 }
+                tooLong = late;
                 if (late && problem.Length == 0) problem = "Not finished within " + Span(limit) + ", so it was stopped and the model was closed without saving.";
                 job.Log(problem.Length > 0 ? "ended: " + problem : "ended");
                 try { revit.WaitForExit(5000); }
@@ -299,10 +303,11 @@ namespace RevoBIM.NightShift
             return now.Length > 0 && seen != null && seen.TryGetValue(Key(model), out string then) && then == now;
         }
 
-        // After the run, as its own sync changes the file too.
-        private void Remember(NsModel model)
+        // Its own sync changes the file too, so then it is the time after the run. Otherwise the time before: a change made by
+        // someone else while it ran is still to be done.
+        private void Remember(NsModel model, string before)
         {
-            string now = Stamp(model);
+            string now = Shift.Finish == NsShift.Sync ? Stamp(model) : before;
             if (now.Length == 0) return;
             Dictionary<string, string> seen = I2rJob.ReadStore(SeenPath) ?? new Dictionary<string, string>();
             seen[Key(model)] = now;

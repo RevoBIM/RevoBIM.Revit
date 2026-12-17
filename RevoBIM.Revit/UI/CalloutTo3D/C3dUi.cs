@@ -1297,7 +1297,7 @@ namespace RevoBIM.UI.CalloutTo3D
             try
             {
                 combo.Items.Clear();
-                var items = new List<string>(values ?? new string[0]);
+                var items = new List<string>(values ?? Array.Empty<string>());
                 if (blankLabel != null) items.Insert(0, blankLabel);
                 foreach (string value in items) combo.Items.Add(value);
                 if (selected != null)

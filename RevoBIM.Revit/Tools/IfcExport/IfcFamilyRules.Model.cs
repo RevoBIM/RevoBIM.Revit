@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using Autodesk.Revit.DB;
-using RevoBIM.Helpers;
 
 namespace RevoBIM.Tools.IfcExport
 {

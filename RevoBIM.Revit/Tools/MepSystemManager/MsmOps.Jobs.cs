@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using Autodesk.Revit.DB;
-using Autodesk.Revit.Exceptions;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
 
@@ -495,7 +494,7 @@ namespace RevoBIM.Tools.MepSystemManager
 
         private static List<long> GroupReplacements(Document doc, IEnumerable<long> alive, IEnumerable<long> known)
         {
-            var knownSet = new HashSet<long>(known ?? new long[0]);
+            var knownSet = new HashSet<long>(known ?? Array.Empty<long>());
             var found = new List<long>();
             foreach (long number in alive)
             {
@@ -1444,7 +1443,7 @@ namespace RevoBIM.Tools.MepSystemManager
             if (ok) return plan.Keys.OrderBy(n => n).ToList();
             var named = new HashSet<long>(recorder.Errors.SelectMany(e => e.Value));
             outcome.Named.AddRange(named.OrderBy(n => n));
-            foreach (string text in recorder.Errors.Select(e => e.Key).Concat(error.Length > 0 ? new[] { error } : new string[0]))
+            foreach (string text in recorder.Errors.Select(e => e.Key).Concat(error.Length > 0 ? new[] { error } : Array.Empty<string>()))
                 if (!string.IsNullOrEmpty(text) && !outcome.Messages.Contains(text)) outcome.Messages.Add(text);
             var culprits = plan.Keys.Where(named.Contains).OrderBy(n => n).ToList();
             if (culprits.Count > 0 && culprits.Count < plan.Count)
@@ -1483,7 +1482,7 @@ namespace RevoBIM.Tools.MepSystemManager
                 {
                     outcome.Left.AddRange(plan.Keys.OrderBy(n => n));
                     outcome.Named.AddRange(recorder.Errors.SelectMany(e => e.Value));
-                    outcome.Messages.AddRange(recorder.Errors.Select(e => e.Key).Concat(error.Length > 0 ? new[] { error } : new string[0]));
+                    outcome.Messages.AddRange(recorder.Errors.Select(e => e.Key).Concat(error.Length > 0 ? new[] { error } : Array.Empty<string>()));
                 }
             }
             foreach (string text in outcome.Warnings) data.L("warnings").Add("Run " + key + " - " + text);

@@ -405,11 +405,11 @@ namespace RevoBIM.Tools.FabConnect
         public static bool Joined(Document doc, ElementId a, ElementId b)
         {
             var seen = new HashSet<ElementId> { a };
-            var todo = new Stack<ElementId>();
-            todo.Push(a);
+            var todo = new Queue<ElementId>();   // nearest first, so the limit cannot be used up on another branch
+            todo.Enqueue(a);
             while (todo.Count > 0 && seen.Count < 5000)
             {
-                Element e = doc.GetElement(todo.Pop());
+                Element e = doc.GetElement(todo.Dequeue());
                 ConnectorManager cmgr = null;
                 try
                 {
@@ -427,7 +427,7 @@ namespace RevoBIM.Tools.FabConnect
                         Element o = r.Owner;
                         if (o == null || !seen.Add(o.Id)) continue;
                         if (o.Id == b) return true;
-                        todo.Push(o.Id);
+                        todo.Enqueue(o.Id);
                     }
                 }
             }

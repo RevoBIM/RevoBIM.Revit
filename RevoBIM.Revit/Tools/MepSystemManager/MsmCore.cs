@@ -216,8 +216,8 @@ namespace RevoBIM.Tools.MepSystemManager
                 "ws", new MsmDomainInfo
                 {
                     Tab = "Workset Assigner", Single = "element", Plural = "elements", SystemWord = "System", TypeWord = "System Type",
-                    Export = "Worksets", GroupOptions = new string[0][], CheckLabels = new Dictionary<string, string>(), Checks = new string[0],
-                    SwapSource = "", Isolate = new string[0],
+                    Export = "Worksets", GroupOptions = Array.Empty<string[]>(), CheckLabels = new Dictionary<string, string>(), Checks = Array.Empty<string>(),
+                    SwapSource = "", Isolate = Array.Empty<string>(),
                 }
             },
         };
@@ -585,7 +585,7 @@ namespace RevoBIM.Tools.MepSystemManager
         {
             var groups = new HashSet<string>((rows ?? new List<MsmRow>()).Select(r => r.Group));
             if (groups.Count != 1) return null;
-            var list = new List<string>(available ?? new string[0]);
+            var list = new List<string>(available ?? Array.Empty<string>());
             foreach (string name in AllowedTypes(standards, groups.First()))
                 if (list.Contains(name)) return name;
             return null;
@@ -951,8 +951,8 @@ namespace RevoBIM.Tools.MepSystemManager
 
         public static List<MsmRow> RowsToReselect(IEnumerable<MsmRow> rows, IEnumerable<string> keys, IEnumerable<long> ids)
         {
-            var keySet = new HashSet<string>(keys ?? new string[0]);
-            var idSet = new HashSet<long>(ids ?? new long[0]);
+            var keySet = new HashSet<string>(keys ?? Array.Empty<string>());
+            var idSet = new HashSet<long>(ids ?? Array.Empty<long>());
             return rows.Where(r => keySet.Contains(r.Key) || r.Ids.Any(idSet.Contains)).ToList();
         }
 
@@ -1025,8 +1025,8 @@ namespace RevoBIM.Tools.MepSystemManager
         {
             if (isSelected) return true;
             if (!categoryOk) return false;
-            var systems = new HashSet<object>((elementSystems ?? new object[0]).Where(s => s != null && !(s is string && (string)s == "")));
-            if (systems.Count > 0) return systems.Overlaps(selectedSystems ?? new object[0]);
+            var systems = new HashSet<object>((elementSystems ?? Array.Empty<object>()).Where(s => s != null && !(s is string && (string)s == "")));
+            if (systems.Count > 0) return systems.Overlaps(selectedSystems ?? Array.Empty<object>());
             return touchesSelected;
         }
 
@@ -1456,7 +1456,7 @@ namespace RevoBIM.Tools.MepSystemManager
 
         public static int MixedCount(IEnumerable<MsmWsSystem> systems)
         {
-            return (systems ?? new MsmWsSystem[0]).Count(s => s.Worksets.Count(w => w.Value != 0) > 1);
+            return (systems ?? Array.Empty<MsmWsSystem>()).Count(s => s.Worksets.Count(w => w.Value != 0) > 1);
         }
 
         public static List<KeyValuePair<string, T>> FilterChoices<T>(IEnumerable<KeyValuePair<string, T>> choices, string text, out bool matched)
@@ -1607,7 +1607,7 @@ namespace RevoBIM.Tools.MepSystemManager
         public static Dictionary<string, Dictionary<string, int>> TypesByGroup(IEnumerable<MsmRecord> records, string groupBy = "system_type")
         {
             var output = new Dictionary<string, Dictionary<string, int>>();
-            foreach (MsmRecord r in records ?? new MsmRecord[0])
+            foreach (MsmRecord r in records ?? Array.Empty<MsmRecord>())
             {
                 string group = GroupLabel(r, groupBy);
                 string ptype = string.IsNullOrEmpty(r.Ptype) ? "(no type)" : r.Ptype;
@@ -1656,8 +1656,8 @@ namespace RevoBIM.Tools.MepSystemManager
         {
             var output = new List<string>();
             string[] words;
-            if (!SizeWords.TryGetValue(dim, out words)) words = new string[0];
-            foreach (FitParam p in parameters ?? new FitParam[0])
+            if (!SizeWords.TryGetValue(dim, out words)) words = Array.Empty<string>();
+            foreach (FitParam p in parameters ?? Array.Empty<FitParam>())
             {
                 if (!p.Writable || p.Value == null) continue;
                 string low = (p.Name ?? "").ToLowerInvariant();
@@ -1671,7 +1671,7 @@ namespace RevoBIM.Tools.MepSystemManager
         public static Dictionary<string, double> FittingSizeTargets(IEnumerable<Dictionary<string, double>> trays, double tolerance = 0.5)
         {
             var output = new Dictionary<string, double>();
-            var list = (trays ?? new Dictionary<string, double>[0]).ToList();
+            var list = (trays ?? Array.Empty<Dictionary<string, double>>()).ToList();
             foreach (string dim in new[] { "width", "height", "diameter" })
             {
                 var values = list.Where(t => t.ContainsKey(dim)).Select(t => t[dim]).ToList();
@@ -1714,8 +1714,8 @@ namespace RevoBIM.Tools.MepSystemManager
 
         public static List<long> Leftovers(IEnumerable<long> visible, IEnumerable<long> wanted)
         {
-            var set = new HashSet<long>(wanted ?? new long[0]);
-            return (visible ?? new long[0]).Where(n => !set.Contains(n)).OrderBy(n => n).ToList();
+            var set = new HashSet<long>(wanted ?? Array.Empty<long>());
+            return (visible ?? Array.Empty<long>()).Where(n => !set.Contains(n)).OrderBy(n => n).ToList();
         }
 
         // ============================================================ default sort per tab
@@ -1746,7 +1746,7 @@ namespace RevoBIM.Tools.MepSystemManager
 
         public static Dictionary<string, int> TypeColours(IEnumerable<string> names, int count = TypeColourCount)
         {
-            var ordered = (names ?? new string[0]).Where(n => !string.IsNullOrEmpty(n)).Distinct().OrderBy(n => new NatKey(n)).ToList();
+            var ordered = (names ?? Array.Empty<string>()).Where(n => !string.IsNullOrEmpty(n)).Distinct().OrderBy(n => new NatKey(n)).ToList();
             var output = new Dictionary<string, int>();
             for (int i = 0; i < ordered.Count; i++) output[ordered[i]] = i % count;
             return output;
@@ -1783,7 +1783,7 @@ namespace RevoBIM.Tools.MepSystemManager
 
         public static List<long> PickedSystemIds(IList<MsmRecord> records, IEnumerable<long> picked, string groupBy = "system_type")
         {
-            var set = new HashSet<long>(picked ?? new long[0]);
+            var set = new HashSet<long>(picked ?? Array.Empty<long>());
             var wanted = new HashSet<string>();
             foreach (MsmRecord r in records ?? new List<MsmRecord>())
                 if (set.Contains(r.Id)) wanted.Add(GroupLabel(r, groupBy) + "\u0001" + r.System);
@@ -1796,7 +1796,7 @@ namespace RevoBIM.Tools.MepSystemManager
         public static List<KeyValuePair<string, List<MsmRow>>> NestBySystem(IEnumerable<MsmRow> rows)
         {
             var by = new Dictionary<string, List<MsmRow>>();
-            foreach (MsmRow row in rows ?? new MsmRow[0])
+            foreach (MsmRow row in rows ?? Array.Empty<MsmRow>())
             {
                 string key = row.System ?? "";
                 List<MsmRow> list;
@@ -1816,7 +1816,7 @@ namespace RevoBIM.Tools.MepSystemManager
         public static Dictionary<long, long> ReapplyPlan(Dictionary<long, List<KeyValuePair<long, long>>> fittings, IEnumerable<long> selected,
                                                         out int notSelected, out int mixedTypes)
         {
-            var set = new HashSet<long>(selected ?? new long[0]);
+            var set = new HashSet<long>(selected ?? Array.Empty<long>());
             var plan = new Dictionary<long, long>();
             notSelected = 0;
             mixedTypes = 0;
@@ -1865,7 +1865,7 @@ namespace RevoBIM.Tools.MepSystemManager
         {
             var by = new Dictionary<string, SizeRow>();
             var order = new List<string>();
-            foreach (MsmRecord r in records ?? new MsmRecord[0])
+            foreach (MsmRecord r in records ?? Array.Empty<MsmRecord>())
             {
                 if (r.SizeMm == null) continue;
                 double size = Math.Round(r.SizeMm.Value, 1, MidpointRounding.ToEven);
@@ -1891,7 +1891,7 @@ namespace RevoBIM.Tools.MepSystemManager
 
         public static Dictionary<double, int> SizeColours(IEnumerable<SizeRow> rows, int count = TypeColourCount)
         {
-            var sizes = (rows ?? new SizeRow[0]).Select(r => r.Size).Distinct().OrderBy(s => s).ToList();
+            var sizes = (rows ?? Array.Empty<SizeRow>()).Select(r => r.Size).Distinct().OrderBy(s => s).ToList();
             var output = new Dictionary<double, int>();
             for (int i = 0; i < sizes.Count; i++) output[sizes[i]] = i % count;
             return output;
@@ -1899,7 +1899,7 @@ namespace RevoBIM.Tools.MepSystemManager
 
         public static double? DefaultTarget(double size, IEnumerable<double> available)
         {
-            var list = (available ?? new double[0]).Select(a => Math.Round(a, 1, MidpointRounding.ToEven)).Distinct().OrderBy(a => a).ToList();
+            var list = (available ?? Array.Empty<double>()).Select(a => Math.Round(a, 1, MidpointRounding.ToEven)).Distinct().OrderBy(a => a).ToList();
             if (list.Count == 0) return null;
             foreach (double v in list)
                 if (Math.Abs(v - size) <= 0.5) return v;
@@ -1911,7 +1911,7 @@ namespace RevoBIM.Tools.MepSystemManager
         public static Dictionary<long, double> SizeMapFrom(IEnumerable<SizeRow> rows, Dictionary<string, double?> choices)
         {
             var output = new Dictionary<long, double>();
-            foreach (SizeRow row in rows ?? new SizeRow[0])
+            foreach (SizeRow row in rows ?? Array.Empty<SizeRow>())
             {
                 double? target = null;
                 if (choices != null) choices.TryGetValue(row.Key, out target);
@@ -1923,7 +1923,7 @@ namespace RevoBIM.Tools.MepSystemManager
         public static List<string> MappingSummary(IEnumerable<SizeRow> rows, Dictionary<string, double?> choices, string targetType)
         {
             var lines = new List<string>();
-            foreach (SizeRow row in rows ?? new SizeRow[0])
+            foreach (SizeRow row in rows ?? Array.Empty<SizeRow>())
             {
                 double? target = null;
                 if (choices != null) choices.TryGetValue(row.Key, out target);
@@ -1979,7 +1979,7 @@ namespace RevoBIM.Tools.MepSystemManager
 
         public static double[] Centroid(IEnumerable<double[]> points)
         {
-            var list = (points ?? new double[0][]).Where(p => p != null).ToList();
+            var list = (points ?? Array.Empty<double[]>()).Where(p => p != null).ToList();
             if (list.Count == 0) return null;
             double n = list.Count;
             return new[] { list.Sum(p => p[0]) / n, list.Sum(p => p[1]) / n, list.Sum(p => p[2]) / n };
@@ -2080,7 +2080,7 @@ namespace RevoBIM.Tools.MepSystemManager
         {
             var todo = new List<KeyValuePair<string, double>>();
             left = new List<string>();
-            foreach (FitParam p in parameters ?? new FitParam[0])
+            foreach (FitParam p in parameters ?? Array.Empty<FitParam>())
             {
                 if (p.Value == null) continue;
                 string low = (p.Name ?? "").ToLowerInvariant();
@@ -2104,9 +2104,9 @@ namespace RevoBIM.Tools.MepSystemManager
 
         public static List<long> GroupMembersNow(IEnumerable<long> members, IEnumerable<long> alive, IEnumerable<long> replacements)
         {
-            var live = new HashSet<long>(alive ?? new long[0]);
-            var output = (members ?? new long[0]).Where(live.Contains).ToList();
-            foreach (long n in replacements ?? new long[0])
+            var live = new HashSet<long>(alive ?? Array.Empty<long>());
+            var output = (members ?? Array.Empty<long>()).Where(live.Contains).ToList();
+            foreach (long n in replacements ?? Array.Empty<long>())
                 if (!output.Contains(n)) output.Add(n);
             return output;
         }
@@ -2122,10 +2122,10 @@ namespace RevoBIM.Tools.MepSystemManager
         public static List<KeyValuePair<string, double>> AccessoryNamedPlan(IEnumerable<FitParam> parameters, IEnumerable<string> names, double newMm,
                                                                           out List<string> left)
         {
-            var wanted = new HashSet<string>((names ?? new string[0]).Select(n => n.ToLowerInvariant()));
+            var wanted = new HashSet<string>((names ?? Array.Empty<string>()).Select(n => n.ToLowerInvariant()));
             var todo = new List<KeyValuePair<string, double>>();
             left = new List<string>();
-            foreach (FitParam p in parameters ?? new FitParam[0])
+            foreach (FitParam p in parameters ?? Array.Empty<FitParam>())
             {
                 if (!wanted.Contains((p.Name ?? "").ToLowerInvariant())) continue;
                 if (!p.Instance)
@@ -2183,7 +2183,7 @@ namespace RevoBIM.Tools.MepSystemManager
         public static List<string> UniqueReasons(IEnumerable<string> lines)
         {
             var output = new List<string>();
-            foreach (string line in lines ?? new string[0])
+            foreach (string line in lines ?? Array.Empty<string>())
             {
                 string text = (line ?? "").Trim();
                 if (text.Length > 0 && !output.Contains(text)) output.Add(text);
@@ -2202,7 +2202,7 @@ namespace RevoBIM.Tools.MepSystemManager
         public static List<long> RetryCandidates(IEnumerable<long> numbers, IEnumerable<string> failedLines)
         {
             var said = new Dictionary<long, List<string>>();
-            foreach (string line in failedLines ?? new string[0])
+            foreach (string line in failedLines ?? Array.Empty<string>())
             {
                 string[] head = (line ?? "").Split(new[] { " - " }, 2, StringSplitOptions.None);
                 long n;
@@ -2214,7 +2214,7 @@ namespace RevoBIM.Tools.MepSystemManager
                 }
             }
             var output = new List<long>();
-            foreach (long n in numbers ?? new long[0])
+            foreach (long n in numbers ?? Array.Empty<long>())
             {
                 List<string> texts;
                 string joined = said.TryGetValue(n, out texts) ? string.Join(" ", texts) : "";

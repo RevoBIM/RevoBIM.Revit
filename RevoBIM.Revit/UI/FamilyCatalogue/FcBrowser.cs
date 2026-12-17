@@ -1366,23 +1366,10 @@ namespace RevoBIM.UI.FamilyCatalogue
         /// <summary>Revit only: the families the open project already holds, shown as "In project" on their cards.</summary>
         public void SetInProject(IEnumerable<string> names)
         {
-            var next = new HashSet<string>(names ?? new string[0], StringComparer.OrdinalIgnoreCase);
+            var next = new HashSet<string>(names ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
             if (next.SetEquals(inProject)) return; // nothing changed: leave the list (and where it is scrolled to) alone
             inProject = next;
             ApplyFilter();
-        }
-
-        private static void OpenFolder(string folder)
-        {
-            try
-            {
-                if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
-                    Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
-            }
-            catch (Exception err)
-            {
-                FcCore.Log("open folder: " + err.Message);
-            }
         }
 
         private void ShowInFolder(string file)

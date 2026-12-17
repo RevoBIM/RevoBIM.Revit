@@ -169,7 +169,7 @@ namespace RevoBIM.Tools.NumberSequencer
     /// </summary>
     public static class NsqCore
     {
-        public const string Version = "1.15.3";
+        public const string Version = "1.15.4";
         public const string ToolName = "Number Sequencer";
         public const string SettingsFile = "number_sequencer.txt";
         public const string DebugFile = "number_sequencer_debug.txt";
@@ -555,7 +555,7 @@ namespace RevoBIM.Tools.NumberSequencer
 
         public static List<int> SystemsHolding(List<SysDef> systems, IEnumerable<long> idValues)
         {
-            var want = new HashSet<long>(idValues ?? new long[0]);
+            var want = new HashSet<long>(idValues ?? Array.Empty<long>());
             var o = new List<int>();
             for (int i = 0; i < systems.Count; i++) if (systems[i].Keys.Any(want.Contains)) o.Add(i);
             return o;
@@ -1249,7 +1249,7 @@ namespace RevoBIM.Tools.NumberSequencer
         /// <summary>Elements the user picked in Revit that are in the sequence - none when it is the selection the tool just made.</summary>
         public static List<long> UserSelection(IEnumerable<long> eventIds, IEnumerable<long> ownIds, IEnumerable<long> sequenceKeys)
         {
-            var ids = new HashSet<long>(eventIds ?? new long[0]);
+            var ids = new HashSet<long>(eventIds ?? Array.Empty<long>());
             if (ownIds != null && ids.SetEquals(ownIds)) return new List<long>();
             var seq = new HashSet<long>(sequenceKeys);
             return ids.Where(seq.Contains).OrderBy(x => x).ToList();
@@ -1757,7 +1757,7 @@ namespace RevoBIM.Tools.NumberSequencer
             var ks = new HashSet<string>(keys);
             var g = (groups ?? new Dictionary<string, string>()).Where(kv => !ks.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
             foreach (string k in ks) g[k] = gid;
-            g = CleanGroups(g, systems.Select(sd => sd.Key).Concat(keep ?? new string[0]));
+            g = CleanGroups(g, systems.Select(sd => sd.Key).Concat(keep ?? Array.Empty<string>()));
             newGroups = g;
             return GatherGroups(systems, g);
         }
@@ -1837,7 +1837,7 @@ namespace RevoBIM.Tools.NumberSequencer
                         if (ri != best) foreach (string k in runs[ri]) g.Remove(k);
                 }
             }
-            newGroups = CleanGroups(g, keys.Concat(keep ?? new string[0]));
+            newGroups = CleanGroups(g, keys.Concat(keep ?? Array.Empty<string>()));
             return systems;
         }
 
@@ -1878,7 +1878,7 @@ namespace RevoBIM.Tools.NumberSequencer
                     if (restIdx.Count > 0) at = delta < 0 ? restIdx[0] : restIdx[restIdx.Count - 1] + 1;
                     else at = delta < 0 ? lo : lo + 1;
                     var o = rest.Take(at).Concat(moving).Concat(rest.Skip(at)).ToList();
-                    newGroups = CleanGroups(g, o.Select(sd => sd.Key).Concat(keep ?? new string[0]));
+                    newGroups = CleanGroups(g, o.Select(sd => sd.Key).Concat(keep ?? Array.Empty<string>()));
                     newSelected = new HashSet<int>(Enumerable.Range(at, moving.Count));
                     return o;
                 }

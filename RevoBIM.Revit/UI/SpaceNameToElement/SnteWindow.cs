@@ -16,7 +16,6 @@ using RevoBIM.Tools.SpaceNameToElement;
 using Button = System.Windows.Controls.Button;
 using CheckBox = System.Windows.Controls.CheckBox;
 using ComboBox = System.Windows.Controls.ComboBox;
-using Grid = System.Windows.Controls.Grid;
 using ProgressBar = System.Windows.Controls.ProgressBar;
 using TextBox = System.Windows.Controls.TextBox;
 using TreeView = System.Windows.Controls.TreeView;
@@ -34,7 +33,6 @@ namespace RevoBIM.UI.SpaceNameToElement
         /// <summary>The open window, so a second ribbon press brings it back instead of opening another.</summary>
         public static SnteWindow Current;
 
-        private readonly UIApplication uiapp;
         private readonly Document doc;
         private readonly SnteEventHandler handler;
         private readonly SnteTree builder;
@@ -61,7 +59,6 @@ namespace RevoBIM.UI.SpaceNameToElement
         public SnteWindow(UIApplication uiapp, Document doc)
             : base(SnteUi.Config, "SpaceNameToElement.xaml")
         {
-            this.uiapp = uiapp;
             this.doc = doc;
             RevoChrome.OwnToRevit(Win, uiapp);
 

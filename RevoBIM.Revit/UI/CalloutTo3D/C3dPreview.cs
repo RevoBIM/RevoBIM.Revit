@@ -333,7 +333,7 @@ namespace RevoBIM.UI.CalloutTo3D
             _dragging = false;
             double width = sheetMm[0], height = sheetMm[1];
             _sheet = new[] { width, height };
-            var moved = new HashSet<string>(movedRoles ?? new string[0]);
+            var moved = new HashSet<string>(movedRoles ?? Array.Empty<string>());
             double canvasW, canvasH;
             try
             {

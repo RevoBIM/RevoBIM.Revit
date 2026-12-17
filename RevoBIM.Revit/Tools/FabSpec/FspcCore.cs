@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Autodesk.Revit.DB;
+using RevoBIM.Helpers;
 using RevoBIM.Tools.FabTools;
 
 namespace RevoBIM.Tools.FabSpec
@@ -94,7 +95,7 @@ namespace RevoBIM.Tools.FabSpec
     /// </summary>
     public static class FspcCore
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.0.1";
         public const string Tool = "FAB Spec Setter";
         public const string SettingsFile = "fab_spec.txt";
         public const string DebugFile = "fab_spec_debug.txt";
@@ -160,7 +161,7 @@ namespace RevoBIM.Tools.FabSpec
                         log.Write((apply ? "set: " : "differs: ") + p.Id + " " + Fab.F(Fab.LargestSideMm(p)) + " mm: " + string.Join("; ", f.Changes));
                     }
                 }
-                if (t != null) t.Commit();
+                if (t != null) t.CommitOrThrow();
             }
             finally
             {
@@ -177,10 +178,16 @@ namespace RevoBIM.Tools.FabSpec
             int now;
             try { now = get(); } catch (Exception) { return; }
             if (now == id) return;
+            if (apply)
+            {
+                try { set(id); }
+                catch (Exception err)
+                {
+                    notes.Add(p.Id + " " + what + ": " + err.Message.Trim());
+                    return;   // refused: not a change
+                }
+            }
             f.Changes.Add(what + " " + FspcCatalog.NameOf(names, now) + " -> " + wanted);
-            if (!apply) return;
-            try { set(id); }
-            catch (Exception err) { notes.Add(p.Id + " " + what + ": " + err.Message.Trim()); }
         }
     }
 }

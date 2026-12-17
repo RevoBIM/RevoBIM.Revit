@@ -43,7 +43,8 @@ void main() {
   if (!(WANTED)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec4 world = modelMatrix * vec4(position, 1.0), seen = viewMatrix * world;
   paint = state.rgb; skin = coat; who = owner; place = world.xyz; turned = mat3(modelMatrix) * normal.xyz; local = position; localTurn = normal.xyz;
-  int number = int(round(normal.w * 127.0)); made = number < 0 ? 127 - number : number; // I2rScene.cs, Shape facing = mat3(viewMatrix) * turned; deep = -seen.z;
+  int number = int(round(normal.w * 127.0)); made = number < 0 ? 127 - number : number; // I2rScene.cs, Shape
+  facing = mat3(viewMatrix) * turned; deep = -seen.z;
   gl_Position = projectionMatrix * seen;
 }`;
 const dot = (body, more = '') => `

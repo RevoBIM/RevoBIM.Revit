@@ -13,7 +13,7 @@ namespace RevoBIM.Tools.FabConnect
     /// </summary>
     public static class FcnCore
     {
-        public const string Version = "1.1.1";
+        public const string Version = "1.1.2";
         public const string Title = "RevoBIM FAB Connect";
 
         public static string SettingsPath() { return Path.Combine(RevoBuild.DataDir(), "fab_connect.txt"); }
@@ -81,7 +81,7 @@ namespace RevoBIM.Tools.FabConnect
     /// <summary>The debug log: restarted each run, one compact line per step so a pasted file settles the next question.</summary>
     public sealed class FcnLog
     {
-        private readonly StringBuilder _text = new StringBuilder();
+        private bool _started;
 
         public FcnLog()
         {
@@ -91,16 +91,12 @@ namespace RevoBIM.Tools.FabConnect
 
         public void Write(string line)
         {
-            _text.Append(line).Append("\r\n");
-            Flush();
-        }
-
-        private void Flush()
-        {
             try
             {
                 Directory.CreateDirectory(RevoBuild.DataDir());
-                File.WriteAllText(FcnCore.DebugPath(), _text.ToString(), new UTF8Encoding(false));
+                if (_started) File.AppendAllText(FcnCore.DebugPath(), line + "\r\n", new UTF8Encoding(false));
+                else File.WriteAllText(FcnCore.DebugPath(), line + "\r\n", new UTF8Encoding(false));
+                _started = true;
             }
             catch (Exception) { }
         }

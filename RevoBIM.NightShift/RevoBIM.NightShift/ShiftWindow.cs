@@ -245,8 +245,8 @@ namespace RevoBIM.NightShift
             if (!double.TryParse(limit.Text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double hours) || hours < 0.1 || hours > 48) return "The longest time is in hours, from 0.1 to 48.";
             if (!int.TryParse(countdown.Text.Trim(), out int wait) || wait < 1 || wait > 60) return "The time to say no is from 1 to 60 minutes.";
             Shift.Name = name.Text.Trim();
-            Shift.Time = minutes;
             string was = Shift.Repeat + Iso(Shift.Date) + Shift.Time;
+            Shift.Time = minutes;
             Shift.Repeat = Ui.Chosen(repeat);
             Shift.Date = DateTime.ParseExact(Ui.Chosen(date), "yyyy-MM-dd", CultureInfo.InvariantCulture);
             Shift.Days = Enumerable.Range(0, 7).Where(day => days[day].IsChecked == true).Sum(day => 1 << day);

@@ -11,7 +11,6 @@ using System.Windows.Threading;
 using Autodesk.Revit.DB.Events;
 using Autodesk.Revit.UI.Events;
 using Microsoft.Win32;
-using RevoBIM.Helpers;
 using RevoBIM.Tools.FamilyViewer;
 
 using ComboBox = System.Windows.Controls.ComboBox;
@@ -42,9 +41,6 @@ namespace RevoBIM.UI.FamilyViewer
         {
             { "hand", "AccentOrange" }, { "batch", "AccentGreen" }, { "import", "AccentTeal" },
         };
-
-        private const string FoldOpen = "M 0 1 L 14 1 L 14 3 L 0 3 Z M 4 6 L 14 6 L 14 8 L 4 8 Z M 4 11 L 14 11 L 14 13 L 4 13 Z";
-        private const string FoldShut = "M 0 1 L 14 1 L 14 3 L 0 3 Z M 0 6 L 14 6 L 14 8 L 0 8 Z M 0 11 L 14 11 L 14 13 L 0 13 Z";
 
         // ---------------- edit keys: kind, element id and column key in one string
 

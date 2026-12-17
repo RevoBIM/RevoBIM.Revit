@@ -4,7 +4,6 @@ using System.Globalization;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using Autodesk.Revit.UI.Selection;
 
 namespace RevoBIM.Tools.HangerAutomation
 {

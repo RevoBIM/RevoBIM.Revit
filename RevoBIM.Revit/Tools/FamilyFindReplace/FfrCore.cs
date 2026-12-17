@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Electrical;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
 
@@ -18,7 +17,7 @@ namespace RevoBIM.Tools.FamilyFindReplace
     /// </summary>
     public static partial class FfrCore
     {
-        public const string Version = "1.8.1";
+        public const string Version = "1.8.2";
         public const string ToolName = "Family Find & Replace";
 
         // ---- constants worth finding at the top of the file -------------------------------------------
@@ -32,7 +31,7 @@ namespace RevoBIM.Tools.FamilyFindReplace
         };
 
         /// <summary>Nothing is ticked by default: retention is a deliberate choice per run.</summary>
-        private static readonly string[] DefaultRetainTokens = new string[0];
+        private static readonly string[] DefaultRetainTokens = Array.Empty<string>();
 
         public const double VoltageTol = 1.0e-6;
 
@@ -732,6 +731,24 @@ namespace RevoBIM.Tools.FamilyFindReplace
             public List<ElementId> NewIds = new List<ElementId>();
             public List<KeyValuePair<string, string>> Lines = new List<KeyValuePair<string, string>>();   // kind: ok / warn / fail
             public string ReferenceKind = RefFacing;
+
+            /// <summary>
+            /// Remembers the counts as they stand. Calling what it returns puts them back, for a batch Revit rolled back:
+            /// its elements are not in the model, so they are neither counted nor offered to Select and Adjust.
+            /// </summary>
+            public Action Counted()
+            {
+                int replaced = Replaced, circuits = CircuitsKept, dropped = CircuitsDropped, pinned = Pinned, tags = TagsKept, wires = WiresKept;
+                int rotated = Rotated, mirrored = Mirrored, mirrorFailed = MirrorFailed, shifted = CentreShifted, corrected = CentreCorrected;
+                int unverified = CentreUnverified, turned = RotationCorrected, ids = NewIds.Count;
+                return () =>
+                {
+                    Replaced = replaced; CircuitsKept = circuits; CircuitsDropped = dropped; Pinned = pinned; TagsKept = tags; WiresKept = wires;
+                    Rotated = rotated; Mirrored = mirrored; MirrorFailed = mirrorFailed; CentreShifted = shifted; CentreCorrected = corrected;
+                    CentreUnverified = unverified; RotationCorrected = turned;
+                    if (NewIds.Count > ids) NewIds.RemoveRange(ids, NewIds.Count - ids);
+                };
+            }
 
             public void Add(string kind, string text)
             {

@@ -15,7 +15,7 @@ namespace RevoBIM.Tools.CalloutTo3D
     /// </summary>
     public static class C3dCore
     {
-        public const string Version = "2.7.2";
+        public const string Version = "2.7.3";
         public const string ToolName = "Callout to 3D";
         public const int SettingsVersion = 5;
         public const double MmPerFt = 304.8;
@@ -293,8 +293,8 @@ namespace RevoBIM.Tools.CalloutTo3D
         /// <summary>The callout rows Revit had selected when the tool opened - by view id, or by name.</summary>
         public static List<C3dRow> MatchSelection(IEnumerable<C3dRow> rows, ICollection<long> keys, IEnumerable<string> names)
         {
-            var keySet = new HashSet<long>(keys ?? new long[0]);
-            var nameSet = new HashSet<string>((names ?? new string[0]).Where(n => !string.IsNullOrEmpty(n)).Select(n => n.Trim().ToLowerInvariant()));
+            var keySet = new HashSet<long>(keys ?? Array.Empty<long>());
+            var nameSet = new HashSet<string>((names ?? Array.Empty<string>()).Where(n => !string.IsNullOrEmpty(n)).Select(n => n.Trim().ToLowerInvariant()));
             var output = new List<C3dRow>();
             foreach (C3dRow row in rows)
                 if (keySet.Contains(row.Key) || nameSet.Contains((row.Name ?? "").Trim().ToLowerInvariant())) output.Add(row);
@@ -493,7 +493,7 @@ namespace RevoBIM.Tools.CalloutTo3D
         private static readonly SortedDictionary<int, string[]> Migrations = new SortedDictionary<int, string[]>
         {
             { 2, new[] { "3d_top_offset_mm" } },
-            { 3, new string[0] },
+            { 3, Array.Empty<string>() },
             { 4, new[] { "groups_open" } },
             { 5, new[] { "3d_top_offset_mm" } },
         };

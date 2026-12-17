@@ -5,7 +5,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Media;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using RevoBIM.Tools.NumberSequencer;
@@ -17,7 +16,6 @@ using TextBox = System.Windows.Controls.TextBox;
 using Thumb = System.Windows.Controls.Primitives.Thumb;
 using Control = System.Windows.Controls.Control;
 using Border = System.Windows.Controls.Border;
-using Panel = System.Windows.Controls.Panel;
 using StackPanel = System.Windows.Controls.StackPanel;
 using ComboBoxItem = System.Windows.Controls.ComboBoxItem;
 

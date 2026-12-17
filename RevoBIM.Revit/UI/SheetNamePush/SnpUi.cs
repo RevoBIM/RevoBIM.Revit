@@ -233,7 +233,7 @@ namespace RevoBIM.UI.SheetNamePush
         {
             for (int i = 0; i < boxes.Length; i++)
             {
-                var items = (boxes[i].ItemsSource as IEnumerable<string> ?? new string[0]).ToList();
+                var items = (boxes[i].ItemsSource as IEnumerable<string> ?? Array.Empty<string>()).ToList();
                 if (!items.Contains(SnpCore.DefaultParams[i]))
                 {
                     items.Insert(0, SnpCore.DefaultParams[i]);

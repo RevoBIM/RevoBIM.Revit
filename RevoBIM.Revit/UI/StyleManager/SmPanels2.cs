@@ -8,7 +8,6 @@ using Autodesk.Revit.DB;
 using RevoBIM.Tools.StyleManager;
 
 using static RevoBIM.Tools.StyleManager.SmCore;
-using Visibility = System.Windows.Visibility;
 using Button = System.Windows.Controls.Button;
 using Grid = System.Windows.Controls.Grid;
 

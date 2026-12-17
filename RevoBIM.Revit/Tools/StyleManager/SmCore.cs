@@ -108,7 +108,7 @@ namespace RevoBIM.Tools.StyleManager
     /// <summary>Paths, settings, logging and the small pure helpers (top of script.py).</summary>
     public static class SmCore
     {
-        public const string ToolVersion = "4.10.1";
+        public const string ToolVersion = "4.10.2";
         public const string BuildDate = "2026-11-29";
         public const string ToolName = "Style Manager";
         public const string Brand = "RevoBIM";
@@ -275,7 +275,7 @@ namespace RevoBIM.Tools.StyleManager
         {
             foreach (var pool0 in new[] { clicked, selected })
             {
-                var pool = new HashSet<long>(pool0 ?? new long[0]);
+                var pool = new HashSet<long>(pool0 ?? Array.Empty<long>());
                 if (pool.Contains(rid) && pool.Count > 1)
                 {
                     var list = pool.ToList();
@@ -644,7 +644,7 @@ namespace RevoBIM.Tools.StyleManager
                 try
                 {
                     SmResult r = fn();
-                    trans.Commit();
+                    trans.CommitOrThrow();
                     return r.Lines;
                 }
                 catch (Exception ex)

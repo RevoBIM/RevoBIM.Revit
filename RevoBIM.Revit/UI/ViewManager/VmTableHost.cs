@@ -180,7 +180,6 @@ namespace RevoBIM.UI.ViewManager
         public Action OnChanged;                         // a cell was edited
         public Action OnSelection;                       // the ticks changed
         public Action OnShownChanged;                    // the rows shown changed (sort, filter, group)
-        public Action OnFilterColumns;
 
         private DataTable table;
         private bool updating;
@@ -286,7 +285,6 @@ namespace RevoBIM.UI.ViewManager
                     if (updating) return;
                     int at = combo.SelectedIndex;
                     TypeName = at <= 0 || at > TypeOptions.Count ? null : TypeOptions[at - 1].Name;
-                    if (OnFilterColumns != null) OnFilterColumns();
                     Fill();
                 };
                 panel.Children.Add(combo);

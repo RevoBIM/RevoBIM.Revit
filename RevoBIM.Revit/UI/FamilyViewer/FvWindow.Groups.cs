@@ -14,7 +14,6 @@ using RevoBIM.Tools.FamilyViewer;
 using RevoBIM.UI.FamilyCatalogue;
 
 using Border = System.Windows.Controls.Border;
-using Grid = System.Windows.Controls.Grid;
 
 namespace RevoBIM.UI.FamilyViewer
 {
@@ -897,16 +896,5 @@ namespace RevoBIM.UI.FamilyViewer
             menu.IsOpen = true;
         }
 
-        /// <summary>Draws again only the rows given: the grid is not rebuilt, and what is selected stays selected.</summary>
-        private void RefreshRows(IEnumerable<FvRow> which)
-        {
-            DataGrid grid = TheGrid;
-            foreach (FvRow row in which)
-            {
-                var container = grid.ItemContainerGenerator.ContainerFromItem(row) as DataGridRow;
-                if (container == null) continue;   // scrolled out of sight: drawn from the cache when it comes back
-                FvGrid.Redraw(container);
-            }
-        }
     }
 }

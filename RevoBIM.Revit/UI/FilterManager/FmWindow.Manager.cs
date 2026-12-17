@@ -5,12 +5,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Autodesk.Revit.DB;
-using Autodesk.Revit.UI;
+using RevoBIM.Helpers;
 using RevoBIM.Tools.FilterManager;
 using ComboBox = System.Windows.Controls.ComboBox;
 using TextBox = System.Windows.Controls.TextBox;
-using Panel = System.Windows.Controls.Panel;
-using Visibility = System.Windows.Visibility;
 
 using Grid = System.Windows.Controls.Grid;
 
@@ -360,7 +358,7 @@ namespace RevoBIM.UI.FilterManager
             Grid.SetColumn(cboParam, 0);
             grid.Children.Add(cboParam);
 
-            ComboBox cboOp = FmUi.NewCombo(new string[0], -1);
+            ComboBox cboOp = FmUi.NewCombo(Array.Empty<string>(), -1);
             cboOp.Margin = new Thickness(0, 0, 6, 0);
             Grid.SetColumn(cboOp, 1);
             grid.Children.Add(cboOp);
@@ -698,7 +696,7 @@ namespace RevoBIM.UI.FilterManager
                     try
                     {
                         notes = FmFilters.ApplyFilter(Doc, target, name, cats, rules, match);
-                        t.Commit();
+                        t.CommitOrThrow();
                     }
                     catch (Exception ex)
                     {
@@ -774,7 +772,7 @@ namespace RevoBIM.UI.FilterManager
                     try
                     {
                         copy = FmFilters.DuplicateFilter(Doc, source, newName);
-                        t.Commit();
+                        t.CommitOrThrow();
                     }
                     catch (Exception ex)
                     {
@@ -889,7 +887,7 @@ namespace RevoBIM.UI.FilterManager
                             if (FmFilters.SetElementName(e.Item1, e.Item3)) records.Add(Tuple.Create(e.Item2, e.Item3, ""));
                             else records.Add(Tuple.Create(e.Item2, e.Item3, "Revit would not take the new name"));
                         }
-                        t.Commit();
+                        t.CommitOrThrow();
                     }
                     catch (Exception ex)
                     {
@@ -958,7 +956,7 @@ namespace RevoBIM.UI.FilterManager
                     try
                     {
                         newFilter = FmFilters.CreateFilter(Doc, name, cats);
-                        t.Commit();
+                        t.CommitOrThrow();
                     }
                     catch (Exception ex)
                     {
@@ -1030,7 +1028,7 @@ namespace RevoBIM.UI.FilterManager
                     try
                     {
                         foreach (ParameterFilterElement element in targets) FmFilters.DeleteFilter(Doc, element);
-                        t.Commit();
+                        t.CommitOrThrow();
                     }
                     catch (Exception ex)
                     {

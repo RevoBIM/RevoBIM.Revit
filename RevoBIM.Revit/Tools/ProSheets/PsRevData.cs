@@ -681,7 +681,7 @@ namespace RevoBIM.Tools.ProSheets
                                      "value. Make it an instance parameter.", name, target == "sheets" ? "sheet" : "cloud");
             var datas = matching.Select(one => one.Data).ToList();
             Accepts.TryGetValue(kind ?? "", out var accepted);
-            accepted = accepted ?? new string[0];
+            accepted = accepted ?? Array.Empty<string>();
             if (!datas.Any(data => accepted.Contains(data)))
                 return string.Format("\"{0}\" holds {1}; a {2} column needs {3}.", name,
                     datas[0] != null && DataWords.TryGetValue(datas[0], out var word) ? word : "another type of data",

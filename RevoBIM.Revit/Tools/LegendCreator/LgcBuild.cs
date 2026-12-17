@@ -7,6 +7,7 @@ using System.Windows.Threading;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
+using RevoBIM.Helpers;
 using static RevoBIM.Tools.LegendCreator.LgcCore;
 using static RevoBIM.Tools.LegendCreator.LgcLogic;
 
@@ -839,7 +840,7 @@ namespace RevoBIM.Tools.LegendCreator
                                 View view = MakeLegendView(seedView, name, taken, opts.Scale);
                                 if (view == null) throw new InvalidOperationException("the seed legend cannot be duplicated");
                                 var (count, skipped) = PopulateLegend(view, members, seedView, seedComponent, opts);
-                                trans.Commit();
+                                trans.CommitOrThrow();
                                 results.Add((name, view, count, skipped));
                             }
                             catch (Exception err)
@@ -873,7 +874,7 @@ namespace RevoBIM.Tools.LegendCreator
                     View view = MakeLegendView(seedView, opts.ViewName, taken, opts.Scale);
                     if (view == null) throw new InvalidOperationException("the seed legend cannot be duplicated");
                     var (placed, skipped, notes) = BuildSystemLegend(view, opts);
-                    trans.Commit();
+                    trans.CommitOrThrow();
                     return (view, placed, skipped, notes);
                 }
                 catch (Exception err)

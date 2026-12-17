@@ -16,7 +16,6 @@ using RevoBIM.Tools.FamilyFindReplace;
 using Button = System.Windows.Controls.Button;
 using CheckBox = System.Windows.Controls.CheckBox;
 using ComboBox = System.Windows.Controls.ComboBox;
-using Grid = System.Windows.Controls.Grid;
 using ListBox = System.Windows.Controls.ListBox;
 using Panel = System.Windows.Controls.Panel;
 using TextBox = System.Windows.Controls.TextBox;
@@ -65,6 +64,7 @@ namespace RevoBIM.UI.FamilyFindReplace
         private bool drafting;
         private bool lastDrafting;
         private bool lastByCentre;
+        private Document lastDoc, indexDoc;   // the model last run in, and the one the lists were read from
         private bool closing;
         private EventHandler<Autodesk.Revit.UI.Events.ViewActivatedEventArgs> viewHandler;
         private bool retainCircuits = true;
@@ -380,6 +380,7 @@ namespace RevoBIM.UI.FamilyFindReplace
             UIDocument uidoc = app.ActiveUIDocument;
             Document doc = uidoc.Document;
             drafting = FfrCore.IsDraftingView(uidoc.ActiveView);
+            indexDoc = doc;
             if (drafting)
             {
                 indexes = new Dictionary<string, Index> { { "Src", FfrCore.BuildImportIndex(doc) }, { "Tgt", FfrCore.BuildDetailIndex(doc) } };
@@ -529,7 +530,7 @@ namespace RevoBIM.UI.FamilyFindReplace
             {
                 return;
             }
-            if (nowDrafting != drafting)
+            if (nowDrafting != drafting || !ModelGuard.IsSame(indexDoc, args.Document))
             {
                 Status("The view changed - reading the lists again...");
                 Post(JobLoadIndex);
@@ -1421,6 +1422,7 @@ namespace RevoBIM.UI.FamilyFindReplace
                 }
                 timer.Stop();
                 lastDrafting = isDrafting;
+                lastDoc = doc;
                 lastByCentre = byCentre;
 
                 ReportClear();
@@ -1497,7 +1499,7 @@ namespace RevoBIM.UI.FamilyFindReplace
             catch (Exception)
             {
             }
-            adjust = new FfrAdjustWindow(window, handler, externalEvent, lastNewIds, lastDrafting, lastByCentre);
+            adjust = new FfrAdjustWindow(window, lastDoc, handler, externalEvent, lastNewIds, lastDrafting, lastByCentre);
             adjust.Show();
         }
     }

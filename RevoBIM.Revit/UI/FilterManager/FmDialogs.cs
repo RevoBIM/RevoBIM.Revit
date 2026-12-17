@@ -11,14 +11,12 @@ using System.Windows.Shapes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using RevoBIM.Tools.FilterManager;
-using Color = System.Windows.Media.Color;
 using Ellipse = System.Windows.Shapes.Ellipse;
 using Point = System.Windows.Point;
 using ComboBox = System.Windows.Controls.ComboBox;
 using Panel = System.Windows.Controls.Panel;
 using TextBox = System.Windows.Controls.TextBox;
 using Grid = System.Windows.Controls.Grid;
-using Visibility = System.Windows.Visibility;
 using Window = System.Windows.Window;
 
 namespace RevoBIM.UI.FilterManager

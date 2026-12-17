@@ -44,7 +44,7 @@ namespace RevoBIM.Tools.HangerAutomation
         /// <summary>The Python list of ids as the one string a settings dictionary can hold.</summary>
         public static string EncodeIds(IEnumerable<long> ids)
         {
-            return string.Join(",", (ids ?? new long[0]).Select(i => i.ToString(CultureInfo.InvariantCulture)));
+            return string.Join(",", (ids ?? Array.Empty<long>()).Select(i => i.ToString(CultureInfo.InvariantCulture)));
         }
 
         /// <summary>EncodeIds read back (blank / unreadable parts are dropped).</summary>
@@ -240,7 +240,7 @@ namespace RevoBIM.Tools.HangerAutomation
         public static List<Element> ElementsOf(Document doc, IEnumerable<long> ids)
         {
             var o = new List<Element>();
-            foreach (long k in ids ?? new long[0])
+            foreach (long k in ids ?? Array.Empty<long>())
             {
                 Element e = null;
                 try { e = doc.GetElement(RevoBIM.Helpers.RevitCompat.Id(k)); }
@@ -710,7 +710,7 @@ namespace RevoBIM.Tools.HangerAutomation
         {
             int i = HsvcCore.ColourIndex(rgb);
             if (i >= 0 && i < ColourNames.Length) return ColourNames[i];
-            return "(" + string.Join(", ", (rgb ?? new int[0]).Select(c => c.ToString(CultureInfo.InvariantCulture))) + ")";
+            return "(" + string.Join(", ", (rgb ?? Array.Empty<int>()).Select(c => c.ToString(CultureInfo.InvariantCulture))) + ")";
         }
 
         /// <summary>Put back what the last Show in 3D changed. Caller holds no transaction.</summary>

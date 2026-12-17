@@ -16,16 +16,16 @@ namespace RevoBIM.Tools.StyleManager
         public string[] Labels;
 
         public SmField(string column, string name, string kind)
-            : this(column, new[] { name }, kind, new string[0])
+            : this(column, new[] { name }, kind, Array.Empty<string>())
         {
         }
 
         public SmField(string column, string[] names, string kind, params string[] labels)
         {
             Column = column;
-            Names = names ?? new string[0];
+            Names = names ?? Array.Empty<string>();
             Kind = kind;
-            Labels = labels ?? new string[0];
+            Labels = labels ?? Array.Empty<string>();
         }
     }
 

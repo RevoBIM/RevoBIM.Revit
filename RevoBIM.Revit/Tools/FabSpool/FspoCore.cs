@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
+using RevoBIM.Helpers;
 using RevoBIM.Tools.FabTools;
 
 namespace RevoBIM.Tools.FabSpool
@@ -30,7 +31,7 @@ namespace RevoBIM.Tools.FabSpool
     /// </summary>
     public static class FspoCore
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.0.1";
         public const string Tool = "FAB Spool / Section";
         public const string SettingsFile = "fab_spool.txt";
         public const string DebugFile = "fab_spool_debug.txt";
@@ -155,7 +156,7 @@ namespace RevoBIM.Tools.FabSpool
                     }
                     log.Write("spool: " + g.Name + " " + g.Parts.Count + " part(s)");
                 }
-                t.Commit();
+                t.CommitOrThrow();
             }
             return written;
         }
@@ -173,7 +174,7 @@ namespace RevoBIM.Tools.FabSpool
                     view.SetElementOverrides(p.Id, new OverrideGraphicSettings());
                     n++;
                 }
-                t.Commit();
+                t.CommitOrThrow();
             }
             return n;
         }

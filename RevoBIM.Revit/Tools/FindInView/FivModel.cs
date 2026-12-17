@@ -560,7 +560,7 @@ namespace RevoBIM.Tools.FindInView
         public static List<long> SelectionIdValues(IEnumerable<Element> elements)
         {
             var values = new List<long>();
-            foreach (Element element in elements ?? new Element[0])
+            foreach (Element element in elements ?? Array.Empty<Element>())
             {
                 try
                 {
@@ -981,7 +981,7 @@ namespace RevoBIM.Tools.FindInView
         public static List<ElementId> HiddenCategoriesIn(View view, IEnumerable<ElementId> categoryIds)
         {
             var hidden = new List<ElementId>();
-            foreach (ElementId id in categoryIds ?? new ElementId[0])
+            foreach (ElementId id in categoryIds ?? Array.Empty<ElementId>())
             {
                 try
                 {
@@ -999,7 +999,7 @@ namespace RevoBIM.Tools.FindInView
         public static List<Element> HiddenElementsIn(View view, IEnumerable<Element> elements)
         {
             var hidden = new List<Element>();
-            foreach (Element element in elements ?? new Element[0])
+            foreach (Element element in elements ?? Array.Empty<Element>())
             {
                 try
                 {
@@ -1054,7 +1054,7 @@ namespace RevoBIM.Tools.FindInView
         /// <summary>One filter for every category in the selection, or null. An empty multicategory filter matches nothing, so empty is decided first.</summary>
         private static ElementFilter CategoryFilter(IEnumerable<ElementId> categoryIds)
         {
-            var wanted = (categoryIds ?? new ElementId[0]).Where(c => c != null).ToList();
+            var wanted = (categoryIds ?? Array.Empty<ElementId>()).Where(c => c != null).ToList();
             if (wanted.Count == 0) return null;
             try
             {

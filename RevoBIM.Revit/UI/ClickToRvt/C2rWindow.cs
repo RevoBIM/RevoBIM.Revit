@@ -38,7 +38,7 @@ namespace RevoBIM.UI.ClickToRvt
     public static class C2rUi
     {
         /// <summary>Tool version (pyRevit 2.1.0; 2.1.1 is the C# port).</summary>
-        public const string Version = "2.2.1";
+        public const string Version = "2.2.2";
         private const string LayoutPrefix = "RevoBIM.UI.ClickToRvt.Layouts.";
 
         public static string SettingsPath => System.IO.Path.Combine(RevoBuild.DataDir(), "click_to_rvt.txt");
@@ -815,15 +815,17 @@ namespace RevoBIM.UI.ClickToRvt
         {
             if (busy || last == null || last.Ids == null || last.Ids.Count == 0) return;
             List<ElementId> ids = last.Ids;
-            runner.Submit("select", app => C2rJobs.SelectJob(app, ids), (res, err) => Status(err == null ? "Selected in Revit" : "Select failed", "Muted"));
+            Document from = last.Doc;
+            runner.Submit("select", app => C2rJobs.SelectJob(app, from, ids), (res, err) => Status(err == null ? "Selected in Revit" : "Select failed", "Muted"));
         }
 
         private void OnDelete()
         {
             if (busy || last == null || last.Ids == null || last.Ids.Count == 0) return;
             List<ElementId> ids = last.Ids;
+            Document from = last.Doc;
             SetBusy(true);
-            bool ok = runner.Submit("delete", app => C2rJobs.DeleteJob(app, ids), (res, err) =>
+            bool ok = runner.Submit("delete", app => C2rJobs.DeleteJob(app, from, ids), (res, err) =>
             {
                 SetBusy(false);
                 if (err != null)

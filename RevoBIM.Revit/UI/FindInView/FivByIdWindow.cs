@@ -8,11 +8,8 @@ using Autodesk.Revit.UI;
 using RevoBIM.Helpers;
 using RevoBIM.Tools.FindInView;
 
-using Binding = System.Windows.Data.Binding;
-using Grid = System.Windows.Controls.Grid;
 using Panel = System.Windows.Controls.Panel;
 using TextBox = System.Windows.Controls.TextBox;
-using Visibility = System.Windows.Visibility;
 
 namespace RevoBIM.UI.FindInView
 {

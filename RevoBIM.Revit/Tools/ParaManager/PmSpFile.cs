@@ -104,7 +104,7 @@ namespace RevoBIM.Tools.ParaManager
                 bom = new byte[] { 0xEF, 0xBB, 0xBF };
                 return encoding.GetString(data, 3, data.Length - 3);
             }
-            bom = new byte[0];
+            bom = Array.Empty<byte>();
             try
             {
                 var strict = new UTF8Encoding(false, true);

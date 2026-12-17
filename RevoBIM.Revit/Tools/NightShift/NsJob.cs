@@ -152,7 +152,7 @@ namespace RevoBIM.Tools.NightShift
         {
             if (Kind == Health) return "Warnings, views, links and other counts, compared with the last run";
             string which = Rules.Count == 0 ? (Kind == ProSheets ? "every sheet" : "no views chosen") : string.Join(AnyRule ? ", or " : ", and ", Rules.Select(rule => rule.ToString()));
-            List<string> sets = (Published ? new[] { "the published sets" } : new string[0]).Concat(Sets).ToList();
+            List<string> sets = (Published ? new[] { "the published sets" } : Array.Empty<string>()).Concat(Sets).ToList();
             if (sets.Count > 0) which = "sheet sets: " + string.Join(", ", sets) + (Rules.Count > 0 ? "; of those, " + which : "");
             string where = Folder.Trim().Length > 0 ? Folder.Trim() : Kind == ProSheets ? "the template's folder" : "no folder chosen";
             return which + "  >  " + where;

@@ -38,7 +38,6 @@ namespace RevoBIM.UI.Wires
         private readonly Document doc;
         private readonly Window window;
         private readonly Dictionary<string, Control_> controls = new Dictionary<string, Control_>();
-        private readonly Dictionary<string, object> cache = new Dictionary<string, object>();
         private readonly List<string> lookupNotes = new List<string>();
         private readonly Dictionary<string, Button> tabButtons = new Dictionary<string, Button>();
         private readonly Dictionary<string, UIElement> tabPanels = new Dictionary<string, UIElement>();

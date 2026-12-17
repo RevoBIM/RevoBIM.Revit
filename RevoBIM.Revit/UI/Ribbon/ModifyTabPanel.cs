@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -379,7 +378,7 @@ namespace RevoBIM.UI.Ribbon
                 UIDocument uidoc = (sender as UIApplication)?.ActiveUIDocument;
                 if (uidoc == null)
                 {
-                    if (seenToken != "none")
+                    if (seenToken != "none|0|0")
                         Decide(null, new List<ElementId>(), "idle: no document");
                     return;
                 }

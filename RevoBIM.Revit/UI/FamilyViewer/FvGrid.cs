@@ -436,7 +436,7 @@ namespace RevoBIM.UI.FamilyViewer
         public static List<KeyValuePair<string, int>> DistinctValues(IEnumerable<FvRow> families, string key, IEnumerable<FvRow> extraRows = null)
         {
             var seen = new Dictionary<string, int>();
-            var rows = families.SelectMany(p => p.Children).Concat(extraRows ?? new FvRow[0]);
+            var rows = families.SelectMany(p => p.Children).Concat(extraRows ?? Array.Empty<FvRow>());
             foreach (FvRow row in rows)
             {
                 string text = (key == FvModel.KeyCategory ? row.Category : row.Cell(key)) ?? "";

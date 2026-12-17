@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using RevoBIM.Helpers;
 
 namespace RevoBIM.Tools.ClickToRvt
 {
@@ -241,7 +242,7 @@ namespace RevoBIM.Tools.ClickToRvt
             List<Candidate> cands = C2rFit.Rank(recs, cat, FitOpts(opts, cat), st);
             foreach (Candidate c in cands)
                 log(string.Format(CultureInfo.InvariantCulture, "  candidate {0}: {1} [{2}] err {3:0.0} score {4:0.0}", c.Kind, c.Text, c.Type.Name, c.Err, c.Score));
-            var res = new RunResult { Recs = recs, Cands = cands, Cat = cat, Placed = null, Npts = pts.Count };
+            var res = new RunResult { Doc = doc, Recs = recs, Cands = cands, Cat = cat, Placed = null, Npts = pts.Count };
             if (cands.Count == 0)
             {
                 string what = kind == "auto" ? "element" : C2rCore.KindLabel(kind).ToLowerInvariant();
@@ -268,6 +269,7 @@ namespace RevoBIM.Tools.ClickToRvt
         public static RunResult PlaceJob(UIApplication uiapp, RunResult last, int index, Opts opts, C2rSettings st, Action<string> log)
         {
             Document doc = uiapp.ActiveUIDocument.Document;
+            ModelGuard.RequireSame(last.Doc, doc);
             Candidate cand = last.Cands[index];
             var notes = new List<string>();
             List<ElementId> ids = Place(doc, cand, cand.Rec, last.Cat, opts, st, log, last.Ids, notes);
@@ -307,9 +309,10 @@ namespace RevoBIM.Tools.ClickToRvt
             }
         }
 
-        public static int SelectJob(UIApplication uiapp, IEnumerable<ElementId> ids)
+        public static int SelectJob(UIApplication uiapp, Document readFrom, IEnumerable<ElementId> ids)
         {
             UIDocument uidoc = uiapp.ActiveUIDocument;
+            ModelGuard.RequireSame(readFrom, uidoc.Document);
             List<ElementId> alive = Alive(uidoc.Document, ids);
             uidoc.Selection.SetElementIds(alive);
             if (alive.Count > 0)
@@ -325,9 +328,10 @@ namespace RevoBIM.Tools.ClickToRvt
             return alive.Count;
         }
 
-        public static int DeleteJob(UIApplication uiapp, IEnumerable<ElementId> ids)
+        public static int DeleteJob(UIApplication uiapp, Document readFrom, IEnumerable<ElementId> ids)
         {
             Document doc = uiapp.ActiveUIDocument.Document;
+            ModelGuard.RequireSame(readFrom, doc);
             List<ElementId> alive = Alive(doc, ids);
             if (alive.Count == 0) return 0;
             using (var t = new Transaction(doc, "RevoBIM Click to RVT Element - delete"))

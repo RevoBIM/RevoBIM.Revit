@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -14,7 +13,6 @@ using RevoBIM.Tools.FamilyFindReplace;
 using Button = System.Windows.Controls.Button;
 using Grid = System.Windows.Controls.Grid;
 using Panel = System.Windows.Controls.Panel;
-using TextBox = System.Windows.Controls.TextBox;
 using Visibility = System.Windows.Visibility;
 
 namespace RevoBIM.UI.FamilyFindReplace

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Autodesk.Revit.DB;
+using RevoBIM.Helpers;
 
 namespace RevoBIM.Tools.ExcelForRevit
 {
@@ -776,7 +777,7 @@ namespace RevoBIM.Tools.ExcelForRevit
                 if (LevelEdits.Count > 0)
                     Efr.ApplyLevelEdits(doc, this, res, touchedRows);
 
-                tx.Commit();
+                tx.CommitOrThrow();
                 res.RowsAffected = touchedRows.Count;
                 foreach (EditKey key in doneOk)
                     Edits.Remove(key);

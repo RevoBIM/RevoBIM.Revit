@@ -63,6 +63,7 @@ namespace RevoBIM.Tools.FamilyViewer
         public ExternalEvent Event;
         private FvModel.InstanceIndex index;
         private Dictionary<string, int> worksets;
+        private Document readDoc;   // the model the rows on show came from
 
         public string GetName()
         {
@@ -321,6 +322,7 @@ namespace RevoBIM.Tools.FamilyViewer
             var result = new FvApplyResult();
             List<FvEdit> edits = job.Edits;
             if (edits.Count == 0) return result;
+            ModelGuard.RequireSame(readDoc, doc);
             var wantedIds = new HashSet<long>(edits.Select(e => e.Id));
             var meter = new FvProgressMeter(job.ApplyProgress, edits.Count);
             meter.Update("borrow", 0);
@@ -554,6 +556,7 @@ namespace RevoBIM.Tools.FamilyViewer
             FvReadResult result = FvModel.Read(doc, view, job.Scope, job.Categories, job.Columns, job.IncludeSystem, job.IncludeAnnotation, job.IgnoreNested,
                                                job.PhaseId, job.PhaseMode, job.ReadProgress);
             watch.Stop();
+            readDoc = doc;
             FvCore.Trace("read took " + watch.ElapsedMilliseconds + " ms in Revit");
             return new ReadOutcome { Result = result, ViewName = view != null ? view.Name : "", Ms = watch.ElapsedMilliseconds };
         }

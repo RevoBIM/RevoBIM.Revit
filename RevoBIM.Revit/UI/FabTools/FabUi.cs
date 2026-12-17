@@ -124,7 +124,7 @@ namespace RevoBIM.UI.FabTools
         /// <summary>Close with OK from a modal window.</summary>
         public void Ok() { DialogResultSafe(true); Close(); }
 
-        public static ImageSource Icon(string tool)
+        public static new ImageSource Icon(string tool)
         {
             try
             {

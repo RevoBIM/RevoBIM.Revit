@@ -664,7 +664,7 @@ namespace RevoBIM.Tools.ModelCleanup
             var excluded = SplitList(template.Get("purge_exclude"));
             int passes = AsInt(template.Get("purge_passes"), 4, 1, 10);
             var ops = EnabledOps(template);
-            var plan = StagePlan(ops.Select(o => o.Key).Concat(save ? new[] { "save" } : new string[0]));
+            var plan = StagePlan(ops.Select(o => o.Key).Concat(save ? new[] { "save" } : Array.Empty<string>()));
 
             debug.Section("Clean up run");
             debug.Values(McuModel.Environment(uiapp, doc));

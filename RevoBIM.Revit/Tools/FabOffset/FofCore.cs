@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Autodesk.Revit.DB;
+using RevoBIM.Helpers;
 using RevoBIM.Tools.FabConnect;
 using RevoBIM.Tools.FabTools;
 
@@ -24,7 +25,7 @@ namespace RevoBIM.Tools.FabOffset
     /// </summary>
     public static class FofCore
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.0.1";
         public const string Tool = "FAB Offset";
         public const string SettingsFile = "fab_offset.txt";
         public const string DebugFile = "fab_offset_debug.txt";
@@ -99,7 +100,7 @@ namespace RevoBIM.Tools.FabOffset
                         }
                     }
                 }
-                t.Commit();
+                t.CommitOrThrow();
             }
             log.Write("result: moved " + r.Moved + ", rejoined " + r.Rejoined + " of " + r.Boundaries);
             return r;

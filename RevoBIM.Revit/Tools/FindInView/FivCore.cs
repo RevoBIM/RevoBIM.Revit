@@ -164,7 +164,7 @@ namespace RevoBIM.Tools.FindInView
         public static string PackList(IEnumerable<string> values)
         {
             var cleaned = new List<string>();
-            foreach (string value in values ?? new string[0])
+            foreach (string value in values ?? Array.Empty<string>())
             {
                 string text = (value ?? "").Replace('|', ' ').Trim();
                 if (text.Length > 0) cleaned.Add(text);
@@ -234,7 +234,7 @@ namespace RevoBIM.Tools.FindInView
         public static long? PickTileToReuse(IList<WinRect> rects, long? hostId, long targetId)
         {
             var candidates = new List<WinRect>();
-            foreach (WinRect rect in rects ?? new WinRect[0])
+            foreach (WinRect rect in rects ?? Array.Empty<WinRect>())
             {
                 if ((hostId.HasValue && rect.ViewId == hostId.Value) || rect.ViewId == targetId) continue;
                 candidates.Add(rect);
@@ -327,7 +327,7 @@ namespace RevoBIM.Tools.FindInView
         /// <summary>The lowest parking slot nobody is in, so a freed one is reused.</summary>
         public static int FreeSlot(IEnumerable<int> taken)
         {
-            var used = new HashSet<int>(taken ?? new int[0]);
+            var used = new HashSet<int>(taken ?? Array.Empty<int>());
             int slot = 0;
             while (used.Contains(slot)) slot++;
             return slot;
@@ -377,7 +377,7 @@ namespace RevoBIM.Tools.FindInView
         public static string SummariseLevels(IEnumerable<string> names)
         {
             var counts = new Dictionary<string, int>();
-            foreach (string name in names ?? new string[0])
+            foreach (string name in names ?? Array.Empty<string>())
             {
                 string key = string.IsNullOrEmpty(name) ? "no level" : name;
                 int count;
@@ -392,13 +392,13 @@ namespace RevoBIM.Tools.FindInView
         /// <summary>"101;102;103": the form Revit's own Select Elements by ID takes.</summary>
         public static string JoinIds(IEnumerable<long> values)
         {
-            return string.Join(";", (values ?? new long[0]).Select(v => v.ToString()));
+            return string.Join(";", (values ?? Array.Empty<long>()).Select(v => v.ToString()));
         }
 
         /// <summary>"101, 102 + 5 more": a few ids and a count, for a narrow panel.</summary>
         public static string IdPreview(IList<long> values, int limit = 2)
         {
-            var shown = (values ?? new long[0]).Select(v => v.ToString()).ToList();
+            var shown = (values ?? Array.Empty<long>()).Select(v => v.ToString()).ToList();
             if (shown.Count <= limit) return string.Join(", ", shown);
             return string.Join(", ", shown.Take(limit)) + " + " + (shown.Count - limit) + " more";
         }
@@ -615,7 +615,7 @@ namespace RevoBIM.Tools.FindInView
             double[] lo = { double.MaxValue, double.MaxValue, double.MaxValue };
             double[] hi = { double.MinValue, double.MinValue, double.MinValue };
             bool any = false;
-            foreach (var box in boxes ?? new KeyValuePair<Pt3, Pt3>[0])
+            foreach (var box in boxes ?? Array.Empty<KeyValuePair<Pt3, Pt3>>())
             {
                 any = true;
                 for (int axis = 0; axis < 3; axis++)

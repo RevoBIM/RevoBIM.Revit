@@ -15,7 +15,7 @@ namespace RevoBIM.Tools.AutoRevCloud
     /// </summary>
     public static class ArcCore
     {
-        public const string Version = "3.0.0";
+        public const string Version = "3.0.1";
         public const string ToolName = "Auto RevCloud";
         public const double MmPerFt = 304.8;
 
