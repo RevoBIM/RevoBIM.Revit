@@ -19,6 +19,8 @@
 ; The RevoBIM IFC Converter and RevoBIM Revit Viewer apps (optional, the "ifcapps" task): published by build-installer.ps1
 #define IfcDir         "..\RevoBIM.IfcConverter\publish"
 #define ViewerDir      "..\RevoBIM.RevitViewer\publish"
+; The RevoBIM Night Shift app (optional, the "nightshift" task): published by build-installer.ps1
+#define NightShiftDir  "..\RevoBIM.NightShift\publish"
 ; The Windows keyboard shortcut that opens the app (the "catalogue\hotkey" task): as [Icons] wants it, and as shown.
 #define CatalogueHotKey     "ctrl+alt+f"
 #define CatalogueHotKeyText "Ctrl+Alt+F"
@@ -92,6 +94,9 @@ Name: "catalogue\hotkey"; Description: "Keyboard shortcut: {#CatalogueHotKeyText
 ; Ticked by default, with a Start menu shortcut each. The converter opens the viewer, so they go together. Unticking removes both.
 ; A silent install leaves them out with /TASKS="shortcuts,!ifcapps".
 Name: "ifcapps"; Description: "Install the RevoBIM IFC Converter (IFC to Revit) and RevoBIM Revit Viewer (3D) apps"; GroupDescription: "RevoBIM Windows apps"
+; Ticked by default, with a Start menu shortcut. Unticking removes it and its tasks in Windows Task Scheduler; the shifts are kept.
+; A silent install leaves it out with /TASKS="shortcuts,!nightshift".
+Name: "nightshift"; Description: "Install the RevoBIM Night Shift app (opens models at a set time, runs exports and checks)"; GroupDescription: "RevoBIM Windows apps"
 
 [Files]
 ; Never ship RevitAPI*.dll - the Nice3point packages are reference only.
@@ -118,6 +123,9 @@ Source: "{#CatalogueDir}\RevoBIM.Catalogue.exe.config"; DestDir: "{app}\Catalogu
 ; fixed: the converter looks for the viewer beside itself, in ..\RevitViewerApp.
 Source: "{#IfcDir}\*"; DestDir: "{app}\IfcConverterApp"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: ifcapps
 Source: "{#ViewerDir}\*"; DestDir: "{app}\RevitViewerApp"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: ifcapps
+; The Night Shift app: one small .NET Framework 4.8 exe. Its shifts and reports (%AppData%\RevoBIM\NightShift) are never touched here.
+Source: "{#NightShiftDir}\RevoBIM.NightShift.exe"; DestDir: "{app}\NightShiftApp"; Flags: ignoreversion; Tasks: nightshift
+Source: "{#NightShiftDir}\RevoBIM.NightShift.exe.config"; DestDir: "{app}\NightShiftApp"; Flags: ignoreversion skipifsourcedoesntexist; Tasks: nightshift
 ; Tool icons for the "What is included" page (wizard only, not installed). The list is generated from
 ; installer\tools.txt by make-assets.ps1.
 #include "assets\tools_files.inc"
@@ -134,6 +142,7 @@ Name: "{userprograms}\RevoBIM Family Catalogue"; Filename: "{app}\CatalogueApp\R
 Name: "{userprograms}\RevoBIM Family Catalogue"; Filename: "{app}\CatalogueApp\RevoBIM.Catalogue.exe"; WorkingDir: "{app}\CatalogueApp"; Comment: "Organise the RevoBIM family library"; Tasks: catalogue and not catalogue\startmenu and not catalogue\hotkey; Check: CatalogueChoicesUnknown
 Name: "{userprograms}\RevoBIM IFC Converter"; Filename: "{app}\IfcConverterApp\RevoBIM.IfcConverter.exe"; WorkingDir: "{app}\IfcConverterApp"; Comment: "Convert IFC files to Revit models"; Tasks: ifcapps
 Name: "{userprograms}\RevoBIM Revit Viewer"; Filename: "{app}\RevitViewerApp\RevoBIM.RevitViewer.exe"; WorkingDir: "{app}\RevitViewerApp"; Comment: "View Revit, IFC and NWC models in 3D"; Tasks: ifcapps
+Name: "{userprograms}\RevoBIM Night Shift"; Filename: "{app}\NightShiftApp\RevoBIM.NightShift.exe"; WorkingDir: "{app}\NightShiftApp"; Comment: "Open Revit models at a set time and run routines on them"; Tasks: nightshift
 
 [InstallDelete]
 ; The IFC Converter and Revit Viewer: an earlier copy goes first, whether they are updated or were unticked.
@@ -141,6 +150,8 @@ Type: filesandordirs; Name: "{app}\IfcConverterApp"
 Type: filesandordirs; Name: "{app}\RevitViewerApp"
 Type: files; Name: "{userprograms}\RevoBIM IFC Converter.lnk"; Tasks: not ifcapps
 Type: files; Name: "{userprograms}\RevoBIM Revit Viewer.lnk"; Tasks: not ifcapps
+Type: filesandordirs; Name: "{app}\NightShiftApp"; Tasks: not nightshift; BeforeInstall: UnscheduleNightShift
+Type: files; Name: "{userprograms}\RevoBIM Night Shift.lnk"; Tasks: not nightshift
 ; The Family Catalogue app left unticked: an earlier copy goes, so no old build of it stays behind.
 Type: filesandordirs; Name: "{app}\CatalogueApp"; Tasks: not catalogue
 Type: files; Name: "{userprograms}\RevoBIM Family Catalogue.lnk"; Tasks: not catalogue
@@ -159,6 +170,9 @@ Type: files; Name: "{app}\2026\*.pdb"; Components: r2026
 Type: files; Name: "{app}\2027\*.dll"; Components: r2027
 Type: files; Name: "{app}\2027\*.pdb"; Components: r2027
 
+[UninstallRun]
+; Night Shift's tasks in Windows Task Scheduler would go on starting an app that is no longer there.
+Filename: "{app}\NightShiftApp\RevoBIM.NightShift.exe"; Parameters: "--unschedule"; RunOnceId: "NightShiftTasks"; Flags: runhidden skipifdoesntexist
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\2023"
 Type: filesandordirs; Name: "{app}\2024"
@@ -166,6 +180,7 @@ Type: filesandordirs; Name: "{app}\2025"
 Type: filesandordirs; Name: "{app}\2026"
 Type: filesandordirs; Name: "{app}\2027"
 Type: filesandordirs; Name: "{app}\ArcadeApp"
+Type: filesandordirs; Name: "{app}\NightShiftApp"
 Type: filesandordirs; Name: "{app}\CatalogueApp"
 Type: filesandordirs; Name: "{app}\IfcConverterApp"
 Type: filesandordirs; Name: "{app}\RevitViewerApp"
@@ -486,6 +501,8 @@ begin
   end;
   if WizardIsTaskSelected('ifcapps') then
     Result := Result + NewLine + NewLine + 'RevoBIM IFC Converter and RevoBIM Revit Viewer apps, with Start menu shortcuts';
+  if WizardIsTaskSelected('nightshift') then
+    Result := Result + NewLine + NewLine + 'RevoBIM Night Shift app, with a Start menu shortcut';
 end;
 
 // Keep Enter / Next as the default action: stop Re-check grabbing focus on its page.
@@ -598,6 +615,15 @@ begin
   except
     // Shortcuts are a convenience: whatever goes wrong here must not undo an install.
   end;
+end;
+
+// Night Shift left unticked on a later install: its tasks go from Windows Task Scheduler while its exe is still there to do it.
+procedure UnscheduleNightShift();
+var
+  Code: Integer;
+begin
+  if FileExists(ExpandConstant('{app}\NightShiftApp\RevoBIM.NightShift.exe')) then
+    Exec(ExpandConstant('{app}\NightShiftApp\RevoBIM.NightShift.exe'), '--unschedule', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

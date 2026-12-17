@@ -28,6 +28,13 @@ namespace RevoBIM
                 return Result.Succeeded;
             }
 
+            // And one started by the RevoBIM Night Shift app (Tools\NightShift): opens a model, runs its routines and ends.
+            if (Tools.NightShift.NsWorker.IsWorker())
+            {
+                Tools.NightShift.NsWorker.Start(app);
+                return Result.Succeeded;
+            }
+
             try { app.CreateRibbonTab(TabName); } catch (Exception) { /* tab already exists */ }
 
             // Addin Manager's dockable pane: Revit only accepts a registration while it is starting up.
@@ -1036,6 +1043,18 @@ namespace RevoBIM
                     AvailabilityClassName = typeof(Commands.AlwaysAvailable).FullName,
                     LargeImage = Icon("IfcToRevit", 32),
                     Image = Icon("IfcToRevit", 16),
+                });
+                // Night Shift: notes the open model down for the RevoBIM Night Shift app and opens it.
+                bimToolsButton.AddPushButton(new PushButtonData(
+                    "RevoBIM_NightShift", "Night Shift", dll, typeof(Commands.NightShiftCommand).FullName)
+                {
+                    ToolTip = "Opens the RevoBIM Night Shift app, which opens models at a set time with nobody there, runs Pro Sheets, IFC Export, " +
+                              "NWC Export or a health check on them, synchronises, closes Revit and offers to shut the computer down.\n\n" +
+                              "Press it in a model to add that model to the app's list, with its worksets, sheet series, 3D views and templates to " +
+                              "choose from. A model on Autodesk Docs can only be added this way. The model is not changed.",
+                    AvailabilityClassName = typeof(Commands.AlwaysAvailable).FullName,
+                    LargeImage = Icon("NightShift", 32),
+                    Image = Icon("NightShift", 16),
                 });
             }
             // Transfer Single: its own large button on the Management panel, straight after BIM Tools

@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    RevoBIM Night Shift: opens Revit models at a set time with nobody there and runs routines on them. Windows Task Scheduler starts
+    this exe with run and the shift's id; it starts a Revit of its own for each model, which loads the RevoBIM add-in; the
+    add-in sees the job and does the work (RevoBIM.Revit\Tools\NightShift). The app sets up, watches and reports.
+    .NET Framework 4.8, one small exe. Publish with tools\publish.ps1.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>RevoBIM.NightShift</RootNamespace>
+    <AssemblyName>RevoBIM.NightShift</AssemblyName>
+    <StartupObject>RevoBIM.NightShift.Program</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>nightshift.ico</ApplicationIcon>
+    <PlatformTarget>x64</PlatformTarget>
+    <DebugType>embedded</DebugType>
+    <Version>0.1.0</Version>
+    <Product>RevoBIM Night Shift</Product>
+    <Company>RevoBIM LTD</Company>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
+  </ItemGroup>
+
+  <!-- Shared with the add-in (the job files and the look of its windows; none may use the Revit API) and with the IFC Converter app. -->
+  <ItemGroup>
+    <Compile Include="..\..\RevoBIM.Revit\Tools\NightShift\NsJob.cs" Link="Shared\NsJob.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\Tools\IfcToRevit\I2rJob.cs" Link="Shared\I2rJob.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\Helpers\SystemTheme.cs" Link="Shared\SystemTheme.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\Helpers\SlowClickCounter.cs" Link="Shared\SlowClickCounter.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\UI\ModelCleanup\McuPalette.cs" Link="Shared\McuPalette.cs" />
+    <Compile Include="..\..\RevoBIM.IfcConverter\RevoBIM.IfcConverter\Settings.cs" Link="Shared\Settings.cs" />
+    <Compile Include="..\..\RevoBIM.IfcConverter\RevoBIM.IfcConverter\Power.cs" Link="Shared\Power.cs" />
+    <Compile Include="..\..\RevoBIM.IfcConverter\RevoBIM.IfcConverter\Shell.xaml.cs" Link="Shared\Shell.xaml.cs" />
+    <Page Include="..\..\RevoBIM.IfcConverter\RevoBIM.IfcConverter\Shell.xaml" Link="Shared\Shell.xaml" />
+    <Page Include="..\..\RevoBIM.Revit\UI\ModelCleanup\Layouts\Theme.xaml" Link="Shared\Theme.xaml" />
+    <Resource Include="..\..\RevoBIM.Revit\Resources\NightShift\icon.png" Link="Shared\icon.png" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32;
+using RevoBIM.Tools.NightShift;
+
+namespace RevoBIM.NightShift
+{
+    /// <summary>A Revit on this computer, and whether its RevoBIM add-in knows Night Shift.</summary>
+    internal sealed class RevitInstall
+    {
+        internal string Year = "", Exe = "";
+        /// <summary>Why it cannot be used, or "".</summary>
+        internal string Problem = "";
+
+        public override string ToString() { return "Revit " + Year + (Problem.Length > 0 ? "  (" + Problem + ")" : ""); }
+
+        internal static List<RevitInstall> Find()
+        {
+            var found = new List<RevitInstall>();
+            for (int number = 2023; number <= 2027; number++)
+            {
+                string year = number.ToString(CultureInfo.InvariantCulture), exe = Where(year);
+                if (exe.Length > 0) found.Add(new RevitInstall { Year = year, Exe = exe, Problem = Addin(year) });
+            }
+            return found;
+        }
+
+        private static string Where(string year)
+        {
+            var folders = new List<string>();
+            try
+            {
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Autodesk\Revit\" + year))
+                    if (key != null)
+                        foreach (string name in key.GetSubKeyNames())
+                            using (RegistryKey product = key.OpenSubKey(name))
+                                if (product != null && product.GetValue("InstallationLocation") is string folder) folders.Add(folder);
+            }
+            catch (Exception) { }
+            folders.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Autodesk", "Revit " + year));
+            return folders.Select(folder => Path.Combine(folder, "Revit.exe")).FirstOrDefault(File.Exists) ?? "";
+        }
+
+        private static string Addin(string year)
+        {
+            string data = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), dll = Path.Combine(data, "RevoBIM", year, "RevoBIM.Revit.dll");
+            if (!File.Exists(dll) || !File.Exists(Path.Combine(data, "Autodesk", "Revit", "Addins", year, "RevoBIM.addin"))) return "RevoBIM add-in not installed";
+            try
+            {
+                FileVersionInfo info = FileVersionInfo.GetVersionInfo(dll);
+                var version = new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart);
+                return version < Ns.FirstAddin ? "RevoBIM add-in " + version + " is too old" : "";
+            }
+            catch (Exception) { return "RevoBIM add-in could not be read"; }
+        }
+
+        /// <summary>The year a model was saved in, or 0 when it is not near either end of the file. Every RVT says "Format: 2024" in plain text.</summary>
+        internal static int SavedIn(string rvt)
+        {
+            const string mark = "F\0o\0r\0m\0a\0t\0:\0 \0";
+            const int part = 1 << 24;
+            try
+            {
+                using (var stream = new FileStream(rvt, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    foreach (long from in new[] { 0L, Math.Max(0, stream.Length - part) })
+                    {
+                        stream.Position = from;
+                        var buffer = new byte[(int)Math.Min(part, stream.Length)];
+                        int read = 0, got;
+                        while (read < buffer.Length && (got = stream.Read(buffer, read, buffer.Length - read)) > 0) read += got;
+                        string text = Encoding.GetEncoding(28591).GetString(buffer, 0, read);
+                        for (int at = text.IndexOf(mark, StringComparison.Ordinal); at >= 0; at = text.IndexOf(mark, at + 1, StringComparison.Ordinal))
+                            if (at + mark.Length + 8 <= text.Length && int.TryParse(text.Substring(at + mark.Length, 8).Replace("\0", ""), NumberStyles.None, CultureInfo.InvariantCulture, out int year) && year > 2000 && year < 2100) return year;
+                    }
+            }
+            catch (Exception) { }
+            return 0;
+        }
+    }
+
+    /// <summary>What Night Shift needs to know of, and ask from, Windows.</summary>
+    internal static class Computer
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        private struct LastInput { internal uint Size, Time; }
+        private delegate bool EachWindow(IntPtr window, IntPtr extra);
+
+        [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInput info);
+        [DllImport("user32.dll")] private static extern bool EnumWindows(EachWindow each, IntPtr extra);
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, StringBuilder text, int most);
+        [DllImport("powrprof.dll")] private static extern uint PowerGetActiveScheme(IntPtr root, out IntPtr scheme);
+        [DllImport("powrprof.dll")] private static extern uint PowerReadACValueIndex(IntPtr root, IntPtr scheme, ref Guid group, ref Guid setting, out uint value);
+        [DllImport("kernel32.dll")] private static extern IntPtr LocalFree(IntPtr memory);
+
+        /// <summary>How long since the mouse or keyboard was last touched.</summary>
+        internal static TimeSpan Idle()
+        {
+            var info = new LastInput { Size = (uint)Marshal.SizeOf(typeof(LastInput)) };
+            return GetLastInputInfo(ref info) ? TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - info.Time)) : TimeSpan.MaxValue;
+        }
+
+        /// <summary>The titles a process has on the screen: what a stuck Revit is asking.</summary>
+        internal static List<string> Windows(int process)
+        {
+            var titles = new List<string>();
+            try
+            {
+                EnumWindows((window, extra) =>
+                {
+                    GetWindowThreadProcessId(window, out uint owner);
+                    var text = new StringBuilder(300);
+                    if (owner == process && IsWindowVisible(window) && GetWindowText(window, text, text.Capacity) > 0) titles.Add(text.ToString());
+                    return true;
+                }, IntPtr.Zero);
+            }
+            catch (Exception) { }
+            return titles;
+        }
+
+        /// <summary>False when Windows is set not to let a task wake the computer on mains power.</summary>
+        internal static bool MayWake()
+        {
+            try
+            {
+                if (PowerGetActiveScheme(IntPtr.Zero, out IntPtr scheme) != 0) return true;
+                var sleep = new Guid("238C9FA8-0AAD-41ED-83F4-97BE242C8F20");
+                var timers = new Guid("BD3B718A-0680-4D9D-8AB2-E1D2B4AC806D");
+                uint failed = PowerReadACValueIndex(IntPtr.Zero, scheme, ref sleep, ref timers, out uint value);
+                LocalFree(scheme);
+                return failed != 0 || value == 1; // 0 is never, 2 is Windows' own important ones only
+            }
+            catch (Exception) { return true; }
+        }
+
+        internal static bool AnyRevit()
+        {
+            Process[] all = Process.GetProcessesByName("Revit");
+            foreach (Process one in all) one.Dispose();
+            return all.Length > 0;
+        }
+
+        /// <summary>Asks Windows to shut down. Not forced, so a program with work that is not saved holds it up.</summary>
+        internal static void ShutDown() { Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/s /t 0") { UseShellExecute = false, CreateNoWindow = true }); }
+
+        internal static void Sleep() { System.Windows.Forms.Application.SetSuspendState(System.Windows.Forms.PowerState.Suspend, false, false); }
+
+        internal static void Open(string path)
+        {
+            try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+            catch (Exception) { }
+        }
+    }
+}

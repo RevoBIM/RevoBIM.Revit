@@ -70,6 +70,15 @@ foreach ($app in 'IfcConverter', 'RevitViewer') {
     }
 }
 
+# The RevoBIM Night Shift app (optional, a task of its own in the wizard), checked in the same way.
+$nightShiftExe = Join-Path $root 'RevoBIM.NightShift\publish\RevoBIM.NightShift.exe'
+if (-not $SkipBuild) {
+    Write-Host 'Publishing RevoBIM Night Shift'
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'RevoBIM.NightShift\tools\publish.ps1')
+    if ($LASTEXITCODE -ne 0) { throw 'RevoBIM Night Shift publish failed' }
+}
+if (-not (Test-Path $nightShiftExe)) { throw "RevoBIM Night Shift exe not found: $nightShiftExe (run without -SkipBuild)" }
+
 # Installer artwork (icon + wizard images) from installer\make-assets.ps1
 & (Join-Path $PSScriptRoot 'make-assets.ps1')
 if ($LASTEXITCODE -ne 0 -and $null -ne $LASTEXITCODE) { throw 'make-assets.ps1 failed' }
