@@ -138,7 +138,7 @@ namespace RevoBIM.Tools.IfcToRevit
             }
         }
 
-        private static I2rPart Describe(Document doc, Element element, Dictionary<ElementId, string[]> types, Dictionary<ElementId, string> levels)
+        internal static I2rPart Describe(Document doc, Element element, Dictionary<ElementId, string[]> types, Dictionary<ElementId, string> levels)
         {
             var part = new I2rPart { Id = element.Id.Value.ToString(CultureInfo.InvariantCulture), Category = element.Category.Name };
             ElementId typeId = element.GetTypeId();

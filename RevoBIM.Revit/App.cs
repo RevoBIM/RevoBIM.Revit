@@ -434,6 +434,18 @@ namespace RevoBIM
                 Image = Icon("OpenCadFolder", 16),
             });
 
+            // CoordScape (new): the active 3D view live in the RevoBIM Revit Viewer, as Enscape does. Press again to update.
+            coordination.AddItem(new PushButtonData(
+                "RevoBIM_CoordScape", "CoordScape", dll, typeof(Commands.CoordScapeCommand).FullName)
+            {
+                ToolTip = "Shows the active 3D view in the RevoBIM Revit Viewer, as it is shown here: hidden categories and elements, filters, " +
+                          "the section box, the phase and links are kept. Walk, orbit, cut and measure in the viewer while you work in Revit.\n\n" +
+                          "Press again (or the update button beside the model in the viewer) after changing the model or the view: only the parts " +
+                          "with changes are sent again, so an update takes seconds. The viewer also moves to Revit's camera. The model is not changed.",
+                LargeImage = Icon("CoordScape", 32),
+                Image = Icon("CoordScape", 16),
+            });
+
             // Nudge Up / Down / Settings: the pyRevit "stack3" stack, three small buttons.
             string nudgeUpTip = "Raise elements by the Nudge increment (default 50mm). " +
                                 "Select elements first to raise them all - press again to raise them again. " +

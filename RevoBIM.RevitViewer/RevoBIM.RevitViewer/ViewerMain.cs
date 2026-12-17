@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using RevoBIM.IfcConverter;
+using RevoBIM.Tools.CoordScape;
 using RevoBIM.Tools.IfcToRevit;
 
 namespace RevoBIM.RevitViewer
@@ -29,6 +30,10 @@ namespace RevoBIM.RevitViewer
             internal bool Touched;
             internal int Way;
             internal double Off;
+            /// <summary>A part of the live model (CoordScape): its key in the live file. Null for a model of its own.</summary>
+            internal string Part;
+            /// <summary>The part's earlier file, still on show until this one is.</summary>
+            internal Entry Replaces;
         }
 
         private static readonly Version FirstSheets = new Version(0, 141, 0);
@@ -62,6 +67,7 @@ namespace RevoBIM.RevitViewer
             Closed += (s, e) =>
             {
                 closed = stopped = true;
+                EndLive();
                 reading?.StopAndWait();
                 End(navisworks);
                 foreach (Entry one in models) Forget(one);
@@ -69,7 +75,15 @@ namespace RevoBIM.RevitViewer
             Clear();
         }
 
-        protected override string Models { get { Directory.CreateDirectory(Scenes.Folder); return Scenes.Folder; } }
+        protected override string Models
+        {
+            get
+            {
+                string folder = LiveFile.Length > 0 ? Path.GetDirectoryName(LiveFile) : Scenes.Folder;
+                Directory.CreateDirectory(folder);
+                return folder;
+            }
+        }
         protected override string Unharmed { get { return "Open fewer models at once. The models themselves are not affected."; } }
 
         // On a computer with two, Windows would give the page the slower graphics card. And an older card is still faster than none.
@@ -122,6 +136,8 @@ namespace RevoBIM.RevitViewer
 
         private void Remove(Entry one)
         {
+            if (one.Replaces != null) Remove(one.Replaces);
+            one.Replaces = null;
             models.Remove(one);
             Forget(one);
             if (models.Count == 0) frame = null;
@@ -209,6 +225,17 @@ namespace RevoBIM.RevitViewer
                 if (one.Copy.Length > 0) Send(new { type = "load", key = one.Key, name, url = Address(one.Copy), kinds = Kinds, about = one.File });
                 return;
             }
+            if (one.Part != null)
+            {
+                // A part of the live model: listed as one model with the others, and put up where the camera is.
+                Send(new
+                {
+                    type = "load", key = one.Key, name = LiveName, url = Address(one.Scene.Path), list = Address(I2rScene.ListOf(one.Scene.Path)), group = "live", stay = true,
+                    skins = File.Exists(I2rScene.MaterialsOf(one.Scene.Path)) ? Address(I2rScene.FilesOf(one.Scene.Path)) + "/materials.txt" : "",
+                    about = "Live from Revit " + current.Revit + " by CoordScape: the 3D view " + current.View + " of " + current.Model + "\nUpdate " + current.Update + " at " + current.Time.ToString("HH:mm:ss") + ": " + current.Said,
+                });
+                return;
+            }
             Send(new
             {
                 type = "load", key = one.Key, name, url = Address(one.Scene.Path), list = Address(I2rScene.ListOf(one.Scene.Path)), drawings = Drawings(one),
@@ -238,8 +265,10 @@ namespace RevoBIM.RevitViewer
             double[] Numbers(string name) { return ((IEnumerable)message[name]).Cast<object>().Select(Convert.ToDouble).ToArray(); }
             if (one.Scene == null) one.Scene = new I2rScene { Origin = Numbers("origin"), Shared = Numbers("shared") };
             Forget(one);
-            if (frame == null) { frame = one.Scene; frameFile = one.File; Ground(); }
+            if (frame == null) { frame = one.Scene; frameFile = one.File; frameLive = one.Part != null; Ground(); }
             Send(new { type = "at", key = one.Key, at = At(one), how = How(one) });
+            // The first part of the live model is up: the camera can be placed by it now.
+            if (one.Part != null && aim != null) Aim();
             About();
         }
 
@@ -251,7 +280,7 @@ namespace RevoBIM.RevitViewer
         }
 
         /// <summary>The first model has no insertion point: it is what the others are put beside.</summary>
-        private string How(Entry one) { return Same(one.File, frameFile) ? "" : InsertionPoint.Name(one.Way); }
+        private string How(Entry one) { return Same(one.File, frameFile) || one.Part != null && frameLive ? "" : InsertionPoint.Name(one.Way); }
 
         private void Move(Entry one)
         {
@@ -300,7 +329,9 @@ namespace RevoBIM.RevitViewer
             string touched = string.Join(", ", models.Where(one => one.Touched).Select(one => Path.GetFileName(one.File)));
             Entry far = models.FirstOrDefault(one => one.Scene != null && one.Off > Far);
             Status(far != null ? Path.GetFileName(far.File) + " is " + (far.Off / 1000).ToString("N0") + " km from the first model. Try the other insertion point: click " + InsertionPoint.Name(far.Way).Split(' ')[0] + " beside its name." :
-                   touched.Length > 0 ? "The date of " + touched + " has changed since it was read. Use its read again button if you saved it." : "");
+                   touched.Length > 0 ? "The date of " + touched + " has changed since it was read. Use its read again button if you saved it." :
+                   current != null ? "CoordScape, live from Revit: " + current.View + " of " + current.Model + ". Update " + current.Update + " at " + current.Time.ToString("HH:mm:ss") + ": " + current.Said +
+                                     (models.Any(one => one.Replaces != null) ? ". Loading the changed parts..." : "") + (asked ? " Asked Revit for an update: it sends it when it is free." : "") : "");
         }
 
         /// <summary>The strip is only there when it has something to say.</summary>
@@ -450,6 +481,124 @@ namespace RevoBIM.RevitViewer
             catch (System.ComponentModel.Win32Exception) { }
         }
 
+        // ============================================================ live from Revit (CoordScape)
+
+        /// <summary>CoordScape's live file (CsLive.cs), set before the window opens, or "".</summary>
+        internal string LiveFile = "";
+        private CsLive current;
+        private FileSystemWatcher watcher;
+        private System.Windows.Threading.DispatcherTimer poll;
+        private DateTime seen;
+        /// <summary>Revit's camera, until the live model is up to be placed by.</summary>
+        private double[] aim;
+        private bool asked, frameLive;
+
+        private string LiveName { get { return current == null ? "Revit" : current.Model + " - " + current.View; } }
+
+        /// <summary>Shows the live file now and each time Revit writes it again.</summary>
+        internal void Live()
+        {
+            if (LiveFile.Length == 0) return;
+            watcher = new FileSystemWatcher(Path.GetDirectoryName(LiveFile), Path.GetFileName(LiveFile)) { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size };
+            FileSystemEventHandler changed = (s, e) => Dispatcher.BeginInvoke(new Action(Apply));
+            watcher.Created += changed;
+            watcher.Changed += changed;
+            watcher.Renamed += (s, e) => Dispatcher.BeginInvoke(new Action(Apply));
+            watcher.EnableRaisingEvents = true;
+            // A watcher can miss a change: a look every second as well.
+            poll = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            poll.Tick += (s, e) => Apply();
+            poll.Start();
+            Apply();
+        }
+
+        private void Apply()
+        {
+            if (closed || LiveFile.Length == 0 || !File.Exists(LiveFile)) return;
+            DateTime stamp = File.GetLastWriteTimeUtc(LiveFile);
+            if (stamp == seen) return;
+            CsLive now = CsLive.Read(LiveFile);
+            if (now == null) return; // being written: the next look has it
+            seen = stamp;
+            if (current != null && now.Update == current.Update) return;
+            current = now;
+            asked = false;
+            string folder = Path.GetDirectoryName(LiveFile);
+            var wanted = new HashSet<string>(now.Parts.Select(part => part.Key));
+            // Parts gone from the view.
+            foreach (Entry gone in models.Where(one => one.Part != null && !wanted.Contains(one.Part)).ToList()) Remove(gone);
+            int fresh = 0;
+            foreach (CsPart part in now.Parts)
+            {
+                // The newest entry of the part: an older one may still be on show while it loads.
+                Entry was = models.LastOrDefault(one => one.Part == part.Key);
+                string path = Path.Combine(folder, part.File);
+                if (was != null && Same(was.File, path)) continue;
+                I2rScene scene = I2rScene.Read(path, false);
+                if (scene == null) continue; // gone already: a later update has it
+                var one = new Entry { Key = "m" + ++made, File = path, Part = part.Key, Scene = scene, Way = InsertionPoint.Automatic };
+                // One still loading is not on show: it can go at once. One on show stays until the new one is.
+                if (was != null && was.Replaces != null) { Entry older = was.Replaces; was.Replaces = null; one.Replaces = older; Remove(was); }
+                else one.Replaces = was;
+                models.Add(one);
+                Put(one);
+                fresh++;
+            }
+            aim = now.Camera;
+            if (aim != null && frame != null && models.Any(one => one.Part != null && one.Replaces == null)) Aim();
+            Trace.WriteLine("live update " + now.Update + ": " + fresh + " parts to load of " + now.Parts.Count);
+            About();
+        }
+
+        /// <summary>Tells the page where Revit looks from, in the page's metres beside the first model.</summary>
+        private void Aim()
+        {
+            double[] c = aim;
+            Entry live = models.FirstOrDefault(one => one.Part != null && one.Scene != null);
+            if (c == null || live == null || frame == null) return;
+            aim = null;
+            double[] at = Place(frame, live.Scene, live.Way), o = live.Scene.Origin;
+            double cos = Math.Cos(at[3]), sin = Math.Sin(at[3]);
+            // Revit's feet, Z up, into the page's metres, Y up, turned and moved as the live model is.
+            double[] Turn(double x, double y, double z, bool point)
+            {
+                double px = point ? (x - o[0]) * Metre : x, py = point ? (z - o[2]) * Metre : z, pz = point ? (o[1] - y) * Metre : -y;
+                double tx = px * cos + pz * sin, tz = -px * sin + pz * cos;
+                return point ? new[] { tx + at[0], py + at[1], tz + at[2] } : new[] { tx, py, tz };
+            }
+            Send(new { type = "camera", eye = Turn(c[0], c[1], c[2], true), ahead = Turn(c[3], c[4], c[5], false), up = Turn(c[6], c[7], c[8], false), parallel = c[9] < 0.5, half = c[10] * Metre });
+        }
+
+        /// <summary>The viewer's update button: Revit is asked through a file beside the live one, and updates when it is free.</summary>
+        private void AskRevit()
+        {
+            try
+            {
+                File.WriteAllText(CsLive.AskOf(LiveFile), DateTime.Now.ToString("o"));
+                asked = true;
+                About();
+            }
+            catch (Exception error) { Status("Revit could not be asked for an update: " + error.Message); }
+        }
+
+        /// <summary>The live model is taken out of the view, and the file no longer followed.</summary>
+        private void StopLive()
+        {
+            EndLive();
+            foreach (Entry one in models.Where(entry => entry.Part != null).ToList()) Remove(one);
+            current = null;
+            LiveFile = "";
+            About();
+        }
+
+        private void EndLive()
+        {
+            poll?.Stop();
+            poll = null;
+            watcher?.Dispose();
+            watcher = null;
+        }
+
         // ============================================================ to and from the page
 
         protected override void Begun()
@@ -464,6 +613,26 @@ namespace RevoBIM.RevitViewer
             Entry one = message.TryGetValue("key", out object key) ? models.FirstOrDefault(entry => entry.Key == (string)key) : null;
             // Not from within the page's own message: a dialog would hold the page up.
             void Later(Action what) { Dispatcher.BeginInvoke(what); }
+            if (one != null && one.Part != null && type != "measured")
+            {
+                switch (type)
+                {
+                    case "loaded":
+                        // The part's new file is on show: its old one goes.
+                        if (one.Replaces != null) { Entry old = one.Replaces; one.Replaces = null; Remove(old); }
+                        About();
+                        break;
+                    case "again": AskRevit(); break;
+                    case "remove": Later(StopLive); break;
+                    case "failed":
+                        // Its old file, if it had one, stays on show.
+                        models.Remove(one);
+                        one.Replaces = null;
+                        Status("A part of the live view could not be shown. " + message["text"]);
+                        break;
+                }
+                return;
+            }
             switch (type)
             {
                 case "open": Later(() => Ask(false)); break;

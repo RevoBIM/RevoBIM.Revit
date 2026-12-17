@@ -216,6 +216,12 @@ namespace RevoBIM.Tools.IfcToRevit
         /// <summary>Where the model lies in shared coordinates, as I2rScene.Shared has it.</summary>
         public void Place(double[] shared) { scene.Shared = shared; }
 
+        /// <summary>
+        /// The point the shapes are measured from, feet, Z up. Unless set before the first shape, the first corner of that. CoordScape sets one
+        /// for all the parts of a live model, so they lie together.
+        /// </summary>
+        public double[] Origin { get { return away; } set { away = value; } }
+
         /// <summary>A material's colour as Shape takes it. Transparency is 0 to 100, as in Revit.</summary>
         public static int Coat(int red, int green, int blue, int transparency) { return red | green << 8 | blue << 16 | (255 - Math.Max(0, Math.Min(100, transparency)) * 255 / 100) << 24; }
 

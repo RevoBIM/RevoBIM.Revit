@@ -14,6 +14,7 @@ Annotation|BulkRename|Bulk Rename|Find and replace, prefix or suffix across the 
 Coordination|FindInView|Find in View|Select elements, then pick the view to see them in: it opens and zooms to the selection.
 Coordination|OpenCadLink|Open CAD Link|Select a linked DWG, DXF or DGN and open its file in its own app, each file once; also on the Modify tab and the right-click menu while a CAD link is selected.
 Coordination|OpenCadFolder|Open CAD File Folder|Select a linked DWG, DXF or DGN and open File Explorer at its folder with the file selected, one window per folder.
+Coordination|CoordScape|CoordScape|The active 3D view live in the RevoBIM Revit Viewer, as Enscape does: press again after a change and only the changed parts are sent, with Revit's camera.
 Coordination|MatchOffset|Match Offset|Take the top, middle or bottom offset off one element and put the elements you click next on the same offset; Slope matches a falling pipe run.
 Coordination|NudgeUp|Nudge Up|Raise selected elements by the Nudge increment (default 50mm).
 Coordination|NudgeDown|Nudge Down|Lower selected elements by the Nudge increment (default 50mm).

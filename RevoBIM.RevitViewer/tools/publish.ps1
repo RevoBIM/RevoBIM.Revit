@@ -25,6 +25,11 @@ foreach ($test in @('sample', 'check.js'), @('ifc', 'check-ifc.js')) {
     Remove-Item "$report*" -Confirm:$false
     if ($run.ExitCode -ne 0) { throw "The checks of the Revit Viewer page failed ($($test[1]))" }
 }
+# CoordScape: a live file written twice, as the add-in does after each update.
+$run = Start-Process $exe -ArgumentList '--view', 'live', "`"$report.png`"" -Wait -PassThru
+if (Test-Path "$report.png.txt") { Get-Content "$report.png.txt" | Write-Host }
+Remove-Item "$report*" -Confirm:$false
+if ($run.ExitCode -ne 0) { throw 'The live view check of the Revit Viewer failed (CoordScape)' }
 
 # The exe, what its page runs on, and the page.
 function Copy-App($from, $to) {

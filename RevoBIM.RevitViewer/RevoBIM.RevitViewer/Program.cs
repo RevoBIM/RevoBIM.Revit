@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using RevoBIM.IfcConverter;
+using RevoBIM.Tools.CoordScape;
 using RevoBIM.Tools.IfcToRevit;
 
 namespace RevoBIM.RevitViewer
@@ -37,9 +38,12 @@ namespace RevoBIM.RevitViewer
             if (args.Length > 0 && args[0] == "--selftest") return SelfTest(args.Length > 1 ? args[1] : "");
             if (args.Length > 2 && args[0] == "--view") return View(args[1], args[2], args.Skip(3).ToArray());
             var window = new ViewerMain();
+            // CoordScape: Revit's 3D view, live (Tools\CoordScape in the add-in).
+            if (args.Length > 1 && args[0] == "--live") window.LiveFile = Path.GetFullPath(args[1]);
             window.Loaded += (s, e) => window.Dispatcher.BeginInvoke(new Action(() =>
             {
-                if (args.Contains("--open")) window.Ask(false);
+                if (window.LiveFile.Length > 0) window.Live();
+                else if (args.Contains("--open")) window.Ask(false);
                 else window.Open(args.Where(File.Exists), false, InsertionPoint.Automatic);
             }));
             return End(new Application().Run(window));
@@ -168,6 +172,38 @@ namespace RevoBIM.RevitViewer
                 }
                 writer.Finish(model, "2024");
             }
+        }
+
+        /// <summary>
+        /// CoordScape's live file as the add-in writes it. Update 1: three parts. Update 2: the first as it was, the second written again with more
+        /// elements, the third gone from the view, and Revit's camera looking at the model from the south west.
+        /// </summary>
+        private static void Live(string path, int update)
+        {
+            string folder = Path.GetDirectoryName(path), model = Path.Combine(Path.GetTempPath(), "revobim sample Live.rvt");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(model, "a model");
+            var live = new CsLive { Model = "Live", View = "{3D}", Revit = "2024", Update = update, Said = "made up" };
+            void Part(string key, int index, int count, string[] kinds, double south)
+            {
+                string file = CsLive.SceneName("check", index, update);
+                MakeScene(Path.Combine(folder, file), model, count, kinds, south, null);
+                live.Parts.Add(new CsPart { Key = key, File = file, Count = count });
+            }
+            if (update == 1)
+            {
+                Part("p1", 1, 30, First, 0);
+                Part("p2", 2, 20, Second, 60);
+                Part("p3", 3, 10, Second, 120);
+            }
+            else
+            {
+                live.Parts.Add(new CsPart { Key = "p1", File = CsLive.SceneName("check", 1, 1), Count = 30 });
+                Part("p2", 2, 25, Second, 60);
+                double ex = 1, ey = 1, ez = -0.4, size = Math.Sqrt(ex * ex + ey * ey + ez * ez);
+                live.Camera = new[] { 5000000 - 60.0, 300 - 120.0, 40, ex / size, ey / size, ez / size, 0.25, 0.25, 0.935, 1, 0 };
+            }
+            live.Write(path);
         }
 
         /// <summary>Sheets as Revit would have made them; the last one could not be.</summary>
@@ -395,7 +431,9 @@ namespace RevoBIM.RevitViewer
         private static int View(string rvt, string png, string[] how)
         {
             string unread = Path.Combine(Path.GetTempPath(), "revobim sample Unread.rvt");
-            Settings.Keep = rvt != "sample" && rvt != "ifc" && rvt != "empty" && rvt != "unread";
+            Settings.Keep = rvt != "sample" && rvt != "ifc" && rvt != "empty" && rvt != "unread" && rvt != "live";
+            string livePath = Path.Combine(Scenes.Folder, "coordscape_check.live");
+            if (rvt == "live") Live(livePath, 1);
             var files = new List<string>();
             if (rvt == "sample")
             {
@@ -420,6 +458,7 @@ namespace RevoBIM.RevitViewer
             if (!Settings.Keep) Settings.Set("theme", how.Contains("light") ? "light" : "dark");
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var window = new ViewerMain { WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0, ShowActivated = false };
+            if (rvt == "live") window.LiveFile = livePath;
             if (how.Contains("narrow")) { window.Width = window.MinWidth; window.Height = window.MinHeight; }
             if (how.Contains("dialog"))
             {
@@ -437,17 +476,45 @@ namespace RevoBIM.RevitViewer
                 try
                 {
                     Stopwatch clock = Stopwatch.StartNew();
-                    window.Open(files, false, how.Contains("origin") ? InsertionPoint.Origin : how.Contains("shared") || rvt == "ifc" ? InsertionPoint.Shared : InsertionPoint.Automatic);
+                    if (rvt == "live") window.Live();
+                    else window.Open(files, false, how.Contains("origin") ? InsertionPoint.Origin : how.Contains("shared") || rvt == "ifc" ? InsertionPoint.Shared : InsertionPoint.Automatic);
                     if (rvt == "unread")
                     {
                         File.WriteAllText(unread, "a model " + Guid.NewGuid().ToString("N").Substring(0, new Random().Next(1, 30)));
                         File.Delete(Scenes.For(unread));
                         await window.Run(new List<BatchRow> { new BatchRow { Source = unread, Scene = Scenes.For(unread) } }, typeof(Program).Assembly.Location, "--fakerevit");
                     }
-                    string trouble = rvt == "empty" ? "" : await window.Await(TimeSpan.FromMinutes(5));
+                    string trouble = rvt == "empty" ? "" : await window.Await(TimeSpan.FromMinutes(rvt == "live" ? 1 : 5));
+                    if (rvt == "live") log.AppendLine("live opened: " + trouble + " " + await window.Try("JSON.stringify(viewer.state)") + " " + await window.Try("document.getElementById('waitText').textContent"));
                     // Those that had to be copied or read first come one after another.
                     while (files.Count > 1 && clock.Elapsed.TotalMinutes < 5 && await window.Try("viewer.state.models") != files.Count.ToString()) await Task.Delay(200);
                     if (rvt == "empty") await Task.Delay(4000);
+                    if (rvt == "live")
+                    {
+                        // Three parts are on show. The second update writes the second part again, takes the third away and turns the camera.
+                        while (clock.Elapsed.TotalMinutes < 2 && await window.Try("viewer.state.models") != "3") await Task.Delay(200);
+                        string before = await window.Try("JSON.stringify(viewer.state)"), eye = await window.Try("viewer.eye.position.toArray().map(v => v.toFixed(2)).join(' ')");
+                        log.AppendLine("update 1: " + before + " eye " + eye);
+                        Live(livePath, 2);
+                        Stopwatch second = Stopwatch.StartNew();
+                        string after = "";
+                        while (second.Elapsed.TotalSeconds < 60)
+                        {
+                            await Task.Delay(200);
+                            after = await window.Try("JSON.stringify(viewer.state)");
+                            if (after.Contains("\\\"models\\\":2") && await window.Try("viewer.models.size") == "2" && await window.Try("document.body.dataset.ready") == "\"yes\"") break;
+                        }
+                        await Task.Delay(800);
+                        after = await window.Try("JSON.stringify(viewer.state)");
+                        string moved = await window.Try("viewer.eye.position.toArray().map(v => v.toFixed(2)).join(' ')"), lines = await window.Try("document.querySelectorAll('#models .model').length");
+                        log.AppendLine("update 2 after " + second.Elapsed.TotalSeconds.ToString("0.0") + " s: " + after + " eye " + moved + ", model lines " + lines);
+                        bool ok = after.Contains("\\\"models\\\":2") && after.Contains("\\\"total\\\":") && lines == "1" && moved != eye;
+                        string totals = await window.Try("[...viewer.models.values()].map(m => m.count).join('+')");
+                        // The first made-up model's eighth element has nothing to draw; in the second it is a duct, which has.
+                        bool right = ok && totals == "\"29+25\"";
+                        log.AppendLine((right ? "PASS" : "FAIL") + " the live model: one line, the changed part loaded again, the one gone taken away, the camera moved to Revit's (" + totals + ")");
+                        if (!right) code = 1;
+                    }
                     log.AppendLine("ready after " + clock.Elapsed.TotalSeconds.ToString("0.0") + " s " + trouble).AppendLine(await window.Try("JSON.stringify(viewer.state)"));
                     await Task.Delay(600);
                     await window.Picture(png);

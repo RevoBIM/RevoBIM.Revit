@@ -199,6 +199,9 @@ function putUp(m, at, how) {
   loading = null;
   m.at = at; m.how = how;
   const fresh = models.size === 0;
+  // A new part of a live model that was hidden stays hidden.
+  const others = m.group ? [...models.values()].filter(one => one.group === m.group) : [];
+  if (others.length && others.every(one => one.hidden)) m.hidden = true;
   models.set(m.key, m);
   total = m.first + m.count;
   for (let i = m.first; i < total; i++) home[i] = m;
@@ -215,7 +218,8 @@ function putUp(m, at, how) {
   }
   place(m);
   rebuild();
-  if (fresh || !m.again) go('home', fresh);
+  // A part of the live model (CoordScape) comes in where the camera is: an update never moves the view.
+  if (fresh || !m.again && !m.stay) go('home', fresh);
   tell({ type: 'loaded', key: m.key, elements: m.count });
   next();
 }
@@ -382,7 +386,8 @@ function paint() {
   }
   states.needsUpdate = true;
   if (few.length > 25) few = [];
-  $('foot').textContent = !models.size ? '' : (any ? 'Isolated: ' : models.size > 1 ? models.size + ' models: ' : 'Whole model: ') + say(solid) + (solid === 1 ? ' element' : ' elements') + (hidden ? ', ' + say(hidden) + ' hidden' : '');
+  const lines = new Set([...models.values()].map(m => m.group || m.key)).size; // the parts of a live model are one
+  $('foot').textContent = !models.size ? '' : (any ? 'Isolated: ' : lines > 1 ? lines + ' models: ' : 'Whole model: ') + say(solid) + (solid === 1 ? ' element' : ' elements') + (hidden ? ', ' + say(hidden) + ' hidden' : '');
   $('show').classList.toggle('alert', hidden > 0);
   redraw();
 }
@@ -445,12 +450,23 @@ function isolate(look) { mark(); paint(); if (look && chosen.size + solo.size) f
 function unIsolate() { chosen.clear(); solo.clear(); isolate(false); }
 
 function fillModels() {
-  $('models').replaceChildren(...[...models.values()].map(m => {
-    const div = make('div', 'model' + (m.hidden ? ' away' : ''));
+  // The parts of a live model (CoordScape) are one line.
+  const lines = new Map();
+  for (const m of models.values()) { const key = m.group || m.key; if (!lines.has(key)) lines.set(key, []); lines.get(key).push(m); }
+  $('models').replaceChildren(...[...lines.values()].map(all => {
+    const m = all[0], live = !!m.group, hidden = all.every(one => one.hidden), count = all.reduce((sum, one) => sum + one.count, 0);
+    const div = make('div', 'model' + (hidden ? ' away' : '') + (live ? ' live' : ''));
     const button = (text, title, type) => { const b = make('button', 'mini', text, title); b.onclick = e => { e.stopPropagation(); tell({ type, key: m.key }); }; return b; };
-    div.append(eyeButton(m.hidden ? 'off' : 'on', m.hidden ? 'Show this model' : 'Hide this model', () => veil(m, !m.hidden)), make('span', 'name', m.name, m.about + '\nClick to zoom to it'), make('span', 'count', say(m.count)),
-      ...(m.how ? [button(m.how.split(' ')[0], 'Insertion point: ' + m.how + '. Click to change it', 'place')] : []), button('↻', 'Read again: for what was changed in the file since', 'again'), button('✕', 'Take this model out of the view', 'remove'));
-    div.onclick = () => look(bounds(Array.from({ length: m.count }, (_, n) => m.first + n)), ahead().negate());
+    const followButton = () => {
+      const b = make('button', 'mini' + (follow ? ' on' : ''), '⌖', follow ? 'Following Revit\'s camera at each update. Click to stay where you are' : 'Staying where you are. Click to follow Revit\'s camera at each update');
+      b.onclick = e => { e.stopPropagation(); follow = !follow; try { localStorage.setItem('follow', follow ? '1' : '0'); } catch { /* not remembered */ } fillModels(); if (follow && camera_) aim(camera_); };
+      return b;
+    };
+    div.append(eyeButton(hidden ? 'off' : 'on', hidden ? 'Show this model' : 'Hide this model', () => { for (const one of all) veil(one, !hidden); }), make('span', 'name', m.name, m.about + '\nClick to zoom to it'), make('span', 'count', say(count)),
+      ...(m.how ? [button(m.how.split(' ')[0], 'Insertion point: ' + m.how + '. Click to change it', 'place')] : []),
+      ...(live ? [followButton(), button('↻', 'Update from Revit: Revit sends what changed in the model and the view, as pressing CoordScape there does', 'again')] : [button('↻', 'Read again: for what was changed in the file since', 'again')]),
+      button('✕', live ? 'Stop showing Revit\'s view here' : 'Take this model out of the view', 'remove'));
+    div.onclick = () => { const some = []; for (const one of all) for (let n = 0; n < one.count; n++) some.push(one.first + n); look(bounds(some), ahead().negate()); };
     return div;
   }));
   $('append').disabled = !models.size;
@@ -1129,7 +1145,28 @@ function hear(message) {
     case 'drawings': { const m = models.get(message.key) || queue.find(one => one.key === message.key) || (loading && loading.key === message.key ? loading : null); if (m) { m.drawings = message.drawings; drawings.fill(); } break; }
     case 'ground': ground = message.height; showCuts(); break;
     case 'idle': idle = message; if (!loading) settle(); break;
+    case 'camera': camera_ = message; if (follow) aim(message); break;
   }
+}
+
+// ============================================================ Revit's camera (CoordScape)
+
+let follow = true, camera_ = null;
+try { follow = localStorage.getItem('follow') !== '0'; } catch { /* the usual */ }
+/** Looks the way Revit does: eye, ahead and up in the page's metres, and for a parallel view the half height of what is seen. */
+function aim(c) {
+  const ahead_ = V(...c.ahead).normalize(), top = V(...c.up).normalize();
+  if (ahead_.lengthSq() < 0.5) return;
+  if (!!c.parallel !== parallel) $('ortho').click();
+  let at = V(...c.eye), far = reach;
+  if (c.parallel) {
+    // Revit gives the middle of the screen: the eye goes back along the line of sight, as far as fits what is seen.
+    far = c.half > 0 ? c.half / tangent : reach;
+    at = at.addScaledVector(ahead_, -far);
+  } else if (!whole.isEmpty()) far = Math.max(1, whole.getCenter(V()).sub(at).dot(ahead_));
+  const turn = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(V(0, 0, 0), ahead_, top));
+  glide = { at: performance.now(), p0: eye.position.clone(), q0: eye.quaternion.clone(), r0: reach, p1: at, q1: turn, r1: far };
+  redraw();
 }
 if (host) host.addEventListener('message', e => hear(e.data));
 // For the app's own checks.
