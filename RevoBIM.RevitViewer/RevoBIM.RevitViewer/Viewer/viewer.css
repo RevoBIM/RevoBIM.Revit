@@ -451,3 +451,111 @@ button.icon svg { width:14px; height:14px; fill:none; stroke:currentColor; strok
 #lines .ptsDot.pivot { fill:var(--orange); stroke:#fff; }
 /* Shaded (CoordScape 1.8): flat colours, as Revit's. */
 #display i.shade { background:linear-gradient(135deg, #f0a040 0 50%, #4fa3e3 50%); }
+/* CoordScape 1.9: instance parameters changed from the properties. */
+#infoProps .param span.edit { cursor:text; border-bottom:1px dashed rgba(127,170,230,.55); }
+#infoProps .param span.edit:hover { color:#9fd3ff; border-bottom-color:#9fd3ff; }
+#infoProps .param input.paramIn { width:100%; box-sizing:border-box; padding:2px 5px; font:inherit; background:var(--card); color:inherit; border:1px solid var(--blue); border-radius:4px; }
+/* CoordScape 1.9: measuring, as Dalux has it. Bold handles to take hold of and stretch. */
+#measureBar { position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:6; display:flex; gap:4px; align-items:center; padding:5px 6px; background:var(--bar); border:1px solid var(--edge); border-radius:10px; box-shadow:0 4px 18px rgba(0,0,0,.35); }
+#measureBar[hidden] { display:none; }
+#measureBar button { display:flex; align-items:center; gap:6px; padding:5px 10px; border-radius:7px; }
+#measureBar button svg.icon { width:18px; height:18px; }
+#measureBar button.on { background:var(--blue); color:#fff; border-color:var(--blue); }
+#measureBar button.clear { margin-left:6px; }
+#measureBar .count { opacity:.7; padding:0 6px; font-size:12px; }
+#lines .mh { pointer-events:auto; cursor:grab; }
+#lines .mh .area { fill:transparent; stroke:none; }
+#lines .mh .ring { fill:#fff; stroke:#1b2533; stroke-width:3; filter:drop-shadow(0 1px 3px rgba(0,0,0,.6)); }
+#lines .mh .pin { fill:var(--orange); stroke:none; }
+#lines .mh:hover .ring { fill:var(--orange); stroke:#fff; }
+#lines .mh:hover .pin { fill:#fff; }
+#lines .mh.laser .pin { fill:#3e8ef7; }
+#lines .mh.pos .pin { fill:#30a46c; }
+#lines .mh.first { pointer-events:none; }
+#lines line.mline { stroke:var(--orange); stroke-width:3.5; stroke-linecap:round; filter:drop-shadow(0 0 2px rgba(0,0,0,.55)); }
+#lines line.mline.near { stroke:#c678f5; stroke-dasharray:8 5; }
+#lines line.mline.laser { stroke-width:3; }
+#lines line.mline.rubber { stroke-dasharray:6 5; stroke-width:2.5; }
+#lines circle.mend { stroke:#fff; stroke-width:1.5; }
+#tags div.mtag { transform:translate(-50%,-50%); border:none; border-radius:6px; padding:3px 9px; background:var(--orange); color:#fff; font-weight:600; text-align:center; box-shadow:0 2px 6px rgba(0,0,0,.4); }
+#tags div.mtag small { display:block; font-weight:400; font-size:10.5px; opacity:.92; }
+#tags div.mtag.near { background:#9b51e0; }
+#tags div.mtag.rubber { opacity:.85; }
+#tags div.mtag.axis0 { background:#e5484d; } #tags div.mtag.axis1 { background:#30a46c; } #tags div.mtag.axis2 { background:#3e8ef7; }
+#tags div.mtag.pos { transform:translate(14px,-50%); background:var(--bar); color:var(--text); border:1px solid var(--edge); text-align:left; display:flex; flex-direction:column; gap:1px; font-weight:500; }
+#tags div.mtag.pos i { font-style:normal; font-weight:700; display:inline-block; width:12px; }
+/* CoordScape 1.9: colours given to elements and categories. */
+#palette { position:absolute; top:60px; left:50%; transform:translateX(-50%); z-index:9; width:250px; padding:10px; background:var(--bar); border:1px solid var(--edge); border-radius:10px; box-shadow:0 6px 24px rgba(0,0,0,.45); display:flex; flex-direction:column; gap:8px; }
+#palette[hidden] { display:none; }
+#palette .head { display:flex; justify-content:space-between; align-items:center; font-weight:600; }
+#palette .swatches { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; }
+#palette .sw { height:28px; border-radius:6px; border:2px solid rgba(255,255,255,.25); padding:0; }
+#palette .sw:hover { border-color:#fff; transform:scale(1.08); }
+#palette .line { display:flex; gap:6px; align-items:center; }
+#palette input[type=color] { width:44px; height:28px; padding:0; border:none; background:none; }
+#recolourReset { position:absolute; left:12px; bottom:58px; z-index:5; display:flex; gap:6px; align-items:center; border-color:var(--orange); }
+#recolourReset[hidden] { display:none; }
+#recolourReset svg.icon { width:16px; height:16px; }
+/* CoordScape 1.9: Clash Analysis. */
+#clashPanel { width:340px; flex:none; display:flex; flex-direction:column; gap:8px; padding:10px; min-width:260px; overflow:hidden; background:var(--bg); border-left:1px solid var(--edge); }
+#clashPanel[hidden] { display:none; }
+#clashPanel .head { display:flex; justify-content:space-between; align-items:center; font-weight:600; font-size:14px; }
+#clashPanel .ctabs { display:flex; gap:4px; border-bottom:1px solid var(--edge); }
+#clashPanel .ctabs button { border:none; border-bottom:2px solid transparent; border-radius:0; background:none; padding:6px 12px; }
+#clashPanel .ctabs button.on { border-bottom-color:var(--orange); color:var(--orange); font-weight:600; }
+#clashRules, #clashResults { display:flex; flex-direction:column; gap:8px; min-height:0; flex:1; }
+#clashRules[hidden], #clashResults[hidden] { display:none; }
+#clashPanel .line { display:flex; gap:6px; align-items:center; }
+#clashPanel .rsline select { flex:1; min-width:0; }
+#clashPanel .foot { margin-top:auto; padding-top:6px; border-top:1px solid var(--edge); }
+#clashPanel button.go { background:var(--orange); border-color:var(--orange); color:#fff; font-weight:600; }
+#ruleTests { flex:1; overflow:auto; display:flex; flex-direction:column; gap:8px; min-height:0; }
+.ctest { background:var(--card); border:1px solid var(--edge); border-radius:8px; padding:8px; display:flex; flex-direction:column; gap:6px; }
+.ctest.off { opacity:.55; }
+.ctest .top { display:flex; gap:6px; align-items:center; }
+.ctest .top input[type=text] { flex:1; min-width:0; font-weight:600; }
+.ctest .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.ctest .row input[type=number] { width:62px; }
+.ctest .sets { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.ctest .sets .set { display:flex; flex-direction:column; gap:4px; border:1px solid var(--edge); border-radius:6px; padding:5px; }
+.ctest .sets .set b { font-size:11px; color:var(--muted); }
+.ctest .sets .set.a b { color:#e5484d; } .ctest .sets .set.b b { color:#3e8ef7; }
+.ctest select[multiple] { height:96px; font-size:11.5px; }
+.ctest .ign { display:flex; gap:8px; flex-wrap:wrap; font-size:11.5px; color:var(--muted); }
+#clashProgress { display:flex; flex-direction:column; gap:3px; }
+#clashProgress[hidden] { display:none; }
+#clashProgress .bar { height:6px; background:var(--field); border-radius:3px; overflow:hidden; }
+#clashProgress .bar div { height:100%; width:0; background:var(--orange); }
+#clashFind { flex:1; min-width:0; }
+#clashList { flex:1; overflow:auto; min-height:0; display:flex; flex-direction:column; gap:2px; }
+#clashList .cgroup { font-weight:600; padding:6px 4px 3px; color:var(--muted); position:sticky; top:0; background:var(--bg); }
+#clashList .clash { display:grid; grid-template-columns:30px 1fr auto; gap:2px 6px; align-items:center; padding:5px 6px; border-radius:6px; cursor:pointer; border:1px solid transparent; }
+#clashList .clash:hover { background:var(--hover); }
+#clashList .clash.on { border-color:var(--orange); background:var(--select); }
+#clashList .clash .n { font-weight:700; color:var(--orange); }
+#clashList .clash .who { font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#clashList .clash .who i { font-style:normal; font-weight:700; }
+#clashList .clash .who i.a { color:#e5484d; } #clashList .clash .who i.b { color:#3e8ef7; }
+#clashList .clash .d { font-size:11px; color:var(--muted); text-align:right; }
+#clashList .clash select { grid-column:3; font-size:11px; padding:1px 2px; }
+#clashList .clash .st { grid-column:2; font-size:10.5px; }
+.cst { display:inline-block; padding:0 6px; border-radius:8px; font-size:10.5px; font-weight:600; color:#fff; }
+.cst.New { background:#e5484d; } .cst.Active { background:#f76b15; } .cst.Reviewed { background:#3e63dd; } .cst.Approved { background:#46a758; } .cst.Resolved { background:#8b8d98; }
+#lines .cpin { pointer-events:auto; cursor:pointer; }
+#lines .cpin circle { fill:#e5484d; stroke:#fff; stroke-width:2.5; filter:drop-shadow(0 1px 3px rgba(0,0,0,.6)); }
+#lines .cpin.Active circle { fill:#f76b15; } #lines .cpin.Reviewed circle { fill:#3e63dd; } #lines .cpin.Approved circle { fill:#46a758; } #lines .cpin.Resolved circle { fill:#8b8d98; }
+#lines .cpin.on circle { stroke:var(--orange); stroke-width:4; }
+#lines .cpin text { font:700 10.5px "Segoe UI", sans-serif; fill:#fff; text-anchor:middle; dominant-baseline:central; pointer-events:none; }
+#clashButton.on { background:var(--orange); border-color:var(--orange); color:#fff; }
+/* CoordScape 1.9: the prompt while placing a family: elevation lock and orientation. */
+#placePrompt { position:absolute; top:12px; left:50%; transform:translateX(-50%); z-index:8; width:330px; padding:10px 12px; background:var(--bar); border:1px solid #3ddc6a; border-radius:10px; box-shadow:0 6px 24px rgba(0,0,0,.45); display:flex; flex-direction:column; gap:7px; }
+#placePrompt[hidden] { display:none; }
+#placePrompt .head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+#placePrompt .head b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#3ddc6a; }
+#placePrompt .line { display:flex; gap:6px; align-items:center; }
+#placePrompt .line > span:first-child { width:72px; }
+#placePrompt input[type=number] { width:74px; }
+#placePrompt button.mini { padding:2px 7px; }#measureBar .count { white-space:nowrap; }
+body:has(#measureBar:not([hidden])) #hint, body:has(#placePrompt:not([hidden])) #hint { top:auto; bottom:150px; }
+#lines .cpin circle.more { fill:#1b2533; stroke:#fff; stroke-width:1.5; }
+#lines .cpin text.more { font-size:8.5px; }

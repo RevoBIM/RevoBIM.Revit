@@ -34,6 +34,7 @@ namespace RevoBIM.Tools.CoordScape
                     case "split": Split(doc, ask, answer); break;
                     case "rejoin": Rejoin(doc, ask, answer); break;
                     case "issue": Issue(doc, ask, answer); break;
+                    case "param": SetParameter(doc, ask, answer); break;
                     default: answer.Text = "Revit does not know \"" + ask.Verb + "\". Install the same RevoBIM version for Revit and the viewer."; break;
                 }
             }
@@ -59,6 +60,7 @@ namespace RevoBIM.Tools.CoordScape
                 case "issue": return "The coordination issue";
                 case "place": return "Placing it";
                 case "families": return "Listing the families";
+                case "param": return "Changing the parameter";
                 default: return "It";
             }
         }
@@ -572,41 +574,137 @@ namespace RevoBIM.Tools.CoordScape
 
         /// <summary>
         /// One element's parameters, then its type's, in the order and the groups of Revit's Properties palette: group, name, value as Revit
-        /// shows it, and 1 for a type parameter. None for several elements, or one of a link.
+        /// shows it, 1 for a type parameter, how it can be changed from the viewer (s text, n number with units, i whole number, b yes/no,
+        /// "" not) and the parameter's id. For several elements (CoordScape 1.9): the instance parameters they all have, the value where they
+        /// agree, else "<varies>". None for one of a link.
         /// </summary>
         private static List<string> Properties(Document doc, List<long> ids)
         {
             var lines = new List<string>();
-            if (ids.Count != 1) return lines;
-            Element element = doc.GetElement(RevoBIM.Helpers.RevitCompat.Id(ids[0]));
-            if (element == null) return lines;
+            List<Element> all = Elements(doc, ids.Take(500));
+            if (all.Count == 0 || all.Count < Math.Min(ids.Count, 500)) return lines;
             string Clean(string text) { return (text ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); }
+            string GroupOf(Parameter one)
+            {
+                string group = "";
+                try
+                {
+                    ForgeTypeId kind = one.Definition.GetGroupTypeId();
+                    if (kind != null && !string.IsNullOrEmpty(kind.TypeId)) group = LabelUtils.GetLabelForGroup(kind);
+                }
+                catch (Exception) { group = ""; }
+                return string.IsNullOrEmpty(group) ? "Other" : group;
+            }
+            string ValueOf(Parameter one) { try { return Value(doc, one); } catch (Exception) { return ""; } }
             void Add(Element owner, bool type)
             {
-                IList<Parameter> all;
-                try { all = owner.GetOrderedParameters(); }
-                catch (Exception) { all = owner.Parameters.Cast<Parameter>().ToList(); }
-                foreach (Parameter one in all)
+                foreach (Parameter one in Ordered(owner))
                 {
                     if (one == null || one.Definition == null) continue;
-                    string group = "";
-                    try
-                    {
-                        ForgeTypeId kind = one.Definition.GetGroupTypeId();
-                        if (kind != null && !string.IsNullOrEmpty(kind.TypeId)) group = LabelUtils.GetLabelForGroup(kind);
-                    }
-                    catch (Exception) { group = ""; }
-                    if (string.IsNullOrEmpty(group)) group = "Other";
-                    string value;
-                    try { value = Value(doc, one); }
-                    catch (Exception) { value = ""; }
-                    lines.Add(Clean(group) + "\t" + Clean(one.Definition.Name) + "\t" + Clean(value) + "\t" + (type ? "1" : "0"));
+                    lines.Add(Clean(GroupOf(one)) + "\t" + Clean(one.Definition.Name) + "\t" + Clean(ValueOf(one)) + "\t" + (type ? "1" : "0") + "\t" + (type ? "" : Editable(one)) + "\t" + one.Id.Value.ToString(CultureInfo.InvariantCulture));
                 }
             }
-            Add(element, false);
-            Element itsType = doc.GetElement(element.GetTypeId());
-            if (itsType != null) Add(itsType, true);
+            if (all.Count == 1)
+            {
+                Add(all[0], false);
+                Element itsType = doc.GetElement(all[0].GetTypeId());
+                if (itsType != null) Add(itsType, true);
+                return lines;
+            }
+            // Several: those of the first that every other has too, by id.
+            var others = all.Skip(1).Select(e => Ordered(e).Where(p => p != null && p.Definition != null).GroupBy(p => p.Id.Value).ToDictionary(g => g.Key, g => g.First())).ToList();
+            foreach (Parameter one in Ordered(all[0]))
+            {
+                if (one == null || one.Definition == null) continue;
+                long key = one.Id.Value;
+                if (!others.All(o => o.ContainsKey(key))) continue;
+                string value = ValueOf(one);
+                if (others.Any(o => ValueOf(o[key]) != value)) value = "<varies>";
+                string edit = Editable(one);
+                if (others.Any(o => Editable(o[key]) != edit)) edit = "";
+                lines.Add(Clean(GroupOf(one)) + "\t" + Clean(one.Definition.Name) + "\t" + Clean(value) + "\t0\t" + edit + "\t" + key.ToString(CultureInfo.InvariantCulture));
+            }
             return lines;
+        }
+
+        private static IList<Parameter> Ordered(Element owner)
+        {
+            try { return owner.GetOrderedParameters(); }
+            catch (Exception) { return owner.Parameters.Cast<Parameter>().ToList(); }
+        }
+
+        /// <summary>How the viewer may change it: s text, n number with units, i whole number, b yes/no; "" read-only or an element.</summary>
+        private static string Editable(Parameter one)
+        {
+            try
+            {
+                if (one.IsReadOnly) return "";
+                switch (one.StorageType)
+                {
+                    case StorageType.String: return "s";
+                    case StorageType.Double: return "n";
+                    case StorageType.Integer: return one.Definition.GetDataType() == SpecTypeId.Boolean.YesNo ? "b" : "i";
+                    default: return "";
+                }
+            }
+            catch (Exception) { return ""; }
+        }
+
+        /// <summary>
+        /// Sets an instance parameter on the elements (Text: the parameter's id, a tab, the value as typed: with or without units for a number,
+        /// 1/0 or yes/no for yes/no). One transaction; the properties come back as they are now.
+        /// </summary>
+        private static void SetParameter(Document doc, CsAsk ask, CsAnswer answer)
+        {
+            string[] parts = (ask.Text ?? "").Split(new[] { '\t' }, 2);
+            if (parts.Length < 2 || !long.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out long key)) throw new ArgumentException("no parameter came with it");
+            string text = parts[1].Trim();
+            List<Element> all = Elements(doc, ask.Ids);
+            if (all.Count == 0) { answer.Text = "Elements of a linked model are changed in their own model."; return; }
+            int done = 0;
+            string name = "", trouble = "";
+            using (var t = new Transaction(doc, "CoordScape parameter"))
+            {
+                t.Start();
+                Quiet(t);
+                foreach (Element element in all)
+                {
+                    Parameter one = Ordered(element).FirstOrDefault(p => p != null && p.Id.Value == key);
+                    if (one == null) { trouble = "it is not on every element"; continue; }
+                    name = one.Definition.Name;
+                    if (one.IsReadOnly) { trouble = name + " is read-only"; continue; }
+                    bool ok;
+                    switch (one.StorageType)
+                    {
+                        case StorageType.String: ok = one.Set(text); break;
+                        case StorageType.Double:
+                            ok = false;
+                            try { ok = one.SetValueString(text); } catch (Exception) { ok = false; }
+                            if (!ok && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double raw)) ok = one.Set(raw);
+                            break;
+                        case StorageType.Integer:
+                            if (one.Definition.GetDataType() == SpecTypeId.Boolean.YesNo)
+                            {
+                                string low = text.ToLowerInvariant();
+                                ok = one.Set(low == "1" || low == "yes" || low == "true" || low == "on" ? 1 : 0);
+                            }
+                            else
+                            {
+                                ok = false;
+                                try { ok = one.SetValueString(text); } catch (Exception) { ok = false; }
+                                if (!ok && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int whole)) ok = one.Set(whole);
+                            }
+                            break;
+                        default: ok = false; break;
+                    }
+                    if (ok) done++; else trouble = "Revit did not take \"" + text + "\" for " + name;
+                }
+                if (done == 0) { t.RollBack(); answer.Text = "Nothing changed: " + (trouble.Length > 0 ? trouble : "no such parameter") + "."; answer.Lines = Properties(doc, ask.Ids); return; }
+                Commit(t);
+            }
+            answer.Ok = true;
+            answer.Text = name + " set to \"" + text + "\" on " + Count(done) + (trouble.Length > 0 ? "; " + trouble : "") + ".";
+            answer.Lines = Properties(doc, ask.Ids);
         }
 
         /// <summary>A parameter's value as Revit shows it, with its units; an element it names by that element's name.</summary>

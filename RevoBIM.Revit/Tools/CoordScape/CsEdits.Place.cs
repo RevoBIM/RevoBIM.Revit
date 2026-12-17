@@ -85,8 +85,12 @@ namespace RevoBIM.Tools.CoordScape
                 if (!disciplines.ContainsKey(discipline)) disciplines[discipline] = RevoBIM.UI.FamilyCatalogue.FcIcons.Discipline(discipline);
                 if (!symbols.ContainsKey(category.Name)) symbols[category.Name] = RevoBIM.UI.FamilyCatalogue.FcIcons.Category(category.Name);
                 answer.Lines.Add(string.Join("\t", id.ToString(Inv), Clean(symbol.FamilyName), Clean(symbol.Name), Clean(category.Name), places, usual,
-                    (counts.TryGetValue(id, out int count) ? count : 0).ToString(Inv), box, facing, kind == BuiltInCategory.OST_DuctAccessory ? "duct" : kind == BuiltInCategory.OST_PipeAccessory ? "pipe" : "", Clean(discipline)));
+                    (counts.TryGetValue(id, out int count) ? count : 0).ToString(Inv), box, facing, kind == BuiltInCategory.OST_DuctAccessory ? "duct" : kind == BuiltInCategory.OST_PipeAccessory ? "pipe" : "", Clean(discipline),
+                    DefaultElevation(symbol).ToString("0.####", Inv)));
             }
+            // The levels (CoordScape 1.9), for the elevation a placement is locked at: "#level", name, height from the internal origin (feet).
+            foreach (Level level in new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>().OrderBy(one => one.ProjectElevation))
+                answer.Lines.Add("#level\t" + Clean(level.Name) + "\t" + level.ProjectElevation.ToString("R", Inv));
             // The symbols, once each: "#disc", its name, its path (16 x 16), its colour; "#cat", its name, its path.
             int order = 0;
             foreach (var d in disciplines.OrderBy(pair => Array.IndexOf(RevoBIM.Tools.TransferSingle.TsCore.Disciplines, pair.Key) is int at && at >= 0 ? at : 99))
@@ -95,6 +99,18 @@ namespace RevoBIM.Tools.CoordScape
             answer.Ok = true;
             answer.Text = answer.Lines.Count(line => !line.StartsWith("#", StringComparison.Ordinal)) + " family types can be placed.";
             TidyPreviews();
+        }
+
+        /// <summary>The family type's Default Elevation (feet), as Revit places it at first; 0 where it has none.</summary>
+        private static double DefaultElevation(FamilySymbol symbol)
+        {
+            try
+            {
+                Parameter p = symbol.get_Parameter(BuiltInParameter.FAMILY_FREEINST_DEFAULT_ELEVATION);
+                if (p == null || !p.HasValue || p.StorageType != StorageType.Double) p = symbol.Family.get_Parameter(BuiltInParameter.FAMILY_FREEINST_DEFAULT_ELEVATION);
+                return p != null && p.HasValue && p.StorageType == StorageType.Double ? p.AsDouble() : 0;
+            }
+            catch (Exception) { return 0; }
         }
 
         /// <summary>A placed instance's box about its insertion point, and the way it faces, in its own frame.</summary>
@@ -193,6 +209,13 @@ namespace RevoBIM.Tools.CoordScape
             double angle = ask.Numbers[6];
             string how = (ask.Text ?? "").Trim();
             Level level = LevelBelow(doc, point.Z);
+            // Locked at an elevation (CoordScape 1.9): that far above the level below the point, whatever was clicked; a run broken into keeps its own.
+            bool locked = ask.Numbers.Length >= 8 && ask.Numbers[7] > -1e8 && how != "break";
+            if (locked)
+            {
+                Level below = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>().OrderBy(one => one.ProjectElevation).LastOrDefault(one => one.ProjectElevation <= point.Z + 1e-3) ?? level;
+                if (below != null) { level = below; point = new XYZ(point.X, point.Y, below.ProjectElevation + ask.Numbers[7]); }
+            }
             string name = symbol.FamilyName + " : " + symbol.Name;
             using (var t = new Transaction(doc, "CoordScape place " + symbol.FamilyName))
             {
@@ -216,7 +239,7 @@ namespace RevoBIM.Tools.CoordScape
                 Commit(t);
                 answer.Ok = true;
                 answer.Can = "made:" + placed.Id.Value;
-                answer.Text = "Placed " + name + " (" + placed.Id.Value + ")" + (said.Length > 0 ? " " + said : "") + ".";
+                answer.Text = "Placed " + name + " (" + placed.Id.Value + ")" + (said.Length > 0 ? " " + said : "") + (locked ? ", " + Mm(ask.Numbers[7]) + " mm above " + (level?.Name ?? "the level") : "") + ".";
             }
         }
 

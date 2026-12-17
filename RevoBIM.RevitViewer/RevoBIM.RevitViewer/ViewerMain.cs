@@ -641,10 +641,11 @@ namespace RevoBIM.RevitViewer
                     case "rotate": ask.Numbers = n.Take(3).ToArray(); break;
                     case "place":
                     {
-                        // Where it goes, and the face's normal (or the run's way) as a second point: both in Revit's terms. Then the turn.
+                        // Where it goes, and the face's normal (or the run's way) as a second point: both in Revit's terms. Then the turn, and the
+                        // elevation it is locked at above the level below (feet; -1e9: not locked, CoordScape 1.9).
                         double[] towards = Unturn(Numbers("point2"));
                         if (point == null) throw new InvalidOperationException("the point clicked could not be found in Revit's terms");
-                        ask.Numbers = point.Concat(towards ?? point).Concat(new[] { n.Length > 0 ? n[0] : 0 }).ToArray();
+                        ask.Numbers = point.Concat(towards ?? point).Concat(new[] { n.Length > 0 ? n[0] : 0, n.Length > 1 ? n[1] : -1e9 }).ToArray();
                         break;
                     }
                     case "split":

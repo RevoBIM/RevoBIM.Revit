@@ -589,7 +589,7 @@ namespace RevoBIM.RevitViewer
                         CsAsk canAsk = await Asked("viewer.pick([...viewer.models.values()][0].first + 1)");
                         bool canOk = canAsk != null && canAsk.Verb == "can" && canAsk.Ids.Count == 1;
                         if (canAsk != null) new CsAnswer { Verb = "can", Number = canAsk.Number, Ok = true, Can = "move,copy,rotate:z,split",
-                            Lines = new List<string> { "Constraints\tLevel\tLevel 1\t0", "Constraints\tOffset\t0 mm\t0", "Identity Data\tMark\tA-12\t0", "Identity Data\tComments\t\t0", "Dimensions\tWidth\t600 mm\t1" } }.Write(doneFile);
+                            Lines = new List<string> { "Constraints\tLevel\tLevel 1\t0\t\t-1", "Constraints\tOffset\t0 mm\t0\tn\t-2", "Identity Data\tMark\tA-12\t0\ts\t1001", "Identity Data\tComments\t\t0\ts\t-3", "Dimensions\tWidth\t600 mm\t1\t\t-4" } }.Write(doneFile);
                         string bar = "";
                         for (int wait = 0; wait < 40; wait++)
                         {
@@ -606,6 +606,15 @@ namespace RevoBIM.RevitViewer
                         bool propsOk = groups == "\"Constraints|Identity Data|Dimensions\"" && starred == "\"\u2605 Favourites|Constraints|Identity Data|Dimensions\"";
                         log.AppendLine((propsOk ? "PASS" : "FAIL") + " Revit's properties are shown by group (" + groups + "), and a starred one is a favourite at the top (" + starred + ")");
                         if (!propsOk) code = 1;
+                        // CoordScape 1.9: an instance parameter changed from the properties: typed where it is shown, Enter sends it to Revit.
+                        CsAsk paramAsk = await Asked("(() => { const p = [...document.querySelectorAll('#infoProps .param')].find(p => p.children[1].textContent.startsWith('Mark')); p.children[2].click(); const i = p.querySelector('input'); i.value = 'B-7'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()", "param");
+                        string editable = await window.Try("[...document.querySelectorAll('#infoProps .param span.edit')].length");
+                        if (paramAsk != null) new CsAnswer { Verb = "param", Number = paramAsk.Number, Ok = true, Text = "Mark set to \"B-7\" on 1 element.", Lines = new List<string> { "Identity Data\tMark\tB-7\t0\ts\t1001" } }.Write(doneFile);
+                        string shownNow = "";
+                        for (int wait = 0; wait < 30; wait++) { shownNow = await window.Try("viewer.propLines ? viewer.propLines.map(p => p.name + '=' + p.value).join(',') : ''"); if (shownNow.Contains("B-7")) break; await Task.Delay(100); }
+                        bool paramOk = paramAsk != null && paramAsk.Text == "1001\tB-7" && paramAsk.Ids.Count == 1 && shownNow.Contains("Mark=B-7");
+                        log.AppendLine((paramOk ? "PASS" : "FAIL") + " an instance parameter is changed from the properties: " + editable + " editable, Revit asked (" + (paramAsk == null ? "no ask" : paramAsk.Verb + " " + paramAsk.Text.Replace("\t", " = ")) + "), its answer shown (" + shownNow + ")");
+                        if (!paramOk) code = 1;
                         log.AppendLine((canOk ? "PASS" : "FAIL") + " a selection asks Revit what it allows (" + (canAsk == null ? "no ask" : canAsk.Verb + " " + string.Join(",", canAsk.Ids)) + "), and the edit bar follows the answer (" + bar + ")");
                         if (!canOk) code = 1;
                         // Dragging an arrow: the point under the cursor stays on the arrow's line, near or far, in perspective.
@@ -682,7 +691,10 @@ namespace RevoBIM.RevitViewer
                         await window.Try("dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }))");
                         CsAsk placeAsk = await Asked("(() => { const T = viewer.T, i = [...viewer.models.values()].find(m => m.group).first, s = viewer.size(i); viewer.placing.at = { p: new T.Vector3((s[0] + s[3]) / 2, (s[1] + s[4]) / 2, (s[2] + s[5]) / 2), n: new T.Vector3(1, 0, 0), how: 'free', host: null, on: 'Walls', bad: '' }; viewer.placing.done = viewer.placing.mouse; viewer.placeHere(); })()", "place");
                         double reachFt = placeAsk == null || placeAsk.Numbers.Length < 7 ? 0 : Math.Sqrt(Enumerable.Range(0, 3).Sum(k => Math.Pow(placeAsk.Numbers[k + 3] - placeAsk.Numbers[k], 2)));
-                        bool placeOk = placeAsk != null && placeAsk.Verb == "place" && string.Join(",", placeAsk.Ids) == "501" && placeAsk.Text == "free" && Math.Abs(reachFt - 1 / 0.3048) < 1e-3 && Math.Abs(placeAsk.Numbers[6] - Math.PI / 2) < 1e-9 && aimed != "\"none\"";
+                        string prompt = await window.Try("[document.getElementById('placePrompt').hidden, viewer.placing && viewer.placing.elev, viewer.placing && viewer.placing.lock].join(' ')");
+                        bool placeOk = placeAsk != null && placeAsk.Verb == "place" && string.Join(",", placeAsk.Ids) == "501" && placeAsk.Text == "free" && Math.Abs(reachFt - 1 / 0.3048) < 1e-3 && Math.Abs(placeAsk.Numbers[6] - Math.PI / 2) < 1e-9 && aimed != "\"none\""
+                            && placeAsk.Numbers.Length == 8 && Math.Abs(placeAsk.Numbers[7] - 450 / 304.8) < 1e-6 && prompt == "\"false 450 true\"";
+                        log.AppendLine("  the placing prompt (hidden, elevation mm, locked): " + prompt + "; elevation sent " + (placeAsk == null || placeAsk.Numbers.Length < 8 ? "none" : (placeAsk.Numbers[7] * 304.8).ToString("0") + " mm"));
                         log.AppendLine((placeOk ? "PASS" : "FAIL") + " placing aims at what is under the pointer (" + aimed + ") and asks Revit to place the type there, its normal 1 m away and turned 90° by Space (" + (placeAsk == null ? "no ask" : placeAsk.Verb + " " + placeAsk.Text + " " + string.Join(" ", placeAsk.Numbers.Select(v => v.ToString("0.###")))) + ")");
                         if (!placeOk) code = 1;
                         await window.Try("viewer.stopPlacing()");

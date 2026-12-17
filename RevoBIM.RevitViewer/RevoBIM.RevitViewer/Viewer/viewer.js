@@ -4,6 +4,7 @@
 import * as T from './lib/three.module.js';
 import * as light from './light.js';
 import { sheets } from './sheets.js';
+import * as geom from './geom.js';
 
 const $ = id => document.getElementById(id);
 const host = window.chrome && window.chrome.webview;
@@ -68,7 +69,7 @@ void main() {
 const material = (wanted, body, more, parts) => new T.RawShaderMaterial({ glslVersion: T.GLSL3, vertexShader: corner.replace('WANTED', wanted), fragmentShader: dot(body, parts), uniforms: shared, side: T.DoubleSide, ...more });
 const over = { depthWrite: false, premultipliedAlpha: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor };
 // Those that show a model's own materials are made anew for each model, with its table and its pictures.
-const textured = more => material('kind >= 2', 'if (kind == 2 && skin.a < 0.98) discard; vec3 c = lookOf().paint * light; colour = vec4(kind == 3 ? mix(c, marked, 0.75) : c, 1.0);', more, light.surface);
+const textured = more => material('kind >= 2', 'if (kind == 2 && skin.a < 0.98) discard; vec3 c = (tint.a > 0.5 && tint.a < 0.9 ? tint.rgb : lookOf().paint) * light; colour = vec4(kind == 3 ? mix(c, marked, 0.75) : c, 1.0);', more, light.surface);
 const lit = more => material('kind >= 2', `if (kind == 2 && skin.a < 0.98) discard;
   Look l = lookOf(); vec3 own, mirrored;
   if (tint.a > 0.5) l.paint = tint.rgb; // the view's filter or override colour, where it gives one
@@ -87,7 +88,7 @@ const luxSpotLook = material('kind >= 2', luxBody('colour = filled ? vec4(0.0) :
 const luxFaceLook = material('kind >= 2', luxBody('colour = filled ? vec4(0.0) : vec4(N, 1.0);'), { blending: T.NoBlending }, light.surface + light.lighting);
 const looks = {
   lux: luxLook,
-  category: material('kind >= 2', 'colour = vec4(kind == 3 ? mix(paint * light, marked, 0.75) : paint * light, 1.0);'),
+  category: material('kind >= 2', 'vec3 p = tint.a > 0.5 && tint.a < 0.9 ? tint.rgb : paint; colour = vec4(kind == 3 ? mix(p * light, marked, 0.75) : p * light, 1.0);'),
   texture: textured(), real: lit(),
   // Shaded, as Revit has it: the materials' shading colours, or the colour the view's filters and overrides give (cable tray by system).
   shade: material('kind >= 2', 'if (kind == 2 && skin.a < 0.98) discard; vec3 c = (tint.a > 0.5 ? tint.rgb : skin.rgb) * light; colour = vec4(kind == 3 ? mix(c, marked, 0.75) : c, 1.0);'),
@@ -118,11 +119,11 @@ const spot = new T.WebGLRenderTarget(1, 1, exact), drawn = new T.WebGLRenderTarg
 // Hidden line: white, with a line wherever the element, the direction or the depth changes.
 const ink = new T.RawShaderMaterial({
   glslVersion: T.GLSL3, depthTest: false, ...over,
-  uniforms: { drawn: { value: drawn.texture }, states: shared.states, fine: { value: 1 }, dotSize: { value: 0 }, parallel: { value: false }, width: { value: 1 }, bare: { value: false }, sunlit: { value: sunTarget.texture }, sunOn: { value: false } },
+  uniforms: { drawn: { value: drawn.texture }, states: shared.states, tints: shared.tints, fine: { value: 1 }, dotSize: { value: 0 }, parallel: { value: false }, width: { value: 1 }, bare: { value: false }, sunlit: { value: sunTarget.texture }, sunOn: { value: false } },
   vertexShader: 'in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: `
 precision highp float; precision highp int; precision highp sampler2D;
-uniform sampler2D drawn, states, sunlit; uniform int fine, width; uniform float dotSize; uniform bool parallel, bare, sunOn;
+uniform sampler2D drawn, states, sunlit, tints; uniform int fine, width; uniform float dotSize; uniform bool parallel, bare, sunOn;
 out vec4 colour;
 float edge(vec4 a, vec4 b) {
   if (a.r != b.r) return 1.0;
@@ -153,6 +154,8 @@ void main() {
     if (sunOn && here.r > 0.0 && here.g >= 0.0) paper *= mix(0.6, 1.0, texelFetch(sunlit, at, 0).r);
     if (here.r > 0.0) {
       int one = int(here.r) - 1;
+      vec4 own = texelFetch(tints, ivec2(one % ${WIDE}, one / ${WIDE}), 0);
+      if (own.a > 0.5 && own.a < 0.9 && here.g >= 0.0) paper = mix(vec3(1.0), own.rgb, 0.85) * (paper.r < 1.0 ? paper.r : 1.0);
       if ((int(texelFetch(states, ivec2(one % ${WIDE}, one / ${WIDE}), 0).a * 255.0 + 0.5) & 3) == 3) paper = vec3(1.0, 0.86, 0.35);
     }
     float a = max(line, here.r > 0.0 ? 1.0 : 0.0);
@@ -274,7 +277,7 @@ function putUp(m, at, how) {
     states.minFilter = states.magFilter = T.NearestFilter;
     shared.states.value = states;
   }
-  tintAll(tall);
+  tallNow = tall; tintAll(tall);
   place(m);
   rebuild();
   lampsChanged();
@@ -299,17 +302,25 @@ function tintAll(tall) {
     shared.tints.value = tintTex;
   }
   tintDots.fill(0);
-  let some = 0;
+  let some = 0, own = 0;
   each(i => {
     const m = home[i], hex = m.columns && m.columns[8] ? m.columns[8][i - m.first] : '';
+    // A colour given here (CoordScape 1.9) goes over the view's own: alpha 153, which every display shows, where the view's (255) shows in
+    // Shaded and Realistic only. The element's own over its category's.
+    const mine = recolour.ones.get((m.group || m.key) + '|' + cell(i, ID)) || recolour.kinds.get(cell(i, CATEGORY));
+    if (mine) { tintDots.set([mine >> 16 & 255, mine >> 8 & 255, mine & 255, 153], i * 4); own++; return; }
     if (!hex || hex.length !== 7) return;
     const n = parseInt(hex.slice(1), 16);
     tintDots.set([n >> 16 & 255, n >> 8 & 255, n & 255, 255], i * 4);
     some++;
   });
-  tintCount = some;
+  tintCount = some; recolourCount = own;
   tintTex.needsUpdate = true;
 }
+// Colours given here to elements or whole categories, kept by model and element id so they stay through each update from Revit.
+const recolour = { ones: new Map(), kinds: new Map() };
+let recolourCount = 0, tallNow = 1;
+function recolourNow() { if (tintTex) { tintAll(tallNow); redraw(); showRecolour(); } }
 let tintCount = 0;
 let fitting = false;
 /** The whole model fits the view: seen from where Revit looks in the live view, else from the usual corner. */
@@ -341,8 +352,9 @@ function add(m, lump) {
   g.setIndex(new T.BufferAttribute(lump.triangles, 1));
   g.boundingBox = new T.Box3(V(...lump.box.slice(0, 3)), V(...lump.box.slice(3)));
   g.boundingSphere = g.boundingBox.getBoundingSphere(new T.Sphere());
-  // Once it is on the graphics card, a second copy here is only a waste of memory.
-  for (const part of [...Object.values(g.attributes), g.index]) part.onUpload(function () { this.array = null; });
+  // Once it is on the graphics card, a second copy here is only a waste of memory: the corners, whose they are and the triangles stay,
+  // for the shortest distance and Clash Analysis (CoordScape 1.9).
+  for (const part of [g.attributes.normal, g.attributes.coat]) part.onUpload(function () { this.array = null; });
   const put = (group, look) => { const mesh = new T.Mesh(g, look); mesh.matrixAutoUpdate = false; mesh.visible = false; group.add(mesh); m.lumps.push(mesh); };
   put(solids, lookFor(m)); put(ghosts, ghostLook);
   if (lump.glass) put(glass, style === 'real' ? glassLit : glassLook);
@@ -821,8 +833,13 @@ function setMode(to) {
   $('walking').hidden = mode !== 'walk';
   if (mode === 'walk' && parallel) $('ortho').click();
   if (mode === 'cut') hint('Click a floor for a horizontal cut, or a wall for a vertical one.', true); else hint('');
+  if (typeof showMeasureBar === 'function') showMeasureBar();
 }
-for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => { setMode(b.dataset.mode === mode && mode === 'cut' ? 'orbit' : b.dataset.mode); canvas.focus(); };
+for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => {
+  // Measure opens its list, as Dalux has it: point to point, 3-axis laser, position marker, shortest distance.
+  if (b.dataset.mode === 'measure') { const r = b.getBoundingClientRect(); menu(r.left, r.top - 10, ['Measure', ...MKINDS.map(([kind, text, ic]) => ({ text, icon: ic, big: false, on: mode === 'measure' && mKind === kind, does: () => setMeasureKind(kind) })), ...(measures.length ? [{ text: 'Clear all measures', icon: 'uncut', does: clearMeasures }] : [])]); const s = $('menu'), h = s.getBoundingClientRect().height, edge = stage.getBoundingClientRect(); s.style.top = Math.max(4, r.top - edge.top - h - 6) + 'px'; return; }
+  setMode(b.dataset.mode === mode && mode === 'cut' ? 'orbit' : b.dataset.mode); canvas.focus();
+};
 let hintEnd = 0;
 function hint(text, stays) { $('hint').textContent = text; $('hint').hidden = !text; clearTimeout(hintEnd); if (text && !stays) hintEnd = setTimeout(() => { $('hint').hidden = true; }, 5000); }
 
@@ -834,7 +851,7 @@ canvas.addEventListener('pointerdown', e => {
   closeMenus();
   try { canvas.setPointerCapture(e.pointerId); } catch { /* it has been let go already */ }
   glide = null;
-  const x = e.offsetX, y = e.offsetY, hit = under(x, y, mode === 'cut' && e.button === 0);
+  const x = e.offsetX, y = e.offsetY, hit = under(x, y, (mode === 'cut' || mode === 'measure' && mKind === 'laser') && e.button === 0);
   // Right drag looks round from where the eye is, as in Enscape; a right click without a drag is still the menu.
   const does = e.button === 1 ? (e.shiftKey ? 'orbit' : 'pan') : e.button === 2 ? 'turn' : mode === 'measure' || mode === 'cut' ? 'orbit' : mode === 'walk' ? 'turn' : mode;
   if (hit && !parallel) reach = Math.max(0.2, hit.place.clone().sub(eye.position).dot(ahead()));
@@ -842,7 +859,8 @@ canvas.addEventListener('pointerdown', e => {
   e.preventDefault();
 });
 canvas.addEventListener('pointermove', e => {
-  if (grip) { if (grip.one.gizmo !== undefined) slideGizmo(e.offsetX, e.offsetY, e.shiftKey); else slide(e.offsetX, e.offsetY); return; }
+  if (grip) { if (grip.one.meas !== undefined) slideMeasure(e.offsetX, e.offsetY, e.shiftKey); else if (grip.one.gizmo !== undefined) slideGizmo(e.offsetX, e.offsetY, e.shiftKey); else slide(e.offsetX, e.offsetY); return; }
+  if (mode === 'measure' && first && (!drag || !drag.moved)) { const now = performance.now(); if (now - mDrag > 30) { mDrag = now; const h = under(e.offsetX, e.offsetY); mHover = h ? (e.shiftKey ? straightFrom(first, h.place) : h.place) : null; redraw(); } }
   if (placing && (!drag || !drag.moved)) { placing.mouse = { x: e.offsetX, y: e.offsetY }; redraw(); }
   if (pts && tool && (!drag || !drag.moved)) ptsAim(e.offsetX, e.offsetY, e.shiftKey);
   if (!drag) return;
@@ -867,7 +885,7 @@ canvas.addEventListener('pointermove', e => {
   redraw();
 });
 canvas.addEventListener('pointerup', e => {
-  if (grip) { const was = grip.one; grip = null; if (was.rbox !== undefined) letGoBox(); else if (was.gizmo !== undefined) letGoGizmo(); redraw(); return; }
+  if (grip) { const was = grip.one; if (was.meas !== undefined) letGoMeasure(); grip = null; if (was.rbox !== undefined) letGoBox(); else if (was.gizmo !== undefined) letGoGizmo(); redraw(); return; }
   const was = drag;
   drag = null;
   $('band').style.display = 'none';
@@ -880,9 +898,9 @@ canvas.addEventListener('pointerup', e => {
     glide = { at: performance.now(), p0: eye.position.clone(), q0: eye.quaternion.clone(), r0: deep, p1: middle.addScaledVector(ahead(), -to), q1: eye.quaternion.clone(), r1: to };
     setMode('orbit');
   } else if (!was.moved && was.button === 0) {
-    if (mode === 'measure') { if (was.hit) measure(was.hit.place); }
+    if (mode === 'measure') { if (was.hit) measure(was.hit.place, was.hit, e.shiftKey); }
     else if (mode === 'cut') { if (was.hit) cutAt(was.hit); }
-    else if (placing) { placing.mouse = { x: e.offsetX, y: e.offsetY }; placing.at = aimAt(e.offsetX, e.offsetY); placing.done = placing.mouse; placeHere(); }
+    else if (placing) { placing.mouse = { x: e.offsetX, y: e.offsetY }; placing.at = lockHeight(aimAt(e.offsetX, e.offsetY)); placing.done = placing.mouse; placeHere(); }
     else if (pts && tool) ptsClick(e.offsetX, e.offsetY, e.shiftKey);
     else if (!clickTool(was)) pick(was.hit ? was.hit.index : -1, e.ctrlKey || e.shiftKey);
   } else if (!was.moved && was.button === 2) {
@@ -931,7 +949,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape' && dropGizmo()) { e.preventDefault(); return; }
   if (placing && !/^(INPUT|SELECT)$/.test(e.target.tagName)) {
     if (e.key === 'Escape') { stopPlacing(); e.preventDefault(); return; }
-    if (e.key === ' ') { e.preventDefault(); if (!e.repeat) { placing.angle = (placing.angle + Math.PI / 2) % (2 * Math.PI); redraw(); } return; }
+    if (e.key === ' ') { e.preventDefault(); if (!e.repeat) { placing.angle = (placing.angle + Math.PI / 2) % (2 * Math.PI); placing.done = null; if ($('placeTurn')) $('placeTurn').value = Math.round(placing.angle * 180 / Math.PI) % 360; redraw(); } return; }
   }
   if (/^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range') return;
   if (!$('ask').hidden) { if (e.key === 'Escape') $('askNo').click(); else if (e.key === 'Enter') $('askYes').click(); return; }
@@ -972,7 +990,7 @@ addEventListener('keydown', e => {
   else if (key === 'escape') {
     if (tool) { setTool(null); redraw(); e.preventDefault(); return; }
     if (!$('menu').hidden || !$('styles').hidden || !$('settings').hidden) { closeMenus(); $('settings').hidden = true; }
-    else if (first || measures.length) { first = null; measures.length = 0; }
+    else if (first || measures.length || mNear !== null) clearMeasures();
     else if (picked >= 0) pick(-1);
     else if (mode !== 'orbit') setMode('orbit');
     else if (chosen.size + solo.size) unIsolate();
@@ -1061,16 +1079,50 @@ function elementMenu(hit) {
     ...(cuts.length || box ? ['Leave whole when cutting', { text: 'This element', icon: 'whole', on: spare.ones.has(i), does: () => toggle(spare.ones, i) }, { text: 'Category: ' + name, icon: 'whole', on: spare.kinds.has(name), does: () => toggle(spare.kinds, name) },
       ...(several ? [{ text: 'Model: ' + m.name, icon: 'whole', on: spare.models.has(m.key), does: () => toggle(spare.models, m.key) }] : []), { text: 'Remove cuts', icon: 'uncut', does: uncut }] : []),
     ...(anyGone() ? ['Hidden', { text: 'Show everything', icon: 'show', does: showAll }] : []),
+    'Colour', { text: sel.size > 1 ? 'The ' + sel.size + ' selected' : 'This element', icon: 'colour', does: () => colourPick('Colour of ' + (sel.size > 1 ? 'the ' + sel.size + ' selected' : 'this element'), (hex, off) => colourOnes(sel.size ? [...sel] : [i], hex, off)) },
+    { text: 'Category: ' + name, icon: 'colour', does: () => colourPick('Colour of ' + name, (hex, off) => colourKind(name, hex, off)) },
+    ...(recolour.ones.size + recolour.kinds.size ? [{ text: 'Reset all colours', icon: 'uncolour', does: resetColours }] : []),
   ];
 }
 function rowMenu(row) {
   const off = row.there.every(i => gone[i]);
   return [row.key, { text: 'Box cut round it', icon: 'box', big: true, does: () => boxRound(row.there) },
     { text: off ? 'Show' : 'Hide', icon: off ? 'show' : 'hide', does: () => way === 0 && !off ? hideKind(row.key) : vanish(row.there, !off) }, { text: 'Isolate', icon: 'isolate', does: () => { solo.clear(); chosen = new Set([row.key]); last = row.key; isolate(true); } },
-    ...(way === 0 ? [{ text: 'Leave whole when cutting', icon: 'whole', on: spare.kinds.has(row.key), does: () => toggle(spare.kinds, row.key) }] : [])];
+    ...(way === 0 ? [{ text: 'Leave whole when cutting', icon: 'whole', on: spare.kinds.has(row.key), does: () => toggle(spare.kinds, row.key) }, { text: 'Colour', icon: 'colour', does: () => colourPick('Colour of ' + row.key, (hex, off) => colourKind(row.key, hex, off)) }] : [{ text: 'Colour', icon: 'colour', does: () => colourPick('Colour of ' + row.key, (hex, off) => colourOnes(row.there, hex, off)) }]),
+    ...(recolour.ones.size + recolour.kinds.size ? [{ text: 'Reset all colours', icon: 'uncolour', does: resetColours }] : [])];
 }
+// ============================================================ colours given here (CoordScape 1.9)
+
+const SWATCHES = ['#e5484d', '#f76b15', '#ffc53d', '#46a758', '#12a594', '#0090ff', '#3e63dd', '#8e4ec6', '#d6409f', '#ad7f58', '#8b8d98', '#1c2024'];
+/** A row of colours to click, and any colour at all; the colour goes on at once. */
+function colourPick(title, apply) {
+  const box = $('palette');
+  const own = make('input', ''); own.type = 'color'; own.value = '#ff8000'; own.title = 'Any colour';
+  const head = make('div', 'head', title), shut = make('button', 'plain', '\u2715', 'Close'); shut.onclick = () => { box.hidden = true; }; head.append(shut);
+  const swatches = make('div', 'swatches');
+  for (const c of SWATCHES) { const b = make('button', 'sw', undefined, c); b.style.background = c; b.onclick = () => { apply(parseInt(c.slice(1), 16)); box.hidden = true; }; swatches.append(b); }
+  const line = make('div', 'line'), go = make('button', '', 'Use this colour'); go.onclick = () => { apply(parseInt(own.value.slice(1), 16)); box.hidden = true; };
+  line.append(own, go);
+  const off = make('button', 'plain', 'Take this colour off'); off.onclick = () => { apply(0, true); box.hidden = true; };
+  box.replaceChildren(head, swatches, line, off);
+  box.hidden = false;
+}
+function colourOnes(list, hex, off) {
+  for (const i of list) { if (!home[i]) continue; const key = (home[i].group || home[i].key) + '|' + cell(i, ID); if (off) recolour.ones.delete(key); else recolour.ones.set(key, hex); }
+  hint(off ? 'Colour taken off.' : 'Coloured: ' + say(list.length) + (list.length === 1 ? ' element' : ' elements') + '. Reset colours brings back the view\'s own.');
+  recolourNow();
+}
+function colourKind(name, hex, off) { if (off) recolour.kinds.delete(name); else recolour.kinds.set(name, hex); hint(off ? 'Colour taken off ' + name + '.' : name + ' coloured. Reset colours brings back the view\'s own.'); recolourNow(); }
+function resetColours() { recolour.ones.clear(); recolour.kinds.clear(); hint('Colours reset: the view\'s own again.'); recolourNow(); }
+function showRecolour() {
+  const n = recolour.ones.size + recolour.kinds.size;
+  $('recolourReset').hidden = !n;
+  label($('recolourReset'), 'Reset colours (' + n + ')', 'uncolour');
+}
+
 const anyGone = () => gone.includes(1) || [...models.values()].some(m => m.hidden);
 const emptyMenu = () => [...(box ? [] : [{ text: 'Box cut round the whole model', icon: 'box', big: true, does: () => boxRound(null) }]), ...(cuts.length || box ? [{ text: 'Remove cuts', icon: 'uncut', does: uncut }] : []),
+  ...(recolour.ones.size + recolour.kinds.size ? [{ text: 'Reset all colours', icon: 'uncolour', does: resetColours }] : []),
   ...(anyGone() ? [{ text: 'Show everything hidden', icon: 'show', does: showAll }] : []), ...(chosen.size + solo.size ? [{ text: 'Stop isolating', icon: 'show', does: unIsolate }] : []),
   { text: 'Zoom to fit', icon: 'fit', does: fit }, { text: 'Home', icon: 'home', does: () => go('home') }];
 
@@ -1190,12 +1242,160 @@ $('lines').addEventListener('pointerdown', e => {
   glide = null;
   const id = on.dataset.grip;
   if (id[0] === 'r') { holdBox(+id.slice(1), e); return; }
+  if (id[0] === 'm') { if (id !== 'mf') holdMeasure(id, e); return; }
+  if (id[0] === 'c') { focusClash(+id.slice(1)); return; }
   hold(id[0] === 's' ? { side: +id.slice(1) } : cuts[+id.slice(1)], e);
 });
 
 // ============================================================ measuring, and what is drawn over the model
 
-function measure(at) { if (first) { measures.push([first, at]); first = null; } else first = at; redraw(); }
+// Measuring, as Dalux has it (CoordScape 1.9): point to point, the 3-axis laser, the position marker and the shortest distance between two
+// elements. Each stays until cleared (Esc, or Clear all on the measure bar), and more are added with each click. Its points are bold
+// handles: drag one to stretch the measure, and it keeps measuring as it goes. Shift keeps point to point straight along X, Y or Z.
+let mKind = 'p2p', mNear = null, mDrag = 0, mHover = null;
+const MKINDS = [['p2p', 'Point to point', 'mp2p', 'Click two points; each pair is a measure. Shift: straight along X, Y or Z'], ['laser', '3-axis laser', 'mlaser', 'Click a point: lines run along X, Y and Z to the first thing each way'],
+  ['pos', 'Position marker', 'mpos', 'Click a point: its X, Y and Z in Revit\'s coordinates'], ['near', 'Shortest distance', 'mnear', 'Click two elements: the shortest distance between them']];
+const revitAxes = () => liveAxes ? [0, 1, 2].map(axisV) : [V(1, 0, 0), V(0, 0, -1), V(0, 1, 0)];
+const AXIS_COLOURS = ['#e5484d', '#30a46c', '#3e8ef7'];
+const mm = value => Math.round(value * 1000).toLocaleString('en-GB') + ' mm';
+/** The point along X, Y or Z from a, whichever b is most along. */
+function straightFrom(a, b) {
+  const d = b.clone().sub(a);
+  let best = null, most = -1;
+  for (const axis of revitAxes()) { const s = d.dot(axis); if (Math.abs(s) > most) { most = Math.abs(s); best = axis.clone().multiplyScalar(s); } }
+  return a.clone().add(best);
+}
+function measure(at, hit, shiftKey) {
+  if (mKind === 'p2p') {
+    if (first) { measures.push({ kind: 'p2p', a: first, b: shiftKey ? straightFrom(first, at) : at }); first = null; mHover = null; } else first = at;
+  } else if (mKind === 'laser') { const m = { kind: 'laser', at, n: hit && hit.face || null }; laserArms(m); measures.push(m); }
+  else if (mKind === 'pos') measures.push({ kind: 'pos', at });
+  else if (mKind === 'near') {
+    if (!hit) return;
+    if (mNear === null) { mNear = hit.index; hint('Shortest distance: now click the second element.', true); }
+    else { const m = nearest(mNear, hit.index); mNear = null; if (m) { measures.push(m); hint(''); } }
+  }
+  redraw(); showMeasureBar();
+}
+/** The laser's lines: from the point along Revit's X, Y and Z, each way, to the first surface (300 m at most). */
+function laserArms(m) {
+  const from = m.n ? m.at.clone().addScaledVector(m.n, 0.005) : m.at.clone();
+  m.arms = [];
+  revitAxes().forEach((axis, k) => {
+    for (const s of [1, -1]) {
+      const hit = probe(from, axis.clone().multiplyScalar(s), 300, /(?:)/);
+      if (hit && hit.distance > 0.012) m.arms.push({ k, to: hit.place, d: hit.place.distanceTo(m.at) });
+    }
+  });
+}
+/** Each element's triangles, where they are on the page (metres): for the shortest distance and Clash Analysis. */
+function partTris(list) {
+  const want = new Set(list), parts = [], counts = new Map(), out = new Map();
+  for (const m of new Set([...want].map(i => home[i]).filter(Boolean))) {
+    const geos = new Set();
+    for (const mesh of m.lumps || []) { if (geos.has(mesh.geometry)) continue; geos.add(mesh.geometry); parts.push({ g: mesh.geometry, e: mesh.matrix.elements }); }
+  }
+  for (const { g } of parts) {
+    const own = g.attributes.owner.array, tri = g.index && g.index.array;
+    if (!own || !tri) continue;
+    for (let t = 0; t < tri.length; t += 3) { const o = own[tri[t]]; if (want.has(o)) counts.set(o, (counts.get(o) || 0) + 1); }
+  }
+  const at = new Map();
+  for (const [i, n] of counts) { out.set(i, new Float32Array(n * 9)); at.set(i, 0); }
+  for (const { g, e } of parts) {
+    const own = g.attributes.owner.array, tri = g.index && g.index.array, p = g.attributes.position.array;
+    if (!own || !tri || !p) continue;
+    for (let t = 0; t < tri.length; t += 3) {
+      const o = own[tri[t]], arr = out.get(o);
+      if (!arr) continue;
+      let w = at.get(o);
+      for (let c = 0; c < 3; c++) {
+        const v = tri[t + c] * 3, x = p[v], y = p[v + 1], z = p[v + 2];
+        arr[w++] = e[0] * x + e[4] * y + e[8] * z + e[12]; arr[w++] = e[1] * x + e[5] * y + e[9] * z + e[13]; arr[w++] = e[2] * x + e[6] * y + e[10] * z + e[14];
+      }
+      at.set(o, w);
+    }
+  }
+  return out;
+}
+/** The shortest distance between two elements, measured on their triangles. */
+function nearest(a, b) {
+  if (a === b) { hint('Click two different elements.'); return null; }
+  const parts = partTris([a, b]);
+  if (!parts.get(a) || !parts.get(b)) { hint('The shape of one of them is not here to measure.'); return null; }
+  const r = geom.distance(geom.prepare(parts.get(a)), geom.prepare(parts.get(b)));
+  if (!r.p) return null;
+  return { kind: 'near', ia: a, ib: b, a: V(...r.p), b: V(...r.q), d: r.d };
+}
+/** Where a point is in Revit's coordinates, mm (its internal origin in the live view; the model's own otherwise). */
+function revitMm(p) {
+  if (liveZero && liveAxes) { const d = p.clone().sub(V(...liveZero)); return [0, 1, 2].map(k => d.dot(axisV(k)) * 1000); }
+  return [p.x * 1000, -p.z * 1000, p.y * 1000];
+}
+function holdMeasure(id, e) { const [i, k] = id.slice(1).split('.'); grip = { one: { meas: +i, k } }; canvas.setPointerCapture(e.pointerId); }
+function slideMeasure(x, y, shiftKey) {
+  const m = measures[grip.one.meas], now = performance.now();
+  if (!m || now - mDrag < (m.kind === 'laser' ? 90 : 25)) return;
+  mDrag = now;
+  const hit = under(x, y, m.kind === 'laser');
+  if (!hit) return;
+  if (m.kind === 'near') { m[grip.one.k] = hit.place; m.over = hit.index; }
+  else if (m.kind === 'p2p') { const other = grip.one.k === 'a' ? m.b : m.a; m[grip.one.k] = shiftKey ? straightFrom(other, hit.place) : hit.place; }
+  else { m.at = hit.place; if (m.kind === 'laser') { m.n = hit.face; laserArms(m); } }
+  redraw();
+}
+function letGoMeasure() {
+  const k = grip && grip.one.k, m = measures[grip.one.meas];
+  if (m && m.kind === 'near' && m.over !== undefined) { const r = nearest(k === 'a' ? m.over : m.ia, k === 'a' ? m.ib : m.over); delete m.over; if (r) Object.assign(m, r); }
+  if (m && m.kind === 'laser') laserArms(m);
+}
+function clearMeasures() { measures.length = 0; first = null; mNear = null; mHover = null; redraw(); showMeasureBar(); }
+function setMeasureKind(kind) {
+  mKind = kind; first = null; mNear = null; mHover = null;
+  if (mode !== 'measure') setMode('measure');
+  const k = MKINDS.find(one => one[0] === kind);
+  hint(k[1] + ': ' + k[3].charAt(0).toLowerCase() + k[3].slice(1) + '. Drag a handle to stretch it; Esc clears all.', true);
+  showMeasureBar(); redraw();
+}
+/** The measure bar, at the top while measuring: which measure, how many there are, and Clear all. */
+function showMeasureBar() {
+  const bar = $('measureBar');
+  bar.hidden = mode !== 'measure';
+  if (bar.hidden) return;
+  bar.replaceChildren(...MKINDS.map(([kind, text, ic, tip]) => { const b = make('button', kind === mKind ? 'on' : '', undefined, tip); b.innerHTML = icon(ic) + '<span></span>'; b.lastElementChild.textContent = text; b.onclick = () => setMeasureKind(kind); return b; }),
+    make('span', 'count', measures.length === 1 ? '1 measure' : measures.length + ' measures'));
+  const clear = make('button', 'clear', 'Clear all', 'Take every measure away (Esc)'); clear.onclick = clearMeasures; clear.disabled = !measures.length && !first;
+  const done = make('button', 'done', 'Done', 'Stop measuring: the measures stay until cleared'); done.onclick = () => { setMode('orbit'); };
+  bar.append(clear, done);
+}
+/** The measures, drawn over the model: lines, bold handles and their numbers. */
+function drawMeasures() {
+  let svg = '';
+  const tags = [], handle = (id, p, cls = '') => { const s = project(p); return s ? `<g class="mh ${cls}" data-grip="m${id}"><circle class="area" cx="${s[0]}" cy="${s[1]}" r="18"/><circle class="ring" cx="${s[0]}" cy="${s[1]}" r="9"/><circle class="pin" cx="${s[0]}" cy="${s[1]}" r="3.5"/></g>` : ''; };
+  const tag = (html, p, q, cls) => { const s = project(p), t = q ? project(q) : s; if (!s || !t) return; const d = make('div', 'mtag ' + (cls || '')); d.innerHTML = html; d.style.left = (s[0] + t[0]) / 2 + 'px'; d.style.top = (s[1] + t[1]) / 2 + 'px'; tags.push(d); };
+  const line = (a, b, cls, colour) => { const p = project(a), q = project(b); return p && q ? `<line class="mline ${cls || ''}" x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"${colour ? ` style="stroke:${colour}"` : ''}/>` : ''; };
+  measures.forEach((m, i) => {
+    if (m.kind === 'p2p' || m.kind === 'near') {
+      const d = m.a.distanceTo(m.b), across = Math.hypot(...[0, 1].map(k => m.b.clone().sub(m.a).dot(revitAxes()[k]))), upBy = Math.abs(m.b.clone().sub(m.a).dot(revitAxes()[2]));
+      const angle = Math.atan2(upBy, across) * 180 / Math.PI;
+      svg += line(m.a, m.b, m.kind) + handle(i + '.a', m.a) + handle(i + '.b', m.b);
+      tag(`<b>${mm(m.kind === 'near' ? m.d : d)}</b>` + (m.kind === 'near' ? '<small>shortest</small>' : d > 0.001 ? `<small>across ${mm(across)} · up ${mm(upBy)} · ${angle.toFixed(1)}°</small>` : ''), m.a, m.b, m.kind);
+    } else if (m.kind === 'laser') {
+      for (const arm of m.arms || []) { svg += line(m.at, arm.to, 'laser', AXIS_COLOURS[arm.k]) + `<circle class="mend" cx="${(project(arm.to) || [0])[0]}" cy="${(project(arm.to) || [0, 0])[1]}" r="3" style="fill:${AXIS_COLOURS[arm.k]}"/>`; tag(`<b>${mm(arm.d)}</b>`, m.at, arm.to, 'axis' + arm.k); }
+      svg += handle(i + '.at', m.at, 'laser');
+    } else if (m.kind === 'pos') {
+      const [x, y, z] = revitMm(m.at);
+      svg += handle(i + '.at', m.at, 'pos');
+      const s = project(m.at);
+      if (s) { const d = make('div', 'mtag pos'); d.innerHTML = `<span><i style="color:${AXIS_COLOURS[0]}">X</i> ${Math.round(x).toLocaleString('en-GB')}</span><span><i style="color:${AXIS_COLOURS[1]}">Y</i> ${Math.round(y).toLocaleString('en-GB')}</span><span><i style="color:${AXIS_COLOURS[2]}">Z</i> ${Math.round(z).toLocaleString('en-GB')}</span>`; d.style.left = s[0] + 'px'; d.style.top = s[1] + 'px'; tags.push(d); }
+    }
+  });
+  if (first) {
+    svg += handle('f', first, 'first');
+    if (mHover) { svg += line(first, mHover, 'rubber'); tag(`<b>${mm(first.distanceTo(mHover))}</b>`, first, mHover, 'rubber'); }
+  }
+  return { svg, tags };
+}
 /** Where a point is on the screen, or null when it is behind. */
 const project = p => { const q = p.clone().project(camera()); return q.z > 1 || q.z < -1 ? null : [(q.x + 1) / 2 * width, (1 - q.y) / 2 * height]; };
 const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
@@ -1224,7 +1424,6 @@ function arrow(id, at, n, on) {
     + `<line class="shaft" x1="${a[0] - x * (L - R)}" y1="${a[1] - y * (L - R)}" x2="${a[0] + x * (L - R)}" y2="${a[1] + y * (L - R)}"/>${bubble(1)}${bubble(-1)}${hub}</g>`;
 }
 function drawOver() {
-  const far = value => value >= 1 ? value.toFixed(3) + ' m' : Math.round(value * 1000) + ' mm';
   let svg = '';
   for (const index of few) {
     const b = new T.Box3(V().fromArray(boxes, index * 6), V().fromArray(boxes, index * 6 + 3)), seen = cornersOf(b).map(project);
@@ -1243,19 +1442,9 @@ function drawOver() {
     for (const [a, b] of EDGES) if (seen[a] && seen[b]) svg += `<line class="box" x1="${seen[a][0]}" y1="${seen[a][1]}" x2="${seen[b][0]}" y2="${seen[b][1]}"/>`;
     for (let side = 0; side < 6; side++) { const s = sideOf(side); grips += arrow('s' + side, s.at, s.n, active && active.side === side); }
   }
-  const tags = [];
-  for (const [a, b] of [...measures, ...(first ? [[first, first]] : [])]) {
-    const p = project(a), q = project(b);
-    if (!p || !q) continue;
-    svg += `<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"/><circle cx="${p[0]}" cy="${p[1]}" r="4"/><circle cx="${q[0]}" cy="${q[1]}" r="4"/>`;
-    if (a === b) continue;
-    const tag = make('div', '', far(a.distanceTo(b)) + '   (across ' + far(Math.hypot(a.x - b.x, a.z - b.z)) + ', up ' + far(Math.abs(a.y - b.y)) + ')');
-    tag.style.left = (p[0] + q[0]) / 2 + 'px'; tag.style.top = (p[1] + q[1]) / 2 + 'px';
-    tags.push(tag);
-  }
-  const g = drawGizmo(), pl = drawPlacing();
-  $('lines').innerHTML = luxDots() + svg + drawBox() + grips + g.svg + pl.svg + drawPts();
-  $('tags').replaceChildren(...tags, ...g.tags, ...pl.tags);
+  const ms = drawMeasures(), g = drawGizmo(), pl = drawPlacing(), cl = drawClash();
+  $('lines').innerHTML = luxDots() + svg + cl.svg + ms.svg + drawBox() + grips + g.svg + pl.svg + drawPts();
+  $('tags').replaceChildren(...ms.tags, ...cl.tags, ...g.tags, ...pl.tags);
 }
 
 // ============================================================ drawing
@@ -2055,6 +2244,8 @@ function heardAnswer(m) {
   if (m.verb === 'place') { placed(m); return; }
   // A tool started from the ribbon is done in Revit: back here, Always in front as it was.
   if (m.verb === 'ran') { if (frontPaused) { frontPaused = false; showFront(); } hint('Back from Revit: the tool is done. Its changes come here.'); return; }
+  // A parameter changed from the properties (CoordScape 1.9): they come back as they are now.
+  if (m.verb === 'param') { if (m.number !== paramAsk) return; paramAsk = 0; if (m.lines && m.lines.length) showProps(m.lines); hint(m.text || (m.ok ? 'Changed in Revit.' : 'Revit did not change it.'), !m.ok); return; }
   if (m.verb === 'can') {
     if (m.number !== canFor) return;
     canFor = 0; can = m.can || '';
@@ -2161,6 +2352,7 @@ addEventListener('focus', () => { if (frontPaused) { frontPaused = false; showFr
 // draws each type's picture on request. Placing is smart about where: wall devices go on the face of the wall clicked, turned with it;
 // duct and pipe accessories break into the run clicked; equipment clicked against a wall stands on the floor below, its back to the wall;
 // light fittings and air terminals clicked on a floor go up to the ceiling above; anything else sits where it is clicked, on its face.
+var famLevels = [];
 var fams = [], famsAsked = 0, famsAskedAt = 0, famPics = new Map(), famPicFor = 0, famOpen = new Set(), placing = null, liveZero = null, insertAt = null;
 const FT = 0.3048;
 const famKey = row => row.category;
@@ -2191,13 +2383,14 @@ function gotFamilies(m) {
   if (m.number !== famsAsked) return;
   famsAsked = 0;
   const nums = text => text ? text.split(',').map(Number) : null;
-  famDiscInfo = new Map(); famCatIcon = new Map();
+  famDiscInfo = new Map(); famCatIcon = new Map(); famLevels = [];
   const rows = [];
   for (const line of m.lines || []) {
     const c = line.split('\t');
     if (c[0] === '#disc') { famDiscInfo.set(c[1], { path: c[2], colour: c[3], order: +c[4] || 0 }); continue; }
     if (c[0] === '#cat') { famCatIcon.set(c[1], c[2]); continue; }
-    rows.push({ id: c[0], family: c[1], type: c[2], category: c[3], places: c[4], usual: c[5], count: +c[6] || 0, box: nums(c[7]), facing: nums(c[8]), domain: c[9] || '', discipline: c[10] || 'Misc' });
+    if (c[0] === '#level') { famLevels.push({ name: c[1], z: +c[2] }); continue; }
+    rows.push({ id: c[0], family: c[1], type: c[2], category: c[3], places: c[4], usual: c[5], count: +c[6] || 0, box: nums(c[7]), facing: nums(c[8]), domain: c[9] || '', discipline: c[10] || 'Misc', elev: c[11] === undefined || c[11] === '' ? null : +c[11] });
   }
   for (const row of rows) if (!famDiscInfo.has(row.discipline)) famDiscInfo.set(row.discipline, { path: ALL_TILES, colour: 'bMuted', order: 99 });
   fams = rows.sort((a, b) => a.category.localeCompare(b.category) || a.family.localeCompare(b.family) || a.type.localeCompare(b.type, undefined, { numeric: true }));
@@ -2356,14 +2549,53 @@ function startPlacing(row) {
   if (!liveOn) return;
   setTool(null);
   if (mode !== 'orbit') setMode('orbit');
-  placing = { row, angle: 0, at: null, mouse: null, done: null, height: null };
+  placing = { row, angle: 0, at: null, mouse: null, done: null, height: null, lock: true, elev: startElevation(row) };
   canvas.style.cursor = 'copy';
   hint('Placing ' + row.family + ' : ' + row.type + '. ' + howItPlaces(row) + ' Space turns it 90°, Esc stops.', true);
+  showPlacePrompt();
   fillFams(); redraw();
+}
+// The floating prompt while placing (CoordScape 1.9): the elevation the type is locked at, above the level below where it is clicked, and
+// the way it faces. The elevation starts at the family's Default Elevation; where that is 0, at 2000 mm, or 450 mm for data devices,
+// electrical fixtures and communication devices (sockets and outlets).
+const LOW_KINDS = /^(data devices|electrical fixtures|communication devices)$/i;
+function startElevation(row) {
+  const own = row.elev !== null && row.elev !== undefined && isFinite(row.elev) ? Math.round(row.elev * FT * 1000) : 0;
+  return own > 0 ? own : LOW_KINDS.test(row.category) ? 450 : 2000;
+}
+function showPlacePrompt() {
+  const box = $('placePrompt');
+  if (!placing) { box.hidden = true; return; }
+  const row = placing.row, own = row.elev ? Math.round(row.elev * FT * 1000) : 0, breaks = row.usual === 'break';
+  const head = make('div', 'head'), title = make('b', '', row.family + ' : ' + row.type, row.family + ' : ' + row.type), shut = make('button', 'plain', '\u2715', 'Stop placing (Esc)');
+  shut.onclick = stopPlacing; head.append(title, shut);
+  const lockLine = make('label', 'line'), lock = make('input', ''); lock.type = 'checkbox'; lock.checked = placing.lock && !breaks; lock.disabled = breaks;
+  lock.onchange = () => { placing.lock = lock.checked; elev.disabled = !lock.checked; placing.done = null; redraw(); };
+  lockLine.append(lock, ' Lock the elevation');
+  const elevLine = make('div', 'line'), elev = make('input', ''); elev.type = 'number'; elev.step = 50; elev.value = placing.elev; elev.disabled = !lock.checked;
+  elev.oninput = () => { placing.elev = +elev.value || 0; placing.done = null; redraw(); };
+  elevLine.append(make('span', '', 'Elevation'), elev, make('span', 'small', 'mm above the level'));
+  const turnLine = make('div', 'line'), turn = make('input', ''); turn.type = 'number'; turn.step = 15; turn.id = 'placeTurn';
+  turn.value = Math.round(((placing.angle * 180 / Math.PI) % 360 + 360) % 360);
+  turn.oninput = () => { placing.angle = (+turn.value || 0) * Math.PI / 180; placing.done = null; redraw(); };
+  turnLine.append(make('span', '', 'Orientation'), turn, make('span', 'small', '°'));
+  for (const d of [0, 90, 180, 270]) { const b = make('button', 'mini', d + '°', 'Turned ' + d + '°'); b.onclick = () => { placing.angle = d * Math.PI / 180; turn.value = d; placing.done = null; redraw(); }; turnLine.append(b); }
+  const why = make('div', 'small', breaks ? 'It breaks into the duct or pipe clicked, at its height.' : 'Family Default Elevation: ' + own.toLocaleString('en-GB') + ' mm' + (own > 0 ? '.' : ', so ' + (LOW_KINDS.test(row.category) ? '450' : '2,000') + ' mm (' + (LOW_KINDS.test(row.category) ? 'outlets and devices' : 'the usual') + ').') + ' Click where it goes; it keeps placing until Esc.');
+  box.replaceChildren(head, lockLine, elevLine, turnLine, why);
+  box.hidden = false;
+}
+/** The level below a point on the page, as Revit has its levels: {name, z} (feet), or null. */
+function levelBelow(p) {
+  if (!famLevels.length || !liveZero || !liveAxes) return null;
+  const z = p.clone().sub(V(...liveZero)).dot(axisV(2)) / FT;
+  let best = null;
+  for (const l of famLevels) if (l.z <= z + 0.01 && (!best || l.z > best.z)) best = l;
+  return best || famLevels[0];
 }
 function stopPlacing() {
   if (!placing) return;
   placing = null;
+  $('placePrompt').hidden = true;
   setMode(mode);
   hint('');
   fillFams(); redraw();
@@ -2458,7 +2690,7 @@ function placeCorners(a) {
 /** What is drawn of the type where it would go: its box, its insertion point and the face's normal, and a tag of what it goes on. */
 function drawPlacing() {
   if (!placing || !liveAxes) return { svg: '', tags: [] };
-  if (placing.mouse && placing.done !== placing.mouse) { placing.done = placing.mouse; placing.at = aimAt(placing.mouse.x, placing.mouse.y); }
+  if (placing.mouse && placing.done !== placing.mouse) { placing.done = placing.mouse; placing.at = lockHeight(aimAt(placing.mouse.x, placing.mouse.y)); }
   const a = placing.at;
   if (!a || !a.p) return { svg: '', tags: [] };
   const seen = placeCorners(a).map(project), p = project(a.p);
@@ -2478,13 +2710,24 @@ function drawPlacing() {
   }
   return { svg, tags };
 }
+/** The point taken up or down to the locked elevation above the level below it (not for a run broken into). */
+function lockHeight(a) {
+  if (!a || !a.p || !placing || !placing.lock || a.how === 'break' || placing.row.usual === 'break') return a;
+  const l = levelBelow(a.p);
+  if (!l) return a;
+  const now = a.p.clone().sub(V(...liveZero)).dot(axisV(2)) / FT, want = l.z + placing.elev / 1000 / FT;
+  a.p = a.p.clone().addScaledVector(axisV(2), (want - now) * FT);
+  a.on += ', ' + placing.elev.toLocaleString('en-GB') + ' mm above ' + l.name;
+  return a;
+}
 /** A click while placing: Revit places it there. Placing goes on, for the next one. */
 function placeHere() {
   const a = placing && placing.at;
   if (!a || !a.p) return;
   if (a.bad) { hint(placing.row.family + ' ' + a.bad + '.'); return; }
   const row = placing.row, toward = a.p.clone().add(a.n || up);
-  askRevit('place', { ids: a.host ? [row.id, a.host] : [row.id], point: a.p.toArray(), point2: toward.toArray(), numbers: [placing.angle], text: a.how, about: row.family + ' : ' + row.type });
+  const locked = placing.lock && a.how !== 'break' && row.usual !== 'break';
+  askRevit('place', { ids: a.host ? [row.id, a.host] : [row.id], point: a.p.toArray(), point2: toward.toArray(), numbers: [placing.angle, locked ? placing.elev / 1000 / FT : -1e9], text: a.how, about: row.family + ' : ' + row.type });
   if (a.how !== 'break' && Math.abs((a.n || up).y) > 0.7) placing.height = a.p.y;
   hint('Placing ' + row.type + ' in Revit...', true);
 }
@@ -2511,6 +2754,13 @@ var ICONS = {
   walk: '<circle cx="11.5" cy="3.4" r="1.7"/><path d="M11 6.4L9.6 11.5l3 2.6V18M9.6 11.5L7.4 17.6M10.6 7.2L7 9.2v2.4M11.4 7.4l2.6 2.6 2 .4"/>',
   measure: '<path d="M2.3 13.7L13.7 2.3l4 4L6.3 17.7z"/><path d="M5.6 10.4l1.6 1.6M8 8l2 2M10.4 5.6l1.6 1.6"/>',
   cut: '<path d="M10 2.5l7 4v7l-7 4-7-4v-7z"/><path d="M1 10.5h18" stroke-dasharray="2 2"/>',
+  mp2p: '<circle cx="4" cy="10" r="2.2"/><circle cx="16" cy="10" r="2.2"/><path d="M6.2 10h7.6M4 6.5v-2M16 6.5v-2"/>',
+  mlaser: '<path d="M3 15.5l5.5-5.5 3 3L6 18.5z"/><path d="M11.5 8.5l1.5-1.5M14 3v2.5M16.5 5.5h-2.5M17 1.5l-1.5 1.5M18.5 8.5H16"/>',
+  mpos: '<circle cx="10" cy="10" r="2"/><path d="M10 2v4M10 14v4M2 10h4M14 10h4"/>',
+  mnear: '<path d="M3 3v14M17 3v14"/><path d="M6 10h8" stroke-dasharray="1.6 1.6"/><path d="M6 10l2-2M6 10l2 2M14 10l-2-2M14 10l-2 2"/>',
+  colour: '<path d="M10 2.5c-4.4 0-8 3.2-8 7.2 0 3.3 2.6 5.3 5.2 5.3 1.4 0 1.6 1 1.6 1.7 0 .9.6 1.8 1.9 1.8 4.1 0 7.3-3.5 7.3-7.8 0-4.6-3.6-8.2-8-8.2z"/><circle cx="6" cy="9" r="1.2"/><circle cx="9" cy="5.8" r="1.2"/><circle cx="13" cy="6.3" r="1.2"/><circle cx="14.3" cy="10" r="1.2"/>',
+  uncolour: '<path d="M10 2.5c-4.4 0-8 3.2-8 7.2 0 3.3 2.6 5.3 5.2 5.3 1.4 0 1.6 1 1.6 1.7 0 .9.6 1.8 1.9 1.8 4.1 0 7.3-3.5 7.3-7.8 0-4.6-3.6-8.2-8-8.2z"/><path d="M3 17L17 3"/>',
+  clash: '<circle cx="7.5" cy="10" r="5"/><circle cx="12.5" cy="10" r="5"/><path d="M10 6.2v7.6" stroke-width="2.4"/>',
   box: '<path d="M10 2l7 4v8l-7 4-7-4V6z"/><path d="M3 6l7 4 7-4M10 10v8"/>',
   uncut: '<path d="M10 2l7 4v8l-7 4-7-4V6z"/><path d="M7.2 8l5.6 5.6M12.8 8l-5.6 5.6"/>',
   section: '<path d="M4 6l6-3.5L16 6v8l-6 3.5L4 14z" stroke-dasharray="2.2 1.6"/><circle cx="10" cy="2.5" r="1.4"/><circle cx="16" cy="10" r="1.4"/><circle cx="4" cy="10" r="1.4"/>',
@@ -2543,6 +2793,7 @@ function label(b, text, name) {
 for (const b of document.querySelectorAll('[data-mode]')) label(b, b.textContent, b.dataset.mode);
 for (const [id, name] of [['boxCut', 'box'], ['uncut', 'uncut'], ['sectionBox', 'section'], ['hide', 'hide'], ['show', 'show'], ['fit', 'fit'], ['home', 'home'],
   ['editMove', 'move'], ['editCopy', 'copy'], ['editRotate', 'rotate'], ['editSplit', 'split'], ['editRejoin', 'rejoin'], ['editIssue', 'issue'], ['editShow', 'revit']]) label($(id), $(id).textContent, name);
+$('recolourReset').onclick = resetColours;
 label($('ortho'), parallel ? 'Parallel' : 'Perspective', parallel ? 'parallel' : 'perspective');
 
 // ============================================================ Always in front (CoordScape 1.3)
@@ -2597,12 +2848,13 @@ let propLines = null;
 /** Clicked: a live element of the host model has its properties from Revit (with the answer to what it allows); others only what the model carries. */
 function props(index) {
   propLines = null;
-  const live = index >= 0 && liveOn && isLive(index) && !isLinked(index) && sel.size === 1;
+  const live = index >= 0 && liveOn && sel.size >= 1 && [...sel].every(i => isLive(i) && !isLinked(i));
   $('propFind').hidden = !live;
   $('infoProps').replaceChildren(...(live ? [make('div', 'wait', 'Reading the properties from Revit...')] : index >= 0 && isLive(index) && isLinked(index) ? [make('div', 'wait', 'The properties of a linked element are in its own model.')] : []));
 }
 function showProps(lines) {
-  propLines = lines.filter(line => line.includes('\t')).map(line => { const [group, name, value, type] = line.split('\t'); return { group: group || 'Other', name: name || '', value: value || '', type: type === '1' }; });
+  propLines = lines.filter(line => line.includes('\t')).map(line => { const [group, name, value, type, edit, id] = line.split('\t'); return { group: group || 'Other', name: name || '', value: value || '', type: type === '1', edit: edit || '', id: id || '' }; });
+  propsOf = sel.size;
   fillProps();
 }
 function fillProps() {
@@ -2621,7 +2873,9 @@ function fillProps() {
       star.onclick = e => { e.stopPropagation(); settings({ favourites: favs.has(p.name) ? set.favourites.filter(one => one !== p.name) : [...set.favourites, p.name] }); fillProps(); };
       const name_ = make('b', '', p.name, p.name);
       if (p.type) name_.append(make('i', '', 'type'));
-      row.append(star, name_, make('span', '', p.value));
+      const value = make('span', p.edit ? 'edit' : '', p.value, p.edit ? 'Click to change it in Revit' + (propsOf > 1 ? ' (on all ' + propsOf + ' selected)' : '') : '');
+      if (p.edit) value.onclick = e => { e.stopPropagation(); editParam(p, value); };
+      row.append(star, name_, value);
       return row;
     }));
     return g;
@@ -2629,6 +2883,27 @@ function fillProps() {
   $('infoProps').replaceChildren(...(out.length ? out : [make('div', 'wait', 'No property fits the search.')]));
 }
 $('propFind').oninput = fillProps;
+let paramAsk = 0, propsOf = 0;
+/** A property clicked: typed in where it is shown (a yes/no is ticked), and sent to Revit with Enter. Esc leaves it as it was. */
+function editParam(p, span) {
+  if (!liveOn || paramAsk) return;
+  const ids = hostIds();
+  if (!ids || !ids.length) return;
+  const go = text => { paramAsk = askRevit('param', { ids, text: p.id + '\t' + text }); span.replaceChildren(make('i', 'small', 'Revit is changing it...')); };
+  if (p.edit === 'b') { go(/^(yes|1|true)$/i.test(p.value) ? '0' : '1'); return; }
+  const input = make('input', 'paramIn');
+  input.value = p.value === '<varies>' ? '' : p.value;
+  input.placeholder = p.value === '<varies>' ? 'varies: a value for all' : '';
+  span.replaceChildren(input);
+  input.focus(); input.select();
+  input.onkeydown = e => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); if (input.value !== p.value) go(input.value); else fillProps(); }
+    else if (e.key === 'Escape') { e.preventDefault(); fillProps(); }
+  };
+  input.onblur = () => { if (!paramAsk) setTimeout(fillProps, 100); };
+  input.onclick = e => e.stopPropagation();
+}
 
 // ============================================================ light fittings, in Realistic (CoordScape 1.3)
 
@@ -2961,6 +3236,270 @@ function debugReport() {
   });
 }
 
+// ============================================================ Clash Analysis (CoordScape 1.9)
+
+// Rulesets as Navisworks' Clash Detective, Dalux and Revizto keep them: each a named list of tests, set A against set B, hard (the two run
+// into each other by more than the tolerance) or clearance (nearer than the clearance), with what to leave out (pairs of the same category,
+// family or model). Rulesets are kept here between sessions and can be saved to a file and opened elsewhere; the one marked master is what
+// Run master runs. Each clash keeps its status from one run to the next, as Navisworks has it: New, Active (found again), Reviewed,
+// Approved, and Resolved once a run no longer finds it.
+const STATUSES = ['New', 'Active', 'Reviewed', 'Approved', 'Resolved'];
+const IGNORES = [['cat', 'Same category'], ['fam', 'Same family'], ['model', 'Same model'], ['level', 'Same level']];
+const MECH = ['Ducts', 'Duct Fittings', 'Duct Accessories', 'Flex Ducts', 'Air Terminals', 'Mechanical Equipment', 'Pipes', 'Pipe Fittings', 'Pipe Accessories', 'Flex Pipes', 'Plumbing Fixtures', 'Sprinklers'];
+const ELEC = ['Cable Trays', 'Cable Tray Fittings', 'Conduits', 'Conduit Fittings', 'Electrical Equipment', 'Lighting Fixtures'];
+const STRUCT = ['Structural Framing', 'Structural Columns', 'Structural Foundations', 'Floors', 'Walls', 'Roofs', 'Ceilings', 'Stairs'];
+let clash = { sets: [], current: '' }, clashFound = [], clashOn = -1, clashWorker = null, clashTab = 'rules';
+const uid = () => Math.random().toString(36).slice(2, 10);
+const anySet = () => ({ models: [], cats: [], text: '' });
+const newTest = (name, a, b, kind = 'hard', more = {}) => ({ id: uid(), name, on: true, kind, tolerance: 10, clearance: 50, a: { ...anySet(), cats: a || [] }, b: { ...anySet(), cats: b || [] }, ignore: ['fam'], ...more });
+/** The rulesets to start from: building services against structure and each other, as a coordination plan usually has them. */
+const TEMPLATE = () => ({ id: uid(), name: 'MEP coordination', master: false, tests: [
+  newTest('Mechanical vs structure', MECH, STRUCT), newTest('Electrical vs structure', ELEC, STRUCT), newTest('Electrical vs mechanical', ELEC, MECH),
+  newTest('Mechanical vs mechanical', MECH, MECH, 'hard', { ignore: ['fam'] }), newTest('Clearance: containment to services', ELEC.slice(0, 2), MECH, 'clearance', { clearance: 50 }),
+] });
+function clashLoad() {
+  try { const kept = JSON.parse(localStorage.getItem('clashRulesets') || 'null'); if (kept && Array.isArray(kept.sets)) clash = kept; } catch { /* none */ }
+  if (!clash.sets.length) { const t = TEMPLATE(); t.master = true; clash = { sets: [t], current: t.id }; }
+  if (!clash.sets.some(s => s.id === clash.current)) clash.current = clash.sets[0].id;
+}
+function clashSave() { try { localStorage.setItem('clashRulesets', JSON.stringify(clash)); } catch { hint('The rulesets could not be kept: save them to a file.'); } }
+const ruleset = () => clash.sets.find(s => s.id === clash.current);
+const statusesOf = id => { try { return JSON.parse(localStorage.getItem('clashStatus.' + id) || '{}'); } catch { return {}; } };
+const keepStatuses = (id, map) => { try { localStorage.setItem('clashStatus.' + id, JSON.stringify(map)); } catch { /* not kept */ } };
+const keyOfElement = i => home[i] ? (home[i].group || home[i].key) + '|' + cell(i, ID) : '';
+
+function openClash(open) {
+  $('clashPanel').hidden = !open;
+  $('clashButton').classList.toggle('on', open);
+  if (open) { if (!clash.sets.length) clashLoad(); showRulesets(); showClashes(); }
+  redraw();
+}
+function clashTabTo(tab) {
+  clashTab = tab;
+  for (const b of document.querySelectorAll('[data-ctab]')) b.classList.toggle('on', b.dataset.ctab === tab);
+  $('clashRules').hidden = tab !== 'rules'; $('clashResults').hidden = tab !== 'results';
+}
+/** What the models hold: their names and categories, for the sets to choose from. */
+function clashChoices() {
+  const cats = new Set(), names = new Set();
+  each(i => { cats.add(cell(i, CATEGORY)); names.add(home[i].group ? 'Live model' : home[i].name); });
+  return { cats: [...cats].filter(Boolean).sort(), models: [...names].sort() };
+}
+function showRulesets() {
+  const s = ruleset();
+  $('ruleSet').replaceChildren(...clash.sets.map(one => { const o = make('option', '', (one.master ? '\u2605 ' : '') + one.name); o.value = one.id; return o; }));
+  $('ruleSet').value = clash.current;
+  const choices = clashChoices();
+  $('ruleTests').replaceChildren(...(s ? s.tests.map(t => testCard(s, t, choices)) : []));
+  if (s && !s.tests.length) $('ruleTests').append(make('div', 'small', 'No tests yet: Add a test.'));
+}
+function testCard(s, t, choices) {
+  const card = make('div', 'ctest' + (t.on ? '' : ' off')), changed = () => { clashSave(); card.classList.toggle('off', !t.on); };
+  const on = make('input', ''); on.type = 'checkbox'; on.checked = t.on; on.title = 'Run this test'; on.onchange = () => { t.on = on.checked; changed(); };
+  const name = make('input', ''); name.type = 'text'; name.value = t.name; name.spellcheck = false; name.onchange = () => { t.name = name.value.trim() || 'Test'; changed(); };
+  const del = make('button', 'plain', '\u2715', 'Take this test out'); del.onclick = () => { s.tests = s.tests.filter(one => one !== t); clashSave(); showRulesets(); };
+  const top = make('div', 'top'); top.append(on, name, del);
+  const kind = make('select', ''); for (const [v, text] of [['hard', 'Hard'], ['clearance', 'Clearance']]) { const o = make('option', '', text); o.value = v; kind.append(o); }
+  kind.value = t.kind; kind.title = 'Hard: they run into each other. Clearance: nearer than the clearance, or running into each other';
+  const num = (key, tip) => { const n = make('input', ''); n.type = 'number'; n.min = 0; n.step = 1; n.value = t[key]; n.title = tip; n.onchange = () => { t[key] = Math.max(0, +n.value || 0); changed(); }; return n; };
+  const tol = num('tolerance', 'Tolerance: how far they must run into each other, mm, to count (smaller is left out)'), gap = num('clearance', 'Clearance: how near they may come, mm');
+  const row = make('div', 'row');
+  const shownRow = () => { row.replaceChildren(kind, make('span', 'small', t.kind === 'hard' ? 'Tolerance' : 'Clearance'), t.kind === 'hard' ? tol : gap, make('span', 'small', 'mm')); };
+  kind.onchange = () => { t.kind = kind.value; changed(); shownRow(); };
+  shownRow();
+  const setBox = (which, label) => {
+    const one = t[which], box = make('div', 'set ' + which), head = make('b', '', label);
+    const cats = make('select', ''); cats.multiple = true; cats.title = 'Categories (Ctrl + click for several). None chosen: every category';
+    for (const c of [...new Set([...choices.cats, ...one.cats])].sort()) { const o = make('option', '', c); o.value = c; o.selected = one.cats.includes(c); cats.append(o); }
+    cats.onchange = () => { one.cats = [...cats.selectedOptions].map(o => o.value); changed(); };
+    const mods = make('select', ''); mods.title = 'Which model';
+    for (const m of ['', ...new Set([...choices.models, ...one.models])]) { const o = make('option', '', m || 'Every model'); o.value = m; mods.append(o); }
+    mods.value = one.models[0] || ''; mods.onchange = () => { one.models = mods.value ? [mods.value] : []; changed(); };
+    const text = make('input', ''); text.type = 'search'; text.placeholder = 'Family or type has...'; text.value = one.text; text.spellcheck = false;
+    text.title = 'Only those whose family, type or name has these words (several: any of them, separated by commas)';
+    text.onchange = () => { one.text = text.value.trim(); changed(); };
+    box.append(head, mods, cats, text);
+    return box;
+  };
+  const sets = make('div', 'sets'); sets.append(setBox('a', 'SET A'), setBox('b', 'SET B'));
+  const ign = make('div', 'ign'); ign.append(make('span', '', 'Leave out:'));
+  for (const [k, text] of IGNORES) { const l = make('label', ''), c = make('input', ''); c.type = 'checkbox'; c.checked = (t.ignore || []).includes(k); c.onchange = () => { t.ignore = IGNORES.map(x => x[0]).filter(x => x === k ? c.checked : (t.ignore || []).includes(x)); changed(); }; l.append(c, ' ' + text); ign.append(l); }
+  card.append(top, row, sets, ign);
+  return card;
+}
+/** The elements a set takes in. */
+function setMembers(one, onlyShown) {
+  const cats = new Set(one.cats), words = one.text ? one.text.toLowerCase().split(',').map(w => w.trim()).filter(Boolean) : [];
+  const out = [];
+  each(i => {
+    if (onlyShown && !shown(i)) return;
+    if (cats.size && !cats.has(cell(i, CATEGORY))) return;
+    if (one.models.length && !one.models.includes(home[i].group ? 'Live model' : home[i].name)) return;
+    if (words.length) { const t = (cell(i, FAMILY) + ' ' + cell(i, TYPE) + ' ' + cell(i, NAME)).toLowerCase(); if (!words.some(w => t.includes(w))) return; }
+    out.push(i);
+  });
+  return out;
+}
+function runClash(s) {
+  if (!s) return;
+  if (clashWorker) { clashWorker.terminate(); clashWorker = null; }
+  const tests = s.tests.filter(t => t.on).map(t => ({ id: t.id, name: t.name, kind: t.kind, tolerance: t.tolerance / 1000, clearance: t.clearance / 1000, a: setMembers(t.a, true), b: setMembers(t.b, true), ignore: t.ignore || [] }));
+  if (!tests.length) { hint('No test is ticked.'); return; }
+  if (!total) { hint('Open a model first.'); return; }
+  clashTabTo('results');
+  const all = new Set(); for (const t of tests) { for (const i of t.a) all.add(i); for (const i of t.b) all.add(i); }
+  $('clashProgress').hidden = false; $('clashProgress').lastElementChild.textContent = 'Reading the shapes of ' + say(all.size) + ' elements...';
+  $('clashProgress').querySelector('.bar div').style.width = '0%';
+  setTimeout(() => {
+    const tris = partTris([...all]), parts = {}, moving = [];
+    for (const i of all) {
+      const arr = tris.get(i);
+      if (!arr) continue;
+      parts[i] = { tris: arr, box: [...boxes.slice(i * 6, i * 6 + 6)], cat: cell(i, CATEGORY), fam: cell(i, FAMILY), level: cell(i, LEVEL), model: home[i].group || home[i].key };
+      moving.push(arr.buffer);
+    }
+    const started = performance.now();
+    clashWorker = new Worker('clash.js', { type: 'module' });
+    clashWorker.onmessage = e => {
+      const d = e.data;
+      if (d.type === 'progress') { $('clashProgress').querySelector('.bar div').style.width = Math.round(d.share * 100) + '%'; $('clashProgress').lastElementChild.textContent = d.text; return; }
+      if (d.type !== 'done') return;
+      clashWorker.terminate(); clashWorker = null;
+      $('clashProgress').hidden = true;
+      clashDone(s, tests, d.clashes, performance.now() - started);
+    };
+    clashWorker.onerror = e => { $('clashProgress').hidden = true; hint('Clash Analysis stopped: ' + (e.message || 'an error')); note('clash error ' + e.message); };
+    clashWorker.postMessage({ type: 'run', tests, parts }, moving);
+  }, 30);
+}
+function clashDone(s, tests, found, took) {
+  const was = statusesOf(s.id), now = {}, names = new Map(tests.map(t => [t.id, t.name]));
+  clashFound = found.map(c => {
+    const ka = keyOfElement(c.a), kb = keyOfElement(c.b), key = c.test + '|' + [ka, kb].sort().join('|');
+    const before = was[key];
+    const status = !before || before === 'Resolved' ? (before === 'Resolved' ? 'Active' : 'New') : before === 'New' ? 'Active' : before;
+    now[key] = status;
+    return { ...c, key, status, test: c.test, testName: names.get(c.test) || '' };
+  });
+  // Those of these tests found before and not now are resolved: counted, and Active again should they come back.
+  const ran = new Set(tests.map(t => t.id));
+  for (const key of Object.keys(was)) if (!(key in now) && ran.has(key.split('|')[0])) now[key] = 'Resolved';
+  keepStatuses(s.id, now);
+  clashFound.sort((x, y) => x.testName.localeCompare(y.testName) || x.d - y.d || y.depth - x.depth);
+  clashFound.forEach((c, n) => { c.n = n + 1; });
+  const resolved = Object.entries(now).filter(([key, st]) => st === 'Resolved' && ran.has(key.split('|')[0])).length;
+  $('clashSummary').textContent = s.name + ': ' + say(clashFound.length) + (clashFound.length === 1 ? ' clash' : ' clashes') + ' in ' + tests.length + (tests.length === 1 ? ' test' : ' tests') + (resolved ? ', ' + say(resolved) + ' resolved since the last run' : '') + ' (' + (took / 1000).toFixed(1) + ' s).';
+  clashOn = -1;
+  showClashes(); redraw();
+  note('clash ' + s.name + ': ' + clashFound.length + ' in ' + Math.round(took) + ' ms');
+}
+const nameOf = i => home[i] ? (cell(i, FAMILY) || cell(i, CATEGORY)) + (cell(i, TYPE) ? ': ' + cell(i, TYPE) : '') : '?';
+function clashListed() {
+  const words = $('clashFind').value.trim().toLowerCase(), show = $('clashShow').value;
+  return clashFound.filter(c => (show === 'all' || (show === 'open' ? c.status !== 'Resolved' && c.status !== 'Approved' : c.status === show)) && (!words || (c.testName + ' ' + nameOf(c.a) + ' ' + nameOf(c.b) + ' ' + cell(c.a, ID) + ' ' + cell(c.b, ID)).toLowerCase().includes(words)));
+}
+function showClashes() {
+  $('clashCount').textContent = clashFound.length ? '(' + clashFound.length + ')' : '';
+  const list = clashListed(), out = [];
+  let group = null;
+  for (const c of list.slice(0, 2000)) {
+    if (c.testName !== group) { group = c.testName; out.push(make('div', 'cgroup', group)); }
+    const row = make('div', 'clash' + (c.n - 1 === clashOn ? ' on' : ''));
+    const who = make('div', 'who'); who.innerHTML = '<i class="a">A</i> <span></span> &nbsp;<i class="b">B</i> <span></span>';
+    who.children[1].textContent = nameOf(c.a); who.children[3].textContent = nameOf(c.b);
+    who.title = 'A: ' + nameOf(c.a) + ' (' + cell(c.a, ID) + ')\nB: ' + nameOf(c.b) + ' (' + cell(c.b, ID) + ')';
+    const st = make('select', ''); for (const s of STATUSES) { const o = make('option', '', s); st.append(o); } st.value = c.status; st.title = 'Status';
+    st.onclick = e => e.stopPropagation();
+    st.onchange = () => { c.status = st.value; const s = ruleset(), map = statusesOf(s.id); map[c.key] = c.status; keepStatuses(s.id, map); showClashes(); redraw(); };
+    row.append(make('span', 'n', '#' + c.n), who, make('span', 'd', c.d > 0 ? mm(c.d) + ' apart' : 'into ' + mm(c.depth)), make('span', 'st'), st);
+    row.children[3].append(make('span', 'cst ' + c.status, c.status));
+    row.onclick = () => focusClash(c.n - 1);
+    out.push(row);
+  }
+  if (!list.length) out.push(make('div', 'small', clashFound.length ? 'No clash fits.' : 'Run the tests to find clashes.'));
+  $('clashList').replaceChildren(...out);
+}
+/** A clash looked at: the two selected, the rest pale, and the view round them. */
+function focusClash(n) {
+  const c = clashFound[n];
+  if (!c || !home[c.a] || !home[c.b]) return;
+  clashOn = n;
+  chosen.clear(); solo = new Set([c.a, c.b]);
+  pick(c.a); pick(c.b, true);
+  isolate(false);
+  const b = bounds([c.a, c.b]), size = b.getSize(V()).length();
+  b.expandByScalar(Math.max(0.5, size * 0.25));
+  look(b, ahead().negate());
+  hint('Clash #' + c.n + ': ' + nameOf(c.a) + ' and ' + nameOf(c.b) + (c.d > 0 ? ', ' + mm(c.d) + ' apart.' : ', running ' + mm(c.depth) + ' into each other.') + (liveOn ? ' Coordination issue marks it in Revit.' : ''));
+  showClashes(); redraw();
+}
+function drawClash() {
+  if ($('clashPanel').hidden || !$('clashPins').checked || !clashFound.length) return { svg: '', tags: [] };
+  let svg = '';
+  const listed = new Set(clashListed().map(c => c.n - 1));
+  // One pin where several would lie on top of each other: the first, with how many more are there; the one looked at always.
+  const taken = new Map(), cell_ = 26, pins = [];
+  clashFound.forEach((c, n) => {
+    if (!listed.has(n)) return;
+    const s = project(V(...c.at));
+    if (!s || s[0] < -20 || s[1] < -20 || s[0] > width + 20 || s[1] > height + 20) return;
+    const key = Math.round(s[0] / cell_) + ',' + Math.round(s[1] / cell_), there = taken.get(key);
+    if (there && n !== clashOn) { there.more++; return; }
+    const pin = { n, c, s, more: 0 };
+    taken.set(key, pin); pins.push(pin);
+  });
+  for (const { n, c, s, more } of pins) {
+    svg += `<g class="cpin ${c.status}${n === clashOn ? ' on' : ''}" data-grip="c${n}"><title>Clash #${c.n}${more ? ' and ' + more + ' more here' : ''}</title><circle cx="${s[0]}" cy="${s[1]}" r="11"/><text x="${s[0]}" y="${s[1]}">${c.n}</text>`
+      + (more ? `<circle class="more" cx="${s[0] + 11}" cy="${s[1] - 10}" r="7"/><text class="more" x="${s[0] + 11}" y="${s[1] - 10}">+${more > 99 ? 99 : more}</text>` : '') + '</g>';
+  }
+  return { svg, tags: [] };
+}
+function clashCsv() {
+  const q = v => '"' + String(v).replace(/"/g, '""') + '"';
+  const lines = [['Clash', 'Test', 'Status', 'Distance mm', 'Depth mm', 'A element id', 'A category', 'A family and type', 'B element id', 'B category', 'B family and type', 'X', 'Y', 'Z'].map(q).join(',')];
+  for (const c of clashFound) { const p = revitMm(V(...c.at)); lines.push([c.n, c.testName, c.status, Math.round(c.d * 1000), Math.round(c.depth * 1000), cell(c.a, ID), cell(c.a, CATEGORY), nameOf(c.a), cell(c.b, ID), cell(c.b, CATEGORY), nameOf(c.b), ...p.map(Math.round)].map(q).join(',')); }
+  const a = make('a', ''); a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv' })); a.download = (ruleset() ? ruleset().name : 'Clashes') + ' clashes.csv'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function rulesetMenu() {
+  const s = ruleset(), r = $('ruleMenu').getBoundingClientRect();
+  const ask = (text, now) => { const v = prompt(text, now); return v === null ? null : v.trim(); };
+  menu(r.left, r.bottom + 4, ['Ruleset',
+    { text: 'New, empty', icon: 'clash', does: () => { const name = ask('Name of the new ruleset', 'Ruleset ' + (clash.sets.length + 1)); if (!name) return; const n = { id: uid(), name, master: false, tests: [newTest('Test 1', [], [])] }; clash.sets.push(n); clash.current = n.id; clashSave(); showRulesets(); } },
+    { text: 'New from the MEP template', icon: 'clash', does: () => { const n = TEMPLATE(); n.name = 'MEP coordination ' + (clash.sets.length + 1); clash.sets.push(n); clash.current = n.id; clashSave(); showRulesets(); } },
+    ...(s ? [
+      { text: 'Rename', icon: 'clash', does: () => { const name = ask('New name for ' + s.name, s.name); if (name) { s.name = name; clashSave(); showRulesets(); } } },
+      { text: 'Duplicate', icon: 'clash', does: () => { const n = JSON.parse(JSON.stringify(s)); n.id = uid(); n.name = s.name + ' copy'; n.master = false; for (const t of n.tests) t.id = uid(); clash.sets.push(n); clash.current = n.id; clashSave(); showRulesets(); } },
+      { text: s.master ? 'Master ruleset \u2713' : 'Make it the master ruleset', icon: 'clash', on: s.master, does: () => { for (const o of clash.sets) o.master = o === s; clashSave(); showRulesets(); hint(s.name + ' is the master ruleset: Run master runs it.'); } },
+      { text: 'Save to a file...', icon: 'clash', does: () => { const a = make('a', ''); a.href = URL.createObjectURL(new Blob([JSON.stringify({ revobimClashRuleset: 1, ...s }, null, 2)], { type: 'application/json' })); a.download = s.name + '.clashrules.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } },
+    ] : []),
+    { text: 'Open from a file...', icon: 'clash', does: () => $('ruleFile').click() },
+    ...(s && clash.sets.length > 1 ? [{ text: 'Delete ' + s.name, icon: 'hide', does: () => { if (!confirm('Delete the ruleset ' + s.name + '?')) return; clash.sets = clash.sets.filter(o => o !== s); if (s.master && clash.sets.length) clash.sets[0].master = true; clash.current = clash.sets[0].id; clashSave(); showRulesets(); } }] : []),
+  ]);
+}
+$('ruleFile').onchange = async () => {
+  const f = $('ruleFile').files[0];
+  $('ruleFile').value = '';
+  if (!f) return;
+  try {
+    const got = JSON.parse(await f.text());
+    if (!got || !Array.isArray(got.tests)) throw new Error('it is not a clash ruleset');
+    const n = { id: uid(), name: String(got.name || f.name.replace(/\.clashrules\.json$|\.json$/i, '')), master: false, tests: got.tests.map(t => ({ ...newTest('Test', [], []), ...t, id: uid(), a: { ...anySet(), ...(t.a || {}) }, b: { ...anySet(), ...(t.b || {}) } })) };
+    clash.sets.push(n); clash.current = n.id; clashSave(); showRulesets(); hint('Ruleset ' + n.name + ' opened, with ' + n.tests.length + ' tests.');
+  } catch (error) { hint('That file could not be opened: ' + error.message + '.'); }
+};
+$('clashButton').onclick = () => openClash($('clashPanel').hidden);
+$('clashClose').onclick = () => openClash(false);
+for (const b of document.querySelectorAll('[data-ctab]')) b.onclick = () => clashTabTo(b.dataset.ctab);
+$('ruleSet').onchange = () => { clash.current = $('ruleSet').value; clashSave(); showRulesets(); };
+$('ruleMenu').onclick = rulesetMenu;
+$('testAdd').onclick = () => { const s = ruleset(); if (!s) return; s.tests.push(newTest('Test ' + (s.tests.length + 1), [], [])); clashSave(); showRulesets(); $('ruleTests').scrollTop = 1e6; };
+$('clashRun').onclick = () => runClash(ruleset());
+$('clashMaster').onclick = () => { const m = clash.sets.find(s => s.master); if (!m) { hint('No ruleset is the master yet: Ruleset, Make it the master ruleset.'); return; } clash.current = m.id; showRulesets(); runClash(m); };
+$('clashFind').oninput = $('clashShow').onchange = () => { showClashes(); redraw(); };
+$('clashPins').onchange = redraw;
+$('clashCsv').onclick = clashCsv;
+clashLoad();
 if (host) host.addEventListener('message', e => { if (e.data && e.data.type !== 'load') note('heard ' + e.data.type); hear(e.data); });
 // For the app's own checks.
 window.viewer = {
@@ -2969,6 +3508,7 @@ window.viewer = {
   get box() { return box; }, get whole() { return whole; }, get rows() { return rows; }, code: i => dots[i * 4 + 3], size: i => [...boxes.slice(i * 6, i * 6 + 6)], cell,
   stop() { if (glide) glide.at = -1e6; },
   get rbox() { return rbox; }, get auto() { return auto; }, pullBox, letGoBox, setTool, edit, letGoGizmo, issue, probe, sel, get can() { return can; }, get speed() { return set.speed; }, rboxOn(on) { rboxOn = on; redraw(); }, get fov() { return eye.fov; },
+  get measures() { return measures; }, setMeasureKind, clearMeasures, partTris, nearest, get recolour() { return recolour; }, get recolourCount() { return recolourCount; }, colourOnes, colourKind, resetColours, openClash, runClash, get clash() { return clash; }, get clashFound() { return clashFound; }, focusClash, clashTabTo, showRulesets, editParam, get propLines() { return propLines; },
   alongAxis, sampleLux, runTool, get fams() { return fams; }, get famsAsked() { return famsAsked; }, startPlacing, stopPlacing, aimAt, placeHere, get placing() { return placing; }, contacts, turnSelected, fromRevit, get insertAt() { return insertAt; }, get frontPaused() { return frontPaused; }, get luxPoints() { return luxPoints; }, get luxMarks() { return luxMarks; }, buildLuxMarks, planAxes, get luxSpacing() { return luxSpacing; }, get mode() { return mode; }, get pending() { return pending; },
   get lamps() { return { all: allLamps().length, webs: lampWebs, used: light.uniforms.lampCount.value }; },
   get state() { const n = [0, 0, 0, 0]; each(i => n[dots[i * 4 + 3] & 3]++); return { models: models.size, total, rows: rows.length, gone: n[0], ghost: n[1], solid: n[2] + n[3], spared: count(i => dots[i * 4 + 3] & 4), cuts: cuts.length, boxed: !!box, style }; },

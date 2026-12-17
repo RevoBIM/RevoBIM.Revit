@@ -98,6 +98,68 @@
     const colours = (p, more) => { const q = v.project(p), gl = v.gl.getContext(), dots = [], r = v.gl.getPixelRatio(); more && more(); v.paintNow(); for (let dx = -20; dx <= 20; dx += 4) { const four = new Uint8Array(4); gl.readPixels(Math.round((q[0] + dx) * r), Math.round(gl.drawingBufferHeight - q[1] * r), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, four); dots.push([...four].slice(0, 3)); } return dots; };
     const mean = dots => dots.flat().reduce((a, b) => a + b, 0) / dots.length / 3;
 
+    // CoordScape 1.9: measuring as Dalux has it, colours given here, and Clash Analysis.
+    {
+      v.setStyle('category'); v.go('home', true); await stand();
+      const fl = of('Floors')[0], fl2 = of('Floors')[1], wl = of('Walls')[0], pA = middle(fl), pB = middle(wl);
+      v.setMeasureKind('p2p'); v.measure(pA, null, false); v.measure(pB, null, false); v.measure(middle(fl2), null, false); v.measure(pB, null, true);
+      await stand(); v.paintNow();
+      const m0 = v.measures[0];
+      check('point to point measures, and keeps adding: ' + v.measures.length + ', ' + document.querySelectorAll('#lines .mh').length + ' handles, ' + document.querySelectorAll('.mtag').length + ' tags',
+        v.measures.length === 2 && Math.abs(m0.a.distanceTo(m0.b) - pA.distanceTo(pB)) < 1e-6 && document.querySelectorAll('#lines .mh').length >= 2 && document.querySelectorAll('.mtag').length >= 1 && !$('measureBar').hidden);
+      const m1 = v.measures[1], d1 = m1.b.clone().sub(m1.a);
+      check('Shift keeps it straight along one axis', [d1.x, d1.y, d1.z].filter(n => Math.abs(n) > 1e-6).length <= 1);
+      const handle = document.querySelector('[data-grip="m0.b"] .area');
+      const goal = v.project(middle(of('Floors')[2]));
+      if (handle && goal) {
+        const r = handle.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, was = m0.b.clone();
+        // Where a made-up event lands on the canvas (offsetX) is scaled when the window is zoomed: found from two, as the mouse would have it.
+        const at = n => { const ev = new PointerEvent('pointerover', { clientX: n, clientY: n }); v.canvas.dispatchEvent(ev); return [ev.offsetX, ev.offsetY]; };
+        const [a0, b0] = at(100), [a1, b1] = at(300), kx = (a1 - a0) / 200, ky = (b1 - b0) / 200, cx = (goal[0] - (a0 - 100 * kx)) / kx, cy = (goal[1] - (b0 - 100 * ky)) / ky;
+        pointer('pointerdown', handle, x, y, { button: 0 }); await wait(60);
+        pointer('pointermove', v.canvas, cx, cy); await wait(60); pointer('pointermove', v.canvas, cx + 1, cy);
+        pointer('pointerup', v.canvas, cx + 1, cy, { button: 0 });
+        check('a handle drags, and the measure stretches with it: ' + was.distanceTo(m0.b).toFixed(2) + ' m', was.distanceTo(m0.b) > 0.05);
+      } else check('a handle to drag is drawn', false);
+      v.go('top', true); await stand();
+      const ftop = middle(fl); ftop.y = v.size(fl)[4];
+      const onTop = seen(ftop);
+      v.setMeasureKind('laser'); if (onTop) v.measure(onTop.place, onTop, false);
+      const laser = v.measures.at(-1);
+      check('the 3-axis laser runs to what is round it: ' + (laser && laser.arms ? laser.arms.map(a => 'XYZ'[a.k] + ' ' + a.d.toFixed(2)).join(', ') : 'none'), !!onTop && laser.kind === 'laser' && laser.arms.length >= 1);
+      v.setMeasureKind('pos'); v.measure(pA, null, false); v.paintNow(); await stand();
+      check('the position marker shows X, Y and Z', v.measures.at(-1).kind === 'pos' && [...document.querySelectorAll('.mtag.pos')].some(t => /X.*Y.*Z/s.test(t.textContent)));
+      v.setMeasureKind('near'); v.measure(pA, { index: fl, place: pA }, false); v.measure(pB, { index: of('Pipes')[0], place: pB }, false);
+      const near = v.measures.at(-1), lo = v.size(fl), hi = v.size(of('Pipes')[0]), gap = Math.hypot(...[0, 1, 2].map(k => Math.max(0, lo[k] - hi[k + 3], hi[k] - lo[k + 3])));
+      check('the shortest distance between two elements: ' + (near.d * 1000).toFixed(0) + ' mm, boxes ' + (gap * 1000).toFixed(0) + ' mm apart', near.kind === 'near' && near.d >= gap - 1e-3 && isFinite(near.d));
+      press('Escape');
+      check('Esc clears every measure', v.measures.length === 0);
+      v.setMode('orbit');
+
+      v.colourOnes([wl], 0xff0000); v.colourKind('Floors', 0x00c000);
+      check('colours given to an element and a category: ' + v.recolourCount, v.recolourCount === 1 + of('Floors').length - (of('Floors').includes(wl) ? 1 : 0) && !$('recolourReset').hidden);
+      v.go('top', true); await stand(); v.setStyle('category'); await stand();
+      const green = mean(colours(ftop).map(c => [c[1] - c[0], 0, 0]));
+      check('and drawn in them: ' + green.toFixed(0), green > 10);
+      v.resetColours();
+      check('Reset colours takes them off', v.recolourCount === 0 && $('recolourReset').hidden);
+
+      v.openClash(true);
+      check('Clash Analysis opens with a ruleset to start from: ' + v.clash.sets.map(s => s.name + ' (' + s.tests.length + ')').join(', '), !$('clashPanel').hidden && v.clash.sets.length >= 1 && document.querySelectorAll('.ctest').length >= 1);
+      const test = (kind, more) => ({ id: 'check-' + kind, name: 'Pipes vs all ' + kind, on: true, kind, tolerance: 0, clearance: 2000, a: { models: [], cats: ['Pipes'], text: '' }, b: { models: [], cats: [], text: '' }, ignore: [], ...more });
+      const ruleset = { id: 'check', name: 'Check', master: false, tests: [test('hard'), test('clearance')] };
+      localStorage.removeItem('clashStatus.check');
+      v.runClash(ruleset);
+      for (let n = 0; n < 400 && !$('clashProgress').hidden; n++) await wait(50);
+      const found = v.clashFound, hard = found.filter(c => c.test === 'check-hard'), near_ = found.filter(c => c.test === 'check-clearance');
+      check('the tests run: ' + hard.length + ' hard, ' + near_.length + ' within 2 m. ' + $('clashSummary').textContent, $('clashProgress').hidden && near_.length > 0 && near_.length >= hard.length && found.every(c => c.status === 'New' || c.status === 'Active') && found.every(c => c.test !== 'check-clearance' || c.d <= 2 + 1e-6));
+      v.runClash(ruleset);
+      for (let n = 0; n < 400 && !$('clashProgress').hidden; n++) await wait(50);
+      check('run again, the same clashes are Active: ' + v.clashFound.length, v.clashFound.length === found.length && v.clashFound.every(c => c.status === 'Active'));
+      localStorage.removeItem('clashStatus.check');
+      if (found.length) { await stand(); v.paintNow(); v.focusClash(0); await stand(); v.paintNow(); check('a clash is looked at: its two selected, its pin drawn', v.sel.size === 2 && document.querySelectorAll('#lines .cpin').length >= 1); }
+      v.openClash(false); v.unIsolate(); v.pick(-1);
+    }
     // The wall's own picture, and the light.
     const brick = of('Walls').find(i => v.models.get(v.keyOf(i)).name.includes('Services')) ?? of('Walls')[0];
     v.setStyle('texture'); v.go('front', true); v.pick(brick); v.fit(); await stand(); v.pick(-1); await stand(); await wait(300);
