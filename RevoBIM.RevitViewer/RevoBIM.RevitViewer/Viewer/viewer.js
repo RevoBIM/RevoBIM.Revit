@@ -1145,10 +1145,16 @@ function outline(cut) {
 function arrow(id, at, n, on) {
   const far = parallel ? reach : at.clone().sub(eye.position).dot(ahead()), a = project(at), b = a && project(at.clone().addScaledVector(n, far * tangent * 0.12));
   if (!b) return '';
-  const dx = b[0] - a[0], dy = b[1] - a[1], long = Math.hypot(dx, dy), name = `class="grip${on ? ' on' : ''}" data-grip="${id}"`;
-  if (long < 9) return `<g ${name}><circle class="area" cx="${a[0]}" cy="${a[1]}" r="20"/><circle class="knob" cx="${a[0]}" cy="${a[1]}" r="9"/><circle class="pip" cx="${a[0]}" cy="${a[1]}" r="3"/></g>`;
-  const x = dx / long, y = dy / long, head = s => { const tx = a[0] + x * 30 * s, ty = a[1] + y * 30 * s; return `M${tx} ${ty}L${tx - x * 12 * s - y * 8} ${ty - y * 12 * s + x * 8}L${tx - x * 12 * s + y * 8} ${ty - y * 12 * s - x * 8}Z`; };
-  return `<g ${name}><line class="area" x1="${a[0] - x * 32}" y1="${a[1] - y * 32}" x2="${a[0] + x * 32}" y2="${a[1] + y * 32}"/><path class="knob" d="M${a[0] - x * 20} ${a[1] - y * 20}L${a[0] + x * 20} ${a[1] + y * 20}${head(1)}${head(-1)}"/></g>`;
+  const dx = b[0] - a[0], dy = b[1] - a[1], long = Math.hypot(dx, dy), name = `class="grip mark${on ? ' on' : ''}" data-grip="${id}"`;
+  const hub = `<circle class="hub" cx="${a[0]}" cy="${a[1]}" r="13"/><circle class="pip" cx="${a[0]}" cy="${a[1]}" r="4.5"/>`;
+  // Seen end on: a ringed disc to take hold of.
+  if (long < 9) return `<g ${name}><circle class="area" cx="${a[0]}" cy="${a[1]}" r="28"/><circle class="halo" cx="${a[0]}" cy="${a[1]}" r="21"/>${hub}</g>`;
+  // A section marker: a disc on the cut, a bold line through it, and a circle at each end holding an arrow that points the way the cut moves.
+  const x = dx / long, y = dy / long, L = 50, R = 15;
+  const bubble = s => { const cx = a[0] + x * L * s, cy = a[1] + y * L * s, tx = cx + x * 8 * s, ty = cy + y * 8 * s, bx = cx - x * 6 * s, by = cy - y * 6 * s;
+    return `<circle class="bubble" cx="${cx}" cy="${cy}" r="${R}"/><path class="head" d="M${tx} ${ty}L${bx - y * 8} ${by + x * 8}L${bx + y * 8} ${by - x * 8}Z"/>`; };
+  return `<g ${name}><line class="area" x1="${a[0] - x * (L + R)}" y1="${a[1] - y * (L + R)}" x2="${a[0] + x * (L + R)}" y2="${a[1] + y * (L + R)}"/>`
+    + `<line class="shaft" x1="${a[0] - x * (L - R)}" y1="${a[1] - y * (L - R)}" x2="${a[0] + x * (L - R)}" y2="${a[1] + y * (L - R)}"/>${bubble(1)}${bubble(-1)}${hub}</g>`;
 }
 function drawOver() {
   const far = value => value >= 1 ? value.toFixed(3) + ' m' : Math.round(value * 1000) + ' mm';
@@ -1419,15 +1425,17 @@ $('sectionBox').onclick = () => {
 };
 /** An arrow out of a face with a ring round it in the face, coloured by the box's axis. */
 function ring(id, s, on) {
-  const far = parallel ? reach : s.at.clone().sub(eye.position).dot(ahead()), size = far * tangent * 0.05;
+  const far = parallel ? reach : s.at.clone().sub(eye.position).dot(ahead()), size = far * tangent * 0.075;
   if (far <= 0) return '';
   const u = V(...rbox.axes[(s.axis + 1) % 3]).normalize(), w = V(...rbox.axes[(s.axis + 2) % 3]).normalize(), dots = [];
   for (let k = 0; k < 28; k++) { const a = k / 28 * Math.PI * 2, p = project(s.at.clone().addScaledVector(u, Math.cos(a) * size).addScaledVector(w, Math.sin(a) * size)); if (!p) return ''; dots.push(p.join(',')); }
   const tip = s.at.clone().addScaledVector(s.n, size * 2.4), a = project(s.at), b = project(tip);
   if (!a || !b) return '';
   const dx = b[0] - a[0], dy = b[1] - a[1], long = Math.max(1, Math.hypot(dx, dy)), x = dx / long, y = dy / long;
-  const head = long > 10 ? `<path class="knob" d="M${b[0] + x * 4} ${b[1] + y * 4}L${b[0] - x * 11 - y * 7} ${b[1] - y * 11 + x * 7}L${b[0] - x * 11 + y * 7} ${b[1] - y * 11 - x * 7}Z"/><line class="knob" x1="${a[0]}" y1="${a[1]}" x2="${b[0] - x * 8}" y2="${b[1] - y * 8}"/>` : '';
-  return `<g class="grip ring ${'xyz'[s.axis]}${on ? ' on' : ''}" data-grip="${id}"><polygon class="area" points="${dots.join(' ')}"/><line class="area" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/><polygon class="disc" points="${dots.join(' ')}"/>${head}</g>`;
+  // A bold shaft out of the face's disc, ending in a circle that holds the arrow; a dot marks the face's middle.
+  const R = 15, cx = b[0] + x * R * 0.6, cy = b[1] + y * R * 0.6, tx = cx + x * 8, ty = cy + y * 8, bx = cx - x * 6, by = cy - y * 6;
+  const head = long > 10 ? `<line class="shaft" x1="${a[0]}" y1="${a[1]}" x2="${cx - x * R}" y2="${cy - y * R}"/><circle class="bubble" cx="${cx}" cy="${cy}" r="${R}"/><path class="head" d="M${tx} ${ty}L${bx - y * 8} ${by + x * 8}L${bx + y * 8} ${by - x * 8}Z"/>` : '';
+  return `<g class="grip ring ${'xyz'[s.axis]}${on ? ' on' : ''}" data-grip="${id}"><polygon class="area" points="${dots.join(' ')}"/><line class="area" x1="${a[0]}" y1="${a[1]}" x2="${cx}" y2="${cy}"/><circle class="area" cx="${cx}" cy="${cy}" r="${R + 6}"/><polygon class="disc" points="${dots.join(' ')}"/>${head}<circle class="hub" cx="${a[0]}" cy="${a[1]}" r="7"/></g>`;
 }
 /** What is drawn of Revit's section box over the model. */
 function drawBox() {

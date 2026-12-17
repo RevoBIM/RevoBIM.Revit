@@ -425,3 +425,23 @@ button.icon svg { width:14px; height:14px; fill:none; stroke:currentColor; strok
 #menu button.big svg.icon { stroke:#ff9c2e; opacity:1; width:19px; height:19px; }
 #menu button.big:hover { background:color-mix(in srgb, #ff9c2e 22%, var(--select)); }#bar { justify-content:safe center; }
 #bar > .set { max-width:100%; flex-wrap:wrap; justify-content:center; }
+
+/* The cut and box-cut markers: bold, with a disc on the cut and a circled arrow at each end. */
+#lines .grip.mark .area { stroke-width:34; }
+#lines .grip.mark .shaft { stroke:var(--blue); stroke-width:7; stroke-linecap:round; filter:drop-shadow(0 0 2px rgba(0,0,0,.7)); }
+#lines .grip.mark .bubble, #lines .grip.mark .hub { fill:var(--blue); stroke:#fff; stroke-width:3; filter:drop-shadow(0 1px 3px rgba(0,0,0,.6)); }
+#lines .grip.mark .halo { fill:none; stroke:var(--blue); stroke-width:4; stroke-dasharray:6 4; }
+#lines .grip.mark .head { fill:#fff; stroke:none; }
+#lines .grip.mark .pip { fill:#fff; }
+#lines .grip.mark.on .shaft, #lines .grip.mark:hover .shaft, #lines .grip.mark.on .halo, #lines .grip.mark:hover .halo { stroke:var(--orange); }
+#lines .grip.mark.on .bubble, #lines .grip.mark:hover .bubble, #lines .grip.mark.on .hub, #lines .grip.mark:hover .hub { fill:var(--orange); }
+/* Revit's section box handles: a solid ringed disc on the face, a bold shaft and a circled arrow, in the axis colour. */
+#lines .grip.ring .disc { stroke-width:4 !important; stroke-dasharray:none !important; fill-opacity:.35; }
+#lines .grip.ring .shaft { stroke-width:7; stroke-linecap:round; filter:drop-shadow(0 0 2px rgba(0,0,0,.7)); }
+#lines .grip.ring .bubble, #lines .grip.ring .hub { stroke:#fff; stroke-width:3; filter:drop-shadow(0 1px 3px rgba(0,0,0,.6)); }
+#lines .grip.ring .head { fill:#fff; stroke:none; }
+#lines .grip.ring.x .shaft { stroke:#ff4d4d; } #lines .grip.ring.x .bubble, #lines .grip.ring.x .hub { fill:#ff4d4d; }
+#lines .grip.ring.y .shaft { stroke:#3ddc6a; } #lines .grip.ring.y .bubble, #lines .grip.ring.y .hub { fill:#3ddc6a; }
+#lines .grip.ring.z .shaft { stroke:#4aa8ff; } #lines .grip.ring.z .bubble, #lines .grip.ring.z .hub { fill:#4aa8ff; }
+#lines .grip.ring:hover .shaft, #lines .grip.ring.on .shaft { stroke:var(--orange); }
+#lines .grip.ring:hover .bubble, #lines .grip.ring.on .bubble, #lines .grip.ring:hover .hub, #lines .grip.ring.on .hub { fill:var(--orange); }
