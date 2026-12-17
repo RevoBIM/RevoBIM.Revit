@@ -970,7 +970,9 @@ function isolateKind(name) {
 function menu(x, y, items) {
   $('menu').replaceChildren(...items.map(item => {
     if (typeof item === 'string') return make('div', 'title', item, item);
-    const b = make('button', item.on ? 'ticked' : '', item.text, item.text);
+    const b = make('button', (item.on ? 'ticked ' : '') + (item.icon ? 'with ' : '') + (item.big ? 'big' : ''), item.text, item.text);
+    // The bigger tools have their symbol, as on the tool bar; cutting ones stand out in orange.
+    if (item.icon) { b.innerHTML = icon(item.icon) + '<span></span>'; b.lastElementChild.textContent = item.text; }
     b.onclick = () => { closeMenus(); item.does(); };
     return b;
   }));
@@ -986,22 +988,24 @@ const toggle = (set, one) => { if (!set.delete(one)) set.add(one); cutsChanged()
 function elementMenu(hit) {
   const i = hit.index, name = cell(i, CATEGORY), m = home[i], several = models.size > 1;
   return [
-    'Hide', { text: 'This element', does: () => { pick(-1); vanish([i], true); } }, { text: 'Category: ' + name, does: () => hideKind(name) }, ...(several ? [{ text: 'Model: ' + m.name, does: () => veil(m, true) }] : []),
-    'Isolate', { text: 'This element', does: () => { chosen.clear(); solo = new Set([i]); pick(-1); isolate(true); } }, { text: 'Category: ' + name, does: () => isolateKind(name) },
-    'Cut', { text: 'Cut here', does: () => { const p = project(hit.place), at = p && under(p[0], p[1], true); if (at) cutAt(at); } }, { text: 'Box cut round this element', does: () => boxRound([i]) },
-    ...(cuts.length || box ? ['Leave whole when cutting', { text: 'This element', on: spare.ones.has(i), does: () => toggle(spare.ones, i) }, { text: 'Category: ' + name, on: spare.kinds.has(name), does: () => toggle(spare.kinds, name) },
-      ...(several ? [{ text: 'Model: ' + m.name, on: spare.models.has(m.key), does: () => toggle(spare.models, m.key) }] : [])] : []),
-    ...(anyGone() ? ['Hidden', { text: 'Show everything', does: showAll }] : []),
+    'Cut', { text: 'Cut here', icon: 'cut', big: true, does: () => { const p = project(hit.place), at = p && under(p[0], p[1], true); if (at) cutAt(at); } }, { text: 'Box cut round this element', icon: 'box', big: true, does: () => boxRound([i]) },
+    'Hide', { text: 'This element', icon: 'hide', does: () => { pick(-1); vanish([i], true); } }, { text: 'Category: ' + name, icon: 'hide', does: () => hideKind(name) }, ...(several ? [{ text: 'Model: ' + m.name, icon: 'hide', does: () => veil(m, true) }] : []),
+    'Isolate', { text: 'This element', icon: 'isolate', does: () => { chosen.clear(); solo = new Set([i]); pick(-1); isolate(true); } }, { text: 'Category: ' + name, icon: 'isolate', does: () => isolateKind(name) },
+    ...(cuts.length || box ? ['Leave whole when cutting', { text: 'This element', icon: 'whole', on: spare.ones.has(i), does: () => toggle(spare.ones, i) }, { text: 'Category: ' + name, icon: 'whole', on: spare.kinds.has(name), does: () => toggle(spare.kinds, name) },
+      ...(several ? [{ text: 'Model: ' + m.name, icon: 'whole', on: spare.models.has(m.key), does: () => toggle(spare.models, m.key) }] : []), { text: 'Remove cuts', icon: 'uncut', does: uncut }] : []),
+    ...(anyGone() ? ['Hidden', { text: 'Show everything', icon: 'show', does: showAll }] : []),
   ];
 }
 function rowMenu(row) {
   const off = row.there.every(i => gone[i]);
-  return [row.key, { text: off ? 'Show' : 'Hide', does: () => way === 0 && !off ? hideKind(row.key) : vanish(row.there, !off) }, { text: 'Isolate', does: () => { solo.clear(); chosen = new Set([row.key]); last = row.key; isolate(true); } },
-    { text: 'Box cut round it', does: () => boxRound(row.there) }, ...(way === 0 ? [{ text: 'Leave whole when cutting', on: spare.kinds.has(row.key), does: () => toggle(spare.kinds, row.key) }] : [])];
+  return [row.key, { text: 'Box cut round it', icon: 'box', big: true, does: () => boxRound(row.there) },
+    { text: off ? 'Show' : 'Hide', icon: off ? 'show' : 'hide', does: () => way === 0 && !off ? hideKind(row.key) : vanish(row.there, !off) }, { text: 'Isolate', icon: 'isolate', does: () => { solo.clear(); chosen = new Set([row.key]); last = row.key; isolate(true); } },
+    ...(way === 0 ? [{ text: 'Leave whole when cutting', icon: 'whole', on: spare.kinds.has(row.key), does: () => toggle(spare.kinds, row.key) }] : [])];
 }
 const anyGone = () => gone.includes(1) || [...models.values()].some(m => m.hidden);
-const emptyMenu = () => [...(anyGone() ? [{ text: 'Show everything hidden', does: showAll }] : []), ...(chosen.size + solo.size ? [{ text: 'Stop isolating', does: unIsolate }] : []), ...(cuts.length || box ? [{ text: 'Remove cuts', does: uncut }] : []),
-  { text: 'Zoom to fit', does: fit }, { text: 'Home', does: () => go('home') }];
+const emptyMenu = () => [...(box ? [] : [{ text: 'Box cut round the whole model', icon: 'box', big: true, does: () => boxRound(null) }]), ...(cuts.length || box ? [{ text: 'Remove cuts', icon: 'uncut', does: uncut }] : []),
+  ...(anyGone() ? [{ text: 'Show everything hidden', icon: 'show', does: showAll }] : []), ...(chosen.size + solo.size ? [{ text: 'Stop isolating', icon: 'show', does: unIsolate }] : []),
+  { text: 'Zoom to fit', icon: 'fit', does: fit }, { text: 'Home', icon: 'home', does: () => go('home') }];
 
 // ============================================================ cutting
 
@@ -2114,6 +2118,21 @@ function gotPictures(m) {
 }
 // The tool bar keeps clear of the display buttons at the bottom left, however many there are (Lights on, Lux values).
 new ResizeObserver(() => { $('bar').style.left = Math.max(200, $('displayRow').getBoundingClientRect().right - stage.getBoundingClientRect().left + 14) + 'px'; }).observe($('displayRow'));
+// The panels keep out of each other's way: the tool box and the cuts share a column at the left, between the ribbon and the display
+// buttons (the cuts at its foot), each giving way to the other; the ones at the right stop above the bars at the foot.
+{
+  const column = make('div'); column.id = 'stackL'; stage.append(column); column.append($('edit'), $('cutter'));
+  const room = () => {
+    const s = stage.getBoundingClientRect(), d = $('display').getBoundingClientRect(), b = $('bar').getBoundingClientRect(), r = $('ribbon');
+    stage.style.setProperty('--dispTop', Math.round(s.bottom - d.top + 10) + 'px');
+    stage.style.setProperty('--barTop', Math.round(s.bottom - b.top + 10) + 'px');
+    stage.style.setProperty('--ribbonFoot', Math.round(r.hidden ? 12 : r.getBoundingClientRect().bottom - s.top + 10) + 'px');
+  };
+  const watch = new ResizeObserver(room);
+  for (const one of [stage, $('display'), $('bar'), $('ribbon')]) watch.observe(one);
+  new MutationObserver(() => requestAnimationFrame(room)).observe($('ribbon'), { attributes: true, attributeFilter: ['hidden'] });
+  room();
+}
 function famsLive(on) {
   $('fams').hidden = !on;
   if (!on) { stopPlacing(); return; }
@@ -2304,6 +2323,8 @@ var ICONS = {
   luxdots: '<circle cx="5" cy="5.5" r="2.2"/><circle cx="5" cy="14.5" r="2.2"/><path d="M9.5 5.5h8M9.5 14.5h6"/>',
   lamp: '<path d="M7 13.3a5.5 5.5 0 1 1 6 0V15H7z"/><path d="M8 17.6h4M10 15v-3.5"/>',
 };
+ICONS.isolate = '<rect x="2.5" y="2.5" width="15" height="15" rx="2" stroke-dasharray="2 2"/><path d="M10 5.5l4 2.3v4.4L10 14.5l-4-2.3V7.8z"/>';
+ICONS.whole = '<path d="M10 2.5l6 2.5v4.5c0 4-2.6 6.6-6 8-3.4-1.4-6-4-6-8V5z"/><path d="M7.2 10l2 2 3.8-4"/>';
 function icon(name) { return '<svg class="icon" viewBox="0 0 20 20" aria-hidden="true">' + (ICONS && ICONS[name] || '') + '</svg>'; }
 /** A button's words, kept beside its icon. */
 function label(b, text, name) {

@@ -412,3 +412,16 @@ button.icon svg { width:14px; height:14px; fill:none; stroke:currentColor; strok
 #famList { overflow-x:hidden; }
 #luxPanel { top:150px; bottom:auto; max-height:calc(100% - 300px); overflow-y:auto; }
 #luxPanel > * { flex:none; }
+#stackL { position:absolute; left:12px; top:var(--ribbonFoot, 12px); bottom:var(--dispTop, 90px); width:330px; z-index:3; display:flex; flex-direction:column; gap:8px; pointer-events:none; transition:top .2s; }
+#stackL > * { position:relative !important; left:auto !important; top:auto !important; bottom:auto !important; width:auto !important; flex:0 1 auto; min-height:0; overflow-y:auto; pointer-events:auto; }
+#stackL > #cutter { margin-top:auto; box-shadow:0 3px 12px rgba(0,0,0,.28); }
+#info { max-height:calc(100% - 150px - var(--barTop, 120px)); }
+#luxPanel { max-height:calc(100% - 150px - var(--barTop, 120px)); }
+#menu button.with { display:flex; align-items:center; padding-left:8px; }
+#menu button.with svg.icon { width:17px; height:17px; margin-right:8px; opacity:.85; }
+#menu button.with span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#menu button.ticked.with { padding-left:22px; }
+#menu button.big { font-weight:600; color:#ffb35c; }
+#menu button.big svg.icon { stroke:#ff9c2e; opacity:1; width:19px; height:19px; }
+#menu button.big:hover { background:color-mix(in srgb, #ff9c2e 22%, var(--select)); }#bar { justify-content:safe center; }
+#bar > .set { max-width:100%; flex-wrap:wrap; justify-content:center; }
