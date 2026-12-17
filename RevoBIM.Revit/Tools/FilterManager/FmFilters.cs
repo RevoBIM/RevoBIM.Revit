@@ -404,6 +404,37 @@ namespace RevoBIM.Tools.FilterManager
             return Tuple.Create(match, rules);
         }
 
+        /// <summary>
+        /// Whether writing the filter back as one list of rules under <paramref name="matchMode"/> would lose how its
+        /// AND and OR groups sit inside each other. Filters made in Revit can be nested; this tool's list cannot.
+        /// </summary>
+        public static bool WouldFlatten(ParameterFilterElement pfe, string matchMode)
+        {
+            ElementFilter ef;
+            try { ef = pfe.GetElementFilter(); }
+            catch (Exception) { return false; }
+            if (ef == null) return false;
+
+            bool fitsAll = IsFlat(ef, false), fitsAny = IsFlat(ef, true);
+            if (!fitsAll && !fitsAny) return true;
+            // It fits one list, so the window shows it truly unless the mode it was read under is the other one
+            // (an OR set holding a single AND set). A mode the user changed on a plain filter is their own edit.
+            bool shownTrue = ef is LogicalOrFilter ? fitsAny : fitsAll;
+            return !shownTrue && !(matchMode == "OR" ? fitsAny : fitsAll);
+        }
+
+        /// <summary>Whether the filter is the same as one list of all its rules, matching any of them or all of them.</summary>
+        private static bool IsFlat(ElementFilter ef, bool any)
+        {
+            var epf = ef as ElementParameterFilter;
+            if (epf != null) return !any || epf.GetRules().Count < 2;   // the rules of one set are all needed
+            var group = ef as ElementLogicalFilter;
+            if (group == null) return true;
+            IList<ElementFilter> subs = group.GetFilters();
+            if (subs.Count > 1 && group is LogicalOrFilter != any) return false;
+            return subs.All(sub => IsFlat(sub, any));
+        }
+
         private static void WalkFilter(ElementFilter ef, List<FilterRule> output)
         {
             try

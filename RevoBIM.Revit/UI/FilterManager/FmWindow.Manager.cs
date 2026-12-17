@@ -620,6 +620,20 @@ namespace RevoBIM.UI.FilterManager
             return Tuple.Create(rules, problems);
         }
 
+        /// <summary>Asks before nested AND / OR groups are written back as one list. Not in the pyRevit tool, which says nothing.</summary>
+        private bool ConfirmFlatten(List<string> filters)
+        {
+            bool one = filters.Count == 1;
+            string msg = (one ? "This filter has" : "These " + filters.Count + " filters have") + " AND / OR groups inside each other:\n\n" +
+                         string.Join("\n", filters.Take(10)) + (filters.Count > 10 ? "\n... and " + (filters.Count - 10) + " more" : "") +
+                         "\n\nFilter Manager can only write one list of rules, so the groups would be lost and " + (one ? "it" : "they") +
+                         " may pick different elements. To keep the groups, press No and use Revit's own Filters window (Visibility/Graphics, Filters, Edit/New)." +
+                         "\n\nWrite " + (one ? "it" : "them") + " as one list anyway?";
+            if (FmMessage.Confirm(msg)) return true;
+            txtStatus.Text = "Nothing was written: the nested groups were kept.";
+            return false;
+        }
+
         private void ApplyChanges()
         {
             if (current == null) return;
@@ -659,9 +673,11 @@ namespace RevoBIM.UI.FilterManager
                 FmMessage.Alert("Nothing was written. Fix these first:\n\n" + string.Join("\n", collected.Item2));
                 return;
             }
+            string match = MatchKeys[Math.Max(0, cboMatch.SelectedIndex)];
+            if (FmFilters.WouldFlatten(current, match) && !ConfirmFlatten(new List<string> { "'" + name + "'  ->  " + (match == "AND" ? "ALL rules (AND)" : "ANY rule (OR)") }))
+                return;
             txtStatus.Text = "Writing '" + name + "'...";
 
-            string match = MatchKeys[Math.Max(0, cboMatch.SelectedIndex)];
             string oldName = current.Name;
             ElementId fid = current.Id;
 

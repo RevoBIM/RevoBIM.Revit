@@ -14,7 +14,7 @@ namespace RevoBIM.Tools.FilterManager
     /// </summary>
     public static class FmCore
     {
-        public const string Version = "v3.31.1";
+        public const string Version = "v3.32.0";
         public const string ToolName = "Filter Manager";
         public const string BreadcrumbFile = "filter_manager_last_run.txt";
         public const string LayoutFile = "filter_manager_layout.txt";

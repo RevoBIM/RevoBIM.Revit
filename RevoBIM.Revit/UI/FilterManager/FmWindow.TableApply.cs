@@ -185,6 +185,14 @@ namespace RevoBIM.UI.FilterManager
                 return;
             }
 
+            List<string> nested = payload.Where(item => FmFilters.WouldFlatten(item.Block.Pfe, item.Match))
+                                         .Select(item => "'" + item.Name + "'  ->  " + (item.Match == "AND" ? "ALL rules (AND)" : "ANY rule (OR)")).ToList();
+            if (nested.Count > 0)
+            {
+                FmCore.Crumb("apply table: " + nested.Count + " filter(s) hold nested groups");
+                if (!ConfirmFlatten(nested)) return;
+            }
+
             FmCore.Crumb("apply table: " + payload.Count + " filter(s) ready to write");
             txtStatus.Text = "Writing " + payload.Count + " filter(s)...";
 
