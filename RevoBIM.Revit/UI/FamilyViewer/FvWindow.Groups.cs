@@ -89,6 +89,8 @@ namespace RevoBIM.UI.FamilyViewer
         {
             if (row == null) return null;
             if (row.Kind == FvModel.DisciplineRow) return BrushOf(FcIcons.Discipline(row.Head).Value) ?? BrushOf("AccentBlue");
+            // a category in its discipline's colour, as the Family Catalogue draws it
+            if (!string.IsNullOrEmpty(row.Discipline)) return BrushOf(FcIcons.Discipline(row.Discipline).Value) ?? BrushOf("bBlue") ?? BrushOf("AccentBlue");
             return BrushOf("bBlue") ?? BrushOf("AccentBlue");
         }
 
@@ -101,6 +103,7 @@ namespace RevoBIM.UI.FamilyViewer
             if (disciplineFilter != null && !found.Any(d => NoCase.Equals(d.Key, disciplineFilter))) disciplineFilter = null;
             bar.Children.Clear();
             bar.Visibility = found.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            PaintDisciplineWhere(found);
             if (found.Count <= 1) return;
             int total = found.Sum(d => d.Value);
             AddDiscipline(bar, null, FcIcons.All, "bBlue", "All disciplines: " + total + (total == 1 ? " family" : " families"));
@@ -110,6 +113,19 @@ namespace RevoBIM.UI.FamilyViewer
                 AddDiscipline(bar, d.Key, icon.Key, icon.Value, d.Key + ": " + d.Value + (d.Value == 1 ? " family" : " families"));
             }
             SizeDisciplineBar();
+        }
+
+        /// <summary>The line under the symbols: which discipline is shown and how many families it has, as the Family Catalogue says it.</summary>
+        private void PaintDisciplineWhere(List<KeyValuePair<string, int>> found)
+        {
+            var where = E<TextBlock>("DisciplineWhere");
+            if (where == null) return;
+            where.Visibility = found.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            int count = disciplineFilter == null ? found.Sum(d => d.Value) : found.Where(d => NoCase.Equals(d.Key, disciplineFilter)).Sum(d => d.Value);
+            where.Inlines.Clear();
+            where.Inlines.Add(new System.Windows.Documents.Run(disciplineFilter ?? "All disciplines") { FontWeight = FontWeights.SemiBold });
+            where.Inlines.Add(new System.Windows.Documents.Run("  \u00b7  " + count + (count == 1 ? " family" : " families") +
+                (disciplineFilter == null ? "  -  click a discipline to open it" : "")));
         }
 
         private void AddDiscipline(UniformGrid bar, string name, string icon, string colour, string tip)
@@ -197,7 +213,7 @@ namespace RevoBIM.UI.FamilyViewer
                 {
                     var head = new FvRow(FvModel.DisciplineRow)
                     {
-                        Head = d.Key, Discipline = d.Key, HeadKey = d.Key, Count = d.Sum(f => f.Count), Open = !headShut.Contains(d.Key), Depth = 0, Children = d.ToList(),
+                        Head = d.Key, Discipline = d.Key, HeadKey = d.Key, Count = d.Sum(f => f.Count), Open = (catsOpen || Narrowed()) && !headShut.Contains(d.Key), Depth = 0, Children = d.ToList(),
                     };
                     flat.Add(head);
                     if (!head.Open) continue;
@@ -225,6 +241,12 @@ namespace RevoBIM.UI.FamilyViewer
             foldUndo = null;
             if (row.Kind == FvModel.DisciplineRow)
             {
+                // as in the Family Catalogue: all disciplines show one line each, and a click goes into one (its symbol lit above)
+                if (!catsOpen && !Narrowed())
+                {
+                    PickDiscipline(row.Head);
+                    return false;
+                }
                 if (!headShut.Remove(row.HeadKey)) headShut.Add(row.HeadKey);
                 return true;
             }
@@ -298,6 +320,18 @@ namespace RevoBIM.UI.FamilyViewer
         }
 
         /// <summary>Revit moved to another view: with the scope on the active view, the list is now of the view before.</summary>
+        private bool watchingLater, watchedLater;
+
+        /// <summary>The first idle moment after the pane opened inside Revit's ViewActivated: the views are watched from now on.</summary>
+        private void WatchViewsLater(object sender, Autodesk.Revit.UI.Events.IdlingEventArgs args)
+        {
+            watchingLater = true;
+            if (watchedLater || Closed) return;
+            watchedLater = true;
+            try { uiapp.ViewActivated += OnViewActivated; FvCore.Log("ViewActivated watched"); }
+            catch (Exception error) { FvCore.Log("could not watch ViewActivated:\n" + error); }
+        }
+
         private void OnViewActivated(object sender, ViewActivatedEventArgs args)
         {
             try

@@ -470,8 +470,17 @@ namespace RevoBIM.Tools.AddinManager
                 string ignored;
                 if (QatHolds(item.CommandId) || QatAdd(item, out ignored)) done++;
             }
-            if (done > 0) AmCore.Log("qat: " + done + " of " + wantedKeys.Count + " pinned buttons in place");
+            // Said once for each change, not at every read of the ribbon (it filled the log with the same line thousands of times).
+            string said = done + " of " + wantedKeys.Count;
+            if (done > 0 && said != lastQatSaid)
+            {
+                lastQatSaid = said;
+                var missing = wantedKeys.Where(key => !items.Any(item => item.Key == key)).ToList();
+                AmCore.Log("qat: " + said + " pinned buttons in place" + (missing.Count > 0 ? "; not on any ribbon now: " + string.Join(", ", missing) : ""));
+            }
             return done;
         }
+
+        private static string lastQatSaid = "";
     }
 }

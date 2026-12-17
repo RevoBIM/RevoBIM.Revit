@@ -363,8 +363,13 @@
 
       <!-- The disciplines of what was read, the Family Catalogue's symbols:
            click one to show only it, All to show every one. -->
-      <UniformGrid x:Name="DisciplineBar" Grid.Row="2" Rows="1" Margin="-3,6,-3,0"
-                   Visibility="Collapsed" Background="Transparent"/>
+      <StackPanel Grid.Row="2">
+        <UniformGrid x:Name="DisciplineBar" Rows="1" Margin="-3,6,-3,0"
+                     Visibility="Collapsed" Background="Transparent"/>
+        <!-- under the symbols, as the Family Catalogue has it: "All disciplines · 239 families" -->
+        <TextBlock x:Name="DisciplineWhere" Margin="1,5,0,0" FontSize="12" Visibility="Collapsed"
+                   FontFamily="{DynamicResource UiFont}" Foreground="{DynamicResource FgMuted}"/>
+      </StackPanel>
 
       <TextBlock x:Name="ScopeNote" Grid.Row="3"
                  Margin="0,5,0,0" FontSize="11"

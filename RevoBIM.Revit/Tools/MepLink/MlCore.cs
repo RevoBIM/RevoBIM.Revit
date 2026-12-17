@@ -21,7 +21,7 @@ namespace RevoBIM.Tools.MepLink
     public static class MlSettings
     {
         /// <summary>The tool's version: pyRevit 2.4.0, ported.</summary>
-        public const string Version = "2.4.1";
+        public const string Version = "2.5.0";
 
         public static readonly Dictionary<string, string> Defaults = new Dictionary<string, string>
         {
@@ -1328,11 +1328,27 @@ namespace RevoBIM.Tools.MepLink
         public int RunPairLoop(PairAction action, string prompt1, string prompt2, string title, bool keepGoing, List<string> problems)
         {
             int done = 0;
+            // What was selected before the button (or handed over by CoordScape): one is the first of the pair, two are the pair.
+            var before = new List<Element>();
+            try
+            {
+                var filter = new MlCurveFilter();
+                foreach (ElementId id in RevoBIM.Helpers.Preselect.Get(uidoc))
+                {
+                    Element one = doc.GetElement(id);
+                    if (one != null && filter.AllowElement(one)) before.Add(one);
+                }
+                if (before.Count > 2) before.Clear();
+                if (log != null && before.Count > 0) log.Add("using the selection: " + string.Join(", ", before.Select(e => ElementKind(e) + " " + e.Id.Value)));
+            }
+            catch (Exception err) { Debug("the selection could not be read: " + err.Message); before.Clear(); }
             while (true)
             {
-                Element el1 = Pick(prompt1);
+                Element el1 = before.Count > 0 ? before[0] : Pick(prompt1);
                 if (el1 == null) break;
-                Element el2 = Pick(prompt2);
+                if (before.Count > 0) { try { uidoc.Selection.SetElementIds(new List<ElementId> { el1.Id }); } catch (Exception) { } }
+                Element el2 = before.Count > 1 ? before[1] : Pick(prompt2);
+                before.Clear();
                 if (el2 == null) break;
 
                 string message;

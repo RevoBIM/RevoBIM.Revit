@@ -638,14 +638,14 @@ namespace RevoBIM.RevitViewer
                         // Lighting heat map: lux in false colours with its scale; lux values at points, with their summary.
                         await window.Try("viewer.setStyle('lux'); viewer.settings({ luxSpots: true, luxSteps: 8, luxMax: 300 }); viewer.paintNow(); viewer.sampleLux()");
                         await Task.Delay(300);
-                        string heat = await window.Try("[document.getElementById('luxPanel').hidden, document.querySelectorAll('#luxScale .band').length, viewer.luxPoints.length, Math.round(Math.max(0, ...viewer.luxPoints.map(p => p.lux))), document.querySelectorAll('#lines .luxdot').length > 0].join(' ')");
+                        string heat = await window.Try("[document.getElementById('luxPanel').hidden, document.querySelectorAll('#luxScale .band').length, viewer.luxPoints.length, Math.round(Math.max(0, ...viewer.luxPoints.map(p => p.lux))), viewer.luxMarks.children.length > 0].join(' ')");
                         string[] h = heat.Trim('"').Split(' ');
                         bool heatOk = h.Length == 5 && h[0] == "false" && h[1] == "10" && int.Parse(h[2]) > 0 && int.Parse(h[3]) > 0 && h[4] == "true";
                         log.AppendLine((heatOk ? "PASS" : "FAIL") + " the lighting heat map shows its scale (8 bands, over and none) and lux values at points (hidden, bands, points, most lux, dots: " + heat + ")");
                         if (!heatOk) code = 1;
                         // CoordScape 1.6: the discs lie on the surfaces (each point knows which way its surface faces), the scale goes by ratio
                         // as DIALux has it, and the Heat map button goes to the heat map and back.
-                        string discs = await window.Try("[viewer.luxPoints.filter(p => p.n).length, document.querySelectorAll('#lines .luxdot polygon').length > 0, document.querySelectorAll('#lines .luxdot text[transform]').length > 0, [...document.querySelectorAll('#luxScale .band span')].map(s => s.textContent)[1]].join('|')");
+                        string discs = await window.Try("(() => { const before = viewer.luxPoints.length; viewer.go('home'); viewer.paintNow(); const kept = viewer.luxPoints.length === before; const m = viewer.luxMarks.children; return [viewer.luxPoints.filter(p => p.n).length, m.length === 2 && m[0].geometry.attributes.position.count > 0, m.length === 2 && m[1].geometry.attributes.position.count === Math.min(viewer.luxPoints.length, 612) * 6 && kept, [...document.querySelectorAll('#luxScale .band span')].map(s => s.textContent)[1]].join('|'); })()");
                         string[] dd = discs.Trim('"').Split('|');
                         await window.Try("viewer.setStyle('real'); document.getElementById('luxMapButton').click()");
                         string mapOn = await window.Try("viewer.state && document.body.dataset.look");
@@ -664,15 +664,16 @@ namespace RevoBIM.RevitViewer
                         if (runAsk != null) new CsAnswer { Verb = "run", Number = runAsk.Number, Ok = true, Can = "revit", Text = "3D Align is running in Revit." }.Write(doneFile);
                         await Task.Delay(400);
                         // The family panel (CoordScape 1.5): opened, it asks Revit for the families; the list comes grouped, a search asks for pictures.
-                        CsAsk famAsk = await Asked("viewer.pick(-1); document.getElementById('famsOpen').click(); document.getElementById('famsRefresh').click()", "families");
+                        CsAsk famAsk = await Asked("viewer.pick(-1); document.getElementById('famsCollapse').click(); document.getElementById('famsOpen').click(); document.getElementById('famsRefresh').click()", "families");
                         bool famShown = await window.Try("document.getElementById('fams').hidden || document.getElementById('fams').classList.contains('folded')") == "false";
                         if (famAsk != null) new CsAnswer { Verb = "families", Number = famAsk.Number, Ok = true, Lines = new List<string> {
-                            "501\tSocket\tDouble\tElectrical Fixtures\tlevel\twall\t3\t-0.2,-0.05,0,0.2,0.05,0.3\t0,1,0\t", "502\tDamper\tFire\tDuct Accessories\tlevel\tbreak\t0\t\t\tduct" } }.Write(doneFile);
+                            "501\tSocket\tDouble\tElectrical Fixtures\tlevel\twall\t3\t-0.2,-0.05,0,0.2,0.05,0.3\t0,1,0\t\tElectrical", "502\tDamper\tFire\tDuct Accessories\tlevel\tbreak\t0\t\t\tduct\tMechanical & Plumbing",
+                            "#disc\tMechanical & Plumbing\tM 8,0.5 C 8,0.5 2.5,7 2.5,10.2 A 5.5,5.5 0 0 0 13.5,10.2 C 13.5,7 8,0.5 8,0.5 Z\tbBlue\t1", "#disc\tElectrical\tM 9.5,0.5 L 2.5,9 L 7,9 L 5.5,15.5 L 13.5,6.5 L 9,6.5 Z\tbOrange\t2", "#cat\tElectrical Fixtures\tM 1,1 H 15 V 15 H 1 Z" } }.Write(doneFile);
                         string famList = "";
-                        for (int wait = 0; wait < 40; wait++) { famList = await window.Try("viewer.fams.length + ' ' + document.querySelectorAll('#famList .fcat').length"); if (famList == "\"2 2\"") break; await Task.Delay(100); }
+                        for (int wait = 0; wait < 40; wait++) { famList = await window.Try("viewer.fams.length + ' ' + document.querySelectorAll('#famList .fdisc').length + ' ' + document.querySelectorAll('#famDiscs button').length"); if (famList == "\"2 2 3\"") break; await Task.Delay(100); }
                         CsAsk picAsk = await Asked("document.getElementById('famFind').value = 'socket'; document.getElementById('famFind').dispatchEvent(new Event('input'))", "previews");
                         if (picAsk != null) new CsAnswer { Verb = "previews", Number = picAsk.Number, Ok = true, Lines = new List<string> { "501\t" } }.Write(doneFile);
-                        bool famOk = famAsk != null && famAsk.Verb == "families" && famShown && famList == "\"2 2\"" && picAsk != null && picAsk.Verb == "previews" && string.Join(",", picAsk.Ids) == "501";
+                        bool famOk = famAsk != null && famAsk.Verb == "families" && famShown && famList == "\"2 2 3\"" && picAsk != null && picAsk.Verb == "previews" && string.Join(",", picAsk.Ids) == "501";
                         log.AppendLine((famOk ? "PASS" : "FAIL") + " the families panel opens, asks Revit for the families (" + famAsk?.Verb + "), lists them by category (" + famList + ") and asks for the pictures on show (" + picAsk?.Verb + " " + (picAsk == null ? "" : string.Join(",", picAsk.Ids)) + ")");
                         if (!famOk) { code = 1; log.AppendLine("  the panel: " + await window.Try("(() => { try { return [document.getElementById('fams').hidden, document.getElementById('fams').className, viewer.fams.length, typeof askFamilies].join(' '); } catch (e) { return String(e); } })()")); }
                         await Task.Delay(300);

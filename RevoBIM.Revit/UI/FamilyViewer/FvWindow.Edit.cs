@@ -1768,6 +1768,13 @@ namespace RevoBIM.UI.FamilyViewer
             }
             try
             {
+                if (watchingLater) uiapp.Idling -= WatchViewsLater;
+            }
+            catch (Exception)
+            {
+            }
+            try
+            {
                 if (detailsWindow != null) detailsWindow.Close();
             }
             catch (Exception)

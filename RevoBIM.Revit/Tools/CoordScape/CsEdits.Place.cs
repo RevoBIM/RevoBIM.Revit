@@ -51,6 +51,8 @@ namespace RevoBIM.Tools.CoordScape
         {
             var counts = new Dictionary<long, int>();
             var sample = new Dictionary<long, FamilyInstance>();
+            var disciplines = new Dictionary<string, KeyValuePair<string, string>>();
+            var symbols = new Dictionary<string, string>();
             foreach (FamilyInstance one in new FilteredElementCollector(doc).OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>())
             {
                 long type = one.GetTypeId().Value;
@@ -78,11 +80,20 @@ namespace RevoBIM.Tools.CoordScape
                 string box = "", facing = "";
                 long id = symbol.Id.Value;
                 if (sample.TryGetValue(id, out FamilyInstance placed)) Frame(placed, out box, out facing);
+                // Filed as the Family Catalogue files them: discipline (Transfer Single's headings), then category, with the catalogue's symbols.
+                string discipline = RevoBIM.Tools.TransferSingle.TsCore.DisciplinesOf(category).FirstOrDefault() ?? "Misc";
+                if (!disciplines.ContainsKey(discipline)) disciplines[discipline] = RevoBIM.UI.FamilyCatalogue.FcIcons.Discipline(discipline);
+                if (!symbols.ContainsKey(category.Name)) symbols[category.Name] = RevoBIM.UI.FamilyCatalogue.FcIcons.Category(category.Name);
                 answer.Lines.Add(string.Join("\t", id.ToString(Inv), Clean(symbol.FamilyName), Clean(symbol.Name), Clean(category.Name), places, usual,
-                    (counts.TryGetValue(id, out int count) ? count : 0).ToString(Inv), box, facing, kind == BuiltInCategory.OST_DuctAccessory ? "duct" : kind == BuiltInCategory.OST_PipeAccessory ? "pipe" : ""));
+                    (counts.TryGetValue(id, out int count) ? count : 0).ToString(Inv), box, facing, kind == BuiltInCategory.OST_DuctAccessory ? "duct" : kind == BuiltInCategory.OST_PipeAccessory ? "pipe" : "", Clean(discipline)));
             }
+            // The symbols, once each: "#disc", its name, its path (16 x 16), its colour; "#cat", its name, its path.
+            int order = 0;
+            foreach (var d in disciplines.OrderBy(pair => Array.IndexOf(RevoBIM.Tools.TransferSingle.TsCore.Disciplines, pair.Key) is int at && at >= 0 ? at : 99))
+                answer.Lines.Add("#disc\t" + Clean(d.Key) + "\t" + Clean(d.Value.Key ?? "") + "\t" + Clean(d.Value.Value ?? "") + "\t" + (order++).ToString(Inv));
+            foreach (var c in symbols) answer.Lines.Add("#cat\t" + Clean(c.Key) + "\t" + Clean(c.Value ?? ""));
             answer.Ok = true;
-            answer.Text = answer.Lines.Count + " family types can be placed.";
+            answer.Text = answer.Lines.Count(line => !line.StartsWith("#", StringComparison.Ordinal)) + " family types can be placed.";
             TidyPreviews();
         }
 

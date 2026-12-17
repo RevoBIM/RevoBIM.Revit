@@ -603,7 +603,7 @@ function bareHint() {
 
 const usual = { back: 'theme', top: '#3d4a5c', foot: '#1d232c', blend: true, from: 215, high: 50, sun: 100, around: 100, shadows: true, mirror: true, ease: true, fov: 50, parallel: false, speed: 4, eyeHeight: 1.65, gap: 25, family: '',
   keys: { forward: 'w', back: 's', left: 'a', right: 'd', up: 'e', down: 'q' }, favourites: [], lamps: true, lampBright: 100, lampShades: 4, glow: true, bump: true,
-  generic: false, luxMax: 750, luxSteps: 10, luxLines: true, luxSpots: false, luxGrid: 70, luxLow: 10, luxLog: true };
+  generic: false, luxMax: 750, luxSteps: 10, luxLines: true, luxSpots: false, luxGrid: 70, luxLow: 10, luxLog: true, luxDot: 100, luxText: 100 };
 /** Metres a second for the number keys 1 to 9 (Twinmotion's 1 to 6 go from inspecting to flying). */
 const SPEEDS = [0.3, 0.8, 1.6, 3.5, 7, 15, 30, 60, 120];
 /** The field of view, degrees up the screen: never wider than this, which bends the edges. */
@@ -649,6 +649,7 @@ function settings(change) {
   $('glowOn').checked = set.glow; $('bumpOn').checked = set.bump;
   set.luxMax = Math.min(100000, Math.max(1, +set.luxMax || usual.luxMax)); set.luxSteps = Math.min(21, Math.max(2, Math.round(set.luxSteps) || usual.luxSteps));
   set.luxLow = Math.min(set.luxMax / 1.5, Math.max(0.1, +set.luxLow || usual.luxLow)); set.luxLog = set.luxLog !== false;
+  set.luxDot = Math.min(400, Math.max(25, +set.luxDot || 100)); set.luxText = Math.min(400, Math.max(25, +set.luxText || 100));
   $('genericOn').checked = $('genericLux').checked = set.generic;
   showLux();
   showLamps();
@@ -684,7 +685,7 @@ $('bumpOn').onchange = () => settings({ bump: $('bumpOn').checked });
 $('lampsButton').onclick = () => settings({ lamps: !set.lamps });
 $('family').onchange = () => settings({ family: $('family').value.trim().replace(/^"|"$/g, '') });
 $('familyBrowse').onclick = () => tell({ type: 'browseFamily', now: set.family });
-$('debugButton').onclick = () => debugReport();
+$('debugButton').onclick = $('debugTop').onclick = () => { debugReport(); hint('The debug report opens in Notepad, with its folder: send that file (its path is copied too).'); };
 // The same thing stays in the middle while the view narrows or widens: the eye moves along the line of sight.
 $('fov').oninput = () => { const was = tangent, mid = target(); settings({ fov: +$('fov').value }); if (!parallel) { reach = reach * was / tangent; eye.position.copy(mid).addScaledVector(ahead(), -reach); } };
 // Which graphics card it is drawn with.
@@ -1219,9 +1220,10 @@ function render(sharp) {
     if (level !== false && (parallel ? ahead().y < 0 : eye.position.y > level)) { gl.autoClear = false; gl.render(light.groundScene, c); gl.autoClear = true; }
     // The light sources glow where they are.
     if (set.lamps && glowCount) { gl.autoClear = false; gl.render(light.glowScene, c); gl.autoClear = true; }
+    drawLuxMarks(c);
     stale = false;
   }
-  else if (style !== 'line') { gl.render(scene, c); if (style === 'lux') stale = false; }
+  else if (style !== 'line') { gl.render(scene, c); if (style === 'lux') { stale = false; drawLuxMarks(c); } }
   else {
     solids.visible = false;
     gl.render(scene, c); // the see-through others, or only a clean sheet
@@ -1286,7 +1288,9 @@ function frame(now) {
   if (!total) { gl.clear(); $('lines').innerHTML = ''; $('tags').replaceChildren(); return; }
   sync();
   render(settling);
-  if (settling || luxAgain) sampleLux();
+  // Lux values are taken once and kept; only their colours and sizes follow the settings.
+  if (luxBake || set.luxSpots && !luxPoints.length && settling && (style === 'real' || style === 'lux')) sampleLux();
+  else if (luxAgain) buildLuxMarks();
   drawOver();
   // The page's up is down, so the second row and column change sign.
   const m = eye.matrixWorldInverse.elements;
@@ -1318,8 +1322,8 @@ function hear(message) {
       else if (!opening && follow && !same) aim(message);
       break;
     }
-    case 'liveOn': famsLive(true); $('sync').hidden = false; liveOn = true; $('front').hidden = false; showFront(); break;
-    case 'liveOff': famsLive(false); liveOn = false; showFront(); $('sync').hidden = true; $('sectionBox').hidden = true; rbox = null; liveOn = false; liveShown = false; tool = null; camera_ = null; $('front').hidden = true; editBar(); redraw(); break;
+    case 'liveOn': famsLive(true); $('sync').hidden = false; liveOn = true; $('front').hidden = $('debugTop').hidden = false; showFront(); break;
+    case 'liveOff': famsLive(false); liveOn = false; showFront(); $('sync').hidden = true; $('sectionBox').hidden = true; rbox = null; liveOn = false; liveShown = false; tool = null; camera_ = null; $('front').hidden = $('debugTop').hidden = true; editBar(); redraw(); break;
     case 'answer': heardAnswer(message); break;
     case 'family': settings({ family: message.path }); if (issueAfterBrowse) { issueAfterBrowse = false; issue(true); } break;
     case 'live': heardLive(message); break;
@@ -1576,10 +1580,12 @@ function reselect() {
   picked = last;
   // Revit has made the change and sent it: what was drawn of it goes, and the gizmo is round where the elements are now.
   if (pending && !waiting) donePending(); else if (pending) partsCame = true;
-  if (liveOn && !canFor) { const ids = hostIds(); if (ids && ids.length) canFor = askRevit('can', { ids }); }
+  // Asked once the parts have stopped coming (a view loads in dozens of parts, and each used to ask Revit again).
+  clearTimeout(canSoon);
+  canSoon = setTimeout(() => { if (liveOn && !canFor) { const ids = hostIds(); if (ids && ids.length) canFor = askRevit('can', { ids }); } }, 500);
   paint(); editBar(); redraw();
 }
-let partsCame = false, pendingEnd = 0;
+let partsCame = false, pendingEnd = 0, canSoon = 0;
 /** What was drawn of a change ends: the gizmo is round the elements where they are now, from nought. */
 function donePending() { clearTimeout(pendingEnd); pending = null; partsCame = false; edit.offset = [0, 0, 0]; edit.angle = 0; }
 function editBar() {
@@ -1953,61 +1959,113 @@ function fromRevit(p) {
   return v;
 }
 function askFamilies() { if (!liveOn) return; famsAskedAt = performance.now(); famsAsked = askRevit('families', { ids: [] }); $('famNote').textContent = 'Asking Revit for the families...'; }
+// Filed as the Family Catalogue docked in Revit files them: by discipline (Tags, Mechanical & Plumbing, Electrical, Hangers ... as Transfer
+// Single heads them), then category, family and type, with the catalogue's own symbols and colours, which Revit sends with the list.
+const FCOL = { bText: '#e8ebf0', bBlue: '#4fa3e3', bOrange: '#f29b38', bYellow: '#e8b12d', bPurple: '#9b6bd6', bRed: '#e0554f', bGreen: '#3fa75a', bTeal: '#2ec4b6', bMuted: '#8a94a6' };
+const ALL_TILES = 'M 1.5,1.5 L 7,1.5 L 7,7 L 1.5,7 Z M 9,1.5 L 14.5,1.5 L 14.5,7 L 9,7 Z M 1.5,9 L 7,9 L 7,14.5 L 1.5,14.5 Z M 9,9 L 14.5,9 L 14.5,14.5 L 9,14.5 Z';
+var famDiscInfo = new Map(), famCatIcon = new Map(), famDisc = '';
+try { famDisc = localStorage.getItem('famDisc') || ''; } catch { /* all */ }
+const svgEsc = s => String(s).replace(/[<>"&]/g, '');
+/** A catalogue symbol (16 x 16, filled, holes cut out) in its colour. */
+function famSymbol(path, colour) {
+  const span = make('span', 'fsym');
+  span.innerHTML = `<svg viewBox="0 0 16 16"><path fill-rule="evenodd" fill="${svgEsc(colour)}" d="${svgEsc(path || ALL_TILES)}"/></svg>`;
+  return span.firstChild;
+}
+const discColour = name => FCOL[(famDiscInfo.get(name) || {}).colour] || FCOL.bMuted;
 function gotFamilies(m) {
   if (m.number !== famsAsked) return;
   famsAsked = 0;
   const nums = text => text ? text.split(',').map(Number) : null;
-  fams = (m.lines || []).map(line => {
+  famDiscInfo = new Map(); famCatIcon = new Map();
+  const rows = [];
+  for (const line of m.lines || []) {
     const c = line.split('\t');
-    return { id: c[0], family: c[1], type: c[2], category: c[3], places: c[4], usual: c[5], count: +c[6] || 0, box: nums(c[7]), facing: nums(c[8]), domain: c[9] || '' };
-  }).sort((a, b) => a.category.localeCompare(b.category) || a.family.localeCompare(b.family) || a.type.localeCompare(b.type, undefined, { numeric: true }));
-  const cats = [...new Set(fams.map(famKey))];
-  const now = $('famCat').value;
-  $('famCat').replaceChildren(make('option', '', 'All categories (' + cats.length + ')'), ...cats.map(name => { const o = make('option', '', name); o.value = name; return o; }));
-  $('famCat').firstChild.value = '';
-  if (cats.includes(now)) $('famCat').value = now;
+    if (c[0] === '#disc') { famDiscInfo.set(c[1], { path: c[2], colour: c[3], order: +c[4] || 0 }); continue; }
+    if (c[0] === '#cat') { famCatIcon.set(c[1], c[2]); continue; }
+    rows.push({ id: c[0], family: c[1], type: c[2], category: c[3], places: c[4], usual: c[5], count: +c[6] || 0, box: nums(c[7]), facing: nums(c[8]), domain: c[9] || '', discipline: c[10] || 'Misc' });
+  }
+  for (const row of rows) if (!famDiscInfo.has(row.discipline)) famDiscInfo.set(row.discipline, { path: ALL_TILES, colour: 'bMuted', order: 99 });
+  fams = rows.sort((a, b) => a.category.localeCompare(b.category) || a.family.localeCompare(b.family) || a.type.localeCompare(b.type, undefined, { numeric: true }));
   $('famCount').textContent = fams.length.toLocaleString('en-GB') + ' types';
   $('famNote').textContent = m.ok ? 'Click a type, then where it goes. Space turns it 90°, Esc stops.' : m.text;
   fillFams();
 }
-/** The list: by category (folded until opened, or when searching), then family, then its types with their pictures. */
+/** One type: its picture, name, how many are placed and how it places. Click to place it. */
+function famRow(row) {
+  const r = make('div', 'frow' + (placing && placing.row === row ? ' on' : ''));
+  const pic = famPics.get(row.id);
+  const img = pic ? make('img') : make('i');
+  if (pic) { img.src = 'https://model.example/' + pic; img.alt = ''; }
+  img.dataset.pic = row.id;
+  const words = make('div', 'fname');
+  words.append(make('div', '', row.type), make('div', 'small', row.count ? row.count + ' placed' : 'none placed yet'));
+  const badge = BADGE[row.usual] || [row.places === 'hosted' ? 'Hosted' : row.places === 'face' ? 'On faces' : 'Level', ''];
+  r.append(img, words, make('span', 'fbadge ' + badge[1], badge[0]));
+  r.title = row.family + ' : ' + row.type + '\n' + howItPlaces(row);
+  r.onclick = () => { if (placing && placing.row === row) stopPlacing(); else startPlacing(row); };
+  return r;
+}
+/** The tiles, the line under them, and the list: disciplines; in one, its categories; opened, their families and types. */
 function fillFams() {
-  const find = $('famFind').value.trim().toLowerCase(), only = $('famCat').value, list = $('famList');
-  const shown = fams.filter(row => (!only || row.category === only) && (!find || (row.family + ' ' + row.type + ' ' + row.category).toLowerCase().includes(find)));
+  const find = $('famFind').value.trim().toLowerCase(), show = $('famShow').value, sort = $('famSort').value, list = $('famList');
+  const keep = row => (show === 'all' || show === 'placed' && row.count > 0 || show === 'unplaced' && !row.count || show === 'wall' && row.usual === 'wall' || show === 'break' && row.usual === 'break')
+    && (!find || (row.family + ' ' + row.type + ' ' + row.category + ' ' + row.discipline).toLowerCase().includes(find));
+  const matched = fams.filter(keep);
+  const discs = [...famDiscInfo.entries()].filter(([name]) => fams.some(row => row.discipline === name)).sort((a, b) => a[1].order - b[1].order || a[0].localeCompare(b[0]));
+  if (famDisc && !discs.some(([name]) => name === famDisc)) famDisc = '';
+  const familiesIn = rows => new Set(rows.map(row => row.category + '|' + row.family)).size;
+  // The tiles: all disciplines, then each, as the catalogue has them.
+  const tile = (name, info) => {
+    const b = make('button', name === famDisc ? 'on' : '');
+    b.append(famSymbol(info ? info.path : ALL_TILES, info ? FCOL[info.colour] || FCOL.bMuted : FCOL.bBlue));
+    const count = familiesIn(fams.filter(row => !name || row.discipline === name));
+    b.title = (name || 'All disciplines') + ' · ' + count + ' families';
+    b.onclick = () => { famDisc = name; try { localStorage.setItem('famDisc', famDisc); } catch { /* not remembered */ } fillFams(); };
+    return b;
+  };
+  $('famDiscs').replaceChildren(tile('', null), ...discs.map(([name, info]) => tile(name, info)));
+  const inDisc = matched.filter(row => !famDisc || row.discipline === famDisc);
+  const where = $('famWhere');
+  where.replaceChildren(document.createTextNode(famDisc || 'All disciplines'), make('span', '', ' · ' + familiesIn(inDisc).toLocaleString('en-GB') + ' families' + (find || show !== 'all' ? ', ' + inDisc.length + ' types' : '')));
   const out = [];
-  let cat = null, fam = null, open = false;
-  const byCat = new Map();
-  for (const row of shown) byCat.set(row.category, (byCat.get(row.category) || 0) + 1);
-  for (const row of shown) {
-    if (row.category !== cat) {
-      cat = row.category; fam = null;
-      open = !!find || !!only || famOpen.has(cat);
-      const head = make('div', 'fcat' + (open ? ' open' : ''));
-      head.append(make('b', '', cat), make('span', '', byCat.get(cat)));
-      const name = cat;
-      head.onclick = () => { if (famOpen.has(name)) famOpen.delete(name); else famOpen.add(name); fillFams(); };
-      out.push(head);
+  const byFamily = rows => {
+    const fam = new Map();
+    for (const row of rows) { if (!fam.has(row.family)) fam.set(row.family, []); fam.get(row.family).push(row); }
+    const placed = rs => rs.reduce((s, row) => s + row.count, 0);
+    return [...fam.entries()].sort((a, b) => sort === 'za' ? b[0].localeCompare(a[0]) : sort === 'most' ? placed(b[1]) - placed(a[1]) || a[0].localeCompare(b[0]) : sort === 'least' ? placed(a[1]) - placed(b[1]) || a[0].localeCompare(b[0]) : a[0].localeCompare(b[0]));
+  };
+  if (!famDisc && !find && show === 'all') {
+    // All disciplines: one line each, with its symbol and how many families; a click goes into it.
+    for (const [name, info] of discs) {
+      const rows = inDisc.filter(row => row.discipline === name);
+      if (!rows.length) continue;
+      const d = make('div', 'fdisc');
+      d.append(famSymbol(info.path, FCOL[info.colour] || FCOL.bMuted), make('b', '', name), make('span', '', familiesIn(rows)), make('i', '', '›'));
+      d.title = 'Open ' + name;
+      d.onclick = () => { famDisc = name; try { localStorage.setItem('famDisc', famDisc); } catch { /* not remembered */ } fillFams(); };
+      out.push(d);
     }
-    if (!open) continue;
-    if (row.family !== fam) { fam = row.family; out.push(make('div', 'ffam', fam)); }
-    const r = make('div', 'frow' + (placing && placing.row === row ? ' on' : ''));
-    const pic = famPics.get(row.id);
-    const img = pic ? make('img') : make('i');
-    if (pic) { img.src = 'https://model.example/' + pic; img.alt = ''; }
-    img.dataset.pic = row.id;
-    const words = make('div', 'fname');
-    words.append(make('div', '', row.type), make('div', 'small', row.count ? row.count + ' placed' : 'none placed yet'));
-    const badge = BADGE[row.usual] || [row.places === 'hosted' ? 'Hosted' : row.places === 'face' ? 'On faces' : 'Level', ''];
-    r.append(img, words, make('span', 'fbadge ' + badge[1], badge[0]));
-    r.title = row.family + ' : ' + row.type + '\n' + howItPlaces(row);
-    r.onclick = () => { if (placing && placing.row === row) stopPlacing(); else startPlacing(row); };
-    out.push(r);
+  } else {
+    if (famDisc) { const back = make('div', 'fback', '‹ All disciplines'); back.onclick = () => { famDisc = ''; try { localStorage.setItem('famDisc', ''); } catch { /* not remembered */ } fillFams(); }; out.push(back); }
+    const cats = [...new Set(inDisc.map(row => row.category))].sort((a, b) => sort === 'za' ? b.localeCompare(a) : a.localeCompare(b));
+    for (const cat of cats) {
+      const rows = inDisc.filter(row => row.category === cat), open = !!find || show !== 'all' || famOpen.has(cat);
+      const head = make('div', 'fcat' + (open ? ' open' : ''));
+      head.append(famSymbol(famCatIcon.get(cat), discColour(rows[0].discipline)), make('b', '', cat), make('span', '', familiesIn(rows)), make('i', '', '›'));
+      head.onclick = () => { if (famOpen.has(cat)) famOpen.delete(cat); else famOpen.add(cat); fillFams(); };
+      out.push(head);
+      if (!open) continue;
+      for (const [family, types] of byFamily(rows)) {
+        out.push(make('div', 'ffam', family));
+        for (const row of types.sort((a, b) => a.type.localeCompare(b.type, undefined, { numeric: true }))) out.push(famRow(row));
+      }
+    }
   }
   if (!out.length) out.push(make('div', 'small', fams.length ? 'Nothing matches.' : liveOn ? 'No families yet.' : ''));
   list.replaceChildren(...out);
   morePictures();
-}
-function howItPlaces(row) {
+}function howItPlaces(row) {
   return { break: 'Click a ' + (row.domain || 'duct or pipe') + ' to break it in there, as in Revit, or anywhere to place it on its own.',
     wall: 'Click a wall: it goes on the wall face, turned with the wall. Space turns it 90° first.',
     ceiling: 'Click a ceiling (or the floor below one): it goes on the ceiling.', floor: 'Click a floor, or a wall to stand it against it, its back to the wall.' }[row.usual]
@@ -2048,7 +2106,10 @@ function gotPictures(m) {
   $('famsFold').onclick = () => fold(true);
   $('famsRefresh').onclick = () => { famPics.clear(); askFamilies(); };
   $('famFind').oninput = fillFams;
-  $('famCat').onchange = fillFams;
+  $('famSort').onchange = $('famShow').onchange = fillFams;
+  $('famsCollapse').onclick = () => { famOpen.clear(); famDisc = ''; try { localStorage.setItem('famDisc', ''); } catch { /* not remembered */ } $('famFind').value = ''; $('famShow').value = 'all'; fillFams(); };
+  $('famsShut').onclick = () => fold(true);
+  $('treeShut').onclick = () => $('fold').click();
   $('famList').addEventListener('scroll', () => morePictures());
 }
 // The tool bar keeps clear of the display buttons at the bottom left, however many there are (Lights on, Lux values).
@@ -2458,13 +2519,21 @@ function showLux() {
   } else for (let k = n - 1; k >= 0; k--) rows.push(band(luxRgb(luxAtScale((k + 0.5) / n)), k === 0 && set.luxLog ? 'under ' + luxText(luxAtScale(1 / n)) : luxText(luxAtScale(k / n)) + ' – ' + luxText(luxAtScale((k + 1) / n))));
   rows.push(band([0.34, 0.36, 0.40], 'under ' + light.uniforms.luxFloor.value + ' (no light)'));
   $('luxScale').replaceChildren(...rows);
+  // Turned on: placed from the view as it is now. Off: the marks go, to be placed afresh next time.
+  if (set.luxSpots && !luxWasOn) luxBake = true;
+  if (!set.luxSpots && luxWasOn) luxPoints = [];
+  luxWasOn = set.luxSpots;
+  $('luxDot').value = set.luxDot; $('luxTextSize').value = set.luxText; $('luxSizes').hidden = $('luxAgainButton').hidden = !set.luxSpots;
   luxAgain = true;
   redraw();
 }
-/** The lux at a grid of points over what is seen: drawn small, one dot to a point, read back. Each keeps its place on the model. */
+/**
+ * The lux at a grid of points over what is seen, taken once (when Lux values is turned on, or Place again is pressed) and then kept where
+ * it lies on the model: each point knows the way its surface faces, and its mark is built into the model's space, not redrawn for the eye.
+ */
 function sampleLux() {
-  luxAgain = false;
-  if (!set.luxSpots || !(style === 'lux' || style === 'real') || !total) { if (luxPoints.length) luxPoints = []; luxStats(); return; }
+  luxBake = false;
+  if (!set.luxSpots || !(style === 'lux' || style === 'real') || !total) { luxStats(); return; }
   const cols = Math.max(2, Math.floor(width / set.luxGrid)), rows = Math.max(2, Math.floor(height / set.luxGrid));
   if (!luxTarget) luxTarget = new T.WebGLRenderTarget(cols, rows, exact); else luxTarget.setSize(cols, rows);
   if (!luxFaceTarget) luxFaceTarget = new T.WebGLRenderTarget(cols, rows, exact); else luxFaceTarget.setSize(cols, rows);
@@ -2476,8 +2545,7 @@ function sampleLux() {
   gl.setRenderTarget(luxFaceTarget); gl.clear(); gl.render(scene, camera());
   gl.setRenderTarget(null); scene.overrideMaterial = null; gl.setClearColor(wasClear, wasAlpha);
   ghosts.visible = wasGhosts; glass.visible = wasGlass;
-  const px = new Float32Array(cols * rows * 4);
-  const faces = new Float32Array(cols * rows * 4);
+  const px = new Float32Array(cols * rows * 4), faces = new Float32Array(cols * rows * 4);
   gl.readRenderTargetPixels(luxTarget, 0, 0, cols, rows, px);
   gl.readRenderTargetPixels(luxFaceTarget, 0, 0, cols, rows, faces);
   luxPoints = [];
@@ -2485,56 +2553,96 @@ function sampleLux() {
     const n = faces[a + 3] > 0.5 ? V(faces[a], faces[a + 1], faces[a + 2]) : null;
     luxPoints.push({ at: V(px[a], px[a + 1], px[a + 2]), lux: px[a + 3] - 1, n: n && n.lengthSq() > 0.5 ? n.normalize() : null });
   }
+  // How far apart the points are (the middle of each one's nearest), which sizes the marks: one size in the model whatever the eye.
+  const gaps = luxPoints.map(p => { let best = Infinity; for (const q of luxPoints) if (q !== p) best = Math.min(best, p.at.distanceToSquared(q.at)); return Math.sqrt(best); }).filter(Number.isFinite).sort((a, b) => a - b);
+  luxSpacing = Math.min(20, Math.max(0.05, gaps.length ? gaps[gaps.length >> 1] : 1));
   luxStats();
+  buildLuxMarks();
 }
 /** Average, least, most and uniformity (least over average) of the points with light, as a calculation summary has them. */
 function luxStats() {
   const lit = luxPoints.filter(p => p.lux >= light.uniforms.luxFloor.value).map(p => p.lux);
-  if (!lit.length) { $('luxStats').textContent = set.luxSpots ? 'No light on the points seen.' : 'Lux values: the lux at points over what is seen, with average, least, most and uniformity.'; return; }
+  if (!lit.length) { $('luxStats').textContent = set.luxSpots ? (luxPoints.length ? 'No light on the points.' : 'Lux values are placed when there is a model in view.') : 'Lux values: the lux at points over what is seen, with average, least, most and uniformity.'; return; }
   const sum = lit.reduce((a, b) => a + b, 0), avg = sum / lit.length, least = Math.min(...lit), most = Math.max(...lit);
   $('luxStats').replaceChildren(...[['Average', luxText(avg) + ' lx'], ['Least', luxText(least) + ' lx'], ['Most', luxText(most) + ' lx'], ['Uniformity (least/avg)', (least / avg).toFixed(2)], ['Points lit', lit.length + ' of ' + luxPoints.length]]
     .map(([k, v]) => { const r = make('div'); r.append(make('span', '', k + ': '), make('b', '', v)); return r; }));
 }
-/**
- * The points: a coloured disc lying on the surface, with its lux written on the surface beside it, as Relux and DIALux print values on a
- * calculation surface. Each is drawn in the surface's own plane, seen in perspective; text reads left to right and the right way up.
- */
-function luxDots() {
-  if (!luxPoints.length || !set.luxSpots || !(style === 'lux' || style === 'real')) return '';
-  const cam = camera(), right = V().setFromMatrixColumn(cam.matrixWorld, 0).normalize(), camUp = V().setFromMatrixColumn(cam.matrixWorld, 1).normalize();
-  const look = V().setFromMatrixColumn(cam.matrixWorld, 2).normalize(), f = v => v.toFixed(1);
-  let s = '';
-  for (const p of luxPoints) {
-    const q = project(p.at);
-    if (!q) continue;
-    const colour = rgbCss(luxRgb(p.lux)), words = luxText(p.lux), plain = () => `<g class="luxdot"><circle cx="${f(q[0])}" cy="${f(q[1])}" r="5.5" style="fill:${colour}"/><text x="${f(q[0] + 8)}" y="${f(q[1] + 4)}">${words}</text></g>`;
-    // How much of the model a pixel is, here.
-    const step = cam.isOrthographicCamera ? 0.01 : Math.max(0.002, 0.01 * p.at.distanceTo(cam.position)), side = project(p.at.clone().addScaledVector(right, step));
-    const px = side ? Math.hypot(side[0] - q[0], side[1] - q[1]) : 0;
-    const n = p.n;
-    if (!n || px < 1e-6 || Math.abs(n.dot(look)) < 0.12) { s += plain(); continue; }
-    const k = step / px;
-    // Along the surface: the screen's right laid on it (its up, for a surface that faces sideways), and across it, whichever way is up on screen.
-    let u = right.clone().addScaledVector(n, -right.dot(n));
-    if (u.lengthSq() < 0.05) u = camUp.clone().addScaledVector(n, -camUp.dot(n));
-    u.normalize();
-    const w = V().crossVectors(n, u).normalize();
-    const on = (a, b) => project(p.at.clone().addScaledVector(u, a * k).addScaledVector(w, b * k));
-    const wUp = on(0, 1);
-    if (!wUp) { s += plain(); continue; }
-    if (wUp[1] > q[1]) w.negate();
-    let pu = on(1, 0); const pd = on(0, -1);
-    if (!pu || !pd) { s += plain(); continue; }
-    if ((pu[0] - q[0]) * (pd[1] - q[1]) - (pu[1] - q[1]) * (pd[0] - q[0]) < 0) { u.negate(); pu = on(1, 0); }
-    const a = pu[0] - q[0], b = pu[1] - q[1], c = pd[0] - q[0], d = pd[1] - q[1];
-    if (a * d - b * c < 0.12) { s += plain(); continue; }
-    const ring = [];
-    for (let i = 0; i < 20; i++) { const t = i / 20 * Math.PI * 2, r = on(5.5 * Math.cos(t), 5.5 * Math.sin(t)); if (r) ring.push(f(r[0]) + ',' + f(r[1])); }
-    s += `<g class="luxdot"><polygon points="${ring.join(' ')}" style="fill:${colour}"/><text transform="matrix(${a.toFixed(3)} ${b.toFixed(3)} ${c.toFixed(3)} ${d.toFixed(3)} ${f(q[0])} ${f(q[1])})" x="8" y="4">${words}</text></g>`;
+// The marks: a coloured disc lying on the surface with a dark rim, and its lux printed on the surface beside it, as Relux and DIALux print
+// values on a calculation surface. On floors, ceilings and other level faces the text runs along Revit's X, read as in plan; on walls and
+// other upright faces it runs along the face, upright. All in one draw for the discs and one for the text (a sheet of every number).
+const luxScene = new T.Scene(), luxMarks = new T.Group();
+luxScene.add(luxMarks);
+var luxSpacing = 1, luxBake = false, luxWasOn = false;
+const LUX_CELL = [160, 40], LUX_SHEET = 2048;
+function buildLuxMarks() {
+  luxAgain = false;
+  for (const m of luxMarks.children) { m.geometry.dispose(); if (m.material.map) m.material.map.dispose(); m.material.dispose(); }
+  luxMarks.clear();
+  if (!luxPoints.length) return;
+  const r = luxSpacing * 0.09 * set.luxDot / 100, h = luxSpacing * 0.16 * set.luxText / 100, lift = Math.max(0.002, r * 0.04);
+  const xAxis = liveAxes ? axisV(0).clone().normalize() : V(1, 0, 0), zAxis = liveAxes ? axisV(2).clone().normalize() : V(0, 1, 0);
+  const SEG = 24, disc = [], colours = [], sheet = document.createElement('canvas');
+  sheet.width = sheet.height = LUX_SHEET;
+  const pen = sheet.getContext('2d'), across = Math.floor(LUX_SHEET / LUX_CELL[0]), most = across * Math.floor(LUX_SHEET / LUX_CELL[1]);
+  pen.font = '700 30px system-ui, sans-serif'; pen.textBaseline = 'middle'; pen.lineJoin = 'round';
+  const words = [], wordUv = [];
+  const rim = new T.Color().setRGB(0.05, 0.05, 0.06, T.SRGBColorSpace);
+  luxPoints.forEach((p, k) => {
+    const n = p.n || V(0, 1, 0);
+    // Along the face: Revit's X on a level face (its Y then up the text, as in plan); on an upright face, level along it and upright.
+    let right, upward;
+    if (Math.abs(n.dot(zAxis)) > 0.7) { right = xAxis.clone().addScaledVector(n, -xAxis.dot(n)).normalize(); upward = V().crossVectors(n, right).normalize(); }
+    else { upward = zAxis.clone().addScaledVector(n, -zAxis.dot(n)).normalize(); right = V().crossVectors(upward, n).normalize(); }
+    const colour = new T.Color().setRGB(...luxRgb(p.lux).map(v => Math.min(1, v)), T.SRGBColorSpace);
+    // The rim, then the disc a little over it.
+    for (const [size, c, up] of [[r, rim, lift], [r * 0.8, colour, lift * 2]]) {
+      const middle = p.at.clone().addScaledVector(n, up);
+      for (let s = 0; s < SEG; s++) {
+        const a0 = s / SEG * Math.PI * 2, a1 = (s + 1) / SEG * Math.PI * 2;
+        const e0 = middle.clone().addScaledVector(right, Math.cos(a0) * size).addScaledVector(upward, Math.sin(a0) * size);
+        const e1 = middle.clone().addScaledVector(right, Math.cos(a1) * size).addScaledVector(upward, Math.sin(a1) * size);
+        disc.push(...middle.toArray(), ...e0.toArray(), ...e1.toArray());
+        for (let v = 0; v < 3; v++) colours.push(c.r, c.g, c.b);
+      }
+    }
+    if (k >= most) return;
+    // Its number on the sheet, and a quad for it on the face, to the right of the disc.
+    const cx = (k % across) * LUX_CELL[0], cy = Math.floor(k / across) * LUX_CELL[1], text = luxText(p.lux);
+    pen.lineWidth = 7; pen.strokeStyle = 'rgba(0,0,0,0.8)'; pen.strokeText(text, cx + 6, cy + LUX_CELL[1] / 2);
+    pen.fillStyle = '#fff'; pen.fillText(text, cx + 6, cy + LUX_CELL[1] / 2);
+    const w = h * LUX_CELL[0] / LUX_CELL[1], o = p.at.clone().addScaledVector(n, lift * 3).addScaledVector(right, r * 1.15).addScaledVector(upward, -h / 2);
+    const c0 = o, c1 = o.clone().addScaledVector(right, w), c2 = c1.clone().addScaledVector(upward, h), c3 = o.clone().addScaledVector(upward, h);
+    words.push(...c0.toArray(), ...c1.toArray(), ...c2.toArray(), ...c0.toArray(), ...c2.toArray(), ...c3.toArray());
+    const u0 = cx / LUX_SHEET, u1 = (cx + LUX_CELL[0]) / LUX_SHEET, v0 = 1 - (cy + LUX_CELL[1]) / LUX_SHEET, v1 = 1 - cy / LUX_SHEET;
+    wordUv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
+  });
+  const flat = { side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, toneMapped: false };
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(disc, 3)); g.setAttribute('color', new T.Float32BufferAttribute(colours, 3));
+  const discs = new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, ...flat }));
+  discs.name = 'lux discs'; discs.frustumCulled = false;
+  luxMarks.add(discs);
+  if (words.length) {
+    const texture = new T.CanvasTexture(sheet);
+    texture.colorSpace = T.SRGBColorSpace; texture.anisotropy = gl.capabilities.getMaxAnisotropy(); texture.generateMipmaps = true; texture.minFilter = T.LinearMipmapLinearFilter;
+    const wg = new T.BufferGeometry();
+    wg.setAttribute('position', new T.Float32BufferAttribute(words, 3)); wg.setAttribute('uv', new T.Float32BufferAttribute(wordUv, 2));
+    const labels = new T.Mesh(wg, new T.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, ...flat, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
+    labels.name = 'lux numbers'; labels.frustumCulled = false; labels.renderOrder = 1;
+    luxMarks.add(labels);
   }
-  return s;
+  redraw();
 }
-$('luxSteps').oninput = () => settings({ luxSteps: +$('luxSteps').value });
+/** The marks over the drawn model, hidden by what is in front of them. */
+function drawLuxMarks(c) {
+  if (!luxMarks.children.length || !set.luxSpots || !(style === 'lux' || style === 'real')) return;
+  gl.autoClear = false; gl.render(luxScene, c); gl.autoClear = true;
+}
+/** The SVG dots of before (CoordScape 1.6) are gone: the marks are in the model's space. */
+function luxDots() { return ''; }
+$('luxAgainButton').onclick = () => { luxBake = true; redraw(); };
+$('luxDot').oninput = () => settings({ luxDot: +$('luxDot').value });
+$('luxTextSize').oninput = () => settings({ luxText: +$('luxTextSize').value });$('luxSteps').oninput = () => settings({ luxSteps: +$('luxSteps').value });
 $('luxMax').onchange = () => settings({ luxMax: +$('luxMax').value });
 $('luxLines').onchange = () => settings({ luxLines: $('luxLines').checked });
 $('luxSpotsButton').onclick = $('luxSpotsToo').onclick = () => settings({ luxSpots: !set.luxSpots });
@@ -2565,7 +2673,7 @@ window.viewer = {
   get box() { return box; }, get whole() { return whole; }, get rows() { return rows; }, code: i => dots[i * 4 + 3], size: i => [...boxes.slice(i * 6, i * 6 + 6)], cell,
   stop() { if (glide) glide.at = -1e6; },
   get rbox() { return rbox; }, get auto() { return auto; }, pullBox, letGoBox, setTool, edit, letGoGizmo, issue, probe, sel, get can() { return can; }, get speed() { return set.speed; }, rboxOn(on) { rboxOn = on; redraw(); }, get fov() { return eye.fov; },
-  alongAxis, sampleLux, runTool, get fams() { return fams; }, get famsAsked() { return famsAsked; }, startPlacing, stopPlacing, aimAt, placeHere, get placing() { return placing; }, contacts, turnSelected, fromRevit, get insertAt() { return insertAt; }, get frontPaused() { return frontPaused; }, get luxPoints() { return luxPoints; }, get mode() { return mode; }, get pending() { return pending; },
+  alongAxis, sampleLux, runTool, get fams() { return fams; }, get famsAsked() { return famsAsked; }, startPlacing, stopPlacing, aimAt, placeHere, get placing() { return placing; }, contacts, turnSelected, fromRevit, get insertAt() { return insertAt; }, get frontPaused() { return frontPaused; }, get luxPoints() { return luxPoints; }, get luxMarks() { return luxMarks; }, buildLuxMarks, get luxSpacing() { return luxSpacing; }, get mode() { return mode; }, get pending() { return pending; },
   get lamps() { return { all: allLamps().length, webs: lampWebs, used: light.uniforms.lampCount.value }; },
   get state() { const n = [0, 0, 0, 0]; each(i => n[dots[i * 4 + 3] & 3]++); return { models: models.size, total, rows: rows.length, gone: n[0], ghost: n[1], solid: n[2] + n[3], spared: count(i => dots[i * 4 + 3] & 4), cuts: cuts.length, boxed: !!box, style }; },
 };

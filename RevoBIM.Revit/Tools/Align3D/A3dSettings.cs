@@ -15,7 +15,7 @@ namespace RevoBIM.Tools.Align3D
     /// </summary>
     public static class A3dSettings
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.0.1";
         public const string ToolName = "3D Align";
         public const double MmPerFt = 304.8;
         public const string SettingsVersion = "1";

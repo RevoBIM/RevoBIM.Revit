@@ -357,6 +357,7 @@ namespace RevoBIM.Tools.CoordScape
                 if (open == null || !open.Document.Equals(doc)) throw new InvalidOperationException("the model is not the one open in Revit now");
                 var ids = ask.Ids.Select(one => RevoBIM.Helpers.RevitCompat.Id(one)).Where(one => doc.GetElement(one) != null).ToList();
                 open.Selection.SetElementIds(ids);
+                RevoBIM.Helpers.Preselect.HandOver(doc, ids);
                 bool clicks = ask.Numbers.Length > 0 && ask.Numbers[0] > 0.5;
                 // Clicks wanted in Revit: its 3D view zoomed in on the selection first, so what is to be clicked is there.
                 if (clicks) { try { ZoomTo(open, ids, shown); } catch (Exception error) { CsSession.Log("zoom before the tool failed: " + error.Message); } }

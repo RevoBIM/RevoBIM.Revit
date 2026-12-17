@@ -181,7 +181,8 @@ namespace RevoBIM.Tools.Align3D
         private static Element Preselected(UIDocument uidoc, A3dLog log)
         {
             List<ElementId> ids;
-            try { ids = uidoc.Selection.GetElementIds().ToList(); } catch (Exception) { return null; }
+            try { ids = RevoBIM.Helpers.Preselect.Get(uidoc); } catch (Exception) { return null; }
+            if (ids.Count == 0) log.Write("nothing was selected before the button: picking the first element");
             if (ids.Count != 1)
             {
                 if (ids.Count > 0) log.Write(ids.Count + " elements were selected - picking the datum instead");

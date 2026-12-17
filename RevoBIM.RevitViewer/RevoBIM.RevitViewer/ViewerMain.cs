@@ -760,12 +760,15 @@ namespace RevoBIM.RevitViewer
                 foreach (var pair in message.Where(pair => pair.Key != "type")) text.AppendLine(pair.Key + ": " + (pair.Value is IEnumerable list && !(pair.Value is string) ? string.Join(Environment.NewLine + "  ", list.Cast<object>()) : Convert.ToString(pair.Value)));
                 string revitLog = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevoBIM", "logs", "coordscape.txt");
                 text.AppendLine().AppendLine("== Revit's CoordScape log, the end: " + revitLog);
-                if (File.Exists(revitLog)) { try { text.AppendLine(string.Join(Environment.NewLine, CsLive.ReadLines(revitLog).Take(1).Concat(CsLive.ReadLines(revitLog).Reverse().Take(120).Reverse()))); } catch (IOException error) { text.AppendLine("not read: " + error.Message); } }
+                if (File.Exists(revitLog)) { try { text.AppendLine(string.Join(Environment.NewLine, CsLive.ReadLines(revitLog).Take(1).Concat(CsLive.ReadLines(revitLog).Reverse().Take(400).Reverse()))); } catch (IOException error) { text.AppendLine("not read: " + error.Message); } }
                 else text.AppendLine("not there: Revit has not run CoordScape on this computer");
                 string report = Path.Combine(Path.GetDirectoryName(revitLog), "coordscape_viewer_debug.txt");
                 Directory.CreateDirectory(Path.GetDirectoryName(report));
                 File.WriteAllText(report, text.ToString());
                 Process.Start(new ProcessStartInfo(report) { UseShellExecute = true });
+                // Its folder too, with the file picked, so it can be dragged into a message; and its path on the clipboard.
+                try { Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + report + "\"") { UseShellExecute = true }); } catch (Exception) { }
+                try { Clipboard.SetText(report); } catch (Exception) { }
                 Status("Debug report written: " + report);
             }
             catch (Exception error) { Status("The debug report could not be written: " + error.Message); }

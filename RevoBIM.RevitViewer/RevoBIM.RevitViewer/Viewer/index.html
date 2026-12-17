@@ -11,7 +11,7 @@
 <aside id="panel">
   <button id="fold" title="Fold the model tree away to the left"><svg viewBox="0 0 12 12"><path d="M8 2L4 6l4 4"/></svg></button>
   <button id="unfold" title="Open the model tree"><svg viewBox="0 0 12 12"><path d="M4 2l4 4-4 4"/></svg><span>Model Tree</span></button>
-  <div class="head"><span class="title">Models</span> <span><button id="sheetsButton" title="The sheets of the Revit models, in a list at the right" disabled>2D sheets</button> <button id="open" title="Open Revit, IFC or NWC models in place of these">Open...</button> <button id="append" title="Add more Revit, IFC or NWC models to the view, and choose their insertion point">Append...</button></span></div>
+  <div class="head"><span class="title"><button id="treeShut" class="icon" title="Collapse the model tree to the left"><svg viewBox="0 0 16 16"><path d="M11 3L6 8l5 5"/></svg></button>Models</span> <span><button id="sheetsButton" title="The sheets of the Revit models, in a list at the right" disabled>2D sheets</button> <button id="open" title="Open Revit, IFC or NWC models in place of these">Open...</button> <button id="append" title="Add more Revit, IFC or NWC models to the view, and choose their insertion point">Append...</button></span></div>
   <div id="models"></div>
   <label class="line">List by <select id="way"></select></label>
   <input id="find" type="search" placeholder="Search the list" spellcheck="false">
@@ -100,7 +100,8 @@
       <label title="How much of the other elements shows through when something is isolated">Others <input id="ghost" type="range" min="0" max="40" value="10"></label>
     </div>
   </div>
-  <button id="front" hidden title="Always in front: CoordScape stays over Revit and every other window. Click to let other windows go over it"><i></i><b>ALWAYS IN FRONT</b><span>ON</span></button>
+  <button id="debugTop" hidden title="Debug report: writes what CoordScape and Revit know of this session into one file, opens it and its folder (the path is copied too). Send that file with any problem"><svg viewBox="0 0 16 16"><path d="M5.5 4.5a2.5 2.5 0 0 1 5 0M4 6.5h8v4a4 4 0 0 1-8 0zM8 6.5v8M1.5 8h2.5M12 8h2.5M2 12.5l2-1M14 12.5l-2-1M2.5 4l2 1.5M13.5 4l-2 1.5"/></svg><b>DEBUG</b></button>
+<button id="front" hidden title="Always in front: CoordScape stays over Revit and every other window. Click to let other windows go over it"><i></i><b>ALWAYS IN FRONT</b><span>ON</span></button>
   <button id="sync" hidden title="Auto Sync: every change in Revit comes here by itself, as soon as Revit is idle: the model, the view and its camera"><i></i><b>AUTO SYNC</b><span>OFF</span></button>
   <div id="ribbon" hidden>
     <div class="rpanel"><div class="rbtns">
@@ -143,7 +144,12 @@
   <label title="Each band so many times the one below (10, 12, 15, 19 ... as DIALux and Relux have it), so low and high light both show. Off: evenly from 0"><input id="luxLog" type="checkbox"> Logarithmic scale</label>
   <label title="A line where one colour band meets the next (isolux lines)"><input id="luxLines" type="checkbox"> Lines between bands</label>
   <label title="Light fittings with no photometric web give light too"><input id="genericLux" type="checkbox"> Fittings without a web</label>
-  <button id="luxSpotsToo" title="A coloured dot with its lux at points over what is seen"></button>
+  <button id="luxSpotsToo" title="A coloured disc with its lux at points over what is seen, printed on the surfaces and kept there"></button>
+  <div id="luxSizes" hidden>
+    <label class="slide" title="How big the discs are">Dots <input id="luxDot" type="range" min="25" max="400" step="5"></label>
+    <label class="slide" title="How big the numbers are">Text <input id="luxTextSize" type="range" min="25" max="400" step="5"></label>
+  </div>
+  <button id="luxAgainButton" hidden title="Take the lux values again from the view as it is now (they stay where they are until then)">Place again from this view</button>
   <div id="luxStats"></div>
 </div>
 <div id="info" hidden>
@@ -160,9 +166,11 @@
 <aside id="fams" class="folded" hidden>
   <button id="famsOpen" title="The project's families, ready to place: open the list"><svg viewBox="0 0 12 12"><path d="M8 2L4 6l4 4"/></svg><span>Families</span></button>
   <button id="famsFold" title="Fold the families away to the right"><svg viewBox="0 0 12 12"><path d="M4 2l4 4-4 4"/></svg></button>
-  <div class="head"><span class="title">Families <span id="famCount" class="small"></span></span><button id="famsRefresh" title="Read the project's families from Revit again">Refresh</button></div>
-  <input id="famFind" type="search" placeholder="Search the families" spellcheck="false">
-  <select id="famCat" title="Show one category"></select>
+  <div class="head"><span class="title">Families <span id="famCount" class="small"></span></span><span class="tools"><button id="famsCollapse" class="icon" title="Collapse all: fold every category and family heading"><svg viewBox="0 0 16 16"><path d="M4 6l4-4 4 4M4 14l4-4 4 4"/></svg></button><button id="famsRefresh" title="Read the project's families from Revit again">Refresh</button><button id="famsShut" class="icon" title="Collapse the families panel to the right"><svg viewBox="0 0 16 16"><path d="M5 3l5 5-5 5M10 3l0 0"/></svg></button></span></div>
+  <input id="famFind" type="search" placeholder="Search families..." spellcheck="false">
+  <div class="fpair"><select id="famSort" title="The order of the families"><option value="az">Sort: Name A to Z</option><option value="za">Sort: Name Z to A</option><option value="most">Sort: Most placed</option><option value="least">Sort: Least placed</option></select><select id="famShow" title="Which families are shown"><option value="all">Show: all</option><option value="placed">Show: placed</option><option value="unplaced">Show: not placed</option><option value="wall">Show: on walls</option><option value="break">Show: breaks in</option></select></div>
+  <div id="famDiscs" role="tablist"></div>
+  <div id="famWhere"></div>
   <div id="famList"></div>
   <div id="famNote" class="small">Click a type, then where it goes. Space turns it 90°, Esc stops.</div>
 </aside>

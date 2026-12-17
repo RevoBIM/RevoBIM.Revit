@@ -375,3 +375,40 @@ body.ribbon #edit { top:104px; }
 #lines .luxdot polygon { stroke:rgba(0,0,0,.55); stroke-width:1; }
 #luxMapButton { margin-left:6px; display:inline-flex; align-items:center; gap:2px; }
 #luxMapButton.on { background:linear-gradient(180deg, #ffb347, #e8731a); color:#2a1400; border-color:#ffd59a; }
+/* CoordScape 1.7: the families panel laid out as the Family Catalogue docked in Revit: search, sort and show, discipline tiles, then the
+   disciplines, their categories, families and types. */
+button.icon { width:26px; height:26px; padding:0; display:inline-flex; align-items:center; justify-content:center; flex:none; }
+button.icon svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+#panel .head .title { display:inline-flex; align-items:center; gap:6px; }
+#fams .head .tools { display:flex; gap:5px; align-items:center; }
+#fams .fpair { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+#fams .fpair select { min-width:0; }
+#famDiscs { display:grid; grid-template-columns:repeat(auto-fill, minmax(44px, 1fr)); gap:6px; }
+#famDiscs button { height:44px; padding:0; display:flex; align-items:center; justify-content:center; border-radius:6px; background:var(--card); }
+#famDiscs button svg { width:26px; height:26px; }
+#famDiscs button.on { background:var(--blue); border-color:#9fd3ff; }
+#famDiscs button.on svg path { fill:#fff; }
+#famWhere { font-weight:600; font-size:12px; }
+#famWhere span { color:var(--muted); font-weight:400; }
+.fdisc, .fcat { display:flex; align-items:center; gap:9px; padding:8px 6px; border:none; border-bottom:1px solid var(--edge); border-radius:0; background:transparent; cursor:pointer; margin:0; }
+.fdisc:hover, .fcat:hover { background:var(--hover); }
+.fdisc::before, .fcat::before { content:none; }
+.fdisc svg, .fcat svg { width:18px; height:18px; flex:none; }
+.fdisc b { flex:1; font-weight:700; color:#5fb4f2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fcat b { flex:1; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fdisc span, .fcat span { color:var(--muted); font-size:11.5px; }
+.fdisc i, .fcat i { color:var(--muted); font-style:normal; transition:transform .15s; }
+.fcat.open i { transform:rotate(90deg); }
+.fback { color:var(--muted); cursor:pointer; padding:2px 4px; font-size:11.5px; }
+.fback:hover { color:var(--text); }
+.ffam { padding:8px 4px 2px 10px; }#debugTop { position:absolute; top:112px; right:124px; display:flex; align-items:center; gap:7px; padding:5px 12px 5px 10px; border-radius:16px; border:1px solid var(--edge); background:var(--bar); z-index:3; }
+#debugTop svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; }
+#debugTop b { font-weight:800; letter-spacing:.06em; font-size:10.5px; }
+#debugTop:hover { border-color:var(--orange); color:var(--orange); }
+#debugTop[hidden] { display:none; }
+#luxSizes { display:flex; flex-direction:column; gap:6px; }
+#luxSizes[hidden] { display:none; }
+.fcat.open::before, .fcat::before { content:none; display:none; }
+#famList { overflow-x:hidden; }
+#luxPanel { top:150px; bottom:auto; max-height:calc(100% - 300px); overflow-y:auto; }
+#luxPanel > * { flex:none; }

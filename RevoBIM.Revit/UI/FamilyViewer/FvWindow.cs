@@ -340,6 +340,12 @@ namespace RevoBIM.UI.FamilyViewer
             {
                 uiapp.ViewActivated += OnViewActivated;
             }
+            catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+            {
+                // Started from Revit's own ViewActivated (the pane Revit had left open): watched from the next idle moment instead.
+                try { uiapp.Idling += WatchViewsLater; watchingLater = true; FvCore.Log("ViewActivated watched from the next idle moment (the pane was opened while a view was being activated)"); }
+                catch (Exception error) { FvCore.Log("could not watch ViewActivated:\n" + error); }
+            }
             catch (Exception error)
             {
                 FvCore.Log("could not watch ViewActivated:\n" + error);
