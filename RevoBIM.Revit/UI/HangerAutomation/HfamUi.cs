@@ -95,7 +95,7 @@ namespace RevoBIM.UI.HangerAutomation
             new[] { "ChkFamInsRealign", "fam_ins_realign" }, new[] { "ChkFamInsAuto", "fam_ins_auto" },
             new[] { "ChkFamRodLinked", "fam_rod_linked" }, new[] { "ChkFamLockPlace", "fam_lock_place" },
             new[] { "ChkFamLockRealign", "fam_lock_realign" }, new[] { "ChkFamLockAuto", "fam_lock_auto" },
-            new[] { "ChkFamSetOnly", "fam_set_only" },
+            new[] { "ChkFamSetOnly", "fam_set_only" }, new[] { "ChkFamLinkedPlace", "fam_linked_place" },
         };
 
         private sealed class FamBox

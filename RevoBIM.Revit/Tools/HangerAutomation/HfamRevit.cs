@@ -133,14 +133,14 @@ namespace RevoBIM.Tools.HangerAutomation
             return el is Duct || el is Pipe || el is CableTray || el is Conduit;
         }
 
-        /// <summary>A fabrication duct or pipe part (not a hanger).</summary>
+        /// <summary>A fabrication duct, pipe or containment part (not a hanger).</summary>
         public static bool IsFabService(Element el)
         {
             if (!(el is FabricationPart) || FhaRevit.IsHanger(el)) return false;
-            return FhaRevit.IsDuct(el) || CatIs(el, "OST_FabricationPipework");
+            return FhaRevit.IsDuct(el) || FhaRevit.IsContainment(el) || CatIs(el, "OST_FabricationPipework");
         }
 
-        /// <summary>A straight a hanger can go on: a Revit duct, pipe or cable tray, or a fabrication duct / pipe straight.</summary>
+        /// <summary>A straight a hanger can go on: a Revit duct, pipe or cable tray, or a fabrication duct / pipe / containment straight.</summary>
         public static bool IsHostDuct(Element el)
         {
             if (IsRvtDuct(el)) return true;
@@ -153,7 +153,8 @@ namespace RevoBIM.Tools.HangerAutomation
             if (el is CableTray) return "cable tray";
             if (el is Conduit) return "conduit";
             if (el is Duct) return "duct";
-            if (el is FabricationPart) return CatIs(el, "OST_FabricationPipework") ? "FAB pipe" : "FAB duct";
+            if (el is FabricationPart)
+                return CatIs(el, "OST_FabricationPipework") ? "FAB pipe" : FhaRevit.IsContainment(el) ? "FAB containment" : "FAB duct";
             return "service";
         }
 
@@ -211,11 +212,71 @@ namespace RevoBIM.Tools.HangerAutomation
             public bool AllowReference(Reference r, XYZ p) { return Points; }
         }
 
-        /// <summary>The Python (duct, point) pair pick_duct_point returns: Point is null when the click had no point.</summary>
+        /// <summary>The Python (duct, point) pair pick_duct_point returns: Point is null when the click had no point.
+        /// Link: the link instance when the service was picked inside a linked model (Element then belongs to the
+        /// link's document, Point is in this model's coordinates).</summary>
         public class PickedPoint
         {
             public Element Element;
             public V3? Point;
+            public RevitLinkInstance Link;
+        }
+
+        /// <summary>Lets a linked pick through only on an element of a link that passes the test.</summary>
+        private class LinkedFilter : ISelectionFilter
+        {
+            private readonly Document _doc;
+            private readonly Func<Element, bool> _test;
+            public LinkedFilter(Document doc, Func<Element, bool> test) { _doc = doc; _test = test; }
+            public bool AllowElement(Element e) { return e is RevitLinkInstance; }
+            public bool AllowReference(Reference r, XYZ p)
+            {
+                try
+                {
+                    RevitLinkInstance li = _doc.GetElement(r.ElementId) as RevitLinkInstance;
+                    Document ld = li != null ? li.GetLinkDocument() : null;
+                    Element e = ld != null ? ld.GetElement(r.LinkedElementId) : null;
+                    return e != null && _test(e);
+                }
+                catch (Exception) { return false; }
+            }
+        }
+
+        /// <summary>True when el is not in doc (it was picked inside a linked model).</summary>
+        public static bool IsForeign(Document doc, Element el)
+        {
+            try { return el != null && el.Document != null && !el.Document.Equals(doc); }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>A section read in a link's own coordinates, brought into this model's (the centreline ends move;
+        /// sizes stay).</summary>
+        public static Section ToHost(Section sec, RevitLinkInstance link)
+        {
+            if (sec == null || link == null) return sec;
+            Transform tf = link.GetTotalTransform();
+            Section s = sec.Clone();
+            s.A = Pt(tf.OfPoint(ToXyz(sec.A)));
+            s.B = Pt(tf.OfPoint(ToXyz(sec.B)));
+            if (sec.Across != null) { XYZ v = tf.OfVector(ToXyz(sec.Across.Value)); s.Across = new V3(v.X, v.Y, v.Z); }
+            if (sec.Bottom != null) s.Bottom = sec.Bottom.Value + tf.Origin.Z;
+            return s;
+        }
+
+        /// <summary>A service inside a linked model: pick it in the link (Esc throws, as PickDuctPoint).</summary>
+        public static PickedPoint PickLinkedDuctPoint(UIDocument uidoc, string prompt, Func<Element, bool> test)
+        {
+            Document doc = uidoc.Document;
+            Reference r = uidoc.Selection.PickObject(ObjectType.LinkedElement, new LinkedFilter(doc, test), prompt);
+            RevitLinkInstance link = (RevitLinkInstance)doc.GetElement(r.ElementId);
+            Element el = link.GetLinkDocument().GetElement(r.LinkedElementId);
+            V3? p = null;
+            try
+            {
+                if (r.GlobalPoint != null) p = Pt(r.GlobalPoint);
+            }
+            catch (Exception) { p = null; }
+            return new PickedPoint { Element = el, Point = p, Link = link };
         }
 
         /// <summary>(duct, picked point or null). A point on the duct's face, so the hanger lands where the user
@@ -269,7 +330,13 @@ namespace RevoBIM.Tools.HangerAutomation
             }
             catch (Exception) { kind = "element"; }
             string name = ElName(el);
-            return kind + " " + Inv(Eid(el.Id)) + (name.Length > 0 ? " (" + name + ")" : "");
+            string link = "";
+            try
+            {
+                if (el.Document != null && el.Document.IsLinked) link = " in link " + el.Document.Title;
+            }
+            catch (Exception) { }
+            return kind + " " + Inv(Eid(el.Id)) + (name.Length > 0 ? " (" + name + ")" : "") + link;
         }
 
         /// <summary>Everything worth knowing before a family job starts. symbol / cfg may be null.</summary>

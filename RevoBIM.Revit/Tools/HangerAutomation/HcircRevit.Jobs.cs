@@ -28,6 +28,9 @@ namespace RevoBIM.Tools.HangerAutomation
             if (baseEl != null)
                 log.Add("supports stand on " + baseEl.Label());
             var issues = new List<string>();
+            bool linked = FhaCore.AsBool(settings, "fam_linked_place");
+            if (linked)
+                log.Add("linked: picking services inside linked models (no locks; level from this model below the service)");
             try
             {
                 while (true)
@@ -35,8 +38,12 @@ namespace RevoBIM.Tools.HangerAutomation
                     HfamRevit.PickedPoint pp;
                     try
                     {
-                        pp = HfamRevit.PickDuctPoint(uidoc, "Click on a pipe, conduit or round duct where the " + Title(cfg) + " goes (Esc to finish)",
-                                                     HfamRevit.IsHostDuct);
+                        if (linked)
+                            pp = HfamRevit.PickLinkedDuctPoint(uidoc, "Click on a pipe, conduit or round duct in a linked model where the " + Title(cfg)
+                                                                      + " goes (Esc to finish)", HfamRevit.IsHostDuct);
+                        else
+                            pp = HfamRevit.PickDuctPoint(uidoc, "Click on a pipe, conduit or round duct where the " + Title(cfg) + " goes (Esc to finish)",
+                                                         HfamRevit.IsHostDuct);
                     }
                     catch (Exception)
                     {
@@ -53,6 +60,9 @@ namespace RevoBIM.Tools.HangerAutomation
                         res.Skipped++;
                         continue;
                     }
+                    sec = HfamRevit.ToHost(sec, pp.Link);
+                    if (pp.Link != null)
+                        log.Add("   in link " + ElName(pp.Link) + " - centreline brought into this model: " + Fpt(sec.A) + " -> " + Fpt(sec.B));
                     V3 p = pn != null ? pn.Value : FhaCore.VScale(FhaCore.VAdd(sec.A, sec.B), 0.5);
                     V3 q = HfamCore.OnCentreline(sec.A, sec.B, p, HfamRevit.EndMargin);
                     sec.Keys = new List<long> { Eid(svc.Id) };
@@ -61,7 +71,10 @@ namespace RevoBIM.Tools.HangerAutomation
                     {
                         HfamRevit.PlaceOutcome po = PlaceCirc(doc, symbol, svc, sec, q, cfg, log, ws, baseEl, rod, finder);
                         List<string> problems = po.Problems;
-                        HfamRevit.LockIf(locker, po.Inst, svc, sec, q, problems, log);
+                        if (pp.Link == null)
+                            HfamRevit.LockIf(locker, po.Inst, svc, sec, q, problems, log);
+                        else if (locker != null)
+                            log.Add("   lock: skipped - the service is in a linked model");
                         bool committed;
                         using (HaTiming.Time("commit"))
                             committed = po.Inst != null && FhaRevit.Committed(t);

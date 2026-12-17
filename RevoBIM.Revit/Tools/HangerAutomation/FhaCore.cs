@@ -16,7 +16,7 @@ namespace RevoBIM.Tools.HangerAutomation
     public static partial class FhaCore
     {
         // Bump this on every change to the tool (the owner's rule): it shows top right of the window and in the debug file.
-        public const string Version = "1.20.0";
+        public const string Version = "1.21.0";
 
         /// <summary>Which build is running: the add-in version, build date, target framework and the DLL's own path and
         /// write time - the first thing to read in a pasted debug file.</summary>
@@ -84,7 +84,7 @@ namespace RevoBIM.Tools.HangerAutomation
                 {"fam_flange_clear", "150"}, {"fam_takeoff_clear", "400"}, {"fam_accessory", "1"},
                 {"fam_skip_existing", "1"}, {"fam_dims", "0"}, {"fam_dim_offset", "800"},
                 {"fam_ins_place", "1"}, {"fam_ins_realign", "1"}, {"fam_ins_auto", "1"}, {"fam_dim_type", ""},
-                {"fam_rod_linked", "0"}, {"fam_lock_place", "1"}, {"fam_lock_realign", "1"}, {"fam_lock_auto", "1"},
+                {"fam_rod_linked", "0"}, {"fam_linked_place", "0"}, {"fam_lock_place", "1"}, {"fam_lock_realign", "1"}, {"fam_lock_auto", "1"},
                 {"fam_group_z", "50"}, {"fam_group_gap", "500"}, {"fam_group_angle", "2"}, {"fam_group_centre", "mean"},
                 {"fam_workset", ""},
                 {"fam_list_h", "92"},     // height of the family list (dragged by its grip)

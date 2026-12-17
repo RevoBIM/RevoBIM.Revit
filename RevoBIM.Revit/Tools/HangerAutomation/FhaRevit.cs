@@ -353,6 +353,7 @@ namespace RevoBIM.Tools.HangerAutomation
             public bool Apply(Element el, Element service = null, bool isNew = true, Element like = null)
             {
                 if (!On || el == null) return true;
+                if (service != null && HfamRevit.IsForeign(Doc, service)) service = null;   // a linked service's workset is the link's
                 int? svc = null;
                 if (like != null && Choice == FhaCore.WsLeave)
                     svc = WsInt(like.WorksetId);
@@ -386,6 +387,7 @@ namespace RevoBIM.Tools.HangerAutomation
         {
             try
             {
+                if (HfamRevit.IsForeign(newEl.Document, likeEl)) return;   // linked: its workset is the link's, not this model's
                 Parameter p = newEl.get_Parameter(BuiltInParameter.ELEM_PARTITION_PARAM);
                 if (p != null && !p.IsReadOnly) p.Set(WsInt(likeEl.WorksetId));
             }

@@ -180,7 +180,10 @@ namespace RevoBIM.Tools.HangerAutomation
             // apart or uneven in height (you chose them) - at the lowest invert.
             GroupRules rules = HfamCore.WrapRules(HfamCore.GroupRulesFrom(settings));
             Locker locker = FhaCore.AsBool(settings, "fam_lock_place") ? new Locker(doc, uidoc.ActiveView, log) : null;
-            List<ServiceSec> group = SelectedServices(uidoc, outside);
+            bool linked = FhaCore.AsBool(settings, "fam_linked_place");
+            List<ServiceSec> group = linked ? new List<ServiceSec>() : SelectedServices(uidoc, outside);
+            if (linked)
+                log.Add("linked: picking services inside linked models (no locks, no shared hangers; level from this model below the service)");
             if (group.Count > 0)
                 log.Add("pre-selected services - one " + NounOf(settings) + " goes round all of them at each click: "
                         + string.Join(", ", group.Select(g => Describe(g.El))));
@@ -207,10 +210,16 @@ namespace RevoBIM.Tools.HangerAutomation
                     PickedPoint pp;
                     try
                     {
-                        string prompt = group.Count > 0
-                            ? "Click on one of the selected services where the " + NounOf(settings) + " goes - it goes round all of them (Esc to finish)"
-                            : "Click on a duct, pipe, cable tray, conduit, mechanical equipment or duct accessory where the " + NounOf(settings) + " goes (Esc to finish)";
-                        pp = PickDuctPoint(uidoc, prompt, pickTest);
+                        if (linked)
+                            pp = PickLinkedDuctPoint(uidoc, "Click on a duct, pipe, cable tray, conduit or FAB service in a linked model where the "
+                                                            + NounOf(settings) + " goes (Esc to finish)", IsHostDuct);
+                        else
+                        {
+                            string prompt = group.Count > 0
+                                ? "Click on one of the selected services where the " + NounOf(settings) + " goes - it goes round all of them (Esc to finish)"
+                                : "Click on a duct, pipe, cable tray, conduit, FAB service, mechanical equipment or duct accessory where the " + NounOf(settings) + " goes (Esc to finish)";
+                            pp = PickDuctPoint(uidoc, prompt, pickTest);
+                        }
                     }
                     catch (Exception)
                     {
@@ -231,7 +240,9 @@ namespace RevoBIM.Tools.HangerAutomation
                         }
                     }
                     else
-                        sec = HfamCore.ApplyInsulation(Section(duct), outside);
+                        sec = ToHost(HfamCore.ApplyInsulation(Section(duct), outside), pp.Link);
+                    if (pp.Link != null)
+                        log.Add("   in link " + ElName(pp.Link) + " - centreline brought into this model: " + Fpt(sec.A) + " -> " + Fpt(sec.B));
                     V3 pt0 = p ?? FhaCore.VScale(FhaCore.VAdd(sec.A, sec.B), 0.5);
                     V3 q = HfamCore.OnCentreline(sec.A, sec.B, pt0, EndMargin);
                     sec.Keys = new List<long> { Eid(duct.Id) };
@@ -250,7 +261,10 @@ namespace RevoBIM.Tools.HangerAutomation
                     {
                         PlaceOutcome po = PlaceOne(doc, symbol, duct, sec, q, cfg, rod, finder, log, ws, baseEl);
                         List<string> problems = po.Problems;
-                        LockIf(locker, po.Inst, duct, sec, q, problems, log, cfg);
+                        if (pp.Link == null)
+                            LockIf(locker, po.Inst, duct, sec, q, problems, log, cfg);
+                        else if (locker != null)
+                            log.Add("   lock: skipped - the service is in a linked model");
                         bool committed;
                         using (HaTiming.Time("commit"))
                             committed = po.Inst != null && FhaRevit.Committed(t);

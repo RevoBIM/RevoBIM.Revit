@@ -451,6 +451,8 @@ namespace RevoBIM.Tools.HangerAutomation
         public static List<Element> ServicesOf(Document doc, IEnumerable<long> keys, Element fallback)
         {
             var o = new List<Element>();
+            if (fallback != null && HfamRevit.IsForeign(doc, fallback))   // a linked service: its ids mean nothing in this model
+                return new List<Element> { fallback };
             if (keys != null)
             {
                 foreach (long k in keys)

@@ -14,7 +14,7 @@ namespace RevoBIM.Tools.HangerAutomation
         /// DuctInsulation elements hosted on it; FAB parts: their own InsulationThickness.</summary>
         public static double InsulationThickness(Element el)
         {
-            if (el is CableTray || el is Conduit) return 0.0;   // conduit: no insulation
+            if (el is CableTray || el is Conduit || FhaRevit.IsContainment(el)) return 0.0;   // trays and conduit: no insulation
             FabricationPart fp = el as FabricationPart;
             if (fp != null)
             {
@@ -59,6 +59,11 @@ namespace RevoBIM.Tools.HangerAutomation
         /// copy. The cache is cleared at each job start (LogContext).</summary>
         public static Section SectionCached(Element el)
         {
+            try
+            {
+                if (el.Document != null && el.Document.IsLinked) return Section(el);   // ids of a link could clash with this model's
+            }
+            catch (Exception) { }
             long k = Eid(el.Id);
             Section s;
             if (!HaCache.Sections.TryGetValue(k, out s))
@@ -120,6 +125,24 @@ namespace RevoBIM.Tools.HangerAutomation
                 }
             }
             catch (Exception) { }
+            if (FhaRevit.IsContainment(fp))
+            {
+                // FAB containment: the tray width as the FAB tab sizes it; its depth from a depth / height
+                // dimension, else the end connector's height
+                string how;
+                double cw = FhaRevit.RunSizeFt(fp, out how);
+                double? ch = Truthy(Val(vals, "depth")) ?? Truthy(Val(vals, "height")) ?? Truthy(Val(vals, "tray depth"))
+                             ?? Truthy(Val(vals, "main depth")) ?? Truthy(Val(vals, "d")) ?? Truthy(Val(vals, "h"));
+                if (ch == null)
+                {
+                    try
+                    {
+                        if (ends[0].Shape == ConnectorProfileType.Rectangular && ends[0].Height > 0.0) ch = ends[0].Height;
+                    }
+                    catch (Exception) { }
+                }
+                return new Section { A = fa, B = fb, Width = cw, Depth = ch ?? 0.0, Round = false };
+            }
             double? w2 = Truthy(Val(vals, "width")) ?? Val(vals, "main width");
             double? dia = Truthy(Val(vals, "outside diameter")) ?? Truthy(Val(vals, "diameter"))
                           ?? Truthy(Val(vals, "main diameter")) ?? Val(vals, "nominal diameter");
@@ -196,6 +219,8 @@ namespace RevoBIM.Tools.HangerAutomation
         /// else the level at or below z.</summary>
         public static Level ElementLevel(Document doc, Element el, double? z = null)
         {
+            if (IsForeign(doc, el))   // a service in a linked model: its levels are the link's, take this model's below z
+                return LevelBelow(doc, z);
             try
             {
                 Level lv = Prop(el, "ReferenceLevel") as Level;
@@ -237,6 +262,12 @@ namespace RevoBIM.Tools.HangerAutomation
                 if (host != null) return host;
             }
             catch (Exception) { }
+            return LevelBelow(doc, z);
+        }
+
+        /// <summary>The level at or below z (the lowest when none is), or null without z.</summary>
+        private static Level LevelBelow(Document doc, double? z)
+        {
             if (z != null)
             {
                 List<LevelElev> lvls = Levels(doc);
