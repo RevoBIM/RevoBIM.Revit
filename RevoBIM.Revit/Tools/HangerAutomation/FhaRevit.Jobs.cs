@@ -151,7 +151,7 @@ namespace RevoBIM.Tools.HangerAutomation
                 if (near == null)
                 {
                     res.Skipped++;
-                    log.Add("hanger " + Inv(EidValue(h.Id)) + ": no duct within " + Fmt(radius * MM, 0) + " mm");
+                    log.Add("hanger " + Inv(EidValue(h.Id)) + ": no duct or containment within " + Fmt(radius * MM, 0) + " mm");
                     continue;
                 }
                 StraightInfo si = info[near.Host.Id];
@@ -159,7 +159,7 @@ namespace RevoBIM.Tools.HangerAutomation
             }
             if (plan.Count == 0)
             {
-                res.Lines.Add("No duct straight within " + Fmt(radius * MM, 0) + " mm of the selected hangers.");
+                res.Lines.Add("No duct or containment straight within " + Fmt(radius * MM, 0) + " mm of the selected hangers.");
                 return res;
             }
             HangerMatcher matcher = replace ? new HangerMatcher(doc, SGet(settings, "button", ""), log) : null;
@@ -241,7 +241,7 @@ namespace RevoBIM.Tools.HangerAutomation
                 }
             }
             if (replaced != 0)
-                res.Lines.Add(replaced.ToString(CultureInfo.InvariantCulture) + " replaced with a new hanger sized to its duct.");
+                res.Lines.Add(replaced.ToString(CultureInfo.InvariantCulture) + " replaced with a new hanger sized to its duct or tray.");
             if (moved != 0)
                 res.Lines.Add(moved.ToString(CultureInfo.InvariantCulture) + " moved only (kept their old size)"
                               + (replace ? " - see Copy debug for why" : "") + ".");
@@ -272,13 +272,16 @@ namespace RevoBIM.Tools.HangerAutomation
             Document doc = uidoc.Document;
             HaTiming.BeginJob(log);
             JobResult res = NewResult("Auto place hangers");
-            List<FabricationPart> seeds = GetSelection(uidoc, "duct", "Select the fabrication duct run to hang",
-                                                       "Select the run", FhaFinish.Detail("Pick the fabrication duct run to place hangers on"));
+            List<FabricationPart> seeds = GetSelection(uidoc, "duct", "Select the fabrication duct or containment run to hang",
+                                                       "Select the run", FhaFinish.Detail("Pick the fabrication duct or containment run to place hangers on"));
             if (seeds.Count == 0)
             {
-                res.Lines.Add("No fabrication duct selected.");
+                res.Lines.Add("No fabrication duct or containment selected.");
                 return res;
             }
+            int nCont = seeds.Count(IsContainment);
+            log.Add("selected: " + (seeds.Count - nCont).ToString(CultureInfo.InvariantCulture) + " duct, "
+                    + nCont.ToString(CultureInfo.InvariantCulture) + " containment");
             bool whole = SGet(settings, "scope", "run") == "system";
             FhaGraph graph = BuildGraph(seeds, whole, log);
             Dictionary<long, PartRec> parts = graph.Parts;
@@ -300,7 +303,7 @@ namespace RevoBIM.Tools.HangerAutomation
                 res.Lines.Add("No hanger buttons in the loaded fabrication services - load a hanger service first.");
                 return res;
             }
-            List<V3> tapPts = AllTapPoints(doc);
+            List<V3> tapPts = AllTapPoints(doc, true);
             var existing = new List<V3>();
             if (FhaCore.AsBool(settings, "skip_existing"))
             {

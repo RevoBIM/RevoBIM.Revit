@@ -24,7 +24,7 @@ namespace RevoBIM.UI.HangerAutomation
             {
             }
             var cb = C<ComboBox>("CmbButton");
-            cb.Items.Add("(automatic - matches the duct size)");
+            cb.Items.Add("(automatic - matches the duct or tray size)");
             foreach (string n in labels) cb.Items.Add(n);
             var cd = C<ComboBox>("CmbDimType");
             cd.Items.Add("(default dimension type)");

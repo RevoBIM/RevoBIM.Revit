@@ -12,9 +12,11 @@ namespace RevoBIM.Tools.HangerAutomation
     // Hanger Automation - everything that touches the Revit API. Port of fha_revit.py.
     //
     // Three jobs, each run from the window through one ExternalEvent:
-    //   JobRehost  re-host selected fabrication hangers on their nearest duct
+    //   JobRehost  re-host selected fabrication hangers on their nearest duct or containment
     //   JobExtend  run selected hangers' rods up to the soffit above
-    //   JobPlace   place, host, size, extend and dimension hangers on a duct run
+    //   JobPlace   place, host, size, extend and dimension hangers on a duct or containment run
+    // Fabrication containment (cable tray, trunking) is hung by the duct rules: IsRun = duct or containment,
+    // the button and condition chosen by the tray width (RunSizeFt).
     //
     // API used (checked against the 2024-2027 docs):
     //   FabricationPart.CreateHanger(doc, button, [condition,] hostId, Connector, distance, attach)
@@ -99,6 +101,19 @@ namespace RevoBIM.Tools.HangerAutomation
         public static bool IsDuct(Element el)
         {
             return IsFab(el) && !IsHanger(el) && CatIs(el, "OST_FabricationDuctwork");
+        }
+
+        /// <summary>A fabrication containment part (cable tray, trunking, ladder), not a hanger.</summary>
+        public static bool IsContainment(Element el)
+        {
+            return IsFab(el) && !IsHanger(el) && CatIs(el, "OST_FabricationContainment");
+        }
+
+        /// <summary>What the FAB tab hangs: fabrication ductwork or fabrication containment. Both follow the
+        /// duct rules (spacing, bends, takeoffs, button by width).</summary>
+        public static bool IsRun(Element el)
+        {
+            return IsDuct(el) || IsContainment(el);
         }
 
         public static bool IsTap(Element el)
@@ -207,17 +222,17 @@ namespace RevoBIM.Tools.HangerAutomation
         {
             private readonly string _want;
             public FabFilter(string want) { _want = want; }
-            public bool AllowElement(Element e) { return _want == "duct" ? IsDuct(e) : IsHanger(e); }
+            public bool AllowElement(Element e) { return _want == "duct" ? IsRun(e) : IsHanger(e); }
             public bool AllowReference(Reference r, XYZ p) { return false; }
         }
 
-        /// <summary>The current selection filtered to ducts / hangers (want = "duct" or "hanger"), else ask for a pick.</summary>
+        /// <summary>The current selection filtered to duct or containment runs / hangers (want = "duct" or "hanger"), else ask for a pick.</summary>
         public static List<FabricationPart> GetSelection(UIDocument uidoc, string want, string prompt, string title = null, string detail = null)
         {
-            if (title == null) title = want == "duct" ? "Select the duct run" : "Select the hangers";
-            if (detail == null) detail = FhaFinish.Detail(want == "duct" ? "Pick the fabrication duct run" : "Pick the fabrication hangers");
+            if (title == null) title = want == "duct" ? "Select the duct or containment run" : "Select the hangers";
+            if (detail == null) detail = FhaFinish.Detail(want == "duct" ? "Pick the fabrication duct or containment run" : "Pick the fabrication hangers");
             Document doc = uidoc.Document;
-            Func<Element, bool> keep = want == "duct" ? (Func<Element, bool>)IsDuct : IsHanger;
+            Func<Element, bool> keep = want == "duct" ? (Func<Element, bool>)IsRun : IsHanger;
             var els = new List<FabricationPart>();
             foreach (ElementId i in uidoc.Selection.GetElementIds())
             {

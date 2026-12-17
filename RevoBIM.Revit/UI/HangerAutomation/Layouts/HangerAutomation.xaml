@@ -124,7 +124,7 @@
                 <TextBlock Text="Auto Rehost and size selected" FontSize="14" FontWeight="SemiBold"/>
               </StackPanel>
               <TextBlock Text="Finds the nearest duct to each selected fabrication hanger and puts a hanger on it, sized to that duct." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-              <CheckBox x:Name="ChkReplace" Content="Replace with a new hanger sized to the duct (as if placed new)" ToolTip="Same kind of hanger, sized and hosted as a fresh placement. Keeps workset, Comments, Mark, shared parameters and rod tops. Untick to only move the hanger."/>
+              <CheckBox x:Name="ChkReplace" Content="Replace with a new hanger sized to the duct or tray (as if placed new)" ToolTip="Same kind of hanger, sized and hosted as a fresh placement. Keeps workset, Comments, Mark, shared parameters and rod tops. Untick to only move the hanger."/>
               <CheckBox x:Name="ChkExtendAfter" Content="Extend rods to structure afterwards"/>
               <Grid Margin="0,6,0,0">
                 <Grid.ColumnDefinitions>
@@ -163,7 +163,7 @@
                 <Border Width="4" Height="16" Background="{DynamicResource OrangeBrush}" Margin="0,0,8,0"/>
                 <TextBlock Text="Auto place hangers" FontSize="14" FontWeight="SemiBold"/>
               </StackPanel>
-              <TextBlock Text="Select a duct run. Hangers go in after each bend, at the spacing below, with an extra one before the next bend or set down. Takeoffs are left alone." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+              <TextBlock Text="Select a duct or containment run. Hangers go in after each bend, at the spacing below, with an extra one before the next bend or set down. Takeoffs are left alone." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
               <Grid>
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="130"/>

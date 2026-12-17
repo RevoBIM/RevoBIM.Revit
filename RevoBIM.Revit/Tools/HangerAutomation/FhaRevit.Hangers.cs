@@ -98,24 +98,95 @@ namespace RevoBIM.Tools.HangerAutomation
         /// <summary>The size hanger conditions are keyed on: width, else diameter, else largest.</summary>
         public static double DuctSizeFt(FabricationPart el)
         {
+            string how;
+            return RunSizeFt(el, out how);
+        }
+
+        /// <summary>The size hanger conditions are keyed on, and where it came from (for the log).
+        /// Ductwork: the 'Width' dimension, else 'Diameter', 'Main Width', 'Main Diameter', else the largest dimension.
+        /// Containment, by the same rule with the tray width found first: the 'Width' dimension (or 'Tray Width',
+        /// 'Main Width', 'W'), else any dimension named '... width', else the width of a rectangular end connector,
+        /// else the largest dimension. Depth never sizes a tray hanger: like a duct, the width does.</summary>
+        public static double RunSizeFt(FabricationPart el, out string how)
+        {
             var vals = new Dictionary<string, double>();
+            var order = new List<string>();
             try
             {
                 foreach (FabricationDimensionDefinition d in el.GetDimensions())
                 {
-                    try { vals[(d.Name ?? "").Trim().ToLowerInvariant()] = el.GetDimensionValue(d); }
+                    try
+                    {
+                        string name = (d.Name ?? "").Trim().ToLowerInvariant();
+                        if (!vals.ContainsKey(name)) order.Add(name);
+                        vals[name] = el.GetDimensionValue(d);
+                    }
                     catch (Exception) { }
                 }
             }
             catch (Exception) { }
-            foreach (string k in new[] { "width", "diameter", "main width", "main diameter" })
+            bool containment = IsContainment(el);
+            string[] keys = containment
+                ? new[] { "width", "tray width", "main width", "w", "diameter", "main diameter" }
+                : new[] { "width", "diameter", "main width", "main diameter" };
+            foreach (string k in keys)
             {
                 double v;
-                if (vals.TryGetValue(k, out v) && v > 0) return v;
+                if (vals.TryGetValue(k, out v) && v > 0)
+                {
+                    how = "dimension '" + k + "'";
+                    return v;
+                }
+            }
+            if (containment)
+            {
+                foreach (string k in order)
+                {
+                    double v = vals[k];
+                    if (k.EndsWith("width", StringComparison.Ordinal) && v > 0)
+                    {
+                        how = "dimension '" + k + "'";
+                        return v;
+                    }
+                }
+                double cw = 0.0;
+                foreach (Connector c in AllConns(el))
+                {
+                    try
+                    {
+                        if (c.Shape != ConnectorProfileType.Rectangular) continue;
+                        if (c.Width > cw) cw = c.Width;
+                    }
+                    catch (Exception) { }
+                }
+                if (cw > 0)
+                {
+                    how = "end connector width";
+                    return cw;
+                }
             }
             double m = 0.0;
-            foreach (double v in vals.Values) if (v > m) m = v;
+            string mk = null;
+            foreach (string k in order)
+                if (vals[k] > m) { m = vals[k]; mk = k; }
+            how = mk == null ? "no dimensions" : "largest dimension '" + mk + "'";
             return m;
+        }
+
+        /// <summary>The part's dimensions as 'name = mm' for the debug log.</summary>
+        public static string DimensionList(FabricationPart el)
+        {
+            var o = new List<string>();
+            try
+            {
+                foreach (FabricationDimensionDefinition d in el.GetDimensions())
+                {
+                    try { o.Add((d.Name ?? "?") + " = " + Fmt(el.GetDimensionValue(d) * MM, 0)); }
+                    catch (Exception) { }
+                }
+            }
+            catch (Exception) { }
+            return o.Count == 0 ? "(none)" : string.Join(", ", o);
         }
 
         /// <summary>[(index, lower, upper, unrestricted)] for a hanger button.</summary>
@@ -184,11 +255,15 @@ namespace RevoBIM.Tools.HangerAutomation
                 int? sid;
                 try { sid = host.ServiceId; }
                 catch (Exception) { sid = null; }
-                double size = DuctSizeFt(host);
+                string how;
+                double size = RunSizeFt(host, out how);
                 string key = (sid == null ? "None" : sid.Value.ToString(CultureInfo.InvariantCulture)) + "|"
                              + Math.Round(size, 4, MidpointRounding.AwayFromZero).ToString("R", CultureInfo.InvariantCulture);
                 ButtonChoice hit;
                 if (_cache.TryGetValue(key, out hit)) return hit;
+                if (IsContainment(host))
+                    Log.Add("containment " + Inv(EidValue(host.Id)) + " width " + Fmt(size * MM, 0) + " mm from " + how
+                            + "; dimensions: " + DimensionList(host));
                 var choice = new ButtonChoice { Label = null, Button = null, Cond = null };
                 foreach (HangerButton hb in Candidates(sid))
                 {

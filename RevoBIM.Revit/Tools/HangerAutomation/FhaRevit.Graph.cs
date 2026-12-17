@@ -201,7 +201,7 @@ namespace RevoBIM.Tools.HangerAutomation
                     long nid = EidValue(nb.Owner.Id);
                     if (seen.Contains(nid)) continue;
                     seen.Add(nid);
-                    if (wholeSystem && IsDuct(nb.Owner))
+                    if (wholeSystem && IsRun(nb.Owner))
                     {
                         selected.Add(nid);
                         todo.Add(o);
@@ -210,7 +210,7 @@ namespace RevoBIM.Tools.HangerAutomation
                     {
                         elems[nid] = o;
                         FhaPart rec = PartRecord(o);
-                        if (rec.Kind == "straight" || !IsDuct(nb.Owner)) rec.Kind = "other";
+                        if (rec.Kind == "straight" || !IsRun(nb.Owner)) rec.Kind = "other";
                         parts[nid] = rec;
                     }
                 }
@@ -252,23 +252,29 @@ namespace RevoBIM.Tools.HangerAutomation
         }
 
         /// <summary>Origins of every fabrication tap in the model (taps hosted on a straight
-        /// are not always joined to it through a connector).</summary>
-        public static List<V3> AllTapPoints(Document doc)
+        /// are not always joined to it through a connector). containment: fabrication containment taps too
+        /// (the FAB tab, which hangs containment; the family tabs keep to ductwork).</summary>
+        public static List<V3> AllTapPoints(Document doc, bool containment = false)
         {
             var o = new List<V3>();
-            try
+            var cats = new List<string> { "OST_FabricationDuctwork" };
+            if (containment) cats.Add("OST_FabricationContainment");
+            foreach (string cat in cats)
             {
-                var col = new FilteredElementCollector(doc).OfCategory(Bic("OST_FabricationDuctwork")).WhereElementIsNotElementType();
-                foreach (Element e in col)
+                try
                 {
-                    if (IsFab(e) && IsTap(e))
+                    var col = new FilteredElementCollector(doc).OfCategory(Bic(cat)).WhereElementIsNotElementType();
+                    foreach (Element e in col)
                     {
-                        try { o.Add(PartOrigin((FabricationPart)e)); }
-                        catch (Exception) { }
+                        if (IsFab(e) && IsTap(e))
+                        {
+                            try { o.Add(PartOrigin((FabricationPart)e)); }
+                            catch (Exception) { }
+                        }
                     }
                 }
+                catch (Exception) { }
             }
-            catch (Exception) { }
             return o;
         }
 
@@ -278,15 +284,17 @@ namespace RevoBIM.Tools.HangerAutomation
             return Pt(p.Origin);
         }
 
-        /// <summary>Horizontal fabrication duct straights as fha_core hosts, plus id -> (element, ends).</summary>
+        /// <summary>Fabrication duct and containment straights as fha_core hosts, plus id -> (element, ends).</summary>
         public static List<HostSeg> StraightHosts(Document doc, out Dictionary<long, StraightInfo> info)
         {
             var hosts = new List<HostSeg>();
             info = new Dictionary<long, StraightInfo>();
-            var col = new FilteredElementCollector(doc).OfCategory(Bic("OST_FabricationDuctwork")).WhereElementIsNotElementType();
+            var col = new FilteredElementCollector(doc)
+                .WherePasses(new ElementMulticategoryFilter(new List<BuiltInCategory> { Bic("OST_FabricationDuctwork"), Bic("OST_FabricationContainment") }))
+                .WhereElementIsNotElementType();
             foreach (Element e in col)
             {
-                if (!IsDuct(e) || !IsStraight(e)) continue;
+                if (!IsRun(e) || !IsStraight(e)) continue;
                 FabricationPart fp = (FabricationPart)e;
                 List<Connector> side;
                 List<Connector> ends = EndPair(fp, AllConns(fp), out side);
