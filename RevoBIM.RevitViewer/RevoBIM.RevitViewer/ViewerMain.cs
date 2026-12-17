@@ -612,6 +612,8 @@ namespace RevoBIM.RevitViewer
 
         private FileSystemWatcher answers;
 
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int process);
+
         /// <summary>
         /// The page asks Revit to change the model: verb, Revit element ids, numbers in the page's terms (metres along Revit's axes, radians,
         /// points on the page, a gap in mm), a family file. Written for Revit as CsAsk, in feet and Revit's coordinates.
@@ -641,6 +643,11 @@ namespace RevoBIM.RevitViewer
                     case "issue":
                         if (point == null) throw new InvalidOperationException("the middle of the elements could not be found in Revit's terms");
                         ask.Numbers = point.Concat(new[] { n.Length > 0 ? n[0] : 0 }).ToArray();
+                        break;
+                    case "run":
+                        // A RevoBIM tool that wants clicks in Revit: Revit may come to the front, over this window.
+                        ask.Numbers = n.Take(1).ToArray();
+                        if (n.Length > 0 && n[0] > 0.5) { AllowSetForegroundWindow(-1); Topmost = false; }
                         break;
                 }
                 if (answers == null)

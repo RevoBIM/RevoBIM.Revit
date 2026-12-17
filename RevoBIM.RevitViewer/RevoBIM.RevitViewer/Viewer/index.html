@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://model.example https://sheet.example; img-src https://sheet.example">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://model.example https://sheet.example; img-src 'self' https://sheet.example">
 <title>RevoBIM Revit Viewer</title>
 <link rel="stylesheet" href="viewer.css">
 <script type="module" src="viewer.js"></script>
@@ -26,6 +26,7 @@
 <main id="stage">
   <canvas id="view"></canvas>
   <svg id="lines"></svg>
+<div id="walking" hidden>WALKING <span>Space or Esc to stop</span></div>
   <div id="tags"></div>
   <div id="band"></div>
   <div id="hint" hidden></div>
@@ -35,6 +36,7 @@
       <button data-style="line">Hidden line</button>
       <button data-style="texture" title="The pictures of the Revit materials, with no shadows">Textured</button>
       <button data-style="real" title="The Revit materials in sunlight, with reflections and shadows">Realistic</button>
+      <button data-style="lux" title="Lighting heat map: the lux the light fittings put on every surface, through their photometric webs, in false colours">Lighting heat map</button>
     </div>
     <div id="settings" hidden>
       <div class="head">Settings <button id="settingsClose" class="plain" title="Close">&#10005;</button></div>
@@ -54,6 +56,7 @@
       <label class="slide" title="How bright the light fittings are (Lights on, at the bottom left). Their photometric web, colour and intensity come from Revit">Light fittings <input id="lampBright" type="range" min="10" max="400" step="10"><output></output></label>
       <label class="slide" title="Light fittings that throw shadows: the nearest ones to the eye. More is slower">Shadows of <input id="lampShades" type="range" min="0" max="4" step="1"><output></output></label>
       <label title="Materials that give off light (self illumination in Revit) glow, the more so the darker it is"><input id="glowOn" type="checkbox"> Glowing materials</label>
+          <label title="Light fittings with no photometric web (Revit's spot, hemisphere or all round light) give light too. Off: only those with an IES file"><input id="genericOn" type="checkbox"> Light fittings without a photometric web</label>
       <label title="Bump maps of the Revit materials: the surface looks rough or patterned"><input id="bumpOn" type="checkbox"> Bump maps</label>
       <div class="part">Speed</div>
       <label title="Only when the graphics card cannot keep up. The view is sharp again as soon as it stands still"><input id="easeOn" type="checkbox"> Less sharp while moving, if that keeps it smooth</label>
@@ -69,7 +72,7 @@
       <div id="card" class="small"></div>
       <button id="settingsUsual">Standard settings</button>
     </div>
-    <div id="displayRow"><button id="styleButton" title="Model display"><i></i><span></span></button><button id="lampsButton" hidden title="Light fittings: their light, as Revit's photometric webs throw it, with shadows from the nearest ones. Settings has how bright"></button><button id="settingsButton" title="Settings: background, light and speed"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3M4 4l2.1 2.1M13.9 13.9L16 16M16 4l-2.1 2.1M6.1 13.9L4 16"/></svg></button></div>
+    <div id="displayRow"><button id="styleButton" title="Model display"><i></i><span></span></button><button id="lampsButton" hidden title="Light fittings: their light, as Revit's photometric webs throw it, with shadows from the nearest ones. Settings has how bright"></button><button id="luxSpotsButton" hidden title="Lux values: the illuminance at points over what is seen, a coloured dot and its lux beside it, as a lighting calculation grid"></button><button id="settingsButton" title="Settings: background, light and speed"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3M4 4l2.1 2.1M13.9 13.9L16 16M16 4l-2.1 2.1M6.1 13.9L4 16"/></svg></button></div>
   </div>
   <div id="bar">
     <div class="set">
@@ -99,15 +102,21 @@
   </div>
   <button id="front" hidden title="Always in front: CoordScape stays over Revit and every other window. Click to let other windows go over it"><i></i><b>ALWAYS IN FRONT</b><span>ON</span></button>
   <button id="sync" hidden title="Auto Sync: every change in Revit comes here by itself, as soon as Revit is idle: the model, the view and its camera"><i></i><b>AUTO SYNC</b><span>OFF</span></button>
-  <div id="edit" hidden>
+  <div id="ribbon" hidden>
+    <div class="rpanel"><div class="rbtns">
+      <button id="editMove" class="big" title="Move in Revit: drag the red, green or blue arrow (X, Y, Z), or type the distance">Move</button>
+      <button id="editCopy" class="big" title="Copy in Revit: drag an arrow; the copy goes there">Copy</button>
+      <button id="editRotate" class="big" title="Rotate in Revit: drag the red, green or blue ring (about X, Y, Z). Shift: by 15 degrees">Rotate</button>
+      <button id="editSplit" class="big" title="Split with gap in Revit: then click the element where it is to be split (the gap is in Settings)">Split</button>
+      <button id="editRejoin" class="big" title="Rejoin: select the two halves of a split pipe, duct, cable tray or conduit; they become one run again in Revit">Rejoin</button>
+    </div><div class="rname">Modify</div></div>
+    <div class="rpanel"><div class="rbtns">
+      <button id="editIssue" class="big issue" title="Coordination issue: places the coordination issue family (Settings) in Revit where the selected elements meet, for review">Coordination issue</button>
+    </div><div class="rname">Coordination</div></div>
+    <div id="ribbonTools"></div>
+    <button id="ribbonShut" title="Put the ribbon away (it comes back with the next selection)">&#x2715;</button>
+  </div>  <div id="edit" hidden>
     <div class="head"><span id="editWhat"></span></div>
-    <div class="tools">
-      <button id="editMove" title="Move in Revit: drag the red, green or blue arrow (X, Y, Z)">Move</button>
-      <button id="editCopy" title="Copy in Revit: drag an arrow; the copy goes there">Copy</button>
-      <button id="editRotate" title="Rotate in Revit: drag the red, green or blue ring (about X, Y, Z). Shift: by 15°">Rotate</button>
-      <button id="editSplit" title="Split with gap in Revit: then click the element where it is to be split (the gap is in Settings)">Split</button>
-      <button id="editIssue" class="issue" title="Coordination issue: places the coordination issue family (Settings) in Revit where the selected elements meet, for review">Coordination issue</button>
-    </div>
     <div id="editType" class="line" hidden><span id="editLabel"></span><input id="editA" type="number" step="any"><input id="editB" type="number" step="any"><input id="editC" type="number" step="any"><button id="editApply">Apply</button></div>
     <div id="editWhy" class="small"></div>
   </div>
@@ -122,7 +131,17 @@
     <div id="spared"></div>
     <div class="small">Drag an arrow, or Ctrl + wheel, to move the marked one. Space looks straight at it.</div>
   </div>
-  <div id="info" hidden>
+  <div id="luxPanel" hidden>
+  <div class="head"><b>Illuminance</b><span>lux</span></div>
+  <div id="luxScale"></div>
+  <label class="slide" title="How many colour bands the scale has: fewer is coarser. All the way right: a smooth gradient">Bands <input id="luxSteps" type="range" min="2" max="21" step="1"><output></output></label>
+  <label class="slide" title="The lux at the top of the scale: more than this shows pale">Top <input id="luxMax" type="number" min="1" max="100000" step="50"> lx</label>
+  <label title="A line where one colour band meets the next (isolux lines)"><input id="luxLines" type="checkbox"> Lines between bands</label>
+  <label title="Light fittings with no photometric web give light too"><input id="genericLux" type="checkbox"> Fittings without a web</label>
+  <button id="luxSpotsToo" title="A coloured dot with its lux at points over what is seen"></button>
+  <div id="luxStats"></div>
+</div>
+<div id="info" hidden>
     <div class="head"><span id="infoName"></span><button id="infoClose" title="Close">&#10005;</button></div>
     <div class="line buttons"><button id="infoIsolate">Isolate category</button><button id="infoHide">Hide category</button></div>
     <div id="infoFacts"></div>

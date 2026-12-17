@@ -14,7 +14,8 @@ Annotation|BulkRename|Bulk Rename|Find and replace, prefix or suffix across the 
 Coordination|FindInView|Find in View|Select elements, then pick the view to see them in: it opens and zooms to the selection.
 Coordination|OpenCadLink|Open CAD Link|In Model Tools. Select a linked DWG, DXF or DGN and open its file in its own app, each file once; also on the Modify tab and the right-click menu while a CAD link is selected.
 Coordination|OpenCadFolder|Open CAD File Folder|In Model Tools. Select a linked DWG, DXF or DGN and open File Explorer at its folder with the file selected, one window per folder.
-Coordination|CoordScape|CoordScape|The active 3D view live in the RevoBIM Revit Viewer, as Enscape does: walk it with W A S D, move, copy, rotate and split elements and mark coordination issues, all written back to Revit; light fittings shine through their photometric webs, glowing and bump-mapped materials, Revit properties with favourites.
+Coordination|UpdateCadLink|Update CAD Link|In Model Tools. Select a linked DWG, DXF or DGN and reload it from its file, keeping graphic overrides; also on the Modify tab and the right-click menu while a CAD link is selected.
+Coordination|CoordScape|CoordScape|The active 3D view live in the RevoBIM Revit Viewer, as Enscape does: walk it with W A S D, move, copy, rotate and split elements and mark coordination issues, all written back to Revit; light fittings shine through their photometric webs, glowing and bump-mapped materials, Revit properties with favourites, a lighting heat map with lux values, and a ribbon of RevoBIM modify tools.
 Coordination|MatchOffset|Match Offset|Take the top, middle or bottom offset off one element and put the elements you click next on the same offset; Slope matches a falling pipe run.
 Coordination|NudgeUp|Nudge Up|Raise selected elements by the Nudge increment (default 50mm).
 Coordination|NudgeDown|Nudge Down|Lower selected elements by the Nudge increment (default 50mm).
@@ -37,7 +38,7 @@ FAB Automation|FabResize|FAB Resize / Change Service|Change the service or strai
 FAB Automation|FabOffset|FAB Offset|Move fabrication parts up, down or across and join them back to the run.
 FAB Automation|FabSpool|FAB Spool / Section|Group fabrication parts into numbered spools by run and floor, name them and colour them in the view.
 FAB Automation|FabSpec|FAB Spec Setter|Size rules for the specification, material and insulation of fabrication parts (seams and stiffeners in Revit 2027).
-Management|ExcelForRevit|Excel for Revit|Edit a schedule in a spreadsheet grid, then apply it in one transaction.
+Management|ExcelForRevit|Excel for Revit|Edit a schedule in a spreadsheet grid, then apply it in one transaction. Calculated (formula) columns show and export the value Revit works out.
 Management|FilterManager|Filter Manager|Edit every view filter, see them all in a table, and push them between view templates.
 Management|ModelCleanup|Model Cleanup|Save a detached copy and strip it ready to send.
 Management|WorksetManagement|Workset Management|Rename, merge, delete and create worksets in a table, see them coloured in 3D, tidy scope boxes, and assign elements onto worksets by category or by filter-style routines.

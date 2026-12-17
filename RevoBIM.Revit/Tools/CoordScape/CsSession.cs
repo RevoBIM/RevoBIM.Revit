@@ -29,7 +29,7 @@ namespace RevoBIM.Tools.CoordScape
     /// </summary>
     internal sealed class CsSession
     {
-        internal const string Version = "1.3.1";
+        internal const string Version = "1.4.0";
         internal const string Title = "CoordScape";
         private const int PartSize = 2500;
 
@@ -64,6 +64,9 @@ namespace RevoBIM.Tools.CoordScape
         private CsLive last;
         /// <summary>Auto Sync: every change goes to the viewer by itself, once Revit is idle.</summary>
         private bool auto, pending;
+        /// <summary>A RevoBIM tool was started from the viewer: its change goes to the viewer by itself, once, as Auto Sync would send it.</summary>
+        private bool runOnce;
+        private DateTime runAt;
         private DateTime changedAt;
         private string lastLook = "";
         /// <summary>Said once in the next live file: a section box that could not be changed.</summary>
@@ -105,7 +108,7 @@ namespace RevoBIM.Tools.CoordScape
                 Document doc = e.GetDocument();
                 CsSession one = Sessions.FirstOrDefault(s => s.Doc.IsValidObject && s.Doc.Equals(doc));
                 if (one == null) return;
-                if (one.auto) { one.pending = true; one.changedAt = DateTime.Now; }
+                if (one.auto || one.runOnce) { one.pending = true; one.changedAt = DateTime.Now; }
                 foreach (ElementId added in e.GetAddedElementIds()) one.changed.Add(added.Value);
                 foreach (ElementId gone in e.GetDeletedElementIds()) one.changed.Add(gone.Value);
                 foreach (ElementId modified in e.GetModifiedElementIds())
@@ -341,7 +344,7 @@ namespace RevoBIM.Tools.CoordScape
             auto = on;
             pending = false;
             if (on && !idling) { uiapp.Idling += Idle; idling = true; }
-            if (!Sessions.Any(s => s.auto) && idling) { uiapp.Idling -= Idle; idling = false; }
+            if (!Sessions.Any(s => s.auto || s.runOnce) && idling) { uiapp.Idling -= Idle; idling = false; }
             Log("Auto Sync " + (on ? "on" : "off"));
         }
 
@@ -353,7 +356,7 @@ namespace RevoBIM.Tools.CoordScape
         {
             var uiapp = sender as UIApplication;
             if (uiapp == null) return;
-            foreach (CsSession one in Sessions.Where(s => s.auto).ToList())
+            foreach (CsSession one in Sessions.Where(s => s.auto || s.runOnce).ToList())
             {
                 try { one.Tick(uiapp, e); }
                 catch (Exception error)
@@ -374,6 +377,18 @@ namespace RevoBIM.Tools.CoordScape
             if (viewer != null && !ViewerOpen) { SetAuto(uiapp, false); return; }
             UIDocument open = uiapp.ActiveUIDocument;
             if (open == null || !open.Document.Equals(Doc)) return;
+            // A tool started from the viewer: only its change is sent, and only for a while.
+            if (runOnce && !auto)
+            {
+                if ((DateTime.Now - runAt).TotalMinutes > 10) { EndRun(uiapp); return; }
+                if (!pending) return;
+                e.SetRaiseWithoutDelay();
+                if ((DateTime.Now - changedAt).TotalMilliseconds < 600) return;
+                View3D shown = Doc.GetElement(LastView) as View3D;
+                EndRun(uiapp);
+                if (shown != null) { Log("the tool started from the viewer changed " + changed.Count + " elements"); Update(uiapp, shown); }
+                return;
+            }
             if (pending)
             {
                 // Soon, but not in the middle of a run of changes, such as dragging.
@@ -390,6 +405,20 @@ namespace RevoBIM.Tools.CoordScape
             }
             double[] camera = Camera(uiapp, view);
             if (Look(camera) != lastLook) Rewrite(uiapp, view, "Revit's camera moved.");
+        }
+
+        /// <summary>A RevoBIM tool was started from the viewer: its change in the model goes to the viewer once it is done.</summary>
+        internal void StartRun(UIApplication uiapp)
+        {
+            runOnce = true; runAt = DateTime.Now;
+            if (!idling) { uiapp.Idling += Idle; idling = true; }
+        }
+
+        private void EndRun(UIApplication uiapp)
+        {
+            runOnce = false;
+            if (!auto) pending = false;
+            if (!Sessions.Any(s => s.auto || s.runOnce) && idling) { uiapp.Idling -= Idle; idling = false; }
         }
 
         private static void Run(View3D view, IExportContext context)
@@ -535,8 +564,9 @@ namespace RevoBIM.Tools.CoordScape
                     if (edit != null)
                     {
                         // The answer goes first, so the viewer can say what happened while Revit sends the changed parts.
-                        CsAnswer answer = CsEdits.Do(session.Doc, edit);
+                        CsAnswer answer = edit.Verb == "run" ? CsEdits.Run(app, session.Doc, edit) : CsEdits.Do(session.Doc, edit);
                         answer.Write(CsLive.DoneOf(session.live));
+                        if (edit.Verb == "run" && answer.Ok) { session.StartRun(app); return; }
                         if (edit.Verb != "can" && answer.Ok) update = true;
                     }
                     View3D view = app.ActiveUIDocument?.Document.Equals(session.Doc) == true ? app.ActiveUIDocument.ActiveView as View3D : null;

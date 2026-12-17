@@ -630,6 +630,21 @@ namespace RevoBIM.RevitViewer
                         bool lit = lamps.Contains("\\\"webs\\\":1") && !lamps.Contains("\\\"used\\\":0") && looksRead.Contains("1/1/1");
                         log.AppendLine((lit ? "PASS" : "FAIL") + " light fittings with a photometric web light the model at night (" + lamps + "), bump maps, glowing and reflective materials read (" + looksRead + ")");
                         if (!lit) code = 1;
+                        // Lighting heat map: lux in false colours with its scale; lux values at points, with their summary.
+                        await window.Try("viewer.setStyle('lux'); viewer.settings({ luxSpots: true, luxSteps: 8, luxMax: 300 }); viewer.paintNow(); viewer.sampleLux()");
+                        await Task.Delay(300);
+                        string heat = await window.Try("[document.getElementById('luxPanel').hidden, document.querySelectorAll('#luxScale .band').length, viewer.luxPoints.length, Math.round(Math.max(0, ...viewer.luxPoints.map(p => p.lux))), document.querySelectorAll('#lines .luxdot').length > 0].join(' ')");
+                        string[] h = heat.Trim('"').Split(' ');
+                        bool heatOk = h.Length == 5 && h[0] == "false" && h[1] == "10" && int.Parse(h[2]) > 0 && int.Parse(h[3]) > 0 && h[4] == "true";
+                        log.AppendLine((heatOk ? "PASS" : "FAIL") + " the lighting heat map shows its scale (8 bands, over and none) and lux values at points (hidden, bands, points, most lux, dots: " + heat + ")");
+                        if (!heatOk) code = 1;
+                        await window.Try("viewer.settings({ luxSpots: false }); viewer.setStyle('real')");
+                        // A RevoBIM tool from the ribbon: Revit is asked to press its button with the selection.
+                        CsAsk runAsk = await Asked("viewer.pick([...viewer.models.values()][0].first + 1); viewer.runTool('3D Align', 'Coordination%RevoBIM_ModelTools|RevoBIM_Align3D', 1)");
+                        bool runOk = runAsk != null && runAsk.Verb == "run" && runAsk.Text == "Coordination%RevoBIM_ModelTools|RevoBIM_Align3D" && runAsk.Ids.Count == 1 && runAsk.Numbers.Length == 1 && runAsk.Numbers[0] == 1;
+                        string ribbonShown = await window.Try("!document.getElementById('ribbon').hidden && document.querySelectorAll('#ribbonTools button').length");
+                        log.AppendLine((runOk && ribbonShown == "16" ? "PASS" : "FAIL") + " the ribbon is down with 16 RevoBIM tools (" + ribbonShown + "), and 3D Align asks Revit to run it on the selection (" + (runAsk == null ? "no ask" : runAsk.Verb + " " + runAsk.Text + " " + string.Join(",", runAsk.Ids)) + ")");
+                        if (!runOk || ribbonShown != "16") code = 1;
                         // Space walks; Space again stops.
                         string walks = await window.Try("(() => { const k = () => document.getElementById('canvas') ? document.getElementById('canvas').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })) : dispatchEvent(new KeyboardEvent('keydown', { key: ' ' })); k(); const a = viewer.mode; k(); return a + ' ' + viewer.mode; })()");
                         log.AppendLine((walks == "\"walk orbit\"" ? "PASS" : "FAIL") + " Space turns Walk on and off (" + walks + ")");

@@ -50,7 +50,7 @@ export const far = new Shade(), near = new Shade();
 // ---------------------------------------------------------------- light fittings (CoordScape 1.3)
 // Revit's light sources, with their photometric webs: the nearest LAMPS to the eye light the model, the nearest SHADES of those throw
 // shadows. Every one shows as a glow where its source is.
-export const LAMPS = 8, SHADES = 4, LAMP_SIZE = 1024;
+export const LAMPS = 16, SHADES = 4, LAMP_SIZE = 1024;
 const WEB_WIDE = 72, WEB_HIGH = 64; // a web: 5 degrees round, under 3 from straight down to straight up
 const noWebs = new T.DataArrayTexture(new Uint8Array(4).fill(255), 1, 1, 1);
 noWebs.needsUpdate = true;
@@ -83,6 +83,7 @@ export const uniforms = {
   webs: { value: noWebs }, lampScale: { value: 1 / 350 }, toLamp: { value: toLamp },
   lampShade0: { value: lampShades[0].target.depthTexture }, lampShade1: { value: lampShades[1].target.depthTexture }, lampShade2: { value: lampShades[2].target.depthTexture }, lampShade3: { value: lampShades[3].target.depthTexture },
   glowOn: { value: true }, bumpOn: { value: true }, night: { value: 0 },
+  luxMax: { value: 750 }, luxSteps: { value: 10 }, luxLines: { value: true }, luxFloor: { value: 0.5 },
   skins: { value: bare }, pictures: { value: nothing },
   sun: { value: new T.Vector3(0.4, 0.8, 0.4) }, sunlight: { value: 1 }, around: { value: 1 }, mirror: { value: 1 }, eyeAt: { value: new T.Vector4() },
   shadeFar: { value: far.target.depthTexture }, shadeNear: { value: near.target.depthTexture }, toFar: { value: far.matrix }, toNear: { value: near.matrix },
@@ -158,6 +159,17 @@ Look lookOf() {
   return l;
 }`;
 
+/** The false colours of the lux scale, dark blue to red, as the lighting programs have them: stops evenly from 0 to 1. */
+export const RAMP = [[0.12, 0.10, 0.55], [0.10, 0.38, 0.95], [0.02, 0.78, 0.90], [0.18, 0.80, 0.25], [0.95, 0.90, 0.12], [1.00, 0.52, 0.05], [0.88, 0.10, 0.10]];
+export function rampColour(t) {
+  const x = Math.min(1, Math.max(0, t)) * (RAMP.length - 1), k = Math.min(RAMP.length - 2, Math.floor(x)), f = x - k;
+  return RAMP[k].map((v, n) => v + (RAMP[k + 1][n] - v) * f);
+}
+const RAMP_GLSL = `vec3 ramp(float t) {
+  const vec3 r[${RAMP.length}] = vec3[](${RAMP.map(c => 'vec3(' + c.map(v => v.toFixed(3)).join(', ') + ')').join(', ')});
+  float x = clamp(t, 0.0, 1.0) * ${(RAMP.length - 1).toFixed(1)}; int k = min(int(floor(x)), ${RAMP.length - 2});
+  return mix(r[k], r[k + 1], x - float(k));
+}`;
 /** The light on it: the sun with its shadows, the sky all round, and both again in what is smooth. */
 export const lighting = shadows + `
 uniform vec4 eyeAt; uniform float sunlight, around, mirror;
@@ -235,6 +247,39 @@ void shine(Look l, out vec3 own, out vec3 mirrored) {
     float bright = max(l.glow.r, max(l.glow.g, l.glow.b));
     own += pow(l.glow / bright, vec3(2.2)) * clamp(log2(1.0 + bright) / 12.0, 0.06, 1.3) * (0.25 + 1.25 * night);
   }
+}
+// Lighting heat map, as ElumTools and DIALux draw it: the illuminance from the light fittings (lux: candelas times the cosine over the
+// distance squared, shadows of the nearest included), in false colours, in bands with lines between them where chosen.
+uniform float luxMax, luxSteps, luxFloor; uniform bool luxLines;
+float luxAt(vec3 N) {
+  float E = 0.0;
+  for (int i = 0; i < ${LAMPS}; i++) {
+    if (i >= lampCount) break;
+    vec3 L = lampAt[i].xyz - place;
+    float far2 = max(dot(L, L), 0.0025), far = sqrt(far2);
+    L /= far;
+    float nl = dot(N, L);
+    if (nl <= 0.0) continue;
+    float cd = lampSpot[i].w * spread(i, -L);
+    if (cd <= 0.0) continue;
+    E += cd * nl / far2 * lampSunny(i, place, N, far);
+  }
+  return E;
+}
+${RAMP_GLSL}
+/** The colour of so many lux on the scale; out of the light, grey. */
+vec3 luxColour(float E, float shade) {
+  if (E < luxFloor) return vec3(0.34, 0.36, 0.40) * shade;
+  float v = E / luxMax, n = max(luxSteps, 1.0), t = v;
+  if (luxSteps > 0.5) t = min(floor(v * n), n - 1.0) / max(n - 1.0, 1.0);
+  vec3 c = v > 1.0 ? mix(ramp(1.0), vec3(1.0, 0.85, 1.0), clamp((v - 1.0) * 2.0, 0.0, 0.75)) : ramp(t);
+  c *= 0.82 + 0.18 * shade;
+  if (luxLines) {
+    // Lines where one band meets the next: where E crosses a band's edge, the width of a dot or two.
+    float bands = v * (luxSteps > 0.5 ? n : 10.0), w = fwidth(bands), f = fract(bands), d = min(f, 1.0 - f);
+    if (w < 0.5 && bands < (luxSteps > 0.5 ? n : 10.0) + 0.5) c = mix(c, vec3(0.08), (1.0 - smoothstep(0.0, w * 1.3, d)) * 0.85);
+  }
+  return c;
 }
 /** Bright parts run out into white gently. */
 vec3 screen(vec3 x) { x = mix(x, 1.0 - 0.28 * exp((0.72 - x) / 0.28), step(0.72, x)); return pow(x, vec3(1.0 / 2.2)); }`;

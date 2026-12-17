@@ -75,7 +75,15 @@ const lit = more => material('kind >= 2', `if (kind == 2 && skin.a < 0.98) disca
   shine(l, own, mirrored);
   vec3 c = screen(own + mirrored);
   colour = vec4(kind == 3 ? mix(c, marked, 0.6) : c, 1.0);`, more, light.surface + light.lighting);
+// Lighting heat map: lux in false colours (CoordScape 1.4). The surface faces the eye; the fittings' light as their webs throw it.
+const luxBody = out => `if (kind == 2 && skin.a < 0.98) discard;
+  vec3 N = normalize(turned), E = eyeAt.w > 0.0 ? normalize(eyeAt.xyz - place) : eyeAt.xyz;
+  if (dot(N, E) < 0.0) N = -N;
+  ` + out;
+const luxLook = material('kind >= 2', luxBody('if (filled) { colour = vec4(vec3(0.45) * light, 1.0); return; } vec3 c = luxColour(luxAt(N), light); colour = vec4(kind == 3 ? mix(c, marked, 0.45) : c, 1.0);'), undefined, light.surface + light.lighting);
+const luxSpotLook = material('kind >= 2', luxBody('colour = filled ? vec4(0.0) : vec4(place, luxAt(N) + 1.0);'), { blending: T.NoBlending }, light.surface + light.lighting);
 const looks = {
+  lux: luxLook,
   category: material('kind >= 2', 'colour = vec4(kind == 3 ? mix(paint * light, marked, 0.75) : paint * light, 1.0);'),
   texture: textured(), real: lit(),
   // Not a picture yet: whose it is, how far off, and which way it faces. The lines are found in that afterwards.
@@ -537,12 +545,14 @@ $('show').onclick = showAll;
 // ============================================================ how the model is drawn
 
 let style = 'category';
-const titles = { line: 'Hidden line', texture: 'Textured', real: 'Realistic' };
+const titles = { line: 'Hidden line', texture: 'Textured', real: 'Realistic', lux: 'Lighting heat map' };
 const titleOf = one => titles[one] || 'Colour by ' + SHORT[way];
 function showStyle() {
   for (const b of document.querySelectorAll('[data-style]')) { const one = b.dataset.style; b.replaceChildren(make('i', one), make('span', '', titleOf(one))); b.classList.toggle('on', one === style); }
   $('styleButton').firstChild.className = style; $('styleButton').lastChild.textContent = titleOf(style);
   $('lampsButton').hidden = style !== 'real';
+  $('luxSpotsButton').hidden = style !== 'real' && style !== 'lux';
+  showLux();
   stage.dataset.look = document.body.dataset.look = style;
   backdrop();
 }
@@ -567,7 +577,8 @@ function bareHint() {
 // ============================================================ settings: what is behind the model, and the light
 
 const usual = { back: 'theme', top: '#3d4a5c', foot: '#1d232c', blend: true, from: 215, high: 50, sun: 100, around: 100, shadows: true, mirror: true, ease: true, fov: 50, parallel: false, speed: 4, eyeHeight: 1.65, gap: 25, family: '',
-  keys: { forward: 'w', back: 's', left: 'a', right: 'd', up: 'e', down: 'q' }, favourites: [], lamps: true, lampBright: 100, lampShades: 4, glow: true, bump: true };
+  keys: { forward: 'w', back: 's', left: 'a', right: 'd', up: 'e', down: 'q' }, favourites: [], lamps: true, lampBright: 100, lampShades: 4, glow: true, bump: true,
+  generic: false, luxMax: 750, luxSteps: 10, luxLines: true, luxSpots: false, luxGrid: 70 };
 /** Metres a second for the number keys 1 to 9 (Twinmotion's 1 to 6 go from inspecting to flying). */
 const SPEEDS = [0.3, 0.8, 1.6, 3.5, 7, 15, 30, 60, 120];
 /** The field of view, degrees up the screen: never wider than this, which bends the edges. */
@@ -611,6 +622,9 @@ function settings(change) {
   $('lampBright').value = set.lampBright; $('lampBright').nextElementSibling.textContent = set.lampBright + '%';
   $('lampShades').value = set.lampShades; $('lampShades').nextElementSibling.textContent = set.lampShades ? 'the ' + set.lampShades + ' nearest' : 'none';
   $('glowOn').checked = set.glow; $('bumpOn').checked = set.bump;
+  set.luxMax = Math.min(100000, Math.max(1, +set.luxMax || usual.luxMax)); set.luxSteps = Math.min(21, Math.max(2, Math.round(set.luxSteps) || usual.luxSteps));
+  $('genericOn').checked = $('genericLux').checked = set.generic;
+  showLux();
   showLamps();
   light.aim(set.from, set.high);
   const u = light.uniforms;
@@ -638,6 +652,8 @@ $('gap').oninput = () => settings({ gap: +$('gap').value });
 $('lampBright').oninput = () => settings({ lampBright: +$('lampBright').value });
 $('lampShades').oninput = () => settings({ lampShades: +$('lampShades').value });
 $('glowOn').onchange = () => settings({ glow: $('glowOn').checked });
+$('genericOn').onchange = () => { settings({ generic: $('genericOn').checked }); lampKey = ''; stale = true; };
+$('genericLux').onchange = () => { settings({ generic: $('genericLux').checked }); lampKey = ''; stale = true; };
 $('bumpOn').onchange = () => settings({ bump: $('bumpOn').checked });
 $('lampsButton').onclick = () => settings({ lamps: !set.lamps });
 $('family').onchange = () => settings({ family: $('family').value.trim().replace(/^"|"$/g, '') });
@@ -722,7 +738,9 @@ const keys = new Set(), measures = [];
 function setMode(to) {
   mode = to;
   for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('on', b.dataset.mode === mode);
-  canvas.style.cursor = { pan: 'grab', window: 'crosshair', measure: 'crosshair', cut: 'crosshair', walk: 'move' }[mode] || 'default';
+  // Walking has its own cursor and a badge, so it is never taken for a stuck one: Space or Esc stops it.
+  canvas.style.cursor = { pan: 'grab', window: 'crosshair', measure: 'crosshair', cut: 'crosshair', walk: 'crosshair' }[mode] || 'default';
+  $('walking').hidden = mode !== 'walk';
   if (mode === 'walk' && parallel) $('ortho').click();
   if (mode === 'cut') hint('Click a floor for a horizontal cut, or a wall for a vertical one.', true); else hint('');
 }
@@ -824,6 +842,7 @@ stage.addEventListener('wheel', e => {
 addEventListener('keydown', e => {
   if (e.key === 'Shift') keys.add('shift');
   if (e.key === 'Alt') { keys.add('alt'); e.preventDefault(); }
+  if (e.altKey && e.key === ' ') e.preventDefault();
   if (keyWanted && takeKey(e)) return;
   if (e.key === 'Escape' && dropGizmo()) { e.preventDefault(); return; }
   if (/^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range') return;
@@ -860,6 +879,9 @@ addEventListener('keydown', e => {
   else return;
   e.preventDefault();
 });
+// The window lost the keyboard (another window, Alt+Tab): no key stays held, no drag goes on, the cursor is the mode's again.
+addEventListener('blur', () => { keys.clear(); drag = null; if (grip && grip.one.gizmo !== undefined) dropGizmo(); grip = null; $('band').style.display = 'none'; setMode(mode); });
+canvas.addEventListener('lostpointercapture', () => { if (drag && drag.button !== 0) drag = null; });
 addEventListener('keyup', e => { keys.delete(e.key.toLowerCase()); if (e.key === 'Alt') e.preventDefault(); });
 addEventListener('blur', () => { keys.clear(); closeMenus(); });
 
@@ -1120,7 +1142,7 @@ function drawOver() {
     tags.push(tag);
   }
   const g = drawGizmo();
-  $('lines').innerHTML = svg + drawBox() + grips + g.svg;
+  $('lines').innerHTML = luxDots() + svg + drawBox() + grips + g.svg;
   $('tags').replaceChildren(...tags, ...g.tags);
 }
 
@@ -1149,9 +1171,9 @@ function sunlit(sharp) {
 
 function render(sharp) {
   const c = camera(), others = shared.ghost.value > 0 && chosen.size + solo.size > 0;
-  if (style === 'real') {
+  if (style === 'real' || style === 'lux') {
     lampsLit(stale);
-    if (set.shadows) sunlit(sharp);
+    if (style === 'real' && set.shadows) sunlit(sharp);
     if (parallel) light.uniforms.eyeAt.value.set(...ahead().negate(), 0); else light.uniforms.eyeAt.value.set(...eye.position, 1);
   }
   ghosts.visible = others;
@@ -1165,7 +1187,7 @@ function render(sharp) {
     if (set.lamps && glowCount) { gl.autoClear = false; gl.render(light.glowScene, c); gl.autoClear = true; }
     stale = false;
   }
-  else if (style !== 'line') gl.render(scene, c);
+  else if (style !== 'line') { gl.render(scene, c); if (style === 'lux') stale = false; }
   else {
     solids.visible = false;
     gl.render(scene, c); // the see-through others, or only a clean sheet
@@ -1225,11 +1247,12 @@ function frame(now) {
   ran = dirty;
   const less = dirty && ease < 1;
   if (less !== easy || less && Math.abs(gl.getPixelRatio() - Math.min(devicePixelRatio, 2) * ease) > 1e-3) { easy = less; resize(); }
-  still = dirty && (style === 'line' || style === 'real' || easy) ? now : 0;
+  still = dirty && (style === 'line' || style === 'real' || style === 'lux' || easy) ? now : 0;
   dirty = false;
   if (!total) { gl.clear(); $('lines').innerHTML = ''; $('tags').replaceChildren(); return; }
   sync();
   render(settling);
+  if (settling || luxAgain) sampleLux();
   drawOver();
   // The page's up is down, so the second row and column change sign.
   const m = eye.matrixWorldInverse.elements;
@@ -1440,22 +1463,42 @@ function walkAlong(step) {
     for (const below of [set.eyeHeight - 0.45, 0.15]) { const from = eye.position.clone(); from.y -= below; if (probe(from, d, d.length() + 0.3, WALL)) return false; }
     return true;
   };
+  if (step.lengthSq() > 1e-10) lastStep = step.clone().setY(0).normalize();
   if (free(step)) eye.position.add(step);
   else { const x = V(step.x, 0, 0), z = V(0, 0, step.z); if (free(x)) eye.position.add(x); else if (free(z)) eye.position.add(z); }
   walked = true;
 }
-/** Walking: the eye falls to the floor below and stays the eye height above it, climbing a step of up to 60 cm. True when it moved. */
+/**
+ * Walking: the eye falls to the floor below and stays the eye height above it. Stairs and steps (up to 60 cm) are taken smoothly: the floor
+ * just ahead is looked at too, so the climb starts before the step, and the eye eases to its height rather than jumping. True when it moved.
+ */
+var lastStep = null, floorWant = null;
 function gravity(passed) {
   floorWait -= passed;
-  if (!walked && !falling && floorWait > 0) return false;
-  walked = false; floorWait = 0.25;
-  const hit = probe(eye.position, V(0, -1, 0), 500, FLOOR);
-  if (!hit) { falling = 0; return false; }
-  const want = hit.place.y + set.eyeHeight, y = eye.position.y;
-  if (y > want + 0.003) { falling = Math.min(40, falling + 9.81 * passed); eye.position.y = Math.max(want, y - Math.max(falling, 1) * passed); return true; }
+  const easing = floorWant !== null && Math.abs(floorWant - eye.position.y) > 0.002;
+  if (!walked && !falling && !easing && floorWait > 0) return false;
+  if (walked || falling || floorWait <= 0) {
+    walked = false; floorWait = 0.1;
+    const hit = probe(eye.position, V(0, -1, 0), 500, FLOOR);
+    if (!hit) { falling = 0; floorWant = null; return false; }
+    let floor = hit.place.y;
+    // The floor a stride ahead: on a stair going up, the climb begins on the way to the step and runs on evenly.
+    if (lastStep) {
+      const ahead_ = eye.position.clone().addScaledVector(lastStep, 0.45);
+      const next = probe(ahead_, V(0, -1, 0), set.eyeHeight + 0.7, FLOOR);
+      if (next && next.place.y > floor + 0.01 && next.place.y - floor < 0.6) floor = (floor + next.place.y) / 2;
+    }
+    floorWant = floor + set.eyeHeight;
+  }
+  if (floorWant === null) return false;
+  const want = floorWant, y = eye.position.y;
+  // A drop of more than a step: falling, as gravity has it. A step down or up: eased.
+  if (y > want + 0.6) { falling = Math.min(40, falling + 9.81 * passed); eye.position.y = Math.max(want, y - Math.max(falling, 1) * passed); return true; }
   falling = 0;
-  if (y < want - 0.003 && want - y < 0.6) { eye.position.y = Math.min(want, y + Math.max(1.5, SPEEDS[set.speed - 1]) * passed); walked = true; return true; }
-  return false;
+  if (Math.abs(y - want) <= 0.002) { eye.position.y = want; return false; }
+  if (y < want - 0.6) return false; // a wall or a higher floor, not a step
+  eye.position.y = y + (want - y) * Math.min(1, passed * 9);
+  return true;
 }
 
 // ============================================================ changing the model in Revit from here (CoordScape 1.2)
@@ -1483,6 +1526,7 @@ function selected() {
   if (live.length || !sel.size) { selIds.clear(); for (const i of live) selIds.add(idOf(i)); }
   if (!pending) { edit.offset = [0, 0, 0]; edit.angle = 0; }
   if (tool && tool !== 'split') setTool(null);
+  ribbonShut = false;
   can = ''; canFor = 0;
   const ids = hostIds();
   if (liveOn && ids && ids.length) canFor = askRevit('can', { ids });
@@ -1505,12 +1549,16 @@ function donePending() { clearTimeout(pendingEnd); pending = null; partsCame = f
 function editBar() {
   const show = liveOn && sel.size > 0 && [...sel].some(isLive);
   $('edit').hidden = !show;
+  const ribbonOn = show && !ribbonShut;
+  $('ribbon').hidden = !ribbonOn; document.body.classList.toggle('ribbon', ribbonOn);
   if (!show) return;
   const n = sel.size, ids = hostIds(), has = can.split(',');
   const rotate = has.find(one => one.startsWith('rotate:'));
   $('editWhat').textContent = n === 1 ? (cell(picked, CATEGORY) + ': ' + (cell(picked, NAME) || cell(picked, ID))) : n + ' elements selected';
   $('editMove').disabled = !has.includes('move'); $('editCopy').disabled = !has.includes('copy');
   $('editRotate').disabled = !rotate; $('editSplit').disabled = !has.includes('split');
+  $('editRejoin').disabled = !has.includes('rejoin') || !!waiting;
+  for (const b of document.querySelectorAll('#ribbonTools button')) b.disabled = !ids || !ids.length || !!waiting;
   $('editIssue').disabled = false;
   for (const [id, name] of [['editMove', 'move'], ['editCopy', 'copy'], ['editRotate', 'rotate'], ['editSplit', 'split']]) $(id).classList.toggle('on', tool === name);
   const why = $('editWhy');
@@ -1725,6 +1773,8 @@ function heardAnswer(m) {
     if (file && !issueWaiting?.mayLoad) askUser(m.text + ' Load it into the project from ' + file + ' and place the coordination issue?', 'Load and place', () => issue(true));
     else askUser(m.text + ' Choose the family file (.rfa): it is kept in Settings.', 'Browse...', () => { issueAfterBrowse = true; tell({ type: 'browseFamily', now: file }); });
   }
+  // Split: the second half is selected with the first, ready to rejoin.
+  if (m.verb === 'split' && m.ok && /^made:\d+$/.test(m.can || '')) selIds.add(m.can.slice(5));
   if (!m.ok) donePending();
   else if (pending) {
     // Revit made it: the parts it sends may have come already, or come in a moment, or none (nothing seen changed).
@@ -1735,6 +1785,64 @@ function heardAnswer(m) {
   editBar(); redraw();
 }
 let issueAfterBrowse = false;
+$('editRejoin').onclick = () => { setTool(null); send('rejoin', {}); };
+
+// ============================================================ the ribbon: RevoBIM tools in Revit on what is selected here (CoordScape 1.4)
+
+// Each: its words, the panel and button it has on Revit's RevoBIM tab (its command), its icon (the add-in's), whether it wants clicks in
+// Revit (then Revit comes to the front), and what it does. Revit is given the selection first, as when you select there and press the button.
+var RIBBON = [
+  ['Nudge', [
+    ['Nudge Up', 'Coordination%RevoBIM_Routines', 'RevoBIM_NudgeUp', 'NudgeUp', 0, 'Nudge Up: moves the selection up by the Nudge step (Nudge Settings in Revit)'],
+    ['Nudge Down', 'Coordination%RevoBIM_Routines', 'RevoBIM_NudgeDown', 'NudgeDown', 0, 'Nudge Down: moves the selection down by the Nudge step'],
+  ]],
+  ['Match Offset', [
+    ['Bottom', 'Coordination%RevoBIM_Routines', 'RevoBIM_MatchOffsetBottom', 'MatchOffsetBottom', 1, 'Match Offset Bottom, in Revit: click the element to take the bottom offset from, then each to put on it. Escape finishes'],
+    ['Middle', 'Coordination%RevoBIM_Routines', 'RevoBIM_MatchOffsetMiddle', 'MatchOffsetMiddle', 1, 'Match Offset Middle, in Revit: click the element to take the middle offset from, then each to put on it'],
+    ['Top', 'Coordination%RevoBIM_Routines', 'RevoBIM_MatchOffsetTop', 'MatchOffsetTop', 1, 'Match Offset Top, in Revit: click the element to take the top offset from, then each to put on it'],
+    ['Slope', 'Coordination%RevoBIM_Routines', 'RevoBIM_MatchOffsetSlope', 'MatchOffsetSlope', 1, 'Match Offset Slope, in Revit: click the main, then each branch to put on its fall'],
+  ]],
+  ['Model Tools', [
+    ['3D Align', 'Coordination%RevoBIM_ModelTools', 'RevoBIM_Align3D', 'Align3D', 1, '3D Align, in Revit: the selected element is the first; click the one to centre on it'],
+    ['3D Extend', 'Coordination%RevoBIM_ModelTools', 'RevoBIM_Extend3D', 'Extend3D', 1, '3D Extend, in Revit: the selected runs are extended; click the run they are to reach'],
+    ['Riser Link', 'Coordination%RevoBIM_ModelTools', 'RevoBIM_MepRiserLink', 'MepLinkRiser', 1, 'Riser Link, in Revit: link two level runs on one line at different heights with a riser'],
+    ['Corner Link', 'Coordination%RevoBIM_ModelTools', 'RevoBIM_MepCornerLink', 'MepLinkCorner', 1, 'Corner Link, in Revit: join two runs at a corner'],
+    ['Centreline Snap', 'Coordination%RevoBIM_ModelTools', 'RevoBIM_MepCentrelineSnap', 'MepLinkSnap', 1, 'Centreline Snap, in Revit: put a run on another one\'s centreline'],
+  ]],
+  ['System Offset', [
+    ['System Offset', 'Coordination%RevoBIM_ModelTools', 'RevoBIM_SystemOffset', 'SystemOffset', 1, 'System Offset, in Revit: offset a run round an obstruction'],
+    ['Offset Break', 'Coordination%RevoBIM_ModelTools', 'RevoBIM_OffsetBreak', 'OffsetBreak', 1, 'Offset Break, in Revit: click where to cut the run and offset it'],
+    ['Click System', 'Coordination%RevoBIM_ModelTools', 'RevoBIM_ClickSystem', 'ClickSystem', 1, 'Click System, in Revit'],
+    ['Clash Offset', 'Coordination%RevoBIM_ModelTools', 'RevoBIM_ClashOffset', 'ClashOffset', 1, 'Clash Offset, in Revit: offset a run round what it clashes with'],
+    ['Service Spacing', 'Coordination%RevoBIM_ModelTools', 'RevoBIM_ServiceSpacing', 'ServiceSpacing', 1, 'Service Spacing, in Revit: space runs apart'],
+  ]],
+];
+var ribbonShut = false, frontPaused = false;
+$('ribbonTools').replaceChildren(...RIBBON.map(([name, tools]) => {
+  const panel = make('div', 'rpanel'), row = make('div', 'rbtns');
+  for (const [words, panelId, button, picture, clicks, about] of tools) {
+    const b = make('button', 'big', '', about);
+    const img = document.createElement('img'); img.src = 'tools/' + picture + '.png'; img.alt = '';
+    b.append(img, make('span', '', words));
+    b.onclick = () => runTool(words, panelId + '|' + button, clicks);
+    row.append(b);
+  }
+  panel.append(row, make('div', 'rname', name));
+  return panel;
+}));
+/** A RevoBIM tool runs in Revit on the selection here. One that wants clicks there brings Revit to the front until you come back here. */
+function runTool(words, command, clicks) {
+  const ids = hostIds();
+  if (!ids || !ids.length) return;
+  setTool(null);
+  waiting = askRevit('run', { ids, text: command, about: words, numbers: [clicks ? 1 : 0] });
+  if (clicks) frontPaused = true;
+  hint(clicks ? words + ' is starting in Revit: finish it there, then come back here.' : words + '...');
+  editBar();
+}
+$('ribbonShut').onclick = () => { ribbonShut = true; editBar(); };
+// Back here after a tool in Revit: Always in front again, as it was.
+addEventListener('focus', () => { if (frontPaused) { frontPaused = false; showFront(); } });
 
 // ============================================================ icons on the tools (CoordScape 1.3)
 
@@ -1759,7 +1867,9 @@ var ICONS = {
   copy: '<rect x="7" y="7" width="10.5" height="10.5" rx="1.5"/><path d="M13 7V4a1.5 1.5 0 0 0-1.5-1.5h-7A1.5 1.5 0 0 0 3 4v7a1.5 1.5 0 0 0 1.5 1.5H7"/>',
   rotate: '<path d="M16.5 10a6.5 6.5 0 1 1-2.2-4.9"/><path d="M16.5 2.5v4h-4"/>',
   split: '<path d="M2 10h6M12 10h6M8 5.5v9M12 5.5v9"/>',
+  rejoin: '<path d="M2 10h16"/><path d="M7 6l3-3 3 3M7 14l3 3 3-3"/>',
   issue: '<circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="3.5"/><path d="M10 1v3M10 16v3M1 10h3M16 10h3"/>',
+  luxdots: '<circle cx="5" cy="5.5" r="2.2"/><circle cx="5" cy="14.5" r="2.2"/><path d="M9.5 5.5h8M9.5 14.5h6"/>',
   lamp: '<path d="M7 13.3a5.5 5.5 0 1 1 6 0V15H7z"/><path d="M8 17.6h4M10 15v-3.5"/>',
 };
 function icon(name) { return '<svg class="icon" viewBox="0 0 20 20" aria-hidden="true">' + (ICONS && ICONS[name] || '') + '</svg>'; }
@@ -1771,7 +1881,7 @@ function label(b, text, name) {
 }
 for (const b of document.querySelectorAll('[data-mode]')) label(b, b.textContent, b.dataset.mode);
 for (const [id, name] of [['boxCut', 'box'], ['uncut', 'uncut'], ['sectionBox', 'section'], ['hide', 'hide'], ['show', 'show'], ['fit', 'fit'], ['home', 'home'],
-  ['editMove', 'move'], ['editCopy', 'copy'], ['editRotate', 'rotate'], ['editSplit', 'split'], ['editIssue', 'issue']]) label($(id), $(id).textContent, name);
+  ['editMove', 'move'], ['editCopy', 'copy'], ['editRotate', 'rotate'], ['editSplit', 'split'], ['editRejoin', 'rejoin'], ['editIssue', 'issue']]) label($(id), $(id).textContent, name);
 label($('ortho'), parallel ? 'Parallel' : 'Perspective', parallel ? 'parallel' : 'perspective');
 
 // ============================================================ Always in front (CoordScape 1.3)
@@ -1889,8 +1999,8 @@ function allLamps() {
  */
 function lampsLit(staleNow) {
   const u = light.uniforms;
-  if (!set.lamps) { u.lampCount.value = 0; glowCount = 0; return; }
-  const on = allLamps().filter(one => shown(one.index));
+  if (!set.lamps && style !== 'lux') { u.lampCount.value = 0; glowCount = 0; return; }
+  const on = allLamps().filter(one => shown(one.index) && (set.generic || one.web));
   const near = on.map(one => [one, one.world.distanceToSquared(eye.position)]).sort((a, b) => a[1] - b[1]).slice(0, light.LAMPS).map(pair => pair[0]);
   const shades = Math.min(set.lampShades, near.length, light.SHADES), key = near.map(one => one.index + '@' + one.world.x.toFixed(2)).join(',') + '|' + shades;
   near.forEach((one, k) => {
@@ -1899,7 +2009,7 @@ function lampsLit(staleNow) {
     u.lampDown.value[k].set(one.downW.x, one.downW.y, one.downW.z, k < shades ? k : -1);
     u.lampAcross.value[k].set(one.acrossW.x, one.acrossW.y, one.acrossW.z, 0);
     u.lampPower.value[k].set(c[0] * strength, c[1] * strength, c[2] * strength, 0);
-    u.lampSpot.value[k].set(one.hot, one.spill, one.layer, 0);
+    u.lampSpot.value[k].set(one.hot, one.spill, one.layer, one.peak);
   });
   u.lampCount.value = near.length;
   if (shades && (staleNow || key !== lampKey)) {
@@ -1933,6 +2043,88 @@ function showLamps() {
   redraw();
 }
 
+// ============================================================ lighting heat map and lux values (CoordScape 1.4)
+
+// As ElumTools, DIALux and Relux show a calculation: false colours by lux with a scale beside them, lines where one band meets the next
+// (isolux lines), and the lux at points of a grid, here a grid over the screen, each point kept where it lies on the model.
+var luxPoints = [], luxAgain = false, luxTarget = null;
+var luxText = v => v < 0.05 ? '0' : v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString('en-GB');
+/** The colour of so many lux on the scale, as the heat map draws it. */
+function luxRgb(E) {
+  if (E < light.uniforms.luxFloor.value) return [0.34, 0.36, 0.40];
+  const v = E / set.luxMax, n = set.luxSteps;
+  if (v > 1) return light.rampColour(1).map((c, k) => c + ([1, 0.85, 1][k] - c) * Math.min(0.75, (v - 1) * 2));
+  return light.rampColour(n > 20 ? v : Math.min(Math.floor(v * n), n - 1) / Math.max(n - 1, 1));
+}
+var rgbCss = c => 'rgb(' + c.map(v => Math.round(Math.min(1, v) * 255)).join(',') + ')';
+/** The scale on the right, the buttons and the shader follow the settings. */
+function showLux() {
+  const panel = $('luxPanel');
+  if (!panel || !luxText) return; // settings() runs before this part of the page has
+  const u = light.uniforms, smooth = set.luxSteps > 20, n = set.luxSteps;
+  u.luxMax.value = set.luxMax; u.luxSteps.value = smooth ? 0 : n; u.luxLines.value = set.luxLines;
+  panel.hidden = !(style === 'lux' || style === 'real' && set.luxSpots);
+  for (const id of ['luxSpotsButton', 'luxSpotsToo']) { const b = $(id); label(b, 'Lux values', 'luxdots'); b.classList.toggle('on', set.luxSpots); }
+  $('luxSteps').value = n; $('luxSteps').nextElementSibling.textContent = smooth ? 'Smooth' : n;
+  if (document.activeElement !== $('luxMax')) $('luxMax').value = set.luxMax;
+  $('luxLines').checked = set.luxLines;
+  const rows = [];
+  const band = (colour, text) => { const r = make('div', 'band'); const i = make('i'); i.style.background = rgbCss(colour); r.append(i, make('span', '', text)); return r; };
+  rows.push(band(luxRgb(set.luxMax * 1.5), '> ' + luxText(set.luxMax)));
+  if (smooth) {
+    const bar = make('div', 'bar'), i = make('i'), words = make('div');
+    i.style.background = 'linear-gradient(to top, ' + light.RAMP.map(rgbCss).join(', ') + ')';
+    i.style.height = '150px';
+    for (let k = 4; k >= 0; k--) words.append(make('span', '', luxText(set.luxMax * k / 4)));
+    bar.append(i, words); rows.push(bar);
+  } else for (let k = n - 1; k >= 0; k--) rows.push(band(luxRgb(set.luxMax * (k + 0.5) / n), luxText(set.luxMax * k / n) + ' – ' + luxText(set.luxMax * (k + 1) / n)));
+  rows.push(band(luxRgb(0), 'under ' + light.uniforms.luxFloor.value + ' (no light)'));
+  $('luxScale').replaceChildren(...rows);
+  luxAgain = true;
+  redraw();
+}
+/** The lux at a grid of points over what is seen: drawn small, one dot to a point, read back. Each keeps its place on the model. */
+function sampleLux() {
+  luxAgain = false;
+  if (!set.luxSpots || !(style === 'lux' || style === 'real') || !total) { if (luxPoints.length) luxPoints = []; luxStats(); return; }
+  const cols = Math.max(2, Math.floor(width / set.luxGrid)), rows = Math.max(2, Math.floor(height / set.luxGrid));
+  if (!luxTarget) luxTarget = new T.WebGLRenderTarget(cols, rows, exact); else luxTarget.setSize(cols, rows);
+  const wasGhosts = ghosts.visible, wasGlass = glass.visible, wasClear = gl.getClearColor(new T.Color()), wasAlpha = gl.getClearAlpha();
+  ghosts.visible = glass.visible = false;
+  scene.overrideMaterial = luxSpotLook;
+  gl.setRenderTarget(luxTarget); gl.setClearColor(0, 0); gl.clear(); gl.render(scene, camera());
+  gl.setRenderTarget(null); scene.overrideMaterial = null; gl.setClearColor(wasClear, wasAlpha);
+  ghosts.visible = wasGhosts; glass.visible = wasGlass;
+  const px = new Float32Array(cols * rows * 4);
+  gl.readRenderTargetPixels(luxTarget, 0, 0, cols, rows, px);
+  luxPoints = [];
+  for (let a = 0; a < px.length; a += 4) if (px[a + 3] > 0.5) luxPoints.push({ at: V(px[a], px[a + 1], px[a + 2]), lux: px[a + 3] - 1 });
+  luxStats();
+}
+/** Average, least, most and uniformity (least over average) of the points with light, as a calculation summary has them. */
+function luxStats() {
+  const lit = luxPoints.filter(p => p.lux >= light.uniforms.luxFloor.value).map(p => p.lux);
+  if (!lit.length) { $('luxStats').textContent = set.luxSpots ? 'No light on the points seen.' : 'Lux values: the lux at points over what is seen, with average, least, most and uniformity.'; return; }
+  const sum = lit.reduce((a, b) => a + b, 0), avg = sum / lit.length, least = Math.min(...lit), most = Math.max(...lit);
+  $('luxStats').replaceChildren(...[['Average', luxText(avg) + ' lx'], ['Least', luxText(least) + ' lx'], ['Most', luxText(most) + ' lx'], ['Uniformity (least/avg)', (least / avg).toFixed(2)], ['Points lit', lit.length + ' of ' + luxPoints.length]]
+    .map(([k, v]) => { const r = make('div'); r.append(make('span', '', k + ': '), make('b', '', v)); return r; }));
+}
+/** The points, a coloured dot with its lux beside it. */
+function luxDots() {
+  if (!luxPoints.length || !set.luxSpots || !(style === 'lux' || style === 'real')) return '';
+  let s = '';
+  for (const p of luxPoints) {
+    const q = project(p.at);
+    if (!q) continue;
+    s += `<g class="luxdot"><circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="5.5" style="fill:${rgbCss(luxRgb(p.lux))}"/><text x="${(q[0] + 8).toFixed(1)}" y="${(q[1] + 4).toFixed(1)}">${luxText(p.lux)}</text></g>`;
+  }
+  return s;
+}
+$('luxSteps').oninput = () => settings({ luxSteps: +$('luxSteps').value });
+$('luxMax').onchange = () => settings({ luxMax: +$('luxMax').value });
+$('luxLines').onchange = () => settings({ luxLines: $('luxLines').checked });
+$('luxSpotsButton').onclick = $('luxSpotsToo').onclick = () => settings({ luxSpots: !set.luxSpots });
+
 // ============================================================ the debug report
 
 function debugReport() {
@@ -1955,7 +2147,7 @@ window.viewer = {
   get box() { return box; }, get whole() { return whole; }, get rows() { return rows; }, code: i => dots[i * 4 + 3], size: i => [...boxes.slice(i * 6, i * 6 + 6)], cell,
   stop() { if (glide) glide.at = -1e6; },
   get rbox() { return rbox; }, get auto() { return auto; }, pullBox, letGoBox, setTool, edit, letGoGizmo, issue, probe, sel, get can() { return can; }, get speed() { return set.speed; }, rboxOn(on) { rboxOn = on; redraw(); }, get fov() { return eye.fov; },
-  alongAxis, get mode() { return mode; }, get pending() { return pending; },
+  alongAxis, sampleLux, runTool, get luxPoints() { return luxPoints; }, get mode() { return mode; }, get pending() { return pending; },
   get lamps() { return { all: allLamps().length, webs: lampWebs, used: light.uniforms.lampCount.value }; },
   get state() { const n = [0, 0, 0, 0]; each(i => n[dots[i * 4 + 3] & 3]++); return { models: models.size, total, rows: rows.length, gone: n[0], ghost: n[1], solid: n[2] + n[3], spared: count(i => dots[i * 4 + 3] & 4), cuts: cuts.length, boxed: !!box, style }; },
 };

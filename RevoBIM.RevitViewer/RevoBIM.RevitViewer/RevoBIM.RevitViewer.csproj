@@ -20,7 +20,7 @@
     <ApplicationIcon>viewer.ico</ApplicationIcon>
     <PlatformTarget>x64</PlatformTarget>
     <DebugType>embedded</DebugType>
-    <Version>0.7.1</Version>
+    <Version>0.8.0</Version>
     <Product>RevoBIM Revit Viewer</Product>
     <Company>RevoBIM LTD</Company>
   </PropertyGroup>
@@ -59,6 +59,23 @@
     <PackageReference Include="Speckle.Navisworks.API" Version="2027.0.0" ExcludeAssets="runtime" />
     <Reference Include="System.Web" /><Reference Include="System.Web.Extensions" />
     <None Include="Viewer\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The ribbon's RevoBIM tools (CoordScape 1.4): their icons from the add-in, as on Revit's ribbon. -->
+    <None Include="..\..\RevoBIM.Revit\Resources\NudgeUp\icon.png" Link="Viewer\tools\NudgeUp.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\RevoBIM.Revit\Resources\NudgeDown\icon.png" Link="Viewer\tools\NudgeDown.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\RevoBIM.Revit\Resources\MatchOffsetBottom\icon.png" Link="Viewer\tools\MatchOffsetBottom.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\RevoBIM.Revit\Resources\MatchOffsetMiddle\icon.png" Link="Viewer\tools\MatchOffsetMiddle.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\RevoBIM.Revit\Resources\MatchOffsetTop\icon.png" Link="Viewer\tools\MatchOffsetTop.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\RevoBIM.Revit\Resources\MatchOffsetSlope\icon.png" Link="Viewer\tools\MatchOffsetSlope.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\RevoBIM.Revit\Resources\Align3D\icon.png" Link="Viewer\tools\Align3D.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\RevoBIM.Revit\Resources\Extend3D\icon.png" Link="Viewer\tools\Extend3D.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\RevoBIM.Revit\Resources\MepLinkRiser\icon.png" Link="Viewer\tools\MepLinkRiser.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\RevoBIM.Revit\Resources\MepLinkCorner\icon.png" Link="Viewer\tools\MepLinkCorner.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\RevoBIM.Revit\Resources\MepLinkSnap\icon.png" Link="Viewer\tools\MepLinkSnap.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\RevoBIM.Revit\Resources\SystemOffset\icon.png" Link="Viewer\tools\SystemOffset.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\RevoBIM.Revit\Resources\OffsetBreak\icon.png" Link="Viewer\tools\OffsetBreak.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\RevoBIM.Revit\Resources\ClickSystem\icon.png" Link="Viewer\tools\ClickSystem.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\RevoBIM.Revit\Resources\ClashOffset\icon.png" Link="Viewer\tools\ClashOffset.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\RevoBIM.Revit\Resources\ServiceSpacing\icon.png" Link="Viewer\tools\ServiceSpacing.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

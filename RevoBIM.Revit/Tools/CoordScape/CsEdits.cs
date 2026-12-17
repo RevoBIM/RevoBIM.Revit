@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
+using Autodesk.Revit.UI;
 
 namespace RevoBIM.Tools.CoordScape
 {
@@ -28,6 +29,7 @@ namespace RevoBIM.Tools.CoordScape
                     case "move": case "copy": Move(doc, ask, answer); break;
                     case "rotate": Rotate(doc, ask, answer); break;
                     case "split": Split(doc, ask, answer); break;
+                    case "rejoin": Rejoin(doc, ask, answer); break;
                     case "issue": Issue(doc, ask, answer); break;
                     default: answer.Text = "Revit does not know \"" + ask.Verb + "\". Install the same RevoBIM version for Revit and the viewer."; break;
                 }
@@ -50,6 +52,7 @@ namespace RevoBIM.Tools.CoordScape
                 case "copy": return "The copy";
                 case "rotate": return "The rotation";
                 case "split": return "The split";
+                case "rejoin": return "Rejoining";
                 case "issue": return "The coordination issue";
                 default: return "It";
             }
@@ -95,6 +98,7 @@ namespace RevoBIM.Tools.CoordScape
             if (move) { can.Add("move"); can.Add("copy"); }
             if (move && axes.Length > 0) can.Add("rotate:" + axes);
             if (move && split) can.Add("split");
+            if (move && all.Count == 2 && Rejoinable(all[0], all[1]) == null) can.Add("rejoin");
             why = string.Join("; ", reasons.Distinct().Take(4));
             return string.Join(",", can);
         }
@@ -221,6 +225,7 @@ namespace RevoBIM.Tools.CoordScape
                 }
                 Commit(t);
                 answer.Ok = true;
+                answer.Can = "made:" + copyId.Value;
                 answer.Text = "Split the " + (element.Category?.Name ?? "element").ToLowerInvariant() + " " + element.Id.Value + " with a " + Mm(gap) + " mm gap: the second half is " + copyId.Value +
                               (joined.Count > rejoined ? "; " + (joined.Count - rejoined) + " joint at its end could not be made again" : "") + ".";
             }
@@ -232,6 +237,135 @@ namespace RevoBIM.Tools.CoordScape
             foreach (Connector one in manager.Connectors)
                 if (one.ConnectorType == ConnectorType.End && (best == null || one.Origin.DistanceTo(point) < best.Origin.DistanceTo(point))) best = one;
             return best;
+        }
+
+        // ============================================================ rejoin
+
+        /// <summary>Why two elements cannot be made one again; null when they can: two straight runs of one type, end to end on one line.</summary>
+        private static string Rejoinable(Element one, Element two)
+        {
+            if (!(one is MEPCurve) || !(two is MEPCurve)) return "only pipes, ducts, cable trays and conduits are rejoined";
+            if (one.GetType() != two.GetType() || one.GetTypeId() != two.GetTypeId()) return "the two are not of one type";
+            if (!(((LocationCurve)one.Location).Curve is Line a) || !(((LocationCurve)two.Location).Curve is Line b)) return "only straight runs are rejoined";
+            if (Math.Abs(a.Direction.DotProduct(b.Direction)) < 0.99999) return "the two do not run the same way";
+            // On one line: the other's ends lie on this one's line, within a millimetre or so.
+            Line along = Line.CreateUnbound(a.GetEndPoint(0), a.Direction);
+            if (along.Distance(b.GetEndPoint(0)) > 0.005 || along.Distance(b.GetEndPoint(1)) > 0.005) return "the two are not on one line";
+            if (one is MEPCurve r1 && two is MEPCurve r2 && (Math.Abs(Size(r1) - Size(r2)) > 1e-4)) return "the two are not the same size";
+            return null;
+        }
+
+        private static double Size(MEPCurve run)
+        {
+            try { return run.Diameter; } catch (Exception) { }
+            try { return run.Width * 1000 + run.Height; } catch (Exception) { }
+            return 0;
+        }
+
+        /// <summary>
+        /// Two halves of a run (as Split with gap leaves them, or any two in line) made one again: the first runs on to the second's far end, takes
+        /// what was joined there, and the second goes with any union or coupling left between them. One transaction.
+        /// </summary>
+        private static void Rejoin(Document doc, CsAsk ask, CsAnswer answer)
+        {
+            List<Element> all = Elements(doc, ask.Ids);
+            if (all.Count != 2) { answer.Text = "Select the two halves to rejoin, and only them."; return; }
+            if (!Allowed(doc, ask, "rejoin", answer)) return;
+            string why = Rejoinable(all[0], all[1]);
+            if (why != null) { answer.Text = "Cannot rejoin: " + why + "."; return; }
+            var keep = (MEPCurve)all[0];
+            var gone = (MEPCurve)all[1];
+            Line a = (Line)((LocationCurve)keep.Location).Curve, b = (Line)((LocationCurve)gone.Location).Curve;
+            // The two ends furthest apart stay; the two near each other are the gap.
+            XYZ[] ka = { a.GetEndPoint(0), a.GetEndPoint(1) }, kb = { b.GetEndPoint(0), b.GetEndPoint(1) };
+            int bestA = 0, bestB = 0;
+            double most = -1;
+            for (int i = 0; i < 2; i++)
+                for (int j = 0; j < 2; j++)
+                    if (ka[i].DistanceTo(kb[j]) > most) { most = ka[i].DistanceTo(kb[j]); bestA = i; bestB = j; }
+            XYZ stays = ka[bestA], reach = kb[bestB], nearA = ka[1 - bestA], nearB = kb[1 - bestB];
+            double gap = nearA.DistanceTo(nearB);
+            using (var t = new Transaction(doc, "CoordScape rejoin"))
+            {
+                t.Start();
+                Quiet(t);
+                // What the second was joined to at its far end; a union or coupling between the two, which goes.
+                Connector farEnd = Nearest(gone.ConnectorManager, reach);
+                List<Connector> joined = farEnd != null && farEnd.IsConnected ? farEnd.AllRefs.Cast<Connector>().Where(c => c.Owner.Id != gone.Id && c.ConnectorType != ConnectorType.Logical).ToList() : new List<Connector>();
+                var between = new HashSet<ElementId>();
+                Connector nearEnd = Nearest(keep.ConnectorManager, nearA);
+                if (nearEnd != null && nearEnd.IsConnected)
+                    foreach (Connector other in nearEnd.AllRefs.Cast<Connector>())
+                        if (other.Owner is FamilyInstance fitting && fitting.MEPModel?.ConnectorManager?.Connectors.Size == 2) between.Add(fitting.Id);
+                foreach (Connector other in joined) farEnd.DisconnectFrom(other);
+                doc.Delete(gone.Id);
+                foreach (ElementId id in between) if (doc.GetElement(id) != null) doc.Delete(id);
+                // The first keeps its own direction, so its connectors keep their meaning.
+                ((LocationCurve)keep.Location).Curve = bestA == 0 ? Line.CreateBound(stays, reach) : Line.CreateBound(reach, stays);
+                Connector newEnd = Nearest(keep.ConnectorManager, reach);
+                int made = 0;
+                foreach (Connector other in joined)
+                {
+                    try { if (other.Owner.IsValidObject && !other.IsConnectedTo(newEnd)) { newEnd.ConnectTo(other); made++; } }
+                    catch (Exception) { /* left apart: said below */ }
+                }
+                Commit(t);
+                answer.Ok = true;
+                answer.Text = "Rejoined the " + (keep.Category?.Name ?? "run").ToLowerInvariant() + " " + keep.Id.Value + " over a " + Mm(gap) + " mm gap" + (between.Count > 0 ? ", the union between them taken out" : "") +
+                              (joined.Count > made ? "; " + (joined.Count - made) + " joint at the far end could not be made again" : "") + ".";
+            }
+        }
+
+        // ============================================================ RevoBIM tools started from the viewer
+
+        /// <summary>
+        /// A RevoBIM tool from the viewer's ribbon: the viewer's selection made Revit's, the tool's button pressed (PostCommand, as a click on the
+        /// ribbon does), and Revit brought to the front for the tool's clicks. The tool runs once this ends; what it changes goes to the viewer.
+        /// ask.Text: the button's panel and its name, as in installer\shortcuts.txt ("Coordination%RevoBIM_ModelTools|RevoBIM_Align3D").
+        /// </summary>
+        internal static CsAnswer Run(UIApplication uiapp, Document doc, CsAsk ask)
+        {
+            var answer = new CsAnswer { Verb = ask.Verb, Number = ask.Number };
+            try
+            {
+                string[] parts = (ask.Text ?? "").Split('|');
+                if (parts.Length != 2 || !parts[1].StartsWith("RevoBIM_", StringComparison.Ordinal) || parts[0].IndexOfAny(new[] { '\\', '/' }) >= 0)
+                    throw new ArgumentException("no RevoBIM button was named");
+                string panel = parts[0], button = parts[1];
+                string id = string.Concat(Enumerable.Repeat("CustomCtrl_%", 2 + panel.Count(c => c == '%'))) + "RevoBIM%" + panel + "%" + button;
+                RevitCommandId command = RevitCommandId.LookupCommandId(id);
+                if (command == null) throw new InvalidOperationException("Revit has no button " + button + " (" + id + ")");
+                UIDocument open = uiapp.ActiveUIDocument;
+                if (open == null || !open.Document.Equals(doc)) throw new InvalidOperationException("the model is not the one open in Revit now");
+                var ids = ask.Ids.Select(one => RevoBIM.Helpers.RevitCompat.Id(one)).Where(one => doc.GetElement(one) != null).ToList();
+                open.Selection.SetElementIds(ids);
+                uiapp.PostCommand(command);
+                bool clicks = ask.Numbers.Length > 0 && ask.Numbers[0] > 0.5;
+                if (clicks) Front(uiapp.MainWindowHandle);
+                answer.Ok = true;
+                answer.Can = "revit";
+                answer.Text = (ask.About.Length > 0 ? ask.About : "The tool") + (clicks ? " is running in Revit with " + Count(ids.Count) + " selected: finish it there. What it changes comes back here." : " is done in Revit on " + Count(ids.Count) + ". The change comes back here.");
+                CsSession.Log("run " + id + " with " + ids.Count + " selected");
+            }
+            catch (Exception error)
+            {
+                answer.Ok = false;
+                answer.Text = "The tool could not be started: " + error.Message;
+                CsSession.Log("RUN FAILED " + ask.Text + ": " + error);
+            }
+            return answer;
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int how);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
+
+        /// <summary>Revit's window in front, restored when it was minimised, for the tool's clicks.</summary>
+        private static void Front(IntPtr window)
+        {
+            if (window == IntPtr.Zero) return;
+            if (IsIconic(window)) ShowWindow(window, 9);
+            SetForegroundWindow(window);
         }
 
         // ============================================================ coordination issue

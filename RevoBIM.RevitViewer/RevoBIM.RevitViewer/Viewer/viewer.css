@@ -290,3 +290,44 @@ svg.icon { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; s
 #infoProps .wait { color:var(--muted); padding:6px 2px; }
 #info #infoFacts { flex:0 1 auto; max-height:40%; }
 #info #infoProps { flex:1 1 auto; }
+/* Lighting heat map (CoordScape 1.4): the scale on the right, and the lux values over the model. */
+#display i.lux { background:linear-gradient(160deg, #1f1a8c, #1a61f2 25%, #05c7e6 45%, #2ecc40 60%, #f2e61f 75%, #ff850d 88%, #e01a1a); }
+#luxPanel { position:absolute; right:12px; bottom:120px; z-index:2; width:178px; padding:10px; display:flex; flex-direction:column; gap:7px; background:color-mix(in srgb, var(--bar) 95%, transparent); border:1px solid var(--edge); border-radius:8px; box-shadow:0 3px 12px rgba(0,0,0,.25); font-size:12px; }
+#luxPanel .head { display:flex; justify-content:space-between; align-items:baseline; }
+#luxPanel .head span { opacity:.7; }
+#luxScale { display:flex; flex-direction:column; border:1px solid var(--edge); border-radius:4px; overflow:hidden; max-height:42vh; overflow-y:auto; }
+#luxScale .band { display:flex; align-items:center; gap:8px; padding:2px 6px; font-variant-numeric:tabular-nums; }
+#luxScale .band i { width:26px; height:14px; border-radius:2px; flex:none; box-shadow:inset 0 0 0 1px rgba(0,0,0,.25); }
+#luxScale .bar { display:flex; gap:8px; padding:4px 6px; }
+#luxScale .bar i { width:18px; border-radius:2px; flex:none; }
+#luxScale .bar div { display:flex; flex-direction:column; justify-content:space-between; font-variant-numeric:tabular-nums; }
+#luxPanel label { display:flex; align-items:center; gap:6px; }
+#luxPanel label.slide input[type=range] { flex:1; min-width:0; }
+#luxPanel input[type=number] { width:70px; }
+#luxStats { font-size:11px; opacity:.85; line-height:1.45; font-variant-numeric:tabular-nums; }
+#luxSpotsButton { margin-left:6px; display:inline-flex; align-items:center; gap:2px; }
+#luxSpotsButton.on, #luxSpotsToo.on { background:linear-gradient(180deg, #4fb3ff, #1f7fd9); color:#fff; border-color:#9fd3ff; }
+#lines .luxdot { pointer-events:none; }
+#lines .luxdot circle { stroke:rgba(0,0,0,.55); stroke-width:1; }
+#lines .luxdot text { font:600 11px system-ui, sans-serif; fill:#fff; paint-order:stroke; stroke:rgba(0,0,0,.75); stroke-width:3px; }body:has(#info:not([hidden])) #luxPanel { right:326px; }
+#walking { position:absolute; left:50%; top:14px; transform:translateX(-50%); z-index:2; padding:5px 12px; border-radius:14px; background:rgba(20,120,70,.88); color:#fff; font:700 12px system-ui, sans-serif; letter-spacing:.08em; pointer-events:none; }
+#walking span { font-weight:400; letter-spacing:0; opacity:.85; margin-left:6px; }
+
+/* The ribbon (CoordScape 1.4): down from the top while elements are selected, laid out as Revit's Modify tab. */
+#ribbon { position:absolute; left:12px; top:0; z-index:4; max-width:calc(100% - 360px); display:flex; align-items:stretch; gap:0; padding:4px 26px 0 4px; overflow-x:auto; background:color-mix(in srgb, var(--bar) 97%, transparent); border:1px solid var(--edge); border-top:none; border-radius:0 0 8px 8px; box-shadow:0 4px 14px rgba(0,0,0,.3); transform:translateY(0); transition:transform .22s ease-out, opacity .22s; }
+#ribbon[hidden] { display:flex; transform:translateY(-110%); opacity:0; pointer-events:none; }
+#ribbon .rpanel, #ribbonTools .rpanel { display:flex; flex-direction:column; border-right:1px solid var(--edge); padding:0 4px; }
+#ribbonTools { display:flex; }
+#ribbon .rbtns { display:flex; gap:1px; flex:1; }
+#ribbon .rname { text-align:center; font-size:10.5px; color:var(--muted); padding:2px 0 3px; border-top:1px solid color-mix(in srgb, var(--edge) 60%, transparent); white-space:nowrap; }
+#ribbon { scrollbar-width:thin; }
+#ribbon button.big { width:51px; min-height:64px; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:3px; padding:5px 2px 3px; background:transparent; border:1px solid transparent; border-radius:4px; font-size:10.5px; line-height:1.15; white-space:normal; text-align:center; }
+#ribbon button.big:hover:not(:disabled) { background:var(--card); border-color:var(--edge); }
+#ribbon button.big.on { background:var(--select); border-color:var(--blue); }
+#ribbon button.big svg.icon, #ribbon button.big img { width:26px; height:26px; flex:none; margin:0; }
+#ribbon button.big img { object-fit:contain; }
+#ribbon button.big.issue { color:#ffb35c; font-weight:700; }
+#ribbon button.big.issue svg.icon { stroke:#ff9c2e; }
+#ribbon button.big:disabled { opacity:.38; }
+#ribbonShut { position:absolute; right:3px; top:3px; width:20px; height:20px; padding:0; border:none; background:transparent; color:var(--muted); font-size:12px; }
+body.ribbon #edit { top:104px; }
