@@ -29,7 +29,7 @@ namespace RevoBIM.Tools.CoordScape
     /// </summary>
     internal sealed class CsSession
     {
-        internal const string Version = "1.3.0";
+        internal const string Version = "1.3.1";
         internal const string Title = "CoordScape";
         private const int PartSize = 2500;
 

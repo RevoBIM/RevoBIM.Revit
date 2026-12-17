@@ -511,6 +511,11 @@ namespace RevoBIM.RevitViewer
                         // Three parts are on show. The second update writes the second part again, takes the third away and turns the camera.
                         while (clock.Elapsed.TotalMinutes < 2 && await window.Try("viewer.state.models") != "3") await Task.Delay(200);
                         string before = await window.Try("JSON.stringify(viewer.state)"), eye = await window.Try("viewer.eye.position.toArray().map(v => v.toFixed(2)).join(' ')");
+                        // Opened for the first time: every element is in the view.
+                        string fits = await window.Try("(() => { let out = 0, n = 0; for (let i = 0; i < viewer.state.total; i++) { const s = viewer.size(i); if (!(s[3] > s[0])) continue; n++; for (const p of [[s[0], s[1], s[2]], [s[3], s[4], s[5]]]) { const q = new viewer.T.Vector3(...p).project(viewer.eye); if (Math.abs(q.x) > 1.001 || Math.abs(q.y) > 1.001 || q.z > 1) out++; } } return n + ' elements, ' + out + ' corners out'; })()");
+                        bool fitOk = fits.EndsWith(" 0 corners out\"", StringComparison.Ordinal);
+                        log.AppendLine((fitOk ? "PASS" : "FAIL") + " opened for the first time, the whole live model fits the view (" + fits + ")");
+                        if (!fitOk) code = 1;
                         log.AppendLine("update 1: " + before + " eye " + eye);
                         Live(livePath, 2);
                         Stopwatch second = Stopwatch.StartNew();
@@ -598,6 +603,11 @@ namespace RevoBIM.RevitViewer
                         if (!propsOk) code = 1;
                         log.AppendLine((canOk ? "PASS" : "FAIL") + " a selection asks Revit what it allows (" + (canAsk == null ? "no ask" : canAsk.Verb + " " + string.Join(",", canAsk.Ids)) + "), and the edit bar follows the answer (" + bar + ")");
                         if (!canOk) code = 1;
+                        // Dragging an arrow: the point under the cursor stays on the arrow's line, near or far, in perspective.
+                        string along = await window.Try("(() => { const T = viewer.T, c = new T.Vector3(...viewer.size([...viewer.models.values()][0].first + 1).slice(0, 3)), a = new T.Vector3(1, 0, 0); return [0.5, 3, -2, 12].map(t => { const p = viewer.project(c.clone().addScaledVector(a, t)); const got = p && viewer.alongAxis(c, a, p[0], p[1]); return got === null || got === undefined ? 'x' : got.toFixed(3); }).join(' '); })()");
+                        bool alongOk = along == "\"0.500 3.000 -2.000 12.000\"";
+                        log.AppendLine((alongOk ? "PASS" : "FAIL") + " an arrow dragged follows the cursor along its line (0.5 3 -2 12 m: " + along + ")");
+                        if (!alongOk) code = 1;
                         CsAsk moveAsk = await Asked("viewer.setTool('move'); viewer.edit.offset[0] = 0.3048; viewer.letGoGizmo()");
                         bool moveOk = moveAsk != null && moveAsk.Verb == "move" && moveAsk.Ids.Count == 1 && moveAsk.Numbers.Length == 3 && Math.Abs(moveAsk.Numbers[0] - 1) < 1e-6 && Math.Abs(moveAsk.Numbers[1]) < 1e-9 && Math.Abs(moveAsk.Numbers[2]) < 1e-9;
                         log.AppendLine((moveOk ? "PASS" : "FAIL") + " the move arrow pulled 0.3048 m along X asks Revit to move 1 ft along X (" + (moveAsk == null ? "no ask" : string.Join(" ", moveAsk.Numbers)) + ")");
@@ -620,6 +630,10 @@ namespace RevoBIM.RevitViewer
                         bool lit = lamps.Contains("\\\"webs\\\":1") && !lamps.Contains("\\\"used\\\":0") && looksRead.Contains("1/1/1");
                         log.AppendLine((lit ? "PASS" : "FAIL") + " light fittings with a photometric web light the model at night (" + lamps + "), bump maps, glowing and reflective materials read (" + looksRead + ")");
                         if (!lit) code = 1;
+                        // Space walks; Space again stops.
+                        string walks = await window.Try("(() => { const k = () => document.getElementById('canvas') ? document.getElementById('canvas').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })) : dispatchEvent(new KeyboardEvent('keydown', { key: ' ' })); k(); const a = viewer.mode; k(); return a + ' ' + viewer.mode; })()");
+                        log.AppendLine((walks == "\"walk orbit\"" ? "PASS" : "FAIL") + " Space turns Walk on and off (" + walks + ")");
+                        if (walks != "\"walk orbit\"") code = 1;
                         string keysNow = await window.Try("viewer.set.keys.up + viewer.set.keys.down");
                         log.AppendLine((keysNow == "\"eq\"" ? "PASS" : "FAIL") + " E goes up and Q down unless Settings says otherwise (" + keysNow + ")");
                         if (keysNow != "\"eq\"") code = 1;

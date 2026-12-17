@@ -225,14 +225,25 @@ function putUp(m, at, how) {
   rebuild();
   lampsChanged();
   // A part of the live model (CoordScape), new or again, comes in where the camera is: an update never moves the view.
-  if (fresh) { if (m.group && camera_) aim(camera_, true); else go('home', true); }
+  // Opened for the first time: the whole model fits the view (the live view from Revit's side), again as each part comes, until all have
+  // or you move the view yourself.
+  if (fresh) fitting = true;
+  if (fitting) fitAll();
   else if (!m.again && !m.group) go('home');
   tell({ type: 'loaded', key: m.key, elements: m.count });
   if (m.group) reselect();
   next();
 }
+let fitting = false;
+/** The whole model fits the view: seen from where Revit looks in the live view, else from the usual corner. */
+function fitAll() {
+  const from = liveShown && camera_ ? V(...camera_.ahead).normalize().negate() : V(...views.home).normalize();
+  if (from.lengthSq() < 0.5) return;
+  if (Math.abs(from.y) > 0.999) from.z += 0.002; // straight down: a way up for the screen
+  look(whole, from.normalize(), true);
+}
 /** Everything asked for is on show, or could not be. */
-function settle() { wait(); document.body.dataset.ready = models.size ? 'yes' : idle.share < 1 ? '' : 'idle'; }
+function settle() { if (!loading) fitting = false; wait(); document.body.dataset.ready = models.size ? 'yes' : idle.share < 1 ? '' : 'idle'; }
 function wait() {
   const text = loading ? 'Opening ' + loading.name + '...' : idle.text, share = loading ? loading.share : idle.share;
   $('wait').hidden = !loading && models.size > 0;
@@ -723,6 +734,7 @@ canvas.tabIndex = 0;
 stage.oncontextmenu = e => e.preventDefault();
 canvas.addEventListener('pointerdown', e => {
   canvas.focus();
+  fitting = false;
   closeMenus();
   try { canvas.setPointerCapture(e.pointerId); } catch { /* it has been let go already */ }
   glide = null;
@@ -784,6 +796,7 @@ let wheel = null;
 stage.addEventListener('wheel', e => {
   if (e.target.closest('#info, #menu, #cutter, #settings')) return;
   e.preventDefault();
+  fitting = false;
   closeMenus();
   if (e.ctrlKey && active) { shift(active, -Math.sign(e.deltaY) * (e.shiftKey ? 0.01 : 0.1)); return; }
   glide = null;
@@ -812,11 +825,12 @@ addEventListener('keydown', e => {
   if (e.key === 'Shift') keys.add('shift');
   if (e.key === 'Alt') { keys.add('alt'); e.preventDefault(); }
   if (keyWanted && takeKey(e)) return;
+  if (e.key === 'Escape' && dropGizmo()) { e.preventDefault(); return; }
   if (/^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range') return;
   if (!$('ask').hidden) { if (e.key === 'Escape') $('askNo').click(); else if (e.key === 'Enter') $('askYes').click(); return; }
   const key = e.key.toLowerCase();
   // Moving about in every mode, as in Enscape: W A S D or the arrows, E up and Q down (not when walking: the floor holds you). Settings changes the keys.
-  if ((Object.values(set.keys).includes(key) || /^arrow(up|down|left|right)$/.test(key)) && !e.ctrlKey) { keys.add(key); e.preventDefault(); glide = null; redraw(); return; }
+  if ((Object.values(set.keys).includes(key) || /^arrow(up|down|left|right)$/.test(key)) && !e.ctrlKey) { keys.add(key); fitting = false; e.preventDefault(); glide = null; redraw(); return; }
   if (e.ctrlKey) return;
   // The number keys set the speed, as in Twinmotion: 1 slowest, 9 fastest.
   if (/^[1-9]$/.test(e.key) || /^Digit[1-9]$/.test(e.code)) {
@@ -831,6 +845,8 @@ addEventListener('keydown', e => {
   else if (key === 'p') $('ortho').click();
   else if (key === 'c') $('boxCut').click();
   else if (key === ' ' && active) straight(active);
+  // Space walks, as in Enscape's walk toggle: again to stop.
+  else if (key === ' ') { if (e.repeat) { e.preventDefault(); return; } setMode(mode === 'walk' ? 'orbit' : 'walk'); hint(mode === 'walk' ? 'Walking: W A S D to move, right drag or drag to look. Space again to stop.' : 'Walk off.'); }
   else if (key === 'h' || key === 'delete') $('hide').click();
   else if (key === 'escape') {
     if (tool) { setTool(null); redraw(); e.preventDefault(); return; }
@@ -1241,7 +1257,7 @@ function hear(message) {
       const same = camera_ && ['eye', 'ahead', 'up'].every(k => message[k].every((v, n) => Math.abs(v - camera_[k][n]) < 1e-3)) && !!message.parallel === !!camera_.parallel && Math.abs((message.half || 0) - (camera_.half || 0)) < 1e-3;
       const opening = !camera_;
       camera_ = message;
-      if (opening && models.size) aim(message, true);
+      if (opening && models.size) fitAll();
       else if (!opening && follow && !same) aim(message);
       break;
     }
@@ -1465,7 +1481,7 @@ function hostIds() { const ids = new Set(); for (const i of sel) { if (!isLive(i
 function selected() {
   const live = [...sel].filter(isLive);
   if (live.length || !sel.size) { selIds.clear(); for (const i of live) selIds.add(idOf(i)); }
-  edit.offset = [0, 0, 0]; edit.angle = 0;
+  if (!pending) { edit.offset = [0, 0, 0]; edit.angle = 0; }
   if (tool && tool !== 'split') setTool(null);
   can = ''; canFor = 0;
   const ids = hostIds();
@@ -1480,9 +1496,12 @@ function reselect() {
   each(i => { if (isLive(i) && selIds.has(idOf(i))) { sel.add(i); last = i; } });
   picked = last;
   // Revit has made the change and sent it: what was drawn of it goes, and the gizmo is round where the elements are now.
-  if (pending && !waiting) { pending = null; edit.offset = [0, 0, 0]; edit.angle = 0; }
+  if (pending && !waiting) donePending(); else if (pending) partsCame = true;
   paint(); editBar(); redraw();
 }
+let partsCame = false, pendingEnd = 0;
+/** What was drawn of a change ends: the gizmo is round the elements where they are now, from nought. */
+function donePending() { clearTimeout(pendingEnd); pending = null; partsCame = false; edit.offset = [0, 0, 0]; edit.angle = 0; }
 function editBar() {
   const show = liveOn && sel.size > 0 && [...sel].some(isLive);
   $('edit').hidden = !show;
@@ -1512,7 +1531,7 @@ function toolHelp() {
 }
 function setTool(to) {
   tool = to;
-  edit.offset = [0, 0, 0]; edit.angle = 0; edit.axis = -1;
+  if (!pending) { edit.offset = [0, 0, 0]; edit.angle = 0; edit.axis = -1; }
   delete $('editWhy').dataset.kept;
   if (to === 'split') hint(toolHelp(), true); else hint('');
   editBar(); redraw();
@@ -1520,15 +1539,26 @@ function setTool(to) {
 for (const [id, name] of [['editMove', 'move'], ['editCopy', 'copy'], ['editRotate', 'rotate'], ['editSplit', 'split']]) $(id).onclick = () => { setTool(tool === name ? null : name); canvas.focus(); };
 $('editApply').onclick = () => {
   const v = [$('editA'), $('editB'), $('editC')].map(input => +input.value || 0);
-  if (tool === 'rotate') { const k = v.findIndex((a, n) => a && !$(['editA', 'editB', 'editC'][n]).disabled); if (k >= 0) send('rotate', { numbers: [k, v[k] * Math.PI / 180] }); }
-  else if (tool === 'move' || tool === 'copy') send(tool, { numbers: v.map(mm => mm / 1000) });
+  if (pending) return;
+  if (tool === 'rotate') { const k = v.findIndex((a, n) => a && !$(['editA', 'editB', 'editC'][n]).disabled); if (k >= 0) { edit.axis = k; edit.angle = v[k] * Math.PI / 180; send('rotate', { numbers: [k, edit.angle] }); } }
+  else if ((tool === 'move' || tool === 'copy') && v.some(mm => Math.abs(mm) > 1e-3)) { edit.offset = v.map(mm => mm / 1000); send(tool, { numbers: [...edit.offset] }); }
 };
+for (const input of [$('editA'), $('editB'), $('editC')]) {
+  input.oninput = () => {
+    if (pending) return;
+    const v = [$('editA'), $('editB'), $('editC')].map(one => +one.value || 0);
+    if (tool === 'rotate') { const k = v.findIndex((a, n) => a && !$(['editA', 'editB', 'editC'][n]).disabled); edit.axis = k; edit.angle = k >= 0 ? v[k] * Math.PI / 180 : 0; }
+    else if (tool === 'move' || tool === 'copy') edit.offset = v.map(mm => mm / 1000);
+    redraw();
+  };
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('editApply').click(); } else if (e.key === 'Escape') { input.blur(); setTool(null); } });
+}
 /** A change goes to Revit: what the viewer shows of it stays until Revit sends the changed parts. */
 function send(verb, more) {
   const ids = hostIds();
   if (!ids || !ids.length) return;
   waiting = askRevit(verb, { ids, ...more });
-  pending = verb;
+  pending = verb; partsCame = false; clearTimeout(pendingEnd);
   delete $('editWhy').dataset.kept;
   editBar(); redraw();
 }
@@ -1588,6 +1618,7 @@ function drawGizmo() {
   return { svg, tags };
 }
 function holdGizmo(k, e) {
+  if (pending) return;
   const middle = gizmoMiddle();
   if (!middle) return;
   const c = middle.clone().add(shiftNow()), edge = canvas.getBoundingClientRect(), x = e.clientX - edge.left, y = e.clientY - edge.top, cs = project(c);
@@ -1596,13 +1627,15 @@ function holdGizmo(k, e) {
     // Turning seen from the side the axis points to is the right way round; from behind, the other way.
     const toEye = parallel ? ahead().negate() : eye.position.clone().sub(c);
     grip = { one: { gizmo: k }, turn: true, cs, from: Math.atan2(y - cs[1], x - cs[0]), sign: axisV(k).dot(toEye) >= 0 ? -1 : 1, start: edit.axis === k ? edit.angle : 0 };
+    if (edit.axis !== k) edit.angle = 0;
     edit.axis = k;
   } else {
     const step = reach * 0.02, b = project(c.clone().addScaledVector(axisV(k), step));
     if (!b) return;
     let way = [(b[0] - cs[0]) / step, (b[1] - cs[1]) / step];
     if (Math.hypot(...way) < 1) way = [0, -height / (2 * reach * tangent)];
-    grip = { one: { gizmo: k }, way, x, y };
+    const t0 = alongAxis(c, axisV(k), x, y);
+    grip = { one: { gizmo: k }, way, x, y, base: c, t0, start: edit.offset[k] };
   }
   canvas.setPointerCapture(e.pointerId);
   redraw();
@@ -1615,13 +1648,34 @@ function slideGizmo(x, y, shiftKey) {
     const stepAngle = (shiftKey ? 15 : 1) * Math.PI / 180;
     edit.angle = Math.round((grip.start + grip.sign * d) / stepAngle) * stepAngle;
   } else {
-    const { way } = grip, by = ((x - grip.x) * way[0] + (y - grip.y) * way[1]) / (way[0] ** 2 + way[1] ** 2);
+    // Where the mouse ray passes nearest the arrow's line: the elements stay under the cursor, near or far. Seen end on, by the screen.
+    const t = grip.t0 === null ? null : alongAxis(grip.base, axisV(k), x, y);
+    if (t !== null) grip.raw = grip.start + T.MathUtils.clamp(t - grip.t0, -500, 500);
+    else {
+      const { way } = grip, by = ((x - grip.x) * way[0] + (y - grip.y) * way[1]) / (way[0] ** 2 + way[1] ** 2);
+      grip.raw = (grip.raw === undefined ? edit.offset[k] : grip.raw) + by;
+    }
     grip.x = x; grip.y = y;
-    grip.raw = (grip.raw === undefined ? edit.offset[k] : grip.raw) + by;
     const stepLength = shiftKey ? 0.05 : 0.001;
     edit.offset[k] = Math.round(grip.raw / stepLength) * stepLength;
   }
   editBar(); redraw();
+}
+/** How far along a line (from a point, one way) the mouse ray at x, y passes nearest it; null when the line runs along the ray. */
+function alongAxis(from, way, x, y) {
+  const ray = new T.Raycaster();
+  ray.setFromCamera(new T.Vector2(x / width * 2 - 1, 1 - y / height * 2), camera());
+  const o = ray.ray.origin, d = ray.ray.direction, w = from.clone().sub(o);
+  const b = way.dot(d), denom = 1 - b * b;
+  if (denom < 0.02) return null; // within about 8 degrees of end on
+  return (b * w.dot(d) - w.dot(way)) / denom;
+}
+/** Esc while dragging an arrow or a ring: it goes back to where it was, and nothing goes to Revit. */
+function dropGizmo() {
+  if (!grip || grip.one.gizmo === undefined) return false;
+  if (grip.turn) edit.angle = grip.start; else edit.offset[grip.one.gizmo] = grip.start;
+  grip = null; editBar(); redraw();
+  return true;
 }
 /** Let go of the gizmo: the move, copy or turn goes to Revit. */
 function letGoGizmo() {
@@ -1671,7 +1725,12 @@ function heardAnswer(m) {
     if (file && !issueWaiting?.mayLoad) askUser(m.text + ' Load it into the project from ' + file + ' and place the coordination issue?', 'Load and place', () => issue(true));
     else askUser(m.text + ' Choose the family file (.rfa): it is kept in Settings.', 'Browse...', () => { issueAfterBrowse = true; tell({ type: 'browseFamily', now: file }); });
   }
-  if (!m.ok) { pending = null; edit.offset = [0, 0, 0]; edit.angle = 0; }
+  if (!m.ok) donePending();
+  else if (pending) {
+    // Revit made it: the parts it sends may have come already, or come in a moment, or none (nothing seen changed).
+    if (partsCame) donePending();
+    else { clearTimeout(pendingEnd); pendingEnd = setTimeout(() => { if (pending && !waiting) { donePending(); editBar(); redraw(); } }, 8000); }
+  }
   // A change that was made: what was drawn of it stays until Revit sends the changed parts (heardLive).
   editBar(); redraw();
 }
@@ -1750,7 +1809,7 @@ function takeKey(e) {
   if (/^(shift|alt|control|meta|tab|capslock)$/.test(key)) return false;
   e.preventDefault();
   keyWanted = null;
-  if (key === 'escape' || /^[1-9]$/.test(key) || /^arrow/.test(key)) { showKeys(); if (key !== 'escape') hint('The number keys set the speed and the arrows always move: choose another key.'); return true; }
+  if (key === 'escape' || key === ' ' || /^[1-9]$/.test(key) || /^arrow/.test(key)) { showKeys(); if (key !== 'escape') hint('Space walks, the number keys set the speed and the arrows always move: choose another key.'); return true; }
   const keys_ = { ...set.keys }, other = Object.keys(keys_).find(one => keys_[one] === key && one !== name);
   if (other) keys_[other] = keys_[name];
   keys_[name] = key;
@@ -1896,6 +1955,7 @@ window.viewer = {
   get box() { return box; }, get whole() { return whole; }, get rows() { return rows; }, code: i => dots[i * 4 + 3], size: i => [...boxes.slice(i * 6, i * 6 + 6)], cell,
   stop() { if (glide) glide.at = -1e6; },
   get rbox() { return rbox; }, get auto() { return auto; }, pullBox, letGoBox, setTool, edit, letGoGizmo, issue, probe, sel, get can() { return can; }, get speed() { return set.speed; }, rboxOn(on) { rboxOn = on; redraw(); }, get fov() { return eye.fov; },
+  alongAxis, get mode() { return mode; }, get pending() { return pending; },
   get lamps() { return { all: allLamps().length, webs: lampWebs, used: light.uniforms.lampCount.value }; },
   get state() { const n = [0, 0, 0, 0]; each(i => n[dots[i * 4 + 3] & 3]++); return { models: models.size, total, rows: rows.length, gone: n[0], ghost: n[1], solid: n[2] + n[3], spared: count(i => dots[i * 4 + 3] & 4), cuts: cuts.length, boxed: !!box, style }; },
 };
