@@ -588,6 +588,8 @@ namespace RevoBIM.Tools.ExcelForRevit
         public Dictionary<int, double> Widths = new Dictionary<int, double>();
         public (int Rows, int Cols)? Freeze;                              // rows above, columns left
         public bool Selected;
+        /// <summary>Written with state="hidden" (a sheet the user does not need to see, such as a column map).</summary>
+        public bool Hidden;
         public (int FirstRow, int FirstCol, int LastRow, int LastCol)? Autofilter;
         public List<(int Row0, int Col0, int Row1, int Col1)> Merges = new List<(int, int, int, int)>();
         public Dictionary<int, double> RowHeights = new Dictionary<int, double>();
@@ -807,8 +809,8 @@ namespace RevoBIM.Tools.ExcelForRevit
             parts.Append("<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" " +
                          "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets>");
             for (int i = 0; i < Sheets.Count; i++)
-                parts.AppendFormat(inv, "<sheet name=\"{0}\" sheetId=\"{1}\" r:id=\"rId{1}\"/>",
-                    XlsxIo.Esc(XlsxIo.SheetNameSafe(Sheets[i].Name)), i + 1);
+                parts.AppendFormat(inv, "<sheet name=\"{0}\" sheetId=\"{1}\"{2} r:id=\"rId{1}\"/>",
+                    XlsxIo.Esc(XlsxIo.SheetNameSafe(Sheets[i].Name)), i + 1, Sheets[i].Hidden ? " state=\"hidden\"" : "");
             parts.Append("</sheets></workbook>");
             return parts.ToString();
         }

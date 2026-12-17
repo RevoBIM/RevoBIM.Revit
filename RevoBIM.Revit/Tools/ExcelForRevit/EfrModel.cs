@@ -85,6 +85,8 @@ namespace RevoBIM.Tools.ExcelForRevit
         public List<(ElementId ParamId, string Prefix, string Suffix, string Separator)> Combined;
         /// <summary>True for a test column added in the window; never written to the model.</summary>
         public bool Scratch;
+        /// <summary>True for a calculated field (formula, percentage): its values are read from the schedule's table.</summary>
+        public bool Calculated;
     }
 
     /// <summary>
@@ -302,7 +304,8 @@ namespace RevoBIM.Tools.ExcelForRevit
                 else if (ft != null && ft.Value != ScheduleFieldType.Instance && ft.Value != ScheduleFieldType.ElementType)
                 {
                     fi.Supported = false;
-                    fi.Reason = "calculated field (" + ft.Value.ToString() + ") — read only";
+                    fi.Calculated = RevoBIM.Helpers.ScheduleCalcValues.IsCalculated(f);
+                    fi.Reason = "calculated field (" + ft.Value.ToString() + ") — read only; the value Revit works out";
                 }
                 else if (!Efr.IsValidId(fi.ParamId))
                 {
@@ -470,6 +473,17 @@ namespace RevoBIM.Tools.ExcelForRevit
                 row.SortText = new List<string>();
                 foreach (CellInfo c in row.Cells) row.SortText.Add(c.Original);
                 Rows.Add(row);
+            }
+
+            if (RefreshCalculated())
+            {
+                foreach (RowInfo row in Rows)
+                    for (int i = 0; i < row.Cells.Count && i < row.SortText.Count; i++)
+                        row.SortText[i] = row.Cells[i].Original;
+            }
+            else if (Fields.Any(f => f.Calculated))
+            {
+                Notes.Add("Calculated values could not be read (" + CalcNote + ").");
             }
 
             ApplyScheduleSort(defn);
@@ -834,6 +848,46 @@ namespace RevoBIM.Tools.ExcelForRevit
                 }
             }
             RefreshCombined(cache);
+            RefreshCalculated();
+        }
+
+        /// <summary>What the last read of calculated values did (for the status line and debug).</summary>
+        public string CalcNote = "";
+
+        /// <summary>
+        /// Fill the calculated (formula / percentage) cells with the value Revit works out, read from the
+        /// schedule's own table (see Helpers.ScheduleCalcValues). They are what the grid shows and what the
+        /// Excel export writes: the result, never the formula. True when any value was read.
+        /// </summary>
+        public bool RefreshCalculated()
+        {
+            var idx = Fields.Where(fi => fi.Calculated && !fi.Scratch).Select(fi => fi.Index).ToList();
+            if (idx.Count == 0)
+                return false;
+            Dictionary<int, Dictionary<long, string>> values;
+            try
+            {
+                values = RevoBIM.Helpers.ScheduleCalcValues.Read(Doc, Sched, idx);
+            }
+            catch (Exception ex)
+            {
+                CalcNote = "calc: failed: " + ex.Message;
+                return false;
+            }
+            CalcNote = "calc: " + RevoBIM.Helpers.ScheduleCalcValues.LastNote;
+            if (values.Count == 0)
+                return false;
+            foreach (RowInfo row in Rows)
+            {
+                long id = Efr.EidValue(row.ElemId);
+                foreach (var pair in values)
+                {
+                    string text;
+                    if (pair.Key < row.Cells.Count && pair.Value.TryGetValue(id, out text))
+                        row.Cells[pair.Key].Original = text;
+                }
+            }
+            return true;
         }
 
         /// <summary>

@@ -373,6 +373,10 @@ namespace RevoBIM
             string openCadFolderTip = "Open File Explorer at the folder of each selected CAD link's file (DWG, DXF, DGN...), with the " +
                                       "file selected; one window per folder. With no CAD link selected, pick one. The same paths are " +
                                       "followed as Open CAD Link; a missing file offers the nearest folder that is there.";
+            string updateCadLinkTip = "Reload the file behind each selected CAD link (DWG, DXF, DGN...) from where it is stored, " +
+                                      "as Manage Links > Reload does, keeping graphic overrides; each link once however many " +
+                                      "of its instances are selected. With no CAD link selected, pick one. An import, or a file " +
+                                      "that is not there, is explained.";
             if (modelToolsButton != null)
             {
                 modelToolsButton.AddSeparator();
@@ -391,6 +395,14 @@ namespace RevoBIM
                     AvailabilityClassName = typeof(Commands.OpenCadLinkAvailability).FullName,
                     LargeImage = Icon("OpenCadFolder", 32),
                     Image = Icon("OpenCadFolder", 16),
+                });
+                modelToolsButton.AddPushButton(new PushButtonData(
+                    "RevoBIM_UpdateCadLink", "Update CAD Link", dll, typeof(Commands.UpdateCadLinkCommand).FullName)
+                {
+                    ToolTip = updateCadLinkTip,
+                    AvailabilityClassName = typeof(Commands.OpenCadLinkAvailability).FullName,
+                    LargeImage = Icon("UpdateCadLink", 32),
+                    Image = Icon("UpdateCadLink", 16),
                 });
             }
 
@@ -539,7 +551,8 @@ namespace RevoBIM
                 "RevoBIM_CircuitManager", "Circuit Manager", dll, typeof(Commands.CircuitManagerCommand).FullName)
             {
                 ToolTip = "Every electrical circuit in one Excel-style table: filter any column, add circuit parameters as columns, change Path Mode " +
-                          "on many circuits from a dropdown and set Path Offset with Ctrl+C / Ctrl+V. Nothing is written until Apply. Opens modeless.",
+                          "on many circuits from a dropdown and set Path Offset with Ctrl+C / Ctrl+V. Push to Excel and Pull from Excel round-trip " +
+                          "the table (editable cells blue, read-only red). Nothing is written until Apply. Opens modeless.",
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
                 LargeImage = Icon("CircuitManager", 32),
                 Image = Icon("CircuitManager", 16),
@@ -1075,6 +1088,18 @@ namespace RevoBIM
             // Transfer Single: its own large button on the Management panel, straight after BIM Tools
             management.AddItem(transferSingle);
             management.AddItem(excelForRevit);
+            // Schedule Exporter (new, after DiRoots SheetLink, built on Excel for Revit): beside Excel for Revit.
+            management.AddItem(new PushButtonData(
+                "RevoBIM_ScheduleExporter", "Schedule\nExporter", dll, typeof(Commands.ScheduleExporterCommand).FullName)
+            {
+                ToolTip = "Push schedules, or the elements of any categories with the parameters you pick, to one Excel workbook " +
+                          "(one sheet each), and pull the edited workbook back. Instance values are blue, type values orange, read-only " +
+                          "cells red, parameters an element does not have grey; calculated (formula) columns carry the value Revit " +
+                          "works out. Rows are matched on Revit ID. Import shows every change first and writes them in one transaction.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("ScheduleExporter", 32),
+                Image = Icon("ScheduleExporter", 16),
+            });
             management.AddItem(legendCreator);
             var familyFindReplace = new PushButtonData(
                 "RevoBIM_FamilyFindReplace", "Family Find\n& Replace", dll, typeof(Commands.FamilyFindReplaceCommand).FullName)
@@ -1464,6 +1489,14 @@ namespace RevoBIM
                 AvailabilityClassName = typeof(Commands.OpenCadLinkAvailability).FullName,
                 LargeImage = Icon("OpenCadFolder", 32),
                 Image = Icon("OpenCadFolder", 16),
+            });
+            cadPanel.AddItem(new PushButtonData(
+                "RevoBIM_UpdateCadLink_Modify", "Update CAD\nLink", dll, typeof(Commands.UpdateCadLinkCommand).FullName)
+            {
+                ToolTip = updateCadLinkTip,
+                AvailabilityClassName = typeof(Commands.OpenCadLinkAvailability).FullName,
+                LargeImage = Icon("UpdateCadLink", 32),
+                Image = Icon("UpdateCadLink", 16),
             });
             // --- "FAB Parts" panel on the Modify tab, shown only while a fabrication ductwork part is selected: FAB Connect.
             RibbonPanel fabPanel = app.CreateRibbonPanel(TabName, UI.Ribbon.ModifyTabPanel.FabPanelName);

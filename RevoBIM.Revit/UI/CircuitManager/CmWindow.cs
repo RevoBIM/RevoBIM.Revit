@@ -43,7 +43,7 @@ namespace RevoBIM.UI.CircuitManager
     /// until Apply. Modeless: Revit stays usable, writes go through an ExternalEvent. Filter and sort decisions are
     /// held in hidden columns so nothing moves under the cursor; F5 catches the view up.
     /// </summary>
-    internal sealed class CmWindow : ThemedWindow
+    internal sealed partial class CmWindow : ThemedWindow
     {
         private sealed class StateStyle
         {
@@ -204,6 +204,8 @@ namespace RevoBIM.UI.CircuitManager
             Find<Button>("colour_btn").Click += Wrap(Colourise);
             Find<Button>("clear_colour_btn").Click += Wrap(ClearColours);
             Find<Button>("reset_all_btn").Click += Wrap(ResetAll);
+            Find<Button>("excel_export_btn").Click += Wrap(ExportToExcel);
+            Find<Button>("excel_import_btn").Click += Wrap(ImportFromExcel);
             grouped = CmSettings.Get("group_panel") == "1";
             try
             {

@@ -42,6 +42,7 @@ namespace RevoBIM.Commands
         public const string ViewRangeText = "Open in View Range Manager";
         public const string OpenCadText = "Open CAD Link";
         public const string OpenCadFolderText = "Open CAD File Folder";
+        public const string UpdateCadText = "Update CAD Link";
         /// <summary>Passed to RegisterContextMenu as the add-in id. Stable and namespaced.</summary>
         public const string AddinId = "RevoBIM.ContextMenu";
 
@@ -79,6 +80,9 @@ namespace RevoBIM.Commands
                     var folder = new CommandMenuItem(OpenCadFolderText, typeof(OpenCadFileFolderCommand).FullName, assembly);
                     folder.SetToolTip("Open File Explorer at the folder of each selected CAD link's file, with the file selected.");
                     menu.AddItem(folder);
+                    var reload = new CommandMenuItem(UpdateCadText, typeof(UpdateCadLinkCommand).FullName, assembly);
+                    reload.SetToolTip("Reload each selected CAD link from its file, keeping graphic overrides.");
+                    menu.AddItem(reload);
                 }
                 if (scan.Renamable > 0)
                 {

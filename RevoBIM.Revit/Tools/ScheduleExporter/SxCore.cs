@@ -1,0 +1,209 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace RevoBIM.Tools.ScheduleExporter
+{
+    /// <summary>
+    /// Schedule Exporter (new RevoBIM tool, no pyRevit original; after DiRoots SheetLink, built on Excel for Revit):
+    /// push schedules, or any categories' elements with the parameters picked, to one Excel workbook, and pull the edited
+    /// workbook back. Version, settings and the debug log. No Revit in this file.
+    /// </summary>
+    public static class SxCore
+    {
+        public const string Version = "1.0.0";
+        public const string ToolName = "Schedule Exporter";
+        public const string MapSheet = "_RevoBIM map";
+        public const string InfoSheet = "RevoBIM";
+        public const string KeyHeader = "Revit ID";
+        public const string RowHeader = "#";
+
+        public static string Dir()
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevoBIM");
+        }
+
+        public static string SettingsPath() { return Path.Combine(Dir(), "schedule_exporter_settings.txt"); }
+        public static string LogPath() { return Path.Combine(Dir(), "logs", "schedule_exporter.txt"); }
+
+        private static Dictionary<string, string> settings;
+
+        public static Dictionary<string, string> Defaults()
+        {
+            return new Dictionary<string, string>
+            {
+                { "theme", "follow" },
+                { "tab", "schedules" },
+                { "scope", "model" },
+                { "by_type", "0" },
+                { "open_after", "1" },
+                { "debug", "1" },
+                { "schedules", "" },
+                { "categories", "" },
+                { "params", "" },
+                { "folder", "" },
+            };
+        }
+
+        public static string Get(string key)
+        {
+            Load();
+            string v;
+            return settings.TryGetValue(key, out v) ? v ?? "" : "";
+        }
+
+        public static void Set(string key, string value, bool save = true)
+        {
+            Load();
+            settings[key] = (value ?? "").Replace("\r", " ").Replace("\n", " ");
+            if (save) Save();
+        }
+
+        private static void Load()
+        {
+            if (settings != null) return;
+            settings = Defaults();
+            try
+            {
+                if (!File.Exists(SettingsPath())) return;
+                foreach (string raw in File.ReadAllLines(SettingsPath(), Encoding.UTF8))
+                {
+                    int eq = raw.IndexOf('=');
+                    if (eq <= 0 || raw.TrimStart().StartsWith("#", StringComparison.Ordinal)) continue;
+                    settings[raw.Substring(0, eq).Trim()] = raw.Substring(eq + 1).Trim();
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        public static void Save()
+        {
+            try
+            {
+                Directory.CreateDirectory(Dir());
+                File.WriteAllLines(SettingsPath(), settings.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => k.Key + "=" + k.Value),
+                                   new UTF8Encoding(false));
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        /// <summary>A list kept in one setting, separated by a character that cannot appear in a Revit name.</summary>
+        public static List<string> GetList(string key)
+        {
+            return Get(key).Split('\u001F').Where(s => s.Length > 0).ToList();
+        }
+
+        public static void SetList(string key, IEnumerable<string> values)
+        {
+            Set(key, string.Join("\u001F", values));
+        }
+
+        private static readonly List<string> logLines = new List<string>();
+
+        /// <summary>The add-in build, for the first line of the log, so a pasted log says which build ran.</summary>
+        public static string BuildInfo()
+        {
+            try
+            {
+                var asm = typeof(SxCore).Assembly;
+                string path = asm.Location;
+                return "Schedule Exporter v" + Version + ", add-in " + asm.GetName().Version + ", DLL " + path + " (" +
+                       File.GetLastWriteTime(path).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + ")";
+            }
+            catch (Exception)
+            {
+                return "Schedule Exporter v" + Version;
+            }
+        }
+
+        /// <summary>Starts a fresh log for this run.</summary>
+        public static void StartLog(string header)
+        {
+            logLines.Clear();
+            logLines.Add(BuildInfo());
+            logLines.Add(header);
+            Flush();
+        }
+
+        public static void Log(string text)
+        {
+            logLines.Add(DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + " " + text);
+            if (Get("debug") == "1") Flush();
+        }
+
+        private static void Flush()
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(LogPath()));
+                File.WriteAllLines(LogPath(), logLines, new UTF8Encoding(false));
+            }
+            catch (Exception)
+            {
+            }
+        }
+    }
+
+    /// <summary>One column of an exported table. Key says where the value lives: "I:&lt;param id&gt;" on the element,
+    /// "T:&lt;param id&gt;" on its type, "X:&lt;name&gt;" for information columns that are never imported.</summary>
+    public sealed class SxColumn
+    {
+        public string Heading = "";
+        public string Key = "";
+        public bool IsType;
+        public bool Editable;
+        public bool Calculated;
+    }
+
+    /// <summary>One row: an element (or a type, in one-row-per-type tables).</summary>
+    public sealed class SxRow
+    {
+        public long Id;
+        public readonly List<string> Values = new List<string>();
+        public readonly List<bool> Editable = new List<bool>();
+        /// <summary>False where the element has no such parameter (grey in Excel).</summary>
+        public readonly List<bool> Present = new List<bool>();
+    }
+
+    /// <summary>One sheet of the workbook: a schedule, or a category's elements.</summary>
+    public sealed class SxTable
+    {
+        public string Name = "";
+        /// <summary>"schedule" or "category".</summary>
+        public string Source = "";
+        public string Note = "";
+        public readonly List<SxColumn> Columns = new List<SxColumn>();
+        public readonly List<SxRow> Rows = new List<SxRow>();
+    }
+
+    /// <summary>One change an import would make.</summary>
+    public sealed class SxChange
+    {
+        // properties, not fields: the preview grid binds to them
+        public string Sheet { get; set; } = "";
+        public long Id { get; set; }
+        public string Element { get; set; } = "";
+        public string Column { get; set; } = "";
+        public string Key { get; set; } = "";
+        public string Old { get; set; } = "";
+        public string New { get; set; } = "";
+        /// <summary>After Apply: "written", or why Revit refused it.</summary>
+        public string Error { get; set; }
+    }
+
+    /// <summary>What reading a workbook found, before anything is written.</summary>
+    public sealed class SxImport
+    {
+        public readonly List<SxChange> Changes = new List<SxChange>();
+        public readonly List<string> Notes = new List<string>();
+        public readonly List<string> Errors = new List<string>();
+        public int Sheets, Rows, Unchanged, ReadOnlyIgnored, UnmatchedRows;
+    }
+}

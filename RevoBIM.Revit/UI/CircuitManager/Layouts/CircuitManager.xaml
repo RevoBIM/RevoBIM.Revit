@@ -83,6 +83,24 @@
               <TextBlock x:Name="group_text" Text="Group by panel" Margin="7,0,0,0"/>
             </StackPanel>
           </Button>
+          <Button x:Name="excel_export_btn" Margin="8,0,0,0"
+                  ToolTip="Push to Excel: write the circuits as they are shown (visible rows and columns, staged values included) to a workbook laid out as Excel for Revit's round trip. Editable cells are blue, read-only cells red, the Revit ID column grey. Edit the blue cells, save, then Pull from Excel.">
+            <StackPanel Orientation="Horizontal">
+              <Path Width="13" Height="12" VerticalAlignment="Center" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    Data="M 1,1 L 9,1 L 9,11 L 1,11 Z M 3,3.5 L 7,8.5 M 7,3.5 L 3,8.5 M 9,6 L 12.5,6 M 10.5,4 L 12.5,6 L 10.5,8"/>
+              <TextBlock Text="Push to Excel" Margin="7,0,0,0"/>
+            </StackPanel>
+          </Button>
+          <Button x:Name="excel_import_btn" Margin="8,0,0,0"
+                  ToolTip="Pull from Excel: read a workbook made by Push to Excel (or Excel for Revit's round trip). Rows are matched on Revit ID, columns on their heading; each changed editable cell is checked as if typed and staged. Nothing is written to the model until Apply.">
+            <StackPanel Orientation="Horizontal">
+              <Path Width="13" Height="12" VerticalAlignment="Center" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    Data="M 4,1 L 12,1 L 12,11 L 4,11 Z M 6,3.5 L 10,8.5 M 10,3.5 L 6,8.5 M 0.5,6 L 4,6 M 2,4 L 4,6 L 2,8"/>
+              <TextBlock Text="Pull from Excel" Margin="7,0,0,0"/>
+            </StackPanel>
+          </Button>
         </StackPanel>
         <TextBlock x:Name="hint_text" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextAlignment="Right"
                    TextTrimming="CharacterEllipsis" Margin="12,0,0,0"
