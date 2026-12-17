@@ -177,3 +177,51 @@ body:not([data-look=category]) .chip { opacity:.25; }
 #paperView { flex:1; min-height:0; width:100%; outline:none; cursor:grab; touch-action:none; background:color-mix(in srgb, var(--bg) 60%, #808890); }
 #paperView.held { cursor:grabbing; }
 #paperWait { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); padding:10px 18px; background:var(--bar); border:1px solid var(--edge); border-radius:6px; max-width:70%; }
+
+/* ============================================================ the model tree folds away (CoordScape 1.1) */
+#panel { position:relative; transition:width .28s cubic-bezier(.4,0,.2,1), min-width .28s cubic-bezier(.4,0,.2,1), padding .28s; }
+#panel > * { transition:opacity .18s; }
+#panel .head .title { font-weight:600; }
+#fold { position:absolute; right:0; top:50%; transform:translateY(-50%); width:16px; height:54px; padding:0; border-radius:6px 0 0 6px; border-right:none; display:flex; align-items:center; justify-content:center; z-index:2; opacity:.75; }
+#fold:hover { opacity:1; background:var(--blue); }
+#fold svg, #unfold svg { width:12px; height:12px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+#unfold { position:absolute; inset:0; display:none; flex-direction:column; align-items:center; gap:12px; padding:14px 0; border:none; border-radius:0; background:transparent; opacity:0; }
+#unfold:hover { background:var(--hover); }
+#unfold span { writing-mode:vertical-rl; transform:rotate(180deg); font-weight:700; letter-spacing:.16em; text-transform:uppercase; font-size:12px; color:var(--muted); }
+#unfold:hover span { color:var(--text); }
+#panel.folded { padding:10px 0; resize:none; min-width:34px !important; }
+#panel.folded > *:not(#unfold) { opacity:0; pointer-events:none; }
+#panel.folded > #unfold { display:flex; opacity:1; }
+#panel.folding > * { overflow:hidden; }
+
+/* Auto Sync: bold, at the top right, beside the cube. Green and breathing when on. */
+#sync { position:absolute; top:14px; right:124px; display:flex; align-items:center; gap:9px; padding:9px 16px 9px 13px; border-radius:22px; border:2px solid var(--edge);
+  background:color-mix(in srgb, var(--bar) 92%, transparent); box-shadow:0 3px 12px rgba(0,0,0,.28); z-index:3; transition:transform .12s, background .2s, border-color .2s, box-shadow .2s; }
+#sync b { font-weight:800; letter-spacing:.08em; font-size:13px; }
+#sync span { font-weight:700; font-size:11px; padding:2px 7px; border-radius:9px; background:var(--field); color:var(--muted); }
+#sync i { width:11px; height:11px; border-radius:50%; background:var(--muted); flex:none; }
+#sync:hover { transform:translateY(-1px); border-color:var(--blue); }
+#sync:active { transform:translateY(1px) scale(.97); box-shadow:0 1px 4px rgba(0,0,0,.3); }
+#sync.on { background:linear-gradient(180deg, #2fbf63, #1f9a4b); border-color:#5ff096; color:#fff; box-shadow:0 0 0 0 rgba(63,220,120,.55), 0 3px 12px rgba(0,0,0,.28); animation:breathe 2.2s infinite; }
+#sync.on span { background:rgba(0,0,0,.22); color:#fff; }
+#sync.on i { background:#eaffef; box-shadow:0 0 8px #b9ffd0; }
+#sync.wait { border-color:var(--orange); }
+#sync.wait i { background:var(--orange); animation:blink .8s infinite; }
+@keyframes breathe { 0% { box-shadow:0 0 0 0 rgba(63,220,120,.55), 0 3px 12px rgba(0,0,0,.28); } 70% { box-shadow:0 0 0 12px rgba(63,220,120,0), 0 3px 12px rgba(0,0,0,.28); } 100% { box-shadow:0 0 0 0 rgba(63,220,120,0), 0 3px 12px rgba(0,0,0,.28); } }
+@keyframes blink { 50% { opacity:.25; } }
+
+/* Field of view */
+#fovBox output { min-width:28px; color:var(--text); font-variant-numeric:tabular-nums; }
+#fovBox.off { opacity:.45; }
+
+/* Revit's section box: amber outline; pulled by a coloured ring and arrow on each face, red, green and blue for its X, Y and Z. */
+#lines line.rbox { stroke:#ffb020; stroke-width:2; }
+#lines line.rbox.on { stroke-width:2.6; }
+#lines line.rboxHit { stroke:transparent; stroke-width:14; pointer-events:stroke; cursor:pointer; }
+#lines line.rbox.sent { stroke-dasharray:7 5; }
+#lines .grip.ring .disc { stroke-width:2.5; fill-opacity:.28; }
+#lines .grip.ring .knob { stroke-width:4; }
+#lines .grip.ring.x .disc, #lines .grip.ring.x .knob { stroke:#ff4d4d; fill:#ff4d4d; }
+#lines .grip.ring.y .disc, #lines .grip.ring.y .knob { stroke:#3ddc6a; fill:#3ddc6a; }
+#lines .grip.ring.z .disc, #lines .grip.ring.z .knob { stroke:#4aa8ff; fill:#4aa8ff; }
+#lines .grip.ring:hover .disc, #lines .grip.ring.on .disc { fill-opacity:.55; stroke:#fff; }

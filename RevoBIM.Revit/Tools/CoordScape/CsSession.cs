@@ -29,7 +29,7 @@ namespace RevoBIM.Tools.CoordScape
     /// </summary>
     internal sealed class CsSession
     {
-        internal const string Version = "1.0.0";
+        internal const string Version = "1.1.0";
         internal const string Title = "CoordScape";
         private const int PartSize = 2500;
 
@@ -60,6 +60,15 @@ namespace RevoBIM.Tools.CoordScape
         private FileSystemWatcher asked;
         private ExternalEvent askEvent;
         internal ElementId LastView = ElementId.InvalidElementId;
+        /// <summary>The live file as last written: a camera move or an answer to the viewer writes it again with the parts as they are.</summary>
+        private CsLive last;
+        /// <summary>Auto Sync: every change goes to the viewer by itself, once Revit is idle.</summary>
+        private bool auto, pending;
+        private DateTime changedAt;
+        private string lastLook = "";
+        /// <summary>Said once in the next live file: a section box that could not be changed.</summary>
+        private string note = "";
+        private static bool idling;
 
         private CsSession(Document doc)
         {
@@ -96,6 +105,7 @@ namespace RevoBIM.Tools.CoordScape
                 Document doc = e.GetDocument();
                 CsSession one = Sessions.FirstOrDefault(s => s.Doc.IsValidObject && s.Doc.Equals(doc));
                 if (one == null) return;
+                if (one.auto) { one.pending = true; one.changedAt = DateTime.Now; }
                 foreach (ElementId added in e.GetAddedElementIds()) one.changed.Add(added.Value);
                 foreach (ElementId gone in e.GetDeletedElementIds()) one.changed.Add(gone.Value);
                 foreach (ElementId modified in e.GetModifiedElementIds())
@@ -128,6 +138,7 @@ namespace RevoBIM.Tools.CoordScape
         private void End()
         {
             Log("session " + id + " ended");
+            auto = pending = false;
             try { asked?.Dispose(); } catch (Exception) { }
             asked = null;
             try { askEvent?.Dispose(); } catch (Exception) { }
@@ -258,18 +269,127 @@ namespace RevoBIM.Tools.CoordScape
                           ", " + (clock.ElapsedMilliseconds / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s";
             var file = new CsLive
             {
-                Model = Doc.Title, View = view.Name, Revit = uiapp.Application.VersionNumber, Update = update, Said = said, Camera = Camera(uiapp, view),
+                Model = Doc.Title, View = view.Name, Revit = uiapp.Application.VersionNumber, Update = update, Said = Noted(said), Camera = Camera(uiapp, view), Box = Box(view), Auto = auto,
                 Parts = parts.Where(pair => pair.Value.Count > 0 && pair.Value.File.Length > 0).OrderBy(pair => pair.Value.Index)
                              .Select(pair => new CsPart { Key = "p" + pair.Value.Index, File = pair.Value.File, Count = pair.Value.Count }).ToList(),
             };
             Directory.CreateDirectory(CsLive.Folder);
             file.Write(live);
             Clean(file);
+            last = file;
+            lastLook = Look(file.Camera);
             changed.Clear();
-            everything = links = false;
+            everything = links = pending = false;
             Log("update " + update + ": " + said + "; came into view " + came + ", went " + went + ", changed " + edited + "; scan " + scanned + " ms; " + file.Parts.Count + " parts, " + file.Elements.ToString("N0") + " elements on show");
             Show();
             return said;
+        }
+
+        private string Noted(string said)
+        {
+            string text = note.Length > 0 ? note + " " + said : said;
+            note = "";
+            return text;
+        }
+
+        /// <summary>
+        /// The live file again with the parts as they are: a new camera, Auto Sync turned on or off, or a word for the viewer. Nothing is drawn.
+        /// Before the first update there is nothing to write again, so it is one.
+        /// </summary>
+        private void Rewrite(UIApplication uiapp, View3D view, string said)
+        {
+            if (last == null) { Update(uiapp, view); return; }
+            last.Update = ++update;
+            last.Time = DateTime.Now;
+            last.Camera = Camera(uiapp, view);
+            last.Box = Box(view);
+            last.Auto = auto;
+            last.View = view.Name;
+            last.Said = Noted(said);
+            last.Write(live);
+            lastLook = Look(last.Camera);
+            Show();
+        }
+
+        /// <summary>The camera as text, to see whether it has moved: to the hundredth of a foot.</summary>
+        private static string Look(double[] camera)
+        {
+            return camera == null ? "" : string.Join(",", camera.Select(value => Math.Round(value, 2).ToString(CultureInfo.InvariantCulture)));
+        }
+
+        /// <summary>CsLive.Box: the section box, or null when the view has none on.</summary>
+        private static double[] Box(View3D view)
+        {
+            try
+            {
+                if (!view.IsSectionBoxActive) return null;
+                BoundingBoxXYZ box = view.GetSectionBox();
+                Transform t = box.Transform;
+                return new[] { t.Origin, t.BasisX, t.BasisY, t.BasisZ, box.Min, box.Max }.SelectMany(p => new[] { p.X, p.Y, p.Z }).ToArray();
+            }
+            catch (Exception error)
+            {
+                Log("section box not read: " + error.Message);
+                return null;
+            }
+        }
+
+        // ============================================================ Auto Sync
+
+        private void SetAuto(UIApplication uiapp, bool on)
+        {
+            auto = on;
+            pending = false;
+            if (on && !idling) { uiapp.Idling += Idle; idling = true; }
+            if (!Sessions.Any(s => s.auto) && idling) { uiapp.Idling -= Idle; idling = false; }
+            Log("Auto Sync " + (on ? "on" : "off"));
+        }
+
+        /// <summary>
+        /// While Auto Sync is on: once Revit has been idle for a moment after a change, what changed goes to the viewer; another 3D view made
+        /// active goes as a whole; a move of Revit's camera goes as the camera alone, which draws nothing.
+        /// </summary>
+        private static void Idle(object sender, Autodesk.Revit.UI.Events.IdlingEventArgs e)
+        {
+            var uiapp = sender as UIApplication;
+            if (uiapp == null) return;
+            foreach (CsSession one in Sessions.Where(s => s.auto).ToList())
+            {
+                try { one.Tick(uiapp, e); }
+                catch (Exception error)
+                {
+                    // Not again and again: Auto Sync goes off, and the viewer is told.
+                    Log("AUTO SYNC FAILED, turned off: " + error);
+                    one.SetAuto(uiapp, false);
+                    one.note = "Auto Sync stopped: " + error.Message;
+                    try { if (one.Doc.IsValidObject && one.Doc.GetElement(one.LastView) is View3D view) one.Rewrite(uiapp, view, "Auto Sync is off."); } catch (Exception) { }
+                }
+            }
+        }
+
+        private void Tick(UIApplication uiapp, Autodesk.Revit.UI.Events.IdlingEventArgs e)
+        {
+            if (!Doc.IsValidObject) return;
+            // The viewer was closed: Auto Sync ends with it, rather than open it again at every change.
+            if (viewer != null && !ViewerOpen) { SetAuto(uiapp, false); return; }
+            UIDocument open = uiapp.ActiveUIDocument;
+            if (open == null || !open.Document.Equals(Doc)) return;
+            if (pending)
+            {
+                // Soon, but not in the middle of a run of changes, such as dragging.
+                e.SetRaiseWithoutDelay();
+                if ((DateTime.Now - changedAt).TotalMilliseconds < 600) return;
+            }
+            View3D view = open.ActiveView as View3D;
+            if (view == null || view.IsTemplate) return;
+            if (pending || view.Id != LastView)
+            {
+                Log("Auto Sync: " + (pending ? changed.Count + " elements changed" : "another 3D view, " + view.Name));
+                Update(uiapp, view);
+                return;
+            }
+            double[] camera = Camera(uiapp, view);
+            if (Look(camera) != lastLook) Rewrite(uiapp, view, "Revit's camera moved.");
         }
 
         private static void Run(View3D view, IExportContext context)
@@ -382,11 +502,11 @@ namespace RevoBIM.Tools.CoordScape
             }
         }
 
-        /// <summary>The viewer's update button writes a file beside the live one; Revit then updates when it is free.</summary>
+        /// <summary>The viewer's buttons write a file beside the live one (update, Auto Sync, the section box); Revit answers when it is free.</summary>
         private void Listen()
         {
             if (asked != null) return;
-            asked = new FileSystemWatcher(CsLive.Folder, Path.GetFileName(CsLive.AskOf(live))) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite };
+            asked = new FileSystemWatcher(CsLive.Folder, Path.GetFileName(live) + ".*") { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite };
             FileSystemEventHandler raise = (s, e) => askEvent?.Raise();
             asked.Created += raise;
             asked.Changed += raise;
@@ -403,17 +523,82 @@ namespace RevoBIM.Tools.CoordScape
             {
                 try
                 {
-                    // The watcher can tell twice for one ask: the first update takes the file.
-                    if (!File.Exists(CsLive.AskOf(session.live))) return;
-                    Delete(CsLive.AskOf(session.live));
+                    // The watcher can tell twice for one ask: the first answer takes the file.
+                    string ask = CsLive.AskOf(session.live), auto = CsLive.AutoOf(session.live), box = CsLive.BoxOf(session.live);
+                    bool update = File.Exists(ask);
+                    string turn = Take(auto), move = Take(box);
+                    if (update) Delete(ask);
+                    if (!update && turn == null && move == null) return;
                     if (!session.Doc.IsValidObject) return;
                     View3D view = app.ActiveUIDocument?.Document.Equals(session.Doc) == true ? app.ActiveUIDocument.ActiveView as View3D : null;
                     if (view == null || view.IsTemplate) view = session.Doc.GetElement(session.LastView) as View3D;
                     if (view == null) return;
-                    Log("update asked for by the viewer");
-                    session.Update(app, view);
+                    if (move != null && session.MoveBox(move)) { view = session.Doc.GetElement(session.LastView) as View3D ?? view; update = true; }
+                    if (turn != null)
+                    {
+                        session.SetAuto(app, turn.Trim() == "1");
+                        // Turned on: what changed since the last update goes now.
+                        if (session.auto && session.changed.Count > 0) update = true;
+                        // Turned off by a viewer that was closed: it is not opened again to say so.
+                        if (!session.auto && !update && !session.ViewerOpen) return;
+                    }
+                    if (update)
+                    {
+                        Log("update asked for by the viewer");
+                        session.Update(app, view);
+                    }
+                    else session.Rewrite(app, view, session.auto ? "Auto Sync is on: changes in Revit come by themselves." : "Auto Sync is off.");
                 }
-                catch (Exception error) { Log("the update the viewer asked for failed: " + error); }
+                catch (Exception error) { Log("what the viewer asked for failed: " + error); }
+            }
+
+            /// <summary>What the viewer wrote in a file, which then goes. Null when there is none.</summary>
+            private static string Take(string file)
+            {
+                try
+                {
+                    if (!File.Exists(file)) return null;
+                    string text = File.ReadAllText(file);
+                    Delete(file);
+                    return text;
+                }
+                catch (IOException) { return null; }
+            }
+        }
+
+        /// <summary>
+        /// The viewer's section box faces pulled: each of Min X, Y, Z and Max X, Y, Z moved by so many feet along the box's own axes, in the view
+        /// last shown. Written to the model in a transaction of its own; the update after it draws the view with the new box.
+        /// </summary>
+        private bool MoveBox(string text)
+        {
+            View3D view = Doc.GetElement(LastView) as View3D;
+            try
+            {
+                double[] by = text.Trim().Split('\t').Select(one => double.Parse(one, CultureInfo.InvariantCulture)).ToArray();
+                if (view == null || by.Length < 6 || by.Any(one => double.IsNaN(one) || double.IsInfinity(one))) return false;
+                if (!view.IsSectionBoxActive) { note = "The section box is off in " + view.Name + " now, so it was not changed."; return false; }
+                using (var t = new Transaction(Doc, "CoordScape section box"))
+                {
+                    t.Start();
+                    BoundingBoxXYZ box = view.GetSectionBox();
+                    XYZ low = box.Min + new XYZ(by[0], by[1], by[2]), high = box.Max + new XYZ(by[3], by[4], by[5]);
+                    // Never inside out: at least an inch thick.
+                    const double least = 1.0 / 12;
+                    high = new XYZ(Math.Max(high.X, low.X + least), Math.Max(high.Y, low.Y + least), Math.Max(high.Z, low.Z + least));
+                    box.Min = low;
+                    box.Max = high;
+                    view.SetSectionBox(box);
+                    if (t.Commit() != TransactionStatus.Committed) { note = "Revit did not take the new section box."; return false; }
+                }
+                Log("section box of " + view.Name + " moved by " + string.Join(", ", by.Select(one => one.ToString("0.###", CultureInfo.InvariantCulture))) + " ft");
+                return true;
+            }
+            catch (Exception error)
+            {
+                Log("SECTION BOX NOT CHANGED: " + error);
+                note = "The section box could not be changed: " + error.Message;
+                return false;
             }
         }
 

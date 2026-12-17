@@ -9,7 +9,9 @@
 </head>
 <body class="dark">
 <aside id="panel">
-  <div class="head">Models <span><button id="sheetsButton" title="The sheets of the Revit models, in a list at the right" disabled>2D sheets</button> <button id="open" title="Open Revit, IFC or NWC models in place of these">Open...</button> <button id="append" title="Add more Revit, IFC or NWC models to the view, and choose their insertion point">Append...</button></span></div>
+  <button id="fold" title="Fold the model tree away to the left"><svg viewBox="0 0 12 12"><path d="M8 2L4 6l4 4"/></svg></button>
+  <button id="unfold" title="Open the model tree"><svg viewBox="0 0 12 12"><path d="M4 2l4 4-4 4"/></svg><span>Model Tree</span></button>
+  <div class="head"><span class="title">Models</span> <span><button id="sheetsButton" title="The sheets of the Revit models, in a list at the right" disabled>2D sheets</button> <button id="open" title="Open Revit, IFC or NWC models in place of these">Open...</button> <button id="append" title="Add more Revit, IFC or NWC models to the view, and choose their insertion point">Append...</button></span></div>
   <div id="models"></div>
   <label class="line">List by <select id="way"></select></label>
   <input id="find" type="search" placeholder="Search the list" spellcheck="false">
@@ -68,6 +70,7 @@
       <button data-mode="cut" title="Cut (6). Click a floor for a horizontal cut, or a wall for a vertical one. Up to six at once">Cut</button>
       <button id="boxCut" title="Box cut (C), round what is selected or isolated, or the whole model. Drag its arrows">Box cut</button>
       <button id="uncut" title="Remove all cuts">Remove cuts</button>
+      <button id="sectionBox" title="Revit's section box: show or hide it. Click its outline to pull its faces; Revit takes the new box and sends the view again" hidden>Section box</button>
     </div>
     <div class="set">
       <button id="hide" title="Hide the selected element, or what is isolated (H). Right click an element to hide its category or model">Hide</button>
@@ -77,9 +80,11 @@
       <button id="fit" title="Zoom to what is selected or isolated, or to the whole model (F)">Zoom to fit</button>
       <button id="home" title="Whole model from the corner (Home)">Home</button>
       <button id="ortho" title="Perspective or parallel view (P)">Perspective</button>
+      <label id="fovBox" title="Field of view: how wide the perspective camera sees">Field of view <input id="fov" type="range" min="30" max="75" step="1"><output id="fovOut"></output></label>
       <label title="How much of the other elements shows through when something is isolated">Others <input id="ghost" type="range" min="0" max="40" value="10"></label>
     </div>
   </div>
+  <button id="sync" hidden title="Auto Sync: every change in Revit comes here by itself, as soon as Revit is idle: the model, the view and its camera"><i></i><b>AUTO SYNC</b><span>OFF</span></button>
   <div id="cube"><div id="box">
     <button data-face="front">FRONT</button><button data-face="back">BACK</button><button data-face="right">RIGHT</button>
     <button data-face="left">LEFT</button><button data-face="top">TOP</button><button data-face="bottom">BOTTOM</button>

@@ -67,6 +67,8 @@ namespace RevoBIM.RevitViewer
             Closed += (s, e) =>
             {
                 closed = stopped = true;
+                // Revit would open the viewer again at the next change.
+                if (current != null && current.Auto) AskAuto(false);
                 EndLive();
                 reading?.StopAndWait();
                 End(navisworks);
@@ -268,7 +270,7 @@ namespace RevoBIM.RevitViewer
             if (frame == null) { frame = one.Scene; frameFile = one.File; frameLive = one.Part != null; Ground(); }
             Send(new { type = "at", key = one.Key, at = At(one), how = How(one) });
             // The first part of the live model is up: the camera can be placed by it now.
-            if (one.Part != null && aim != null) Aim();
+            if (one.Part != null && !told) Aim();
             About();
         }
 
@@ -492,6 +494,8 @@ namespace RevoBIM.RevitViewer
         /// <summary>Revit's camera, until the live model is up to be placed by.</summary>
         private double[] aim;
         private bool asked, frameLive;
+        /// <summary>The page has been told this update's camera, Auto Sync and section box.</summary>
+        private bool told;
 
         private string LiveName { get { return current == null ? "Revit" : current.Model + " - " + current.View; } }
 
@@ -523,6 +527,7 @@ namespace RevoBIM.RevitViewer
             if (current != null && now.Update == current.Update) return;
             current = now;
             asked = false;
+            Send(new { type = "liveOn" });
             string folder = Path.GetDirectoryName(LiveFile);
             var wanted = new HashSet<string>(now.Parts.Select(part => part.Key));
             // Parts gone from the view.
@@ -545,28 +550,66 @@ namespace RevoBIM.RevitViewer
                 fresh++;
             }
             aim = now.Camera;
-            if (aim != null && frame != null && models.Any(one => one.Part != null && one.Replaces == null)) Aim();
+            told = false;
+            if (frame != null && models.Any(one => one.Part != null && one.Replaces == null)) Aim();
             Trace.WriteLine("live update " + now.Update + ": " + fresh + " parts to load of " + now.Parts.Count);
             About();
         }
 
-        /// <summary>Tells the page where Revit looks from, in the page's metres beside the first model.</summary>
-        private void Aim()
+        /// <summary>
+        /// Revit's feet, Z up, into the page's metres, Y up, turned and moved as the live model is: a point, or with point false a direction.
+        /// Null until the live model is up.
+        /// </summary>
+        private Func<double[], int, bool, double[]> Turner()
         {
-            double[] c = aim;
             Entry live = models.FirstOrDefault(one => one.Part != null && one.Scene != null);
-            if (c == null || live == null || frame == null) return;
-            aim = null;
+            if (live == null || frame == null) return null;
             double[] at = Place(frame, live.Scene, live.Way), o = live.Scene.Origin;
             double cos = Math.Cos(at[3]), sin = Math.Sin(at[3]);
-            // Revit's feet, Z up, into the page's metres, Y up, turned and moved as the live model is.
-            double[] Turn(double x, double y, double z, bool point)
+            return (v, i, point) =>
             {
+                double x = v[i], y = v[i + 1], z = v[i + 2];
                 double px = point ? (x - o[0]) * Metre : x, py = point ? (z - o[2]) * Metre : z, pz = point ? (o[1] - y) * Metre : -y;
                 double tx = px * cos + pz * sin, tz = -px * sin + pz * cos;
                 return point ? new[] { tx + at[0], py + at[1], tz + at[2] } : new[] { tx, py, tz };
+            };
+        }
+
+        /// <summary>Tells the page where Revit looks from, Auto Sync and the section box, in the page's metres beside the first model.</summary>
+        private void Aim()
+        {
+            var turn = Turner();
+            if (turn == null || current == null) return;
+            double[] c = aim, b = current.Box;
+            aim = null;
+            told = true;
+            if (c != null) Send(new { type = "camera", eye = turn(c, 0, true), ahead = turn(c, 3, false), up = turn(c, 6, false), parallel = c[9] < 0.5, half = c[10] * Metre });
+            // The box: its corner of Revit's origin and its three axes on the page, and how far it goes along each, metres.
+            object box = b == null ? null : new
+            {
+                o = turn(b, 0, true), axes = new[] { turn(b, 3, false), turn(b, 6, false), turn(b, 9, false) },
+                low = new[] { b[12] * Metre, b[13] * Metre, b[14] * Metre }, high = new[] { b[15] * Metre, b[16] * Metre, b[17] * Metre },
+            };
+            Send(new { type = "live", auto = current.Auto, box, update = current.Update });
+        }
+
+        /// <summary>The page's Auto Sync button: Revit is asked, and the live file it writes says whether it is on.</summary>
+        private void AskAuto(bool on)
+        {
+            try { File.WriteAllText(CsLive.AutoOf(LiveFile), on ? "1" : "0"); }
+            catch (Exception error) { Status("Revit could not be asked to " + (on ? "start" : "stop") + " Auto Sync: " + error.Message); }
+        }
+
+        /// <summary>The section box's faces pulled in the page: how far each of Min X, Y, Z and Max X, Y, Z went, metres along the box's axes. Revit gets feet.</summary>
+        private void AskBox(double[] by)
+        {
+            try
+            {
+                File.WriteAllText(CsLive.BoxOf(LiveFile), string.Join("\t", by.Select(one => (one / Metre).ToString("R", System.Globalization.CultureInfo.InvariantCulture))));
+                asked = true;
+                About();
             }
-            Send(new { type = "camera", eye = Turn(c[0], c[1], c[2], true), ahead = Turn(c[3], c[4], c[5], false), up = Turn(c[6], c[7], c[8], false), parallel = c[9] < 0.5, half = c[10] * Metre });
+            catch (Exception error) { Status("The section box could not be sent to Revit: " + error.Message); }
         }
 
         /// <summary>The viewer's update button: Revit is asked through a file beside the live one, and updates when it is free.</summary>
@@ -586,7 +629,9 @@ namespace RevoBIM.RevitViewer
         {
             EndLive();
             foreach (Entry one in models.Where(entry => entry.Part != null).ToList()) Remove(one);
+            if (current != null && current.Auto) AskAuto(false);
             current = null;
+            Send(new { type = "liveOff" });
             LiveFile = "";
             About();
         }
@@ -605,6 +650,8 @@ namespace RevoBIM.RevitViewer
         {
             Send(new { type = "idle", text = idle, share });
             Ground();
+            // A page begun again is told the live state again once the live model is up.
+            if (current != null) { aim = current.Camera; told = false; Send(new { type = "liveOn" }); }
             foreach (Entry one in models) Put(one);
         }
 
@@ -613,6 +660,8 @@ namespace RevoBIM.RevitViewer
             Entry one = message.TryGetValue("key", out object key) ? models.FirstOrDefault(entry => entry.Key == (string)key) : null;
             // Not from within the page's own message: a dialog would hold the page up.
             void Later(Action what) { Dispatcher.BeginInvoke(what); }
+            if (LiveFile.Length > 0 && type == "auto") { AskAuto(Equals(message["on"], true)); return; }
+            if (LiveFile.Length > 0 && type == "sectionbox" && message["by"] is IEnumerable by) { AskBox(by.Cast<object>().Select(Convert.ToDouble).ToArray()); return; }
             if (one != null && one.Part != null && type != "measured")
             {
                 switch (type)

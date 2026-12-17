@@ -12,9 +12,9 @@ Annotation|TagAll|Tag All|Tag every family or room across one view or many: pick
 Annotation|SheetNamePush|Sheet Name Push|Browse and edit sheet numbers and names, stage find/replace and prefix/suffix, and push name segments into sheet parameters.
 Annotation|BulkRename|Bulk Rename|Find and replace, prefix or suffix across the views, sheets and families selected in the Project Browser.
 Coordination|FindInView|Find in View|Select elements, then pick the view to see them in: it opens and zooms to the selection.
-Coordination|OpenCadLink|Open CAD Link|Select a linked DWG, DXF or DGN and open its file in its own app, each file once; also on the Modify tab and the right-click menu while a CAD link is selected.
-Coordination|OpenCadFolder|Open CAD File Folder|Select a linked DWG, DXF or DGN and open File Explorer at its folder with the file selected, one window per folder.
-Coordination|CoordScape|CoordScape|The active 3D view live in the RevoBIM Revit Viewer, as Enscape does: press again after a change and only the changed parts are sent, with Revit's camera.
+Coordination|OpenCadLink|Open CAD Link|In Model Tools. Select a linked DWG, DXF or DGN and open its file in its own app, each file once; also on the Modify tab and the right-click menu while a CAD link is selected.
+Coordination|OpenCadFolder|Open CAD File Folder|In Model Tools. Select a linked DWG, DXF or DGN and open File Explorer at its folder with the file selected, one window per folder.
+Coordination|CoordScape|CoordScape|The active 3D view live in the RevoBIM Revit Viewer, as Enscape does: Auto Sync sends each change by itself, and the section box can be pulled in the viewer.
 Coordination|MatchOffset|Match Offset|Take the top, middle or bottom offset off one element and put the elements you click next on the same offset; Slope matches a falling pipe run.
 Coordination|NudgeUp|Nudge Up|Raise selected elements by the Nudge increment (default 50mm).
 Coordination|NudgeDown|Nudge Down|Lower selected elements by the Nudge increment (default 50mm).
@@ -28,7 +28,7 @@ Coordination|ClashAnalysis|Clash Analysis|Clash tests between categories and fam
 Coordination|UnhideInView|Unhide in View|List the elements and categories hidden in the open view (and any views you tick) and unhide what you tick.
 Coordination|Arcade|RevoBIM Arcade|Pacman, Tetris and Snake, in its own window.
 FAB Automation|HangerAutomation|Hanger Automation|Fabrication and family hangers: place, size, re-align and extend hangers on duct runs.
-FAB Automation|FabConnect|FAB Connect|Click two fabrication parts that sit close but will not connect, and they are joined into one run.
+FAB Automation|FabConnect|FAB Connect|In Fabrication Tools. Click two fabrication parts that sit close but will not connect, and they are joined into one run.
 FAB Automation|FabHealthCheck|FAB Health Check|Find open ends, near-misses, loose parts, short straights, duplicate GUIDs and hosting problems in fabrication parts: project, view or floor.
 FAB Automation|FabSplit|FAB Split|Split fabrication straights every so many mm, at levels, at grid lines or at clicked points.
 FAB Automation|FabCutIn|FAB Cut-In|Cut a damper, access door or any fitting into fabrication straights at their size.

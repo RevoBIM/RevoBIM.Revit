@@ -202,6 +202,9 @@ namespace RevoBIM.RevitViewer
                 Part("p2", 2, 25, Second, 60);
                 double ex = 1, ey = 1, ez = -0.4, size = Math.Sqrt(ex * ex + ey * ey + ez * ez);
                 live.Camera = new[] { 5000000 - 60.0, 300 - 120.0, 40, ex / size, ey / size, ez / size, 0.25, 0.25, 0.935, 1, 0 };
+                // Auto Sync on, and a section box: origin, X, Y and Z, Min and Max, feet.
+                live.Auto = true;
+                live.Box = new double[] { 5000000, 300, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, -20, -20, -5, 80, 80, 30 };
             }
             live.Write(path);
         }
@@ -514,6 +517,29 @@ namespace RevoBIM.RevitViewer
                         bool right = ok && totals == "\"29+25\"";
                         log.AppendLine((right ? "PASS" : "FAIL") + " the live model: one line, the changed part loaded again, the one gone taken away, the camera moved to Revit's (" + totals + ")");
                         if (!right) code = 1;
+                        // Auto Sync and the section box came with it; a face pulled out 10 feet goes to Revit when let go.
+                        string sync = await window.Try("document.getElementById('sync').hidden + ' ' + document.getElementById('sync').className"), edges = await window.Try("document.querySelectorAll('#lines line.rbox').length");
+                        await window.Try("viewer.rboxOn(true)");
+                        await Task.Delay(300);
+                        string rings = await window.Try("document.querySelectorAll('#lines .grip.ring').length");
+                        string boxFile = CsLive.BoxOf(livePath);
+                        if (File.Exists(boxFile)) File.Delete(boxFile);
+                        await window.Try("viewer.pullBox(3, 3.048), viewer.letGoBox()");
+                        for (int wait = 0; wait < 30 && !File.Exists(boxFile); wait++) await Task.Delay(100);
+                        string sent = File.Exists(boxFile) ? File.ReadAllText(boxFile) : "";
+                        double[] by = sent.Split('\t').Where(one => one.Length > 0).Select(one => double.Parse(one, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                        bool boxed = sync == "\"false on\"" && edges != "0" && edges != "\"0\"" && rings == "6" && by.Length == 6 && Math.Abs(by[3] - 10) < 1e-6 && by.Where((v, i) => i != 3).All(v => v == 0);
+                        log.AppendLine((boxed ? "PASS" : "FAIL") + " Auto Sync shown on (" + sync + "), the section box drawn (" + edges + " edges, " + rings + " faces to pull), its max X face pulled 10 ft and sent (" + sent.Replace('\t', ' ') + ")");
+                        if (!boxed) code = 1;
+                        string autoFile = CsLive.AutoOf(livePath);
+                        if (File.Exists(autoFile)) File.Delete(autoFile);
+                        await window.Try("document.getElementById('sync').click()");
+                        for (int wait = 0; wait < 30 && !File.Exists(autoFile); wait++) await Task.Delay(100);
+                        string turned = File.Exists(autoFile) ? File.ReadAllText(autoFile) : "";
+                        log.AppendLine((turned == "0" ? "PASS" : "FAIL") + " Auto Sync clicked off asks Revit to stop it (" + turned + ")");
+                        if (turned != "0") code = 1;
+                        if (File.Exists(boxFile)) File.Delete(boxFile);
+                        if (File.Exists(autoFile)) File.Delete(autoFile);
                     }
                     log.AppendLine("ready after " + clock.Elapsed.TotalSeconds.ToString("0.0") + " s " + trouble).AppendLine(await window.Try("JSON.stringify(viewer.state)"));
                     await Task.Delay(600);

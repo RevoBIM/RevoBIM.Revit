@@ -364,6 +364,36 @@ namespace RevoBIM
                 });
             }
 
+            // Open CAD Link (new, after RushForth Tools): opens the selected CAD links' files. In Model Tools since add-in 0.147.0.
+            // Also on the Modify tab while a CAD link is selected ("CAD Link" panel, below) and, on 2025+, in the right-click menu.
+            string openCadLinkTip = "Open the file behind each selected CAD link (DWG, DXF, DGN...) in the app Windows has for it, " +
+                                    "each file once. With no CAD link selected, pick one. Ctrl + click shows the files in File Explorer " +
+                                    "instead. Relative, network and Desktop Connector paths are followed; a missing file, an import or " +
+                                    "a cloud-only link is explained, with the paths to copy.";
+            string openCadFolderTip = "Open File Explorer at the folder of each selected CAD link's file (DWG, DXF, DGN...), with the " +
+                                      "file selected; one window per folder. With no CAD link selected, pick one. The same paths are " +
+                                      "followed as Open CAD Link; a missing file offers the nearest folder that is there.";
+            if (modelToolsButton != null)
+            {
+                modelToolsButton.AddSeparator();
+                modelToolsButton.AddPushButton(new PushButtonData(
+                    "RevoBIM_OpenCadLink", "Open CAD Link", dll, typeof(Commands.OpenCadLinkCommand).FullName)
+                {
+                    ToolTip = openCadLinkTip,
+                    AvailabilityClassName = typeof(Commands.OpenCadLinkAvailability).FullName,
+                    LargeImage = Icon("OpenCadLink", 32),
+                    Image = Icon("OpenCadLink", 16),
+                });
+                modelToolsButton.AddPushButton(new PushButtonData(
+                    "RevoBIM_OpenCadFolder", "Open CAD File Folder", dll, typeof(Commands.OpenCadFileFolderCommand).FullName)
+                {
+                    ToolTip = openCadFolderTip,
+                    AvailabilityClassName = typeof(Commands.OpenCadLinkAvailability).FullName,
+                    LargeImage = Icon("OpenCadFolder", 32),
+                    Image = Icon("OpenCadFolder", 16),
+                });
+            }
+
             if (routinesButton != null)
             {
                 routinesButton.AddSeparator();
@@ -408,40 +438,18 @@ namespace RevoBIM
 
             coordination.AddItem(findInView);
 
-            // Open CAD Link (new, after RushForth Tools): opens the selected CAD links' files. Also on the Modify tab while a
-            // CAD link is selected ("CAD Link" panel, below) and, on 2025+, in the right-click menu.
-            string openCadLinkTip = "Open the file behind each selected CAD link (DWG, DXF, DGN...) in the app Windows has for it, " +
-                                    "each file once. With no CAD link selected, pick one. Ctrl + click shows the files in File Explorer " +
-                                    "instead. Relative, network and Desktop Connector paths are followed; a missing file, an import or " +
-                                    "a cloud-only link is explained, with the paths to copy.";
-            coordination.AddItem(new PushButtonData(
-                "RevoBIM_OpenCadLink", "Open CAD\nLink", dll, typeof(Commands.OpenCadLinkCommand).FullName)
-            {
-                ToolTip = openCadLinkTip,
-                AvailabilityClassName = typeof(Commands.OpenCadLinkAvailability).FullName,
-                LargeImage = Icon("OpenCadLink", 32),
-                Image = Icon("OpenCadLink", 16),
-            });
-            string openCadFolderTip = "Open File Explorer at the folder of each selected CAD link's file (DWG, DXF, DGN...), with the " +
-                                      "file selected; one window per folder. With no CAD link selected, pick one. The same paths are " +
-                                      "followed as Open CAD Link; a missing file offers the nearest folder that is there.";
-            coordination.AddItem(new PushButtonData(
-                "RevoBIM_OpenCadFolder", "Open CAD\nFile Folder", dll, typeof(Commands.OpenCadFileFolderCommand).FullName)
-            {
-                ToolTip = openCadFolderTip,
-                AvailabilityClassName = typeof(Commands.OpenCadLinkAvailability).FullName,
-                LargeImage = Icon("OpenCadFolder", 32),
-                Image = Icon("OpenCadFolder", 16),
-            });
-
             // CoordScape (new): the active 3D view live in the RevoBIM Revit Viewer, as Enscape does. Press again to update.
+            // Also on the Modify tab while a section box is selected ("CoordScape" panel, below).
+            string coordScapeTip = "Shows the active 3D view in the RevoBIM Revit Viewer, as it is shown here: hidden categories and elements, filters, " +
+                                   "the section box, the phase and links are kept. Walk, orbit, cut and measure in the viewer while you work in Revit.\n\n" +
+                                   "Press again (or the update button beside the model in the viewer) after changing the model or the view: only the parts " +
+                                   "with changes are sent again, so an update takes seconds. The viewer also moves to Revit's camera.\n\n" +
+                                   "AUTO SYNC, at the top right of the viewer, sends every change by itself. The section box is drawn in the viewer: " +
+                                   "click its outline and pull a face, and Revit's section box moves with it (the only change made to the model).";
             coordination.AddItem(new PushButtonData(
                 "RevoBIM_CoordScape", "CoordScape", dll, typeof(Commands.CoordScapeCommand).FullName)
             {
-                ToolTip = "Shows the active 3D view in the RevoBIM Revit Viewer, as it is shown here: hidden categories and elements, filters, " +
-                          "the section box, the phase and links are kept. Walk, orbit, cut and measure in the viewer while you work in Revit.\n\n" +
-                          "Press again (or the update button beside the model in the viewer) after changing the model or the view: only the parts " +
-                          "with changes are sent again, so an update takes seconds. The viewer also moves to Revit's camera. The model is not changed.",
+                ToolTip = coordScapeTip,
                 LargeImage = Icon("CoordScape", 32),
                 Image = Icon("CoordScape", 16),
             });
@@ -680,18 +688,10 @@ namespace RevoBIM
                 "with Revit's Stretch and Fit. A coupling is added where the connection types need one. Each pair is one undo step.\n\n" +
                 "Select two parts first to join just those, or one part to start from it; otherwise it keeps asking for pairs until " +
                 "Escape. No window, so it can go on a keyboard shortcut. Limits in %APPDATA%\\RevoBIM\\fab_connect.txt.";
-            fabAutomation.AddItem(new PushButtonData(
-                "RevoBIM_FabConnect", "FAB\nConnect", dll, typeof(Commands.FabConnectCommand).FullName)
-            {
-                ToolTip = fabConnectTip,
-                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
-                LargeImage = Icon("FabConnect", 32),
-                Image = Icon("FabConnect", 16),
-            });
             // Fabrication Tools (new, not in pyRevit): one folder of modelling and checking tools for fabrication parts.
             var fabricationTools = new PulldownButtonData("RevoBIM_FabricationTools", "Fabrication\nTools")
             {
-                ToolTip = "Fabrication part tools: FAB Health Check, Split, Cut-In, Rotate / Flip, Resize / Change Service, Offset, " +
+                ToolTip = "Fabrication part tools: FAB Connect, FAB Health Check, Split, Cut-In, Rotate / Flip, Resize / Change Service, Offset, " +
                           "Spool / Section and Spec Setter.",
                 LargeImage = Icon("FabricationToolsFolder", 32),
                 Image = Icon("FabricationToolsFolder", 16),
@@ -705,6 +705,9 @@ namespace RevoBIM
                     LargeImage = Icon(icon, 32),
                     Image = Icon(icon, 16),
                 });
+            // FAB Connect: in Fabrication Tools since add-in 0.147.0, first in it.
+            fabTool("RevoBIM_FabConnect", "FAB Connect", typeof(Commands.FabConnectCommand), "FabConnect", fabConnectTip);
+            fabricationToolsButton?.AddSeparator();
             fabTool("RevoBIM_FabHealthCheck", "FAB Health Check", typeof(Commands.FabHealthCheckCommand), "FabHealthCheck",
                 "Check fabrication parts in the entire project, the active view or one floor: open ends, near-misses (ends that " +
                 "sit close but are not joined), loose parts, short straights, duplicate part GUIDs, hangers with no host and parts " +
@@ -1471,6 +1474,15 @@ namespace RevoBIM
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
                 LargeImage = Icon("FabConnect", 32),
                 Image = Icon("FabConnect", 16),
+            });
+            // --- "CoordScape" panel on the Modify tab, shown only while a 3D view's section box is selected: CoordScape.
+            RibbonPanel boxPanel = app.CreateRibbonPanel(TabName, UI.Ribbon.ModifyTabPanel.BoxPanelName);
+            boxPanel.AddItem(new PushButtonData(
+                "RevoBIM_CoordScape_Modify", "CoordScape", dll, typeof(Commands.CoordScapeCommand).FullName)
+            {
+                ToolTip = coordScapeTip,
+                LargeImage = Icon("CoordScape", 32),
+                Image = Icon("CoordScape", 16),
             });
             UI.Ribbon.ModifyTabPanel.Install(app, TabName);
 

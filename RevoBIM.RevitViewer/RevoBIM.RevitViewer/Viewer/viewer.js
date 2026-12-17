@@ -542,7 +542,9 @@ function bareHint() {
 
 // ============================================================ settings: what is behind the model, and the light
 
-const usual = { back: 'theme', top: '#3d4a5c', foot: '#1d232c', blend: true, from: 215, high: 50, sun: 100, around: 100, shadows: true, mirror: true, ease: true };
+const usual = { back: 'theme', top: '#3d4a5c', foot: '#1d232c', blend: true, from: 215, high: 50, sun: 100, around: 100, shadows: true, mirror: true, ease: true, fov: 50, parallel: false };
+/** The field of view, degrees up the screen: never wider than this, which bends the edges. */
+const FOV = [30, 75];
 const ready = { theme: null, white: ['#ffffff', '#ffffff'], grey: ['#c9ced6', '#c9ced6'], dark: ['#2b2f36', '#2b2f36'], black: ['#000000', '#000000'], sky: ['#7fb2e5', '#eef4fa'] };
 let set = { ...usual };
 try { const kept = JSON.parse(localStorage.getItem('settings') || '{}'); for (const key in usual) if (typeof kept[key] === typeof usual[key]) set[key] = kept[key]; } catch { /* the usual ones */ }
@@ -564,6 +566,11 @@ function settings(change) {
   $('backTop').value = set.top; $('backFoot').value = set.foot; $('backBlend').checked = set.blend; $('backFoot').disabled = !set.blend;
   for (const [id, key] of [['sunFrom', 'from'], ['sunHigh', 'high'], ['sunBright', 'sun'], ['sunAround', 'around']]) { $(id).value = set[key]; $(id).nextElementSibling.textContent = set[key] + (key === 'from' || key === 'high' ? '°' : '%'); }
   $('sunShadows').checked = set.shadows; $('sunMirror').checked = set.mirror; $('easeOn').checked = set.ease;
+  set.fov = Math.min(FOV[1], Math.max(FOV[0], Math.round(set.fov) || usual.fov));
+  $('fov').value = set.fov; $('fovOut').textContent = set.fov + '°';
+  if (eye.fov !== set.fov) { eye.fov = set.fov; eye.updateProjectionMatrix(); tangent = Math.tan(eye.fov * Math.PI / 360); }
+  if (parallel !== set.parallel) { parallel = set.parallel; $('ortho').textContent = parallel ? 'Parallel' : 'Perspective'; }
+  $('fovBox').classList.toggle('off', parallel);
   light.aim(set.from, set.high);
   const u = light.uniforms;
   u.sunlight.value = set.sun / 100; u.around.value = set.around / 100; u.mirror.value = set.mirror ? 1 : 0; u.shadesOn.value = set.shadows;
@@ -583,6 +590,9 @@ $('backTop').oninput = () => settings({ top: $('backTop').value }); $('backFoot'
 $('backBlend').onchange = () => settings({ blend: $('backBlend').checked });
 for (const [id, key] of [['sunFrom', 'from'], ['sunHigh', 'high'], ['sunBright', 'sun'], ['sunAround', 'around']]) $(id).oninput = () => settings({ [key]: +$(id).value });
 for (const [id, key] of [['sunShadows', 'shadows'], ['sunMirror', 'mirror'], ['easeOn', 'ease']]) $(id).onchange = () => settings({ [key]: $(id).checked });
+$('fov').min = FOV[0]; $('fov').max = FOV[1];
+// The same thing stays in the middle while the view narrows or widens: the eye moves along the line of sight.
+$('fov').oninput = () => { const was = tangent, mid = target(); settings({ fov: +$('fov').value }); if (!parallel) { reach = reach * was / tangent; eye.position.copy(mid).addScaledVector(ahead(), -reach); } };
 // Which graphics card it is drawn with.
 const card = (() => {
   const c = gl.getContext(), more = c.getExtension('WEBGL_debug_renderer_info'), name = String(more ? c.getParameter(more.UNMASKED_RENDERER_WEBGL) : c.getParameter(c.RENDERER));
@@ -596,7 +606,7 @@ $('card').classList.toggle('alert', card.soft);
 
 const ahead = () => V(0, 0, -1).applyQuaternion(eye.quaternion);
 const target = () => ahead().multiplyScalar(reach).add(eye.position);
-const tangent = Math.tan(eye.fov * Math.PI / 360);
+let tangent = Math.tan(eye.fov * Math.PI / 360);
 
 /** What is under a point of the screen: {index, place, face}, or null. face is only worked out when asked for. */
 function under(x, y, faces) {
@@ -705,7 +715,7 @@ canvas.addEventListener('pointermove', e => {
   redraw();
 });
 canvas.addEventListener('pointerup', e => {
-  if (grip) { grip = null; redraw(); return; }
+  if (grip) { const was = grip.one; grip = null; if (was.rbox !== undefined) letGoBox(); redraw(); return; }
   const was = drag;
   drag = null;
   $('band').style.display = 'none';
@@ -787,7 +797,7 @@ addEventListener('blur', () => { keys.clear(); closeMenus(); });
 for (const b of document.querySelectorAll('[data-face]')) b.onclick = () => go(b.dataset.face);
 $('fit').onclick = fit;
 $('home').onclick = () => go('home');
-$('ortho').onclick = () => { parallel = !parallel; $('ortho').textContent = parallel ? 'Parallel' : 'Perspective'; redraw(); };
+$('ortho').onclick = () => settings({ parallel: !parallel });
 $('ghost').oninput = () => { shared.ghost.value = $('ghost').value / 100; redraw(); };
 
 // ============================================================ one element
@@ -958,14 +968,21 @@ function hold(one, e) {
 function slide(x, y) {
   const { way, one } = grip, by = ((x - grip.x) * way[0] + (y - grip.y) * way[1]) / (way[0] ** 2 + way[1] ** 2);
   grip.x = x; grip.y = y;
-  shift(one, by);
+  if (one.rbox !== undefined) pullBox(one.rbox, by); else shift(one, by);
 }
 $('lines').addEventListener('pointerdown', e => {
+  if (e.button === 0 && e.target.closest('[data-rbox]') && !e.target.closest('[data-grip]')) {
+    // Revit's section box: a click on its outline shows or hides the faces to pull.
+    e.preventDefault(); e.stopPropagation();
+    rboxOn = !rboxOn; redraw();
+    return;
+  }
   const on = e.target.closest('[data-grip]');
   if (!on || e.button !== 0) return;
   e.preventDefault(); e.stopPropagation();
   glide = null;
   const id = on.dataset.grip;
+  if (id[0] === 'r') { holdBox(+id.slice(1), e); return; }
   hold(id[0] === 's' ? { side: +id.slice(1) } : cuts[+id.slice(1)], e);
 });
 
@@ -1023,7 +1040,7 @@ function drawOver() {
     tag.style.left = (p[0] + q[0]) / 2 + 'px'; tag.style.top = (p[1] + q[1]) / 2 + 'px';
     tags.push(tag);
   }
-  $('lines').innerHTML = svg + grips;
+  $('lines').innerHTML = svg + drawBox() + grips;
   $('tags').replaceChildren(...tags);
 }
 
@@ -1146,6 +1163,9 @@ function hear(message) {
     case 'ground': ground = message.height; showCuts(); break;
     case 'idle': idle = message; if (!loading) settle(); break;
     case 'camera': camera_ = message; if (follow) aim(message); break;
+    case 'liveOn': $('sync').hidden = false; break;
+    case 'liveOff': $('sync').hidden = true; $('sectionBox').hidden = true; rbox = null; redraw(); break;
+    case 'live': heardLive(message); break;
   }
 }
 
@@ -1157,7 +1177,7 @@ try { follow = localStorage.getItem('follow') !== '0'; } catch { /* the usual */
 function aim(c) {
   const ahead_ = V(...c.ahead).normalize(), top = V(...c.up).normalize();
   if (ahead_.lengthSq() < 0.5) return;
-  if (!!c.parallel !== parallel) $('ortho').click();
+  // The viewer keeps its own projection (perspective, unless chosen otherwise): a parallel Revit view is looked at from as far back as shows the same.
   let at = V(...c.eye), far = reach;
   if (c.parallel) {
     // Revit gives the middle of the screen: the eye goes back along the line of sight, as far as fits what is seen.
@@ -1168,6 +1188,111 @@ function aim(c) {
   glide = { at: performance.now(), p0: eye.position.clone(), q0: eye.quaternion.clone(), r0: reach, p1: at, q1: turn, r1: far };
   redraw();
 }
+// ============================================================ the model tree folds away to the left
+
+{
+  const panel = $('panel');
+  let open = '';
+  const fold = (on, quick) => {
+    if (quick) panel.style.transition = 'none';
+    if (on) { open = panel.style.width; panel.style.width = '34px'; } else panel.style.width = open || '';
+    panel.classList.add('folding');
+    panel.classList.toggle('folded', on);
+    setTimeout(() => panel.classList.remove('folding'), 300);
+    if (quick) { void panel.offsetWidth; panel.style.transition = ''; }
+    try { localStorage.setItem('folded', on ? '1' : '0'); } catch { /* not remembered */ }
+  };
+  $('fold').onclick = () => fold(true);
+  $('unfold').onclick = () => fold(false);
+  try { if (localStorage.getItem('folded') === '1') fold(true, true); } catch { /* open */ }
+}
+
+// ============================================================ Auto Sync and Revit's section box (CoordScape)
+
+let auto = false, rbox = null, rboxShown = true, rboxOn = false, rboxSent = false, liveUpdate = 0;
+try { rboxShown = localStorage.getItem('sectionBox') !== '0'; } catch { /* shown */ }
+const rboxAt = (b, n) => V(...b.o).addScaledVector(V(...b.axes[0]), n[0]).addScaledVector(V(...b.axes[1]), n[1]).addScaledVector(V(...b.axes[2]), n[2]);
+/** The box as it is pulled now: Revit's, with what has been pulled since. */
+function rboxNow() {
+  const d = rbox.pulled, low = rbox.low.map((v, i) => v + d[i]), high = rbox.high.map((v, i) => v + d[i + 3]);
+  return { low, high };
+}
+/** Side 0-5: min X, Y, Z, then max X, Y, Z, along the box's own axes. Its middle, and the way out of the box. */
+function rboxSide(side) {
+  const { low, high } = rboxNow(), axis = side % 3, top = side > 2, mid = low.map((v, i) => (v + high[i]) / 2);
+  mid[axis] = top ? high[axis] : low[axis];
+  const n = V(...rbox.axes[axis]).normalize().multiplyScalar(top ? 1 : -1);
+  return { at: rboxAt(rbox, mid), n, axis, top };
+}
+function heardLive(m) {
+  auto = !!m.auto;
+  $('sync').classList.toggle('on', auto); $('sync').classList.remove('wait');
+  $('sync').lastElementChild.textContent = auto ? 'ON' : 'OFF';
+  $('sync').title = auto ? 'Auto Sync is on: every change in Revit comes here by itself. Click to stop it.' : 'Auto Sync: every change in Revit comes here by itself, as soon as Revit is idle: the model, the view and its camera';
+  // A new box from Revit takes the place of the one being pulled; the same update told again leaves it.
+  if (m.update !== liveUpdate || !m.box) { rboxSent = false; if (rbox) rbox.pulled = [0, 0, 0, 0, 0, 0]; }
+  liveUpdate = m.update;
+  if (m.box) { const pulled = rbox && !rboxSent ? rbox.pulled : [0, 0, 0, 0, 0, 0]; rbox = { ...m.box, pulled }; } else { rbox = null; rboxOn = false; }
+  $('sectionBox').hidden = !rbox;
+  $('sectionBox').classList.toggle('on', !!rbox && rboxShown);
+  redraw();
+}
+$('sync').onclick = () => { $('sync').classList.add('wait'); $('sync').lastElementChild.textContent = auto ? 'STOPPING' : 'STARTING'; tell({ type: 'auto', on: !auto }); };
+$('sectionBox').onclick = () => {
+  rboxShown = !rboxShown; if (!rboxShown) rboxOn = false;
+  $('sectionBox').classList.toggle('on', rboxShown);
+  try { localStorage.setItem('sectionBox', rboxShown ? '1' : '0'); } catch { /* not remembered */ }
+  if (rboxShown && rboxOn === false) hint('Click the section box outline to pull its faces. Revit takes the new box when you let go.');
+  redraw();
+};
+/** An arrow out of a face with a ring round it in the face, coloured by the box's axis. */
+function ring(id, s, on) {
+  const far = parallel ? reach : s.at.clone().sub(eye.position).dot(ahead()), size = far * tangent * 0.05;
+  if (far <= 0) return '';
+  const u = V(...rbox.axes[(s.axis + 1) % 3]).normalize(), w = V(...rbox.axes[(s.axis + 2) % 3]).normalize(), dots = [];
+  for (let k = 0; k < 28; k++) { const a = k / 28 * Math.PI * 2, p = project(s.at.clone().addScaledVector(u, Math.cos(a) * size).addScaledVector(w, Math.sin(a) * size)); if (!p) return ''; dots.push(p.join(',')); }
+  const tip = s.at.clone().addScaledVector(s.n, size * 2.4), a = project(s.at), b = project(tip);
+  if (!a || !b) return '';
+  const dx = b[0] - a[0], dy = b[1] - a[1], long = Math.max(1, Math.hypot(dx, dy)), x = dx / long, y = dy / long;
+  const head = long > 10 ? `<path class="knob" d="M${b[0] + x * 4} ${b[1] + y * 4}L${b[0] - x * 11 - y * 7} ${b[1] - y * 11 + x * 7}L${b[0] - x * 11 + y * 7} ${b[1] - y * 11 - x * 7}Z"/><line class="knob" x1="${a[0]}" y1="${a[1]}" x2="${b[0] - x * 8}" y2="${b[1] - y * 8}"/>` : '';
+  return `<g class="grip ring ${'xyz'[s.axis]}${on ? ' on' : ''}" data-grip="${id}"><polygon class="area" points="${dots.join(' ')}"/><line class="area" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/><polygon class="disc" points="${dots.join(' ')}"/>${head}</g>`;
+}
+/** What is drawn of Revit's section box over the model. */
+function drawBox() {
+  if (!rbox || !rboxShown) return '';
+  const { low, high } = rboxNow(), seen = Array.from({ length: 8 }, (_, n) => project(rboxAt(rbox, [n & 1 ? high[0] : low[0], n & 2 ? high[1] : low[1], n & 4 ? high[2] : low[2]])));
+  let svg = '';
+  const look = 'rbox' + (rboxOn ? ' on' : '') + (rboxSent ? ' sent' : '');
+  for (const [a, b] of EDGES) if (seen[a] && seen[b]) svg += `<line class="${look}" x1="${seen[a][0]}" y1="${seen[a][1]}" x2="${seen[b][0]}" y2="${seen[b][1]}"/><line class="rboxHit" data-rbox="1" x1="${seen[a][0]}" y1="${seen[a][1]}" x2="${seen[b][0]}" y2="${seen[b][1]}"/>`;
+  if (rboxOn && !rboxSent) for (let side = 0; side < 6; side++) svg += ring('r' + side, rboxSide(side), grip && grip.one.rbox === side);
+  return svg;
+}
+/** Takes hold of a face of Revit's box. */
+function holdBox(side, e) {
+  const s = rboxSide(side), step = reach * 0.02, a = project(s.at), b = project(s.at.clone().addScaledVector(s.n, step));
+  if (!a || !b) return;
+  const edge = canvas.getBoundingClientRect(), far = parallel ? reach : s.at.clone().sub(eye.position).dot(ahead()), metre = height / (2 * far * tangent);
+  let way = [(b[0] - a[0]) / step, (b[1] - a[1]) / step];
+  if (Math.hypot(...way) < metre * 0.2) way = [0, -metre];
+  grip = { one: { rbox: side }, way, x: e.clientX - edge.left, y: e.clientY - edge.top };
+  canvas.setPointerCapture(e.pointerId);
+  redraw();
+}
+/** A face pulled out of the box by so many metres; never through the face across from it. */
+function pullBox(side, by) {
+  const axis = side % 3, top = side > 2, { low, high } = rboxNow(), least = 0.05;
+  // by is out of the box: the max face goes up its axis, the min face down it.
+  const d = Math.max(by, low[axis] + least - high[axis]);
+  rbox.pulled[side] += top ? d : -d;
+  redraw();
+}
+/** Let go: Revit is given the new box, and sends the view again. */
+function letGoBox() {
+  if (!rbox || rbox.pulled.every(v => Math.abs(v) < 1e-4)) return;
+  rboxSent = true;
+  tell({ type: 'sectionbox', by: rbox.pulled });
+  hint('The new section box has gone to Revit. The view comes again with it.');
+}
 if (host) host.addEventListener('message', e => hear(e.data));
 // For the app's own checks.
 window.viewer = {
@@ -1175,6 +1300,7 @@ window.viewer = {
   T, hear, setMode, setStyle, go, fit, under, project, eye, pick, cutAt, boxRound, uncut, shift, straight, hideKind, isolateKind, vanish, showAll, unIsolate, spare, cuts, models, toggle, elementMenu, menu, measure, canvas,
   get box() { return box; }, get whole() { return whole; }, get rows() { return rows; }, code: i => dots[i * 4 + 3], size: i => [...boxes.slice(i * 6, i * 6 + 6)], cell,
   stop() { if (glide) glide.at = -1e6; },
+  get rbox() { return rbox; }, get auto() { return auto; }, pullBox, letGoBox, rboxOn(on) { rboxOn = on; redraw(); }, get fov() { return eye.fov; },
   get state() { const n = [0, 0, 0, 0]; each(i => n[dots[i * 4 + 3] & 3]++); return { models: models.size, total, rows: rows.length, gone: n[0], ghost: n[1], solid: n[2] + n[3], spared: count(i => dots[i * 4 + 3] & 4), cuts: cuts.length, boxed: !!box, style }; },
 };
 settings();
