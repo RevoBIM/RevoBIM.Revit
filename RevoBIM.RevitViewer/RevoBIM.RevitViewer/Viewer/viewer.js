@@ -603,7 +603,7 @@ function bareHint() {
 
 const usual = { back: 'theme', top: '#3d4a5c', foot: '#1d232c', blend: true, from: 215, high: 50, sun: 100, around: 100, shadows: true, mirror: true, ease: true, fov: 50, parallel: false, speed: 4, eyeHeight: 1.65, gap: 25, family: '',
   keys: { forward: 'w', back: 's', left: 'a', right: 'd', up: 'e', down: 'q' }, favourites: [], lamps: true, lampBright: 100, lampShades: 4, glow: true, bump: true,
-  generic: false, luxMax: 750, luxSteps: 10, luxLines: true, luxSpots: false, luxGrid: 70, luxLow: 10, luxLog: true, luxDot: 100, luxText: 100 };
+  generic: false, luxMax: 750, luxSteps: 10, luxLines: true, luxSpots: false, luxGrid: 70, luxLow: 10, luxLog: true, luxDot: 100, luxText: 100, luxGap: 1 };
 /** Metres a second for the number keys 1 to 9 (Twinmotion's 1 to 6 go from inspecting to flying). */
 const SPEEDS = [0.3, 0.8, 1.6, 3.5, 7, 15, 30, 60, 120];
 /** The field of view, degrees up the screen: never wider than this, which bends the edges. */
@@ -649,7 +649,7 @@ function settings(change) {
   $('glowOn').checked = set.glow; $('bumpOn').checked = set.bump;
   set.luxMax = Math.min(100000, Math.max(1, +set.luxMax || usual.luxMax)); set.luxSteps = Math.min(21, Math.max(2, Math.round(set.luxSteps) || usual.luxSteps));
   set.luxLow = Math.min(set.luxMax / 1.5, Math.max(0.1, +set.luxLow || usual.luxLow)); set.luxLog = set.luxLog !== false;
-  set.luxDot = Math.min(400, Math.max(25, +set.luxDot || 100)); set.luxText = Math.min(400, Math.max(25, +set.luxText || 100));
+  set.luxDot = Math.min(400, Math.max(25, +set.luxDot || 100)); set.luxText = Math.min(400, Math.max(25, +set.luxText || 100)); set.luxGap = Math.min(5, Math.max(0.25, +set.luxGap || 1));
   $('genericOn').checked = $('genericLux').checked = set.generic;
   showLux();
   showLamps();
@@ -2522,49 +2522,105 @@ function showLux() {
   // Turned on: placed from the view as it is now. Off: the marks go, to be placed afresh next time.
   if (set.luxSpots && !luxWasOn) luxBake = true;
   if (!set.luxSpots && luxWasOn) luxPoints = [];
+  // A new spacing: placed again, on the new grid.
+  if (set.luxSpots && luxWasOn && luxPoints.length && Math.abs(set.luxGap - luxSpacing) > 1e-6) luxBake = true;
   luxWasOn = set.luxSpots;
-  $('luxDot').value = set.luxDot; $('luxTextSize').value = set.luxText; $('luxSizes').hidden = $('luxAgainButton').hidden = !set.luxSpots;
+  for (const [id, value, words] of [['luxDot', set.luxDot, set.luxDot + '%'], ['luxTextSize', set.luxText, set.luxText + '%'], ['luxGap', set.luxGap, set.luxGap.toFixed(2) + ' m'],
+    ['luxDotSet', set.luxDot, set.luxDot + '%'], ['luxTextSet', set.luxText, set.luxText + '%'], ['luxGapSet', set.luxGap, set.luxGap.toFixed(2) + ' m']]) {
+    const input = $(id); if (!input) continue;
+    input.value = value; if (input.nextElementSibling && input.nextElementSibling.tagName === 'OUTPUT') input.nextElementSibling.textContent = words;
+  }
+  $('luxSizes').hidden = $('luxAgainButton').hidden = !set.luxSpots;
   luxAgain = true;
   redraw();
 }
 /**
- * The lux at a grid of points over what is seen, taken once (when Lux values is turned on, or Place again is pressed) and then kept where
- * it lies on the model: each point knows the way its surface faces, and its mark is built into the model's space, not redrawn for the eye.
+ * The lux on an even grid in plan, as a calculation grid in DIALux or Relux: taken once (when Lux values is turned on, or Place again is
+ * pressed) and then kept where it lies. First the view is read finely, to find the level surfaces seen (floors, slabs, the tops of
+ * things) and which grid squares of each are in sight; then each level is looked at from straight above, one pixel to a grid square,
+ * so every value sits on the middle of its square, the same distance apart near and far, whatever the eye's angle.
  */
+const LUX_MOST = 12000;
+function planAxes() {
+  const up = V(0, 1, 0);
+  let x = liveAxes ? axisV(0) : V(1, 0, 0);
+  x = x.addScaledVector(up, -x.dot(up));
+  if (x.lengthSq() < 1e-6) x = V(1, 0, 0);
+  x.normalize();
+  return { up, x, y: V().crossVectors(up, x).normalize() };
+}
+function luxRead(target, faces, cam, cols, rows) {
+  if (!luxTarget) luxTarget = new T.WebGLRenderTarget(cols, rows, exact); else luxTarget.setSize(cols, rows);
+  if (!luxFaceTarget) luxFaceTarget = new T.WebGLRenderTarget(cols, rows, exact); else luxFaceTarget.setSize(cols, rows);
+  scene.overrideMaterial = luxSpotLook;
+  gl.setRenderTarget(luxTarget); gl.setClearColor(0, 0); gl.clear(); gl.render(scene, cam);
+  scene.overrideMaterial = luxFaceLook;
+  gl.setRenderTarget(luxFaceTarget); gl.clear(); gl.render(scene, cam);
+  gl.setRenderTarget(null); scene.overrideMaterial = null;
+  gl.readRenderTargetPixels(luxTarget, 0, 0, cols, rows, target);
+  gl.readRenderTargetPixels(luxFaceTarget, 0, 0, cols, rows, faces);
+}
 function sampleLux() {
   luxBake = false;
   if (!set.luxSpots || !(style === 'lux' || style === 'real') || !total) { luxStats(); return; }
-  const cols = Math.max(2, Math.floor(width / set.luxGrid)), rows = Math.max(2, Math.floor(height / set.luxGrid));
-  if (!luxTarget) luxTarget = new T.WebGLRenderTarget(cols, rows, exact); else luxTarget.setSize(cols, rows);
-  if (!luxFaceTarget) luxFaceTarget = new T.WebGLRenderTarget(cols, rows, exact); else luxFaceTarget.setSize(cols, rows);
   const wasGhosts = ghosts.visible, wasGlass = glass.visible, wasClear = gl.getClearColor(new T.Color()), wasAlpha = gl.getClearAlpha();
   ghosts.visible = glass.visible = false;
-  scene.overrideMaterial = luxSpotLook;
-  gl.setRenderTarget(luxTarget); gl.setClearColor(0, 0); gl.clear(); gl.render(scene, camera());
-  scene.overrideMaterial = luxFaceLook;
-  gl.setRenderTarget(luxFaceTarget); gl.clear(); gl.render(scene, camera());
-  gl.setRenderTarget(null); scene.overrideMaterial = null; gl.setClearColor(wasClear, wasAlpha);
-  ghosts.visible = wasGhosts; glass.visible = wasGlass;
-  const px = new Float32Array(cols * rows * 4), faces = new Float32Array(cols * rows * 4);
-  gl.readRenderTargetPixels(luxTarget, 0, 0, cols, rows, px);
-  gl.readRenderTargetPixels(luxFaceTarget, 0, 0, cols, rows, faces);
-  luxPoints = [];
-  for (let a = 0; a < px.length; a += 4) if (px[a + 3] > 0.5) {
-    const n = faces[a + 3] > 0.5 ? V(faces[a], faces[a + 1], faces[a + 2]) : null;
-    luxPoints.push({ at: V(px[a], px[a + 1], px[a + 2]), lux: px[a + 3] - 1, n: n && n.lengthSq() > 0.5 ? n.normalize() : null });
+  const { up, x, y } = planAxes(), gap = set.luxGap, started = performance.now();
+  // What is seen, finely: the level surfaces, by height, and the grid squares of each in sight.
+  const cols = Math.max(2, Math.ceil(width / 5)), rows = Math.max(2, Math.ceil(height / 5));
+  let px = new Float32Array(cols * rows * 4), faces = new Float32Array(cols * rows * 4);
+  luxRead(px, faces, camera(), cols, rows);
+  const levels = new Map();
+  for (let a = 0; a < px.length; a += 4) {
+    if (px[a + 3] < 0.5 || faces[a + 3] < 0.5) continue;
+    const n = V(faces[a], faces[a + 1], faces[a + 2]);
+    if (n.lengthSq() < 0.5 || n.normalize().dot(up) < 0.7) continue;
+    const at = V(px[a], px[a + 1], px[a + 2]), key = Math.round(at.dot(up) / 0.25);
+    let level = levels.get(key);
+    if (!level) levels.set(key, level = { seen: 0, height: 0, squares: new Set() });
+    level.seen++; level.height += at.dot(up);
+    level.squares.add(Math.floor(at.dot(x) / gap) + ',' + Math.floor(at.dot(y) / gap));
   }
-  // How far apart the points are (the middle of each one's nearest), which sizes the marks: one size in the model whatever the eye.
-  const gaps = luxPoints.map(p => { let best = Infinity; for (const q of luxPoints) if (q !== p) best = Math.min(best, p.at.distanceToSquared(q.at)); return Math.sqrt(best); }).filter(Number.isFinite).sort((a, b) => a - b);
-  luxSpacing = Math.min(20, Math.max(0.05, gaps.length ? gaps[gaps.length >> 1] : 1));
+  luxPoints = [];
+  const most = Math.max(...[...levels.values()].map(l => l.seen), 0);
+  // Each level seen well enough, looked at from just above it: what lies within half a metre of it, one pixel to a square.
+  for (const level of [...levels.values()].filter(l => l.seen >= Math.max(20, most * 0.03)).sort((p, q) => q.seen - p.seen).slice(0, 6)) {
+    const h = level.height / level.seen, near = new Set();
+    let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity;
+    for (const square of level.squares) {
+      const [i, j] = square.split(',').map(Number);
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) near.add((i + di) + ',' + (j + dj));
+      i0 = Math.min(i0, i - 1); i1 = Math.max(i1, i + 1); j0 = Math.min(j0, j - 1); j1 = Math.max(j1, j + 1);
+    }
+    const nc = Math.min(2048, i1 - i0 + 1), nr = Math.min(2048, j1 - j0 + 1);
+    const cx = (i0 + nc / 2) * gap, cy = (j0 + nr / 2) * gap;
+    const cam = new T.OrthographicCamera(-nc * gap / 2, nc * gap / 2, nr * gap / 2, -nr * gap / 2, 0.001, 1.0);
+    cam.position.copy(V().addScaledVector(x, cx).addScaledVector(y, cy).addScaledVector(up, h + 0.5));
+    cam.up.copy(y); cam.lookAt(cam.position.clone().sub(up)); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+    px = new Float32Array(nc * nr * 4); faces = new Float32Array(nc * nr * 4);
+    luxRead(px, faces, cam, nc, nr);
+    for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) {
+      const a = (r * nc + c) * 4;
+      if (px[a + 3] < 0.5 || !near.has((i0 + c) + ',' + (j0 + r))) continue;
+      const n = V(faces[a], faces[a + 1], faces[a + 2]);
+      if (faces[a + 3] < 0.5 || n.lengthSq() < 0.5 || n.normalize().dot(up) < 0.7) continue;
+      luxPoints.push({ at: V(px[a], px[a + 1], px[a + 2]), lux: px[a + 3] - 1, n });
+    }
+  }
+  gl.setClearColor(wasClear, wasAlpha);
+  ghosts.visible = wasGhosts; glass.visible = wasGlass;
+  if (luxPoints.length > LUX_MOST) { luxCut = luxPoints.length; luxPoints = luxPoints.slice(0, LUX_MOST); } else luxCut = 0;
+  luxSpacing = gap;
+  note('lux values: ' + luxPoints.length + ' points ' + gap + ' m apart on ' + Math.min(6, levels.size) + ' levels in ' + Math.round(performance.now() - started) + ' ms' + (luxCut ? ' (' + luxCut + ' found, cut down)' : ''));
   luxStats();
   buildLuxMarks();
 }
-/** Average, least, most and uniformity (least over average) of the points with light, as a calculation summary has them. */
+var luxCut = 0;/** Average, least, most and uniformity (least over average) of the points with light, as a calculation summary has them. */
 function luxStats() {
   const lit = luxPoints.filter(p => p.lux >= light.uniforms.luxFloor.value).map(p => p.lux);
-  if (!lit.length) { $('luxStats').textContent = set.luxSpots ? (luxPoints.length ? 'No light on the points.' : 'Lux values are placed when there is a model in view.') : 'Lux values: the lux at points over what is seen, with average, least, most and uniformity.'; return; }
+  if (!lit.length) { $('luxStats').textContent = set.luxSpots ? (luxPoints.length ? 'No light on the points.' : 'No floor or other level surface in view: lux values go on a grid in plan, over what faces up.') : 'Lux values: the lux at points over what is seen, with average, least, most and uniformity.'; return; }
   const sum = lit.reduce((a, b) => a + b, 0), avg = sum / lit.length, least = Math.min(...lit), most = Math.max(...lit);
-  $('luxStats').replaceChildren(...[['Average', luxText(avg) + ' lx'], ['Least', luxText(least) + ' lx'], ['Most', luxText(most) + ' lx'], ['Uniformity (least/avg)', (least / avg).toFixed(2)], ['Points lit', lit.length + ' of ' + luxPoints.length]]
+  $('luxStats').replaceChildren(...[['Average', luxText(avg) + ' lx'], ['Least', luxText(least) + ' lx'], ['Most', luxText(most) + ' lx'], ['Uniformity (least/avg)', (least / avg).toFixed(2)], ['Points lit', lit.length + ' of ' + luxPoints.length + (luxCut ? ' (of ' + luxCut + ': spacing too fine)' : '')], ['Grid', luxSpacing.toFixed(2) + ' m in plan']]
     .map(([k, v]) => { const r = make('div'); r.append(make('span', '', k + ': '), make('b', '', v)); return r; }));
 }
 // The marks: a coloured disc lying on the surface with a dark rim, and its lux printed on the surface beside it, as Relux and DIALux print
@@ -2573,49 +2629,58 @@ function luxStats() {
 const luxScene = new T.Scene(), luxMarks = new T.Group();
 luxScene.add(luxMarks);
 var luxSpacing = 1, luxBake = false, luxWasOn = false;
-const LUX_CELL = [160, 40], LUX_SHEET = 2048;
+const LUX_CELL = [128, 32], LUX_SHEET = 2048;
 function buildLuxMarks() {
   luxAgain = false;
   for (const m of luxMarks.children) { m.geometry.dispose(); if (m.material.map) m.material.map.dispose(); m.material.dispose(); }
   luxMarks.clear();
   if (!luxPoints.length) return;
   const r = luxSpacing * 0.09 * set.luxDot / 100, h = luxSpacing * 0.16 * set.luxText / 100, lift = Math.max(0.002, r * 0.04);
-  const xAxis = liveAxes ? axisV(0).clone().normalize() : V(1, 0, 0), zAxis = liveAxes ? axisV(2).clone().normalize() : V(0, 1, 0);
-  const SEG = 24, disc = [], colours = [], sheet = document.createElement('canvas');
+  const { up: zAxis, x: xAxis } = planAxes();
+  const SEG = 16, disc = [], colours = [], sheet = document.createElement('canvas');
   sheet.width = sheet.height = LUX_SHEET;
-  const pen = sheet.getContext('2d'), across = Math.floor(LUX_SHEET / LUX_CELL[0]), most = across * Math.floor(LUX_SHEET / LUX_CELL[1]);
-  pen.font = '700 30px system-ui, sans-serif'; pen.textBaseline = 'middle'; pen.lineJoin = 'round';
+  const pen = sheet.getContext('2d'), across = Math.floor(LUX_SHEET / LUX_CELL[0]), room = across * Math.floor(LUX_SHEET / LUX_CELL[1]);
+  pen.font = '700 24px system-ui, sans-serif'; pen.textBaseline = 'middle'; pen.lineJoin = 'round';
+  // One square of the sheet for each number written: the same number on many points shares it.
+  const cells = new Map();
+  const cellOf = text => {
+    if (cells.has(text)) return cells.get(text);
+    if (cells.size >= room) return -1;
+    const k = cells.size, cx = (k % across) * LUX_CELL[0], cy = Math.floor(k / across) * LUX_CELL[1];
+    pen.lineWidth = 6; pen.strokeStyle = 'rgba(0,0,0,0.8)'; pen.strokeText(text, cx + 5, cy + LUX_CELL[1] / 2);
+    pen.fillStyle = '#fff'; pen.fillText(text, cx + 5, cy + LUX_CELL[1] / 2);
+    cells.set(text, k);
+    return k;
+  };
   const words = [], wordUv = [];
   const rim = new T.Color().setRGB(0.05, 0.05, 0.06, T.SRGBColorSpace);
-  luxPoints.forEach((p, k) => {
-    const n = p.n || V(0, 1, 0);
+  const ring = []; for (let s = 0; s <= SEG; s++) ring.push([Math.cos(s / SEG * Math.PI * 2), Math.sin(s / SEG * Math.PI * 2)]);
+  for (const p of luxPoints) {
+    const n = p.n || zAxis;
     // Along the face: Revit's X on a level face (its Y then up the text, as in plan); on an upright face, level along it and upright.
     let right, upward;
     if (Math.abs(n.dot(zAxis)) > 0.7) { right = xAxis.clone().addScaledVector(n, -xAxis.dot(n)).normalize(); upward = V().crossVectors(n, right).normalize(); }
     else { upward = zAxis.clone().addScaledVector(n, -zAxis.dot(n)).normalize(); right = V().crossVectors(upward, n).normalize(); }
     const colour = new T.Color().setRGB(...luxRgb(p.lux).map(v => Math.min(1, v)), T.SRGBColorSpace);
     // The rim, then the disc a little over it.
-    for (const [size, c, up] of [[r, rim, lift], [r * 0.8, colour, lift * 2]]) {
-      const middle = p.at.clone().addScaledVector(n, up);
+    for (const [size, c, above] of [[r, rim, lift], [r * 0.8, colour, lift * 2]]) {
+      const mx = p.at.x + n.x * above, my = p.at.y + n.y * above, mz = p.at.z + n.z * above;
+      const ex = (k, w) => [mx + right.x * ring[k][0] * w + upward.x * ring[k][1] * w, my + right.y * ring[k][0] * w + upward.y * ring[k][1] * w, mz + right.z * ring[k][0] * w + upward.z * ring[k][1] * w];
       for (let s = 0; s < SEG; s++) {
-        const a0 = s / SEG * Math.PI * 2, a1 = (s + 1) / SEG * Math.PI * 2;
-        const e0 = middle.clone().addScaledVector(right, Math.cos(a0) * size).addScaledVector(upward, Math.sin(a0) * size);
-        const e1 = middle.clone().addScaledVector(right, Math.cos(a1) * size).addScaledVector(upward, Math.sin(a1) * size);
-        disc.push(...middle.toArray(), ...e0.toArray(), ...e1.toArray());
+        disc.push(mx, my, mz, ...ex(s, size), ...ex(s + 1, size));
         for (let v = 0; v < 3; v++) colours.push(c.r, c.g, c.b);
       }
     }
-    if (k >= most) return;
-    // Its number on the sheet, and a quad for it on the face, to the right of the disc.
-    const cx = (k % across) * LUX_CELL[0], cy = Math.floor(k / across) * LUX_CELL[1], text = luxText(p.lux);
-    pen.lineWidth = 7; pen.strokeStyle = 'rgba(0,0,0,0.8)'; pen.strokeText(text, cx + 6, cy + LUX_CELL[1] / 2);
-    pen.fillStyle = '#fff'; pen.fillText(text, cx + 6, cy + LUX_CELL[1] / 2);
+    const k = cellOf(luxText(p.lux));
+    if (k < 0) continue;
+    // A quad for its number on the face, to the right of the disc.
+    const cx = (k % across) * LUX_CELL[0], cy = Math.floor(k / across) * LUX_CELL[1];
     const w = h * LUX_CELL[0] / LUX_CELL[1], o = p.at.clone().addScaledVector(n, lift * 3).addScaledVector(right, r * 1.15).addScaledVector(upward, -h / 2);
     const c0 = o, c1 = o.clone().addScaledVector(right, w), c2 = c1.clone().addScaledVector(upward, h), c3 = o.clone().addScaledVector(upward, h);
     words.push(...c0.toArray(), ...c1.toArray(), ...c2.toArray(), ...c0.toArray(), ...c2.toArray(), ...c3.toArray());
     const u0 = cx / LUX_SHEET, u1 = (cx + LUX_CELL[0]) / LUX_SHEET, v0 = 1 - (cy + LUX_CELL[1]) / LUX_SHEET, v1 = 1 - cy / LUX_SHEET;
     wordUv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
-  });
+  }
   const flat = { side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, toneMapped: false };
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(disc, 3)); g.setAttribute('color', new T.Float32BufferAttribute(colours, 3));
@@ -2632,8 +2697,7 @@ function buildLuxMarks() {
     luxMarks.add(labels);
   }
   redraw();
-}
-/** The marks over the drawn model, hidden by what is in front of them. */
+}/** The marks over the drawn model, hidden by what is in front of them. */
 function drawLuxMarks(c) {
   if (!luxMarks.children.length || !set.luxSpots || !(style === 'lux' || style === 'real')) return;
   gl.autoClear = false; gl.render(luxScene, c); gl.autoClear = true;
@@ -2641,8 +2705,11 @@ function drawLuxMarks(c) {
 /** The SVG dots of before (CoordScape 1.6) are gone: the marks are in the model's space. */
 function luxDots() { return ''; }
 $('luxAgainButton').onclick = () => { luxBake = true; redraw(); };
-$('luxDot').oninput = () => settings({ luxDot: +$('luxDot').value });
-$('luxTextSize').oninput = () => settings({ luxText: +$('luxTextSize').value });$('luxSteps').oninput = () => settings({ luxSteps: +$('luxSteps').value });
+$('luxDot').oninput = $('luxDotSet').oninput = e => settings({ luxDot: +e.target.value });
+$('luxTextSize').oninput = $('luxTextSet').oninput = e => settings({ luxText: +e.target.value });
+// The spacing is taken when the slider is let go: placing again takes a moment.
+$('luxGap').oninput = $('luxGapSet').oninput = e => { e.target.nextElementSibling.textContent = (+e.target.value).toFixed(2) + ' m'; };
+$('luxGap').onchange = $('luxGapSet').onchange = e => settings({ luxGap: +e.target.value });$('luxSteps').oninput = () => settings({ luxSteps: +$('luxSteps').value });
 $('luxMax').onchange = () => settings({ luxMax: +$('luxMax').value });
 $('luxLines').onchange = () => settings({ luxLines: $('luxLines').checked });
 $('luxSpotsButton').onclick = $('luxSpotsToo').onclick = () => settings({ luxSpots: !set.luxSpots });
@@ -2673,7 +2740,7 @@ window.viewer = {
   get box() { return box; }, get whole() { return whole; }, get rows() { return rows; }, code: i => dots[i * 4 + 3], size: i => [...boxes.slice(i * 6, i * 6 + 6)], cell,
   stop() { if (glide) glide.at = -1e6; },
   get rbox() { return rbox; }, get auto() { return auto; }, pullBox, letGoBox, setTool, edit, letGoGizmo, issue, probe, sel, get can() { return can; }, get speed() { return set.speed; }, rboxOn(on) { rboxOn = on; redraw(); }, get fov() { return eye.fov; },
-  alongAxis, sampleLux, runTool, get fams() { return fams; }, get famsAsked() { return famsAsked; }, startPlacing, stopPlacing, aimAt, placeHere, get placing() { return placing; }, contacts, turnSelected, fromRevit, get insertAt() { return insertAt; }, get frontPaused() { return frontPaused; }, get luxPoints() { return luxPoints; }, get luxMarks() { return luxMarks; }, buildLuxMarks, get luxSpacing() { return luxSpacing; }, get mode() { return mode; }, get pending() { return pending; },
+  alongAxis, sampleLux, runTool, get fams() { return fams; }, get famsAsked() { return famsAsked; }, startPlacing, stopPlacing, aimAt, placeHere, get placing() { return placing; }, contacts, turnSelected, fromRevit, get insertAt() { return insertAt; }, get frontPaused() { return frontPaused; }, get luxPoints() { return luxPoints; }, get luxMarks() { return luxMarks; }, buildLuxMarks, planAxes, get luxSpacing() { return luxSpacing; }, get mode() { return mode; }, get pending() { return pending; },
   get lamps() { return { all: allLamps().length, webs: lampWebs, used: light.uniforms.lampCount.value }; },
   get state() { const n = [0, 0, 0, 0]; each(i => n[dots[i * 4 + 3] & 3]++); return { models: models.size, total, rows: rows.length, gone: n[0], ghost: n[1], solid: n[2] + n[3], spared: count(i => dots[i * 4 + 3] & 4), cuts: cuts.length, boxed: !!box, style }; },
 };

@@ -64,6 +64,10 @@
       <label class="slide" title="Number keys 1 to 9 set it too, as in Twinmotion. Shift goes three times as fast, Alt a third as fast">Speed <input id="speed" type="range" min="1" max="9" step="1"><output></output></label>
       <div id="keyList" title="Click a key, then press the one you want in its place. The arrow keys always move too"></div>
       <label class="slide" title="Walk: how high the eye is above the floor. Walls, floors, stairs and roofs hold you; doors let you through">Eye height <input id="eyeHeight" type="range" min="1" max="2.2" step="0.05"><output></output></label>
+      <div class="small head2">Lux values</div>
+      <label class="slide" title="How far apart the lux values are, in plan, as a calculation grid in DIALux or Relux: placed again when let go">Spacing <input id="luxGapSet" type="range" min="0.25" max="5" step="0.25"><output></output></label>
+      <label class="slide" title="How big the coloured discs are, against the spacing">Dot size <input id="luxDotSet" type="range" min="25" max="400" step="5"><output></output></label>
+      <label class="slide" title="How big the numbers are, against the spacing">Text size <input id="luxTextSet" type="range" min="25" max="400" step="5"><output></output></label>
       <div class="small head2">CoordScape</div>
       <label class="slide" title="Split: the gap left between the two halves">Split gap <input id="gap" type="range" min="0" max="200" step="5"><output></output></label>
       <label class="stack" title="The family Coordination issue places. Its name is what is looked for in the project; the file is loaded from when the project does not have it">Coordination issue family
@@ -146,8 +150,9 @@
   <label title="Light fittings with no photometric web give light too"><input id="genericLux" type="checkbox"> Fittings without a web</label>
   <button id="luxSpotsToo" title="A coloured disc with its lux at points over what is seen, printed on the surfaces and kept there"></button>
   <div id="luxSizes" hidden>
-    <label class="slide" title="How big the discs are">Dots <input id="luxDot" type="range" min="25" max="400" step="5"></label>
-    <label class="slide" title="How big the numbers are">Text <input id="luxTextSize" type="range" min="25" max="400" step="5"></label>
+    <label class="slide" title="How far apart the values are, in plan, as a calculation grid: placed again when let go">Spacing <input id="luxGap" type="range" min="0.25" max="5" step="0.25"><output></output></label>
+    <label class="slide" title="How big the discs are">Dots <input id="luxDot" type="range" min="25" max="400" step="5"><output></output></label>
+    <label class="slide" title="How big the numbers are">Text <input id="luxTextSize" type="range" min="25" max="400" step="5"><output></output></label>
   </div>
   <button id="luxAgainButton" hidden title="Take the lux values again from the view as it is now (they stay where they are until then)">Place again from this view</button>
   <div id="luxStats"></div>
