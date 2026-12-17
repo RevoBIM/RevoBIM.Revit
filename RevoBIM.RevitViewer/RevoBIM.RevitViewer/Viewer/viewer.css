@@ -372,3 +372,6 @@ body.ribbon #edit { top:104px; }
 #lines .place.bad circle { fill:var(--red); }
 #tags div.placetag { border-color:#3ddc6a; }#bar label { white-space:nowrap; }
 #famList > * { flex:none; }
+#lines .luxdot polygon { stroke:rgba(0,0,0,.55); stroke-width:1; }
+#luxMapButton { margin-left:6px; display:inline-flex; align-items:center; gap:2px; }
+#luxMapButton.on { background:linear-gradient(180deg, #ffb347, #e8731a); color:#2a1400; border-color:#ffd59a; }

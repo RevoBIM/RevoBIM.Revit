@@ -660,6 +660,10 @@ namespace RevoBIM.RevitViewer
                         ask.Numbers = n.Take(1).ToArray();
                         if (n.Length > 0 && n[0] > 0.5) { AllowSetForegroundWindow(-1); Topmost = false; }
                         break;
+                    case "show":
+                        // Show in 3D view: Revit comes to the front, and this window no longer keeps itself over it.
+                        AllowSetForegroundWindow(-1); Topmost = false;
+                        break;
                 }
                 if (answers == null)
                 {
@@ -713,6 +717,13 @@ namespace RevoBIM.RevitViewer
             CsAnswer answer = CsAnswer.Read(file);
             if (answer == null) return;
             try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            // A tool started from here is done in Revit (which let this window to the front): back to the front, over Revit.
+            if (answer.Verb == "ran")
+            {
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                bool was = Topmost;
+                Topmost = true; Activate(); Topmost = was;
+            }
             Send(new { type = "answer", verb = answer.Verb, number = answer.Number, ok = answer.Ok, can = answer.Can, text = answer.Text, lines = answer.Lines });
             NextAsk();
         }

@@ -72,7 +72,7 @@
       <div id="card" class="small"></div>
       <button id="settingsUsual">Standard settings</button>
     </div>
-    <div id="displayRow"><button id="styleButton" title="Model display"><i></i><span></span></button><button id="lampsButton" hidden title="Light fittings: their light, as Revit's photometric webs throw it, with shadows from the nearest ones. Settings has how bright"></button><button id="luxSpotsButton" hidden title="Lux values: the illuminance at points over what is seen, a coloured dot and its lux beside it, as a lighting calculation grid"></button><button id="settingsButton" title="Settings: background, light and speed"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3M4 4l2.1 2.1M13.9 13.9L16 16M16 4l-2.1 2.1M6.1 13.9L4 16"/></svg></button></div>
+    <div id="displayRow"><button id="styleButton" title="Model display"><i></i><span></span></button><button id="lampsButton" hidden title="Light fittings: their light, as Revit's photometric webs throw it, with shadows from the nearest ones. Settings has how bright"></button><button id="luxMapButton" hidden title="Heat map: the lux each surface gets from the light fittings, in false colours projected on the surfaces, as DIALux and Relux show a calculation. Click again to go back"></button><button id="luxSpotsButton" hidden title="Lux values: the illuminance at points over what is seen, a coloured dot and its lux beside it, as a lighting calculation grid"></button><button id="settingsButton" title="Settings: background, light and speed"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3M4 4l2.1 2.1M13.9 13.9L16 16M16 4l-2.1 2.1M6.1 13.9L4 16"/></svg></button></div>
   </div>
   <div id="bar">
     <div class="set">
@@ -113,6 +113,9 @@
     <div class="rpanel"><div class="rbtns">
       <button id="editIssue" class="big issue" title="Coordination issue: places the coordination issue family (Settings) in Revit where the selected elements meet, for review">Coordination issue</button>
     </div><div class="rname">Coordination</div></div>
+    <div class="rpanel"><div class="rbtns">
+      <button id="editShow" class="big" title="Show in 3D view: Revit's 3D view zoomed in on the selection, selected there, and Revit brought to the front (Always in front goes off)">Show in 3D view</button>
+    </div><div class="rname">Revit</div></div>
     <div id="ribbonTools"></div>
     <button id="ribbonShut" title="Put the ribbon away (it comes back with the next selection)">&#x2715;</button>
   </div>  <div id="edit" hidden>
@@ -136,6 +139,8 @@
   <div id="luxScale"></div>
   <label class="slide" title="How many colour bands the scale has: fewer is coarser. All the way right: a smooth gradient">Bands <input id="luxSteps" type="range" min="2" max="21" step="1"><output></output></label>
   <label class="slide" title="The lux at the top of the scale: more than this shows pale">Top <input id="luxMax" type="number" min="1" max="100000" step="50"> lx</label>
+  <label class="slide" id="luxLowRow" title="The lux at the foot of the scale: less than this has the bottom colour">Bottom <input id="luxLow" type="number" min="0.1" max="10000" step="1"> lx</label>
+  <label title="Each band so many times the one below (10, 12, 15, 19 ... as DIALux and Relux have it), so low and high light both show. Off: evenly from 0"><input id="luxLog" type="checkbox"> Logarithmic scale</label>
   <label title="A line where one colour band meets the next (isolux lines)"><input id="luxLines" type="checkbox"> Lines between bands</label>
   <label title="Light fittings with no photometric web give light too"><input id="genericLux" type="checkbox"> Fittings without a web</label>
   <button id="luxSpotsToo" title="A coloured dot with its lux at points over what is seen"></button>

@@ -341,7 +341,7 @@ namespace RevoBIM.Tools.CoordScape
         /// ribbon does), and Revit brought to the front for the tool's clicks. The tool runs once this ends; what it changes goes to the viewer.
         /// ask.Text: the button's panel and its name, as in installer\shortcuts.txt ("Coordination%RevoBIM_ModelTools|RevoBIM_Align3D").
         /// </summary>
-        internal static CsAnswer Run(UIApplication uiapp, Document doc, CsAsk ask)
+        internal static CsAnswer Run(UIApplication uiapp, Document doc, CsAsk ask, View3D shown = null)
         {
             var answer = new CsAnswer { Verb = ask.Verb, Number = ask.Number };
             try
@@ -357,8 +357,10 @@ namespace RevoBIM.Tools.CoordScape
                 if (open == null || !open.Document.Equals(doc)) throw new InvalidOperationException("the model is not the one open in Revit now");
                 var ids = ask.Ids.Select(one => RevoBIM.Helpers.RevitCompat.Id(one)).Where(one => doc.GetElement(one) != null).ToList();
                 open.Selection.SetElementIds(ids);
-                uiapp.PostCommand(command);
                 bool clicks = ask.Numbers.Length > 0 && ask.Numbers[0] > 0.5;
+                // Clicks wanted in Revit: its 3D view zoomed in on the selection first, so what is to be clicked is there.
+                if (clicks) { try { ZoomTo(open, ids, shown); } catch (Exception error) { CsSession.Log("zoom before the tool failed: " + error.Message); } }
+                uiapp.PostCommand(command);
                 if (clicks) Front(uiapp.MainWindowHandle);
                 answer.Ok = true;
                 answer.Can = "revit";
@@ -372,6 +374,81 @@ namespace RevoBIM.Tools.CoordScape
                 CsSession.Log("RUN FAILED " + ask.Text + ": " + error);
             }
             return answer;
+        }
+
+        /// <summary>
+        /// Show in 3D view: the viewer's selection made Revit's, Revit's 3D view (the one shown here, when another view is active) zoomed in on it,
+        /// and Revit brought to the front. The viewer stops keeping itself in front.
+        /// </summary>
+        internal static CsAnswer Show(UIApplication uiapp, Document doc, CsAsk ask, View3D shown)
+        {
+            var answer = new CsAnswer { Verb = ask.Verb, Number = ask.Number };
+            try
+            {
+                UIDocument open = uiapp.ActiveUIDocument;
+                if (open == null || !open.Document.Equals(doc)) throw new InvalidOperationException("the model is not the one open in Revit now");
+                var ids = ask.Ids.Select(one => RevoBIM.Helpers.RevitCompat.Id(one)).Where(one => doc.GetElement(one) != null).ToList();
+                if (ids.Count == 0) throw new InvalidOperationException("none of the elements is in the model");
+                open.Selection.SetElementIds(ids);
+                string where = ZoomTo(open, ids, shown);
+                Front(uiapp.MainWindowHandle);
+                answer.Ok = true;
+                answer.Can = "revit";
+                answer.Text = "Shown in Revit (" + where + "), " + Count(ids.Count) + " selected. Always in front is off.";
+                CsSession.Log("show " + ids.Count + " in " + where);
+            }
+            catch (Exception error)
+            {
+                answer.Ok = false;
+                answer.Text = "Revit could not show them: " + error.Message;
+                CsSession.Log("SHOW FAILED: " + error);
+            }
+            return answer;
+        }
+
+        /// <summary>
+        /// Revit's view zoomed in on the elements: the 3D view the viewer shows made active when another view is, then zoomed to the elements'
+        /// boxes with some room round them. A view that is not 3D shows them as Revit's own Show Elements does. Returns the view's name.
+        /// </summary>
+        internal static string ZoomTo(UIDocument open, ICollection<ElementId> ids, View3D shown)
+        {
+            Document doc = open.Document;
+            if (!(open.ActiveView is View3D) && shown != null && shown.IsValidObject && !shown.IsTemplate)
+            {
+                try { open.ActiveView = shown; } catch (Exception error) { CsSession.Log("the 3D view could not be made active: " + error.Message); }
+            }
+            View view = open.ActiveView;
+            XYZ low = null, high = null;
+            foreach (ElementId id in ids)
+            {
+                BoundingBoxXYZ box = doc.GetElement(id)?.get_BoundingBox(null);
+                if (box == null) continue;
+                XYZ a = box.Transform.OfPoint(box.Min), b = box.Transform.OfPoint(box.Max);
+                XYZ lo = new XYZ(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Min(a.Z, b.Z)), hi = new XYZ(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y), Math.Max(a.Z, b.Z));
+                low = low == null ? lo : new XYZ(Math.Min(low.X, lo.X), Math.Min(low.Y, lo.Y), Math.Min(low.Z, lo.Z));
+                high = high == null ? hi : new XYZ(Math.Max(high.X, hi.X), Math.Max(high.Y, hi.Y), Math.Max(high.Z, hi.Z));
+            }
+            UIView ui = view is View3D ? open.GetOpenUIViews().FirstOrDefault(one => one.ViewId == view.Id) : null;
+            if (ui == null || low == null) { open.ShowElements(ids); return view.Name; }
+            // Room round them: as much again as they are big, and at least 3 ft, so what they meet is seen too.
+            XYZ size = high - low, room = new XYZ(Math.Max(size.X * 0.6, 3), Math.Max(size.Y * 0.6, 3), Math.Max(size.Z * 0.6, 3));
+            ui.ZoomAndCenterRectangle(low - room, high + room);
+            return view.Name;
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int process);
+
+        /// <summary>
+        /// A tool started from the viewer is done (Revit is idle again): the viewer is told, so it comes back to the front. Not over another
+        /// answer the viewer has not read yet: false, and it is told at the next idle.
+        /// </summary>
+        internal static bool TellRan(string live)
+        {
+            string file = CsLive.DoneOf(live);
+            if (File.Exists(file)) return false;
+            AllowSetForegroundWindow(-1);
+            new CsAnswer { Verb = "ran", Number = 0, Ok = true, Text = "The tool is done in Revit." }.Write(file);
+            return true;
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);

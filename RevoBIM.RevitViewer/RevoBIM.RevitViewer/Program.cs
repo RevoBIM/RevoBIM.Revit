@@ -643,6 +643,17 @@ namespace RevoBIM.RevitViewer
                         bool heatOk = h.Length == 5 && h[0] == "false" && h[1] == "10" && int.Parse(h[2]) > 0 && int.Parse(h[3]) > 0 && h[4] == "true";
                         log.AppendLine((heatOk ? "PASS" : "FAIL") + " the lighting heat map shows its scale (8 bands, over and none) and lux values at points (hidden, bands, points, most lux, dots: " + heat + ")");
                         if (!heatOk) code = 1;
+                        // CoordScape 1.6: the discs lie on the surfaces (each point knows which way its surface faces), the scale goes by ratio
+                        // as DIALux has it, and the Heat map button goes to the heat map and back.
+                        string discs = await window.Try("[viewer.luxPoints.filter(p => p.n).length, document.querySelectorAll('#lines .luxdot polygon').length > 0, document.querySelectorAll('#lines .luxdot text[transform]').length > 0, [...document.querySelectorAll('#luxScale .band span')].map(s => s.textContent)[1]].join('|')");
+                        string[] dd = discs.Trim('"').Split('|');
+                        await window.Try("viewer.setStyle('real'); document.getElementById('luxMapButton').click()");
+                        string mapOn = await window.Try("viewer.state && document.body.dataset.look");
+                        await window.Try("document.getElementById('luxMapButton').click()");
+                        string mapOff = await window.Try("document.body.dataset.look");
+                        bool discOk = dd.Length == 4 && int.Parse(dd[0]) > 0 && dd[1] == "true" && dd[2] == "true" && mapOn == "\"lux\"" && mapOff == "\"real\"";
+                        log.AppendLine((discOk ? "PASS" : "FAIL") + " lux values lie on the surfaces as discs with their number on the surface, the scale goes by ratio (points facing, discs, text, a band: " + discs + "), and Heat map goes there and back (" + mapOn + " " + mapOff + ")");
+                        if (!discOk) code = 1;
                         await window.Try("viewer.settings({ luxSpots: false }); viewer.setStyle('real')");
                         // A RevoBIM tool from the ribbon: Revit is asked to press its button with the selection.
                         CsAsk runAsk = await Asked("viewer.pick([...viewer.models.values()][0].first + 1); viewer.runTool('3D Align', 'Coordination%RevoBIM_ModelTools|RevoBIM_Align3D', 1)", "run");
@@ -686,6 +697,22 @@ namespace RevoBIM.RevitViewer
                         if (!turnOk) code = 1;
                         if (turnAsk != null) new CsAnswer { Verb = "rotate", Number = turnAsk.Number, Ok = false, Text = "test" }.Write(doneFile);
                         await Task.Delay(400);
+                        // Show in 3D view: Revit is asked to show the selection, and Always in front goes off; a tool done in Revit brings the window back.
+                        CsAsk showAsk = await Asked("document.getElementById('editShow').click()", "show");
+                        string frontAfter = await window.Try("document.getElementById('front').classList.contains('on')");
+                        if (showAsk != null) new CsAnswer { Verb = "show", Number = showAsk.Number, Ok = true, Can = "revit", Text = "Shown in Revit" }.Write(doneFile);
+                        await Task.Delay(400);
+                        await window.Try("document.getElementById('front').click()");
+                        CsAsk toolAsk = await Asked("viewer.runTool('Riser Link', 'Coordination%RevoBIM_ModelTools|RevoBIM_MepRiserLink', 1)", "run");
+                        string paused = await window.Try("document.getElementById('front').classList.contains('on') + ' ' + viewer.frontPaused");
+                        if (toolAsk != null) new CsAnswer { Verb = "run", Number = toolAsk.Number, Ok = true, Can = "revit", Text = "Riser Link is running in Revit." }.Write(doneFile);
+                        await Task.Delay(400);
+                        new CsAnswer { Verb = "ran", Number = 0, Ok = true, Text = "The tool is done in Revit." }.Write(doneFile);
+                        string back = "";
+                        for (int wait = 0; wait < 30; wait++) { back = await window.Try("String(viewer.frontPaused)"); if (back == "\"false\"") break; await Task.Delay(100); }
+                        bool showOk = showAsk != null && showAsk.Ids.Count > 0 && frontAfter == "false" && toolAsk != null && paused == "\"true true\"" && back == "\"false\"";
+                        log.AppendLine((showOk ? "PASS" : "FAIL") + " Show in 3D view asks Revit to show " + (showAsk == null ? "nothing" : showAsk.Ids.Count + " element(s)") + " with Always in front off (" + frontAfter + "); a tool waits in Revit (" + paused + ") and its end brings the window back (" + back + ")");
+                        if (!showOk) code = 1;
                         await window.Try("viewer.pick(-1)");
                         // Space walks; Space again stops.
                         string walks = await window.Try("(() => { const k = () => document.getElementById('canvas') ? document.getElementById('canvas').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })) : dispatchEvent(new KeyboardEvent('keydown', { key: ' ' })); k(); const a = viewer.mode; k(); return a + ' ' + viewer.mode; })()");

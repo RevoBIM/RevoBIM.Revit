@@ -83,7 +83,7 @@ export const uniforms = {
   webs: { value: noWebs }, lampScale: { value: 1 / 350 }, toLamp: { value: toLamp },
   lampShade0: { value: lampShades[0].target.depthTexture }, lampShade1: { value: lampShades[1].target.depthTexture }, lampShade2: { value: lampShades[2].target.depthTexture }, lampShade3: { value: lampShades[3].target.depthTexture },
   glowOn: { value: true }, bumpOn: { value: true }, night: { value: 0 },
-  luxMax: { value: 750 }, luxSteps: { value: 10 }, luxLines: { value: true }, luxFloor: { value: 0.5 },
+  luxMax: { value: 750 }, luxSteps: { value: 10 }, luxLines: { value: true }, luxFloor: { value: 0.5 }, luxLow: { value: 10 }, luxLog: { value: true },
   skins: { value: bare }, pictures: { value: nothing },
   sun: { value: new T.Vector3(0.4, 0.8, 0.4) }, sunlight: { value: 1 }, around: { value: 1 }, mirror: { value: 1 }, eyeAt: { value: new T.Vector4() },
   shadeFar: { value: far.target.depthTexture }, shadeNear: { value: near.target.depthTexture }, toFar: { value: far.matrix }, toNear: { value: near.matrix },
@@ -159,8 +159,8 @@ Look lookOf() {
   return l;
 }`;
 
-/** The false colours of the lux scale, dark blue to red, as the lighting programs have them: stops evenly from 0 to 1. */
-export const RAMP = [[0.12, 0.10, 0.55], [0.10, 0.38, 0.95], [0.02, 0.78, 0.90], [0.18, 0.80, 0.25], [0.95, 0.90, 0.12], [1.00, 0.52, 0.05], [0.88, 0.10, 0.10]];
+/** The false colours of the lux scale as DIALux and Relux have them, violet through blue, cyan, green, yellow and orange to red: stops evenly from 0 to 1. */
+export const RAMP = [[0.62, 0.22, 0.78], [0.38, 0.36, 0.96], [0.28, 0.60, 1.00], [0.30, 0.84, 0.95], [0.30, 0.86, 0.40], [0.72, 0.92, 0.22], [1.00, 0.92, 0.22], [1.00, 0.62, 0.14], [0.94, 0.16, 0.12]];
 export function rampColour(t) {
   const x = Math.min(1, Math.max(0, t)) * (RAMP.length - 1), k = Math.min(RAMP.length - 2, Math.floor(x)), f = x - k;
   return RAMP[k].map((v, n) => v + (RAMP[k + 1][n] - v) * f);
@@ -250,7 +250,9 @@ void shine(Look l, out vec3 own, out vec3 mirrored) {
 }
 // Lighting heat map, as ElumTools and DIALux draw it: the illuminance from the light fittings (lux: candelas times the cosine over the
 // distance squared, shadows of the nearest included), in false colours, in bands with lines between them where chosen.
-uniform float luxMax, luxSteps, luxFloor; uniform bool luxLines;
+uniform float luxMax, luxSteps, luxFloor, luxLow; uniform bool luxLines, luxLog;
+/** Where so many lux is on the scale, 0 at its foot and 1 at its top: by ratio (each band so many times the last, as DIALux has it) or evenly. */
+float luxScale(float E) { return luxLog ? log(max(E, 1e-4) / luxLow) / log(max(luxMax / luxLow, 1.01)) : E / luxMax; }
 float luxAt(vec3 N) {
   float E = 0.0;
   for (int i = 0; i < ${LAMPS}; i++) {
@@ -270,14 +272,14 @@ ${RAMP_GLSL}
 /** The colour of so many lux on the scale; out of the light, grey. */
 vec3 luxColour(float E, float shade) {
   if (E < luxFloor) return vec3(0.34, 0.36, 0.40) * shade;
-  float v = E / luxMax, n = max(luxSteps, 1.0), t = v;
-  if (luxSteps > 0.5) t = min(floor(v * n), n - 1.0) / max(n - 1.0, 1.0);
+  float v = luxScale(E), n = max(luxSteps, 1.0), t = v;
+  if (luxSteps > 0.5) t = clamp(floor(v * n), 0.0, n - 1.0) / max(n - 1.0, 1.0);
   vec3 c = v > 1.0 ? mix(ramp(1.0), vec3(1.0, 0.85, 1.0), clamp((v - 1.0) * 2.0, 0.0, 0.75)) : ramp(t);
   c *= 0.82 + 0.18 * shade;
   if (luxLines) {
     // Lines where one band meets the next: where E crosses a band's edge, the width of a dot or two.
     float bands = v * (luxSteps > 0.5 ? n : 10.0), w = fwidth(bands), f = fract(bands), d = min(f, 1.0 - f);
-    if (w < 0.5 && bands < (luxSteps > 0.5 ? n : 10.0) + 0.5) c = mix(c, vec3(0.08), (1.0 - smoothstep(0.0, w * 1.3, d)) * 0.85);
+    if (w < 0.5 && bands > 0.5 && bands < (luxSteps > 0.5 ? n : 10.0) + 0.5) c = mix(c, vec3(0.08), (1.0 - smoothstep(0.0, w * 1.3, d)) * 0.85);
   }
   return c;
 }
