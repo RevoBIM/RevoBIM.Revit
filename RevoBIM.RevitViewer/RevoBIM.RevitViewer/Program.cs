@@ -572,14 +572,19 @@ namespace RevoBIM.RevitViewer
                         // Changing the model from the viewer: a selection asks Revit what it allows; the answer sets the edit bar; a move and a
                         // coordination issue go to Revit in feet.
                         string doFile = CsLive.DoOf(livePath), doneFile = CsLive.DoneOf(livePath);
-                        async Task<CsAsk> Asked(string script)
+                        // The asks come one at a time, in order: those before the one wanted (a selection's "can") are taken as Revit would.
+                        async Task<CsAsk> Asked(string script, string verb = null)
                         {
                             if (File.Exists(doFile)) File.Delete(doFile);
                             await window.Try(script);
-                            for (int wait = 0; wait < 40 && !File.Exists(doFile); wait++) await Task.Delay(100);
-                            CsAsk read = File.Exists(doFile) ? CsAsk.Read(doFile) : null;
-                            if (File.Exists(doFile)) File.Delete(doFile);
-                            return read;
+                            for (int wait = 0; wait < 60; wait++)
+                            {
+                                if (!File.Exists(doFile)) { await Task.Delay(100); continue; }
+                                CsAsk read = CsAsk.Read(doFile);
+                                File.Delete(doFile);
+                                if (read != null && (verb == null || read.Verb == verb)) return read;
+                            }
+                            return null;
                         }
                         CsAsk canAsk = await Asked("viewer.pick([...viewer.models.values()][0].first + 1)");
                         bool canOk = canAsk != null && canAsk.Verb == "can" && canAsk.Ids.Count == 1;
@@ -640,11 +645,48 @@ namespace RevoBIM.RevitViewer
                         if (!heatOk) code = 1;
                         await window.Try("viewer.settings({ luxSpots: false }); viewer.setStyle('real')");
                         // A RevoBIM tool from the ribbon: Revit is asked to press its button with the selection.
-                        CsAsk runAsk = await Asked("viewer.pick([...viewer.models.values()][0].first + 1); viewer.runTool('3D Align', 'Coordination%RevoBIM_ModelTools|RevoBIM_Align3D', 1)");
+                        CsAsk runAsk = await Asked("viewer.pick([...viewer.models.values()][0].first + 1); viewer.runTool('3D Align', 'Coordination%RevoBIM_ModelTools|RevoBIM_Align3D', 1)", "run");
                         bool runOk = runAsk != null && runAsk.Verb == "run" && runAsk.Text == "Coordination%RevoBIM_ModelTools|RevoBIM_Align3D" && runAsk.Ids.Count == 1 && runAsk.Numbers.Length == 1 && runAsk.Numbers[0] == 1;
                         string ribbonShown = await window.Try("!document.getElementById('ribbon').hidden && document.querySelectorAll('#ribbonTools button').length");
                         log.AppendLine((runOk && ribbonShown == "16" ? "PASS" : "FAIL") + " the ribbon is down with 16 RevoBIM tools (" + ribbonShown + "), and 3D Align asks Revit to run it on the selection (" + (runAsk == null ? "no ask" : runAsk.Verb + " " + runAsk.Text + " " + string.Join(",", runAsk.Ids)) + ")");
                         if (!runOk || ribbonShown != "16") code = 1;
+                        if (runAsk != null) new CsAnswer { Verb = "run", Number = runAsk.Number, Ok = true, Can = "revit", Text = "3D Align is running in Revit." }.Write(doneFile);
+                        await Task.Delay(400);
+                        // The family panel (CoordScape 1.5): opened, it asks Revit for the families; the list comes grouped, a search asks for pictures.
+                        CsAsk famAsk = await Asked("viewer.pick(-1); document.getElementById('famsOpen').click(); document.getElementById('famsRefresh').click()", "families");
+                        bool famShown = await window.Try("document.getElementById('fams').hidden || document.getElementById('fams').classList.contains('folded')") == "false";
+                        if (famAsk != null) new CsAnswer { Verb = "families", Number = famAsk.Number, Ok = true, Lines = new List<string> {
+                            "501\tSocket\tDouble\tElectrical Fixtures\tlevel\twall\t3\t-0.2,-0.05,0,0.2,0.05,0.3\t0,1,0\t", "502\tDamper\tFire\tDuct Accessories\tlevel\tbreak\t0\t\t\tduct" } }.Write(doneFile);
+                        string famList = "";
+                        for (int wait = 0; wait < 40; wait++) { famList = await window.Try("viewer.fams.length + ' ' + document.querySelectorAll('#famList .fcat').length"); if (famList == "\"2 2\"") break; await Task.Delay(100); }
+                        CsAsk picAsk = await Asked("document.getElementById('famFind').value = 'socket'; document.getElementById('famFind').dispatchEvent(new Event('input'))", "previews");
+                        if (picAsk != null) new CsAnswer { Verb = "previews", Number = picAsk.Number, Ok = true, Lines = new List<string> { "501\t" } }.Write(doneFile);
+                        bool famOk = famAsk != null && famAsk.Verb == "families" && famShown && famList == "\"2 2\"" && picAsk != null && picAsk.Verb == "previews" && string.Join(",", picAsk.Ids) == "501";
+                        log.AppendLine((famOk ? "PASS" : "FAIL") + " the families panel opens, asks Revit for the families (" + famAsk?.Verb + "), lists them by category (" + famList + ") and asks for the pictures on show (" + picAsk?.Verb + " " + (picAsk == null ? "" : string.Join(",", picAsk.Ids)) + ")");
+                        if (!famOk) { code = 1; log.AppendLine("  the panel: " + await window.Try("(() => { try { return [document.getElementById('fams').hidden, document.getElementById('fams').className, viewer.fams.length, typeof askFamilies].join(' '); } catch (e) { return String(e); } })()")); }
+                        await Task.Delay(300);
+                        // Placing: where the pointer is, a face's normal and the turn go to Revit in its terms; Space turns it first.
+                        string aimed = await window.Try("(() => { viewer.startPlacing(viewer.fams.find(f => f.id === '501')); const i = [...viewer.models.values()].find(m => m.group).first, s = viewer.size(i), T = viewer.T; const p = viewer.project(new T.Vector3((s[0] + s[3]) / 2, (s[1] + s[4]) / 2, (s[2] + s[5]) / 2)); const a = p && viewer.aimAt(p[0], p[1]); return a ? a.how + ' ' + a.on + ' ' + a.n.toArray().map(v => v.toFixed(2)).join(',') : 'none'; })()");
+                        await window.Try("dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }))");
+                        CsAsk placeAsk = await Asked("(() => { const T = viewer.T, i = [...viewer.models.values()].find(m => m.group).first, s = viewer.size(i); viewer.placing.at = { p: new T.Vector3((s[0] + s[3]) / 2, (s[1] + s[4]) / 2, (s[2] + s[5]) / 2), n: new T.Vector3(1, 0, 0), how: 'free', host: null, on: 'Walls', bad: '' }; viewer.placing.done = viewer.placing.mouse; viewer.placeHere(); })()", "place");
+                        double reachFt = placeAsk == null || placeAsk.Numbers.Length < 7 ? 0 : Math.Sqrt(Enumerable.Range(0, 3).Sum(k => Math.Pow(placeAsk.Numbers[k + 3] - placeAsk.Numbers[k], 2)));
+                        bool placeOk = placeAsk != null && placeAsk.Verb == "place" && string.Join(",", placeAsk.Ids) == "501" && placeAsk.Text == "free" && Math.Abs(reachFt - 1 / 0.3048) < 1e-3 && Math.Abs(placeAsk.Numbers[6] - Math.PI / 2) < 1e-9 && aimed != "\"none\"";
+                        log.AppendLine((placeOk ? "PASS" : "FAIL") + " placing aims at what is under the pointer (" + aimed + ") and asks Revit to place the type there, its normal 1 m away and turned 90° by Space (" + (placeAsk == null ? "no ask" : placeAsk.Verb + " " + placeAsk.Text + " " + string.Join(" ", placeAsk.Numbers.Select(v => v.ToString("0.###")))) + ")");
+                        if (!placeOk) code = 1;
+                        await window.Try("viewer.stopPlacing()");
+                        // A family selected moves from its insertion point, and Space turns it 90° about its middle.
+                        CsAsk canAgain = await Asked("viewer.pick([...viewer.models.values()][0].first + 1)", "can");
+                        if (canAgain != null) new CsAnswer { Verb = "can", Number = canAgain.Number, Ok = true, Can = "move,copy,rotate:z,at:5000010;310;2" }.Write(doneFile);
+                        string hub = "";
+                        for (int wait = 0; wait < 40; wait++) { hub = await window.Try("viewer.insertAt ? viewer.insertAt.toArray().map(v => v.toFixed(2)).join(',') : 'none'"); if (hub != "\"none\"") break; await Task.Delay(100); }
+                        string touches = await window.Try("(() => { viewer.setTool('move'); const c = viewer.contacts(2); viewer.setTool(null); return c ? Object.keys(c).sort().join(',') : 'none'; })()");
+                        CsAsk turnAsk = await Asked("dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }))", "rotate");
+                        bool turnOk = hub != "\"none\"" && touches == "\"-1,1\"" && turnAsk != null && turnAsk.Verb == "rotate" && turnAsk.Numbers.Length == 3 && turnAsk.Numbers[0] == 2 && Math.Abs(turnAsk.Numbers[1] - Math.PI / 2) < 1e-9 && turnAsk.Numbers[2] == 1;
+                        log.AppendLine((turnOk ? "PASS" : "FAIL") + " a family's insertion point from Revit is put on the page (" + hub + "), what it would meet moving up or down is looked for (" + touches + "), and Space turns it 90° about its middle (" + (turnAsk == null ? "no ask" : turnAsk.Verb + " " + string.Join(" ", turnAsk.Numbers.Select(v => v.ToString("0.###")))) + ")");
+                        if (!turnOk) code = 1;
+                        if (turnAsk != null) new CsAnswer { Verb = "rotate", Number = turnAsk.Number, Ok = false, Text = "test" }.Write(doneFile);
+                        await Task.Delay(400);
+                        await window.Try("viewer.pick(-1)");
                         // Space walks; Space again stops.
                         string walks = await window.Try("(() => { const k = () => document.getElementById('canvas') ? document.getElementById('canvas').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })) : dispatchEvent(new KeyboardEvent('keydown', { key: ' ' })); k(); const a = viewer.mode; k(); return a + ' ' + viewer.mode; })()");
                         log.AppendLine((walks == "\"walk orbit\"" ? "PASS" : "FAIL") + " Space turns Walk on and off (" + walks + ")");

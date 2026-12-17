@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://model.example https://sheet.example; img-src 'self' https://sheet.example">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://model.example https://sheet.example; img-src 'self' https://sheet.example https://model.example">
 <title>RevoBIM Revit Viewer</title>
 <link rel="stylesheet" href="viewer.css">
 <script type="module" src="viewer.js"></script>
@@ -152,6 +152,15 @@
   <div id="wait"><div id="waitBox"><div id="waitText">Starting the viewer...</div><div id="waitBar"><div></div></div></div></div>
   <div id="menu" hidden role="menu"></div>
 </main>
+<aside id="fams" class="folded" hidden>
+  <button id="famsOpen" title="The project's families, ready to place: open the list"><svg viewBox="0 0 12 12"><path d="M8 2L4 6l4 4"/></svg><span>Families</span></button>
+  <button id="famsFold" title="Fold the families away to the right"><svg viewBox="0 0 12 12"><path d="M4 2l4 4-4 4"/></svg></button>
+  <div class="head"><span class="title">Families <span id="famCount" class="small"></span></span><button id="famsRefresh" title="Read the project's families from Revit again">Refresh</button></div>
+  <input id="famFind" type="search" placeholder="Search the families" spellcheck="false">
+  <select id="famCat" title="Show one category"></select>
+  <div id="famList"></div>
+  <div id="famNote" class="small">Click a type, then where it goes. Space turns it 90°, Esc stops.</div>
+</aside>
 <aside id="sheets" hidden>
   <div class="head"><span>2D sheets <span id="sheetCount" class="small"></span></span><button id="sheetsClose" class="plain" title="Close the list">&#10005;</button></div>
   <input id="sheetFind" type="search" placeholder="Search the sheets" spellcheck="false">

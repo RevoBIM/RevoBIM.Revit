@@ -788,6 +788,7 @@ canvas.addEventListener('pointerdown', e => {
 });
 canvas.addEventListener('pointermove', e => {
   if (grip) { if (grip.one.gizmo !== undefined) slideGizmo(e.offsetX, e.offsetY, e.shiftKey); else slide(e.offsetX, e.offsetY); return; }
+  if (placing && (!drag || !drag.moved)) { placing.mouse = { x: e.offsetX, y: e.offsetY }; redraw(); }
   if (!drag) return;
   const x = e.offsetX, y = e.offsetY, dx = x - drag.x, dy = y - drag.y;
   if (!drag.moved && Math.hypot(x - drag.x0, y - drag.y0) < 4) return;
@@ -825,6 +826,7 @@ canvas.addEventListener('pointerup', e => {
   } else if (!was.moved && was.button === 0) {
     if (mode === 'measure') { if (was.hit) measure(was.hit.place); }
     else if (mode === 'cut') { if (was.hit) cutAt(was.hit); }
+    else if (placing) { placing.mouse = { x: e.offsetX, y: e.offsetY }; placing.at = aimAt(e.offsetX, e.offsetY); placing.done = placing.mouse; placeHere(); }
     else if (!clickTool(was)) pick(was.hit ? was.hit.index : -1, e.ctrlKey || e.shiftKey);
   } else if (!was.moved && was.button === 2) {
     if (was.hit) { if (!sel.has(was.hit.index)) pick(was.hit.index); menu(e.clientX, e.clientY, elementMenu(was.hit)); } else menu(e.clientX, e.clientY, emptyMenu());
@@ -868,6 +870,10 @@ addEventListener('keydown', e => {
   if (e.altKey && e.key === ' ') e.preventDefault();
   if (keyWanted && takeKey(e)) return;
   if (e.key === 'Escape' && dropGizmo()) { e.preventDefault(); return; }
+  if (placing && !/^(INPUT|SELECT)$/.test(e.target.tagName)) {
+    if (e.key === 'Escape') { stopPlacing(); e.preventDefault(); return; }
+    if (e.key === ' ') { e.preventDefault(); if (!e.repeat) { placing.angle = (placing.angle + Math.PI / 2) % (2 * Math.PI); redraw(); } return; }
+  }
   if (/^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range') return;
   if (!$('ask').hidden) { if (e.key === 'Escape') $('askNo').click(); else if (e.key === 'Enter') $('askYes').click(); return; }
   const key = e.key.toLowerCase();
@@ -887,7 +893,9 @@ addEventListener('keydown', e => {
   else if (key === 'p') $('ortho').click();
   else if (key === 'c') $('boxCut').click();
   else if (key === ' ' && active) straight(active);
-  // Space walks, as in Enscape's walk toggle: again to stop.
+  // Space turns what is selected of the live model 90°, each about its own middle, as Revit's Space does while placing; with nothing
+  // selected it walks, as in Enscape's walk toggle: again to stop.
+  else if (key === ' ' && liveOn && sel.size && mode !== 'walk' && hostIds() && hostIds().length) { if (!e.repeat) turnSelected(); }
   else if (key === ' ') { if (e.repeat) { e.preventDefault(); return; } setMode(mode === 'walk' ? 'orbit' : 'walk'); hint(mode === 'walk' ? 'Walking: W A S D to move, right drag or drag to look. Space again to stop.' : 'Walk off.'); }
   else if (key === 'h' || key === 'delete') $('hide').click();
   else if (key === 'escape') {
@@ -1164,9 +1172,9 @@ function drawOver() {
     tag.style.left = (p[0] + q[0]) / 2 + 'px'; tag.style.top = (p[1] + q[1]) / 2 + 'px';
     tags.push(tag);
   }
-  const g = drawGizmo();
-  $('lines').innerHTML = luxDots() + svg + drawBox() + grips + g.svg;
-  $('tags').replaceChildren(...tags, ...g.tags);
+  const g = drawGizmo(), pl = drawPlacing();
+  $('lines').innerHTML = luxDots() + svg + drawBox() + grips + g.svg + pl.svg;
+  $('tags').replaceChildren(...tags, ...g.tags, ...pl.tags);
 }
 
 // ============================================================ drawing
@@ -1307,8 +1315,8 @@ function hear(message) {
       else if (!opening && follow && !same) aim(message);
       break;
     }
-    case 'liveOn': $('sync').hidden = false; liveOn = true; $('front').hidden = false; showFront(); break;
-    case 'liveOff': liveOn = false; showFront(); $('sync').hidden = true; $('sectionBox').hidden = true; rbox = null; liveOn = false; liveShown = false; tool = null; camera_ = null; $('front').hidden = true; editBar(); redraw(); break;
+    case 'liveOn': famsLive(true); $('sync').hidden = false; liveOn = true; $('front').hidden = false; showFront(); break;
+    case 'liveOff': famsLive(false); liveOn = false; showFront(); $('sync').hidden = true; $('sectionBox').hidden = true; rbox = null; liveOn = false; liveShown = false; tool = null; camera_ = null; $('front').hidden = true; editBar(); redraw(); break;
     case 'answer': heardAnswer(message); break;
     case 'family': settings({ family: message.path }); if (issueAfterBrowse) { issueAfterBrowse = false; issue(true); } break;
     case 'live': heardLive(message); break;
@@ -1378,6 +1386,7 @@ function rboxSide(side) {
 function heardLive(m) {
   auto = !!m.auto;
   if (m.axes) liveAxes = m.axes;
+  if (m.zero) liveZero = m.zero;
   $('sync').classList.toggle('on', auto); $('sync').classList.remove('wait');
   $('sync').lastElementChild.textContent = auto ? 'ON' : 'OFF';
   $('sync').title = auto ? 'Auto Sync is on: every change in Revit comes here by itself. Click to stop it.' : 'Auto Sync: every change in Revit comes here by itself, as soon as Revit is idle: the model, the view and its camera';
@@ -1452,13 +1461,13 @@ const FLOOR = /^(floors|roofs|stairs|runs|landings|ramps|structural foundations|
 const WALL = /^(walls|curtain panels|curtain wall mullions|curtain systems|columns|structural columns|windows|railings|top rails|stairs|runs)$/i;
 const ray = new T.PerspectiveCamera(1, 1, 0.01, 1000);
 /** The first thing of the wanted categories along a line from a point, within so far: {place, index, distance}, or null. Others are looked through. */
-function probe(from, way, far, wanted) {
+function probe(from, way, far, wanted, through) {
   if (!total) return null;
   const dir = way.clone().normalize(), out = new Float32Array(4);
   let start = from.clone();
   ghosts.visible = glass.visible = false;
   try {
-    for (let n = 0; n < 5; n++) {
+    for (let n = 0; n < (through ? 12 : 5); n++) {
       const gone = start.distanceTo(from);
       if (gone >= far) return null;
       ray.position.copy(start);
@@ -1470,7 +1479,7 @@ function probe(from, way, far, wanted) {
       if (out[3] <= 0) return null;
       const place = V(out[0], out[1], out[2]), index = Math.round(out[3]) - 1, distance = place.distanceTo(from);
       if (distance > far) return null;
-      if (home[index] && wanted.test(cell(index, CATEGORY))) return { place, index, distance };
+      if (home[index] && wanted.test(cell(index, CATEGORY)) && !(through && through.has(index))) return { place, index, distance };
       start = place.addScaledVector(dir, 0.02);
     }
     return null;
@@ -1550,7 +1559,7 @@ function selected() {
   if (!pending) { edit.offset = [0, 0, 0]; edit.angle = 0; }
   if (tool && tool !== 'split') setTool(null);
   ribbonShut = false;
-  can = ''; canFor = 0;
+  can = ''; canFor = 0; insertAt = null;
   const ids = hostIds();
   if (liveOn && ids && ids.length) canFor = askRevit('can', { ids });
   editBar();
@@ -1564,6 +1573,7 @@ function reselect() {
   picked = last;
   // Revit has made the change and sent it: what was drawn of it goes, and the gizmo is round where the elements are now.
   if (pending && !waiting) donePending(); else if (pending) partsCame = true;
+  if (liveOn && !canFor) { const ids = hostIds(); if (ids && ids.length) canFor = askRevit('can', { ids }); }
   paint(); editBar(); redraw();
 }
 let partsCame = false, pendingEnd = 0;
@@ -1645,13 +1655,15 @@ function clickTool(was) {
 // The gizmo: arrows and rings round the middle of what is selected, along Revit's X, Y and Z (red, green, blue).
 function selBox() { return bounds([...sel]); }
 function gizmoMiddle() { const b = selBox(); return b.isEmpty() ? null : b.getCenter(V()); }
+/** Where the arrows are: a family's insertion point (as Revit has it), when moving or copying; else the middle of what is selected. */
+function gizmoHub() { return (tool === 'move' || tool === 'copy') && insertAt && !pending ? insertAt.clone() : gizmoMiddle(); }
 const axisV = k => V(...liveAxes[k]).normalize();
 function shiftNow() { const s = V(); if (liveAxes) for (let k = 0; k < 3; k++) s.addScaledVector(axisV(k), edit.offset[k]); return s; }
 function drawGizmo() {
   if (!tool || tool === 'split' || !liveAxes || !sel.size || !liveOn) return { svg: '', tags: [] };
-  const middle = gizmoMiddle();
+  const middle = gizmoMiddle(), hub = gizmoHub();
   if (!middle) return { svg: '', tags: [] };
-  const c = middle.clone().add(shiftNow()), far = parallel ? reach : Math.max(0.5, c.clone().sub(eye.position).dot(ahead()));
+  const c = hub.clone().add(shiftNow()), far = parallel ? reach : Math.max(0.5, c.clone().sub(eye.position).dot(ahead()));
   const size = far * tangent * 0.22, cs = project(c);
   if (!cs) return { svg: '', tags: [] };
   let svg = '';
@@ -1683,14 +1695,14 @@ function drawGizmo() {
   svg += `<circle class="hub" cx="${cs[0]}" cy="${cs[1]}" r="5"/>`;
   const tags = [];
   if (changed) {
-    const text = tool === 'rotate' ? 'XYZ'[edit.axis] + ' ' + (edit.angle * 180 / Math.PI).toFixed(1) + '°' : ['X', 'Y', 'Z'].map((n, k) => edit.offset[k] ? n + ' ' + Math.round(edit.offset[k] * 1000) + ' mm' : '').filter(Boolean).join('  ');
+    const text = (tool === 'rotate' ? 'XYZ'[edit.axis] + ' ' + (edit.angle * 180 / Math.PI).toFixed(1) + '°' : ['X', 'Y', 'Z'].map((n, k) => edit.offset[k] ? n + ' ' + Math.round(edit.offset[k] * 1000) + ' mm' : '').filter(Boolean).join('  ')) + (grip && grip.snapped ? '   on ' + grip.snapped : '');
     const tag = make('div', 'edit', text); tag.style.left = cs[0] + 'px'; tag.style.top = (cs[1] - 18) + 'px'; tags.push(tag);
   }
   return { svg, tags };
 }
 function holdGizmo(k, e) {
   if (pending) return;
-  const middle = gizmoMiddle();
+  const middle = gizmoHub();
   if (!middle) return;
   const c = middle.clone().add(shiftNow()), edge = canvas.getBoundingClientRect(), x = e.clientX - edge.left, y = e.clientY - edge.top, cs = project(c);
   if (!cs) return;
@@ -1706,7 +1718,7 @@ function holdGizmo(k, e) {
     let way = [(b[0] - cs[0]) / step, (b[1] - cs[1]) / step];
     if (Math.hypot(...way) < 1) way = [0, -height / (2 * reach * tangent)];
     const t0 = alongAxis(c, axisV(k), x, y);
-    grip = { one: { gizmo: k }, way, x, y, base: c, t0, start: edit.offset[k] };
+    grip = { one: { gizmo: k }, way, x, y, base: c, t0, start: edit.offset[k], snaps: contacts(k), snapped: '' };
   }
   canvas.setPointerCapture(e.pointerId);
   redraw();
@@ -1729,8 +1741,44 @@ function slideGizmo(x, y, shiftKey) {
     grip.x = x; grip.y = y;
     const stepLength = shiftKey ? 0.05 : 0.001;
     edit.offset[k] = Math.round(grip.raw / stepLength) * stepLength;
+    // Near the first surface it comes up against, going this way: it stops on it (a cabinet's base on the floor, its back on the wall).
+    grip.snapped = '';
+    const moved = edit.offset[k] - grip.start, s = moved >= 0 ? 1 : -1, near = grip.snaps && grip.snaps[s];
+    if (near && Math.abs(Math.abs(moved) - near.d) < Math.max(0.015, 16 * pixelAt(grip.base))) { edit.offset[k] = grip.start + s * near.d; grip.snapped = near.what.toLowerCase(); }
   }
   editBar(); redraw();
+}
+/**
+ * How far what is selected can go along Revit's axis k, each way, before it meets something: looked for from the middle and near the corners
+ * of its side facing that way, through what is selected itself. {1: {d, what}, -1: ...}, null for a way with nothing within 60 m.
+ */
+function contacts(k) {
+  const b = selBox();
+  if (b.isEmpty()) return null;
+  b.translate(shiftNow());
+  const a = axisV(k), u = axisV((k + 1) % 3), w = axisV((k + 2) % 3), c = b.getCenter(V()), h = b.getSize(V()).multiplyScalar(0.5);
+  const reachOf = v => Math.abs(h.x * v.x) + Math.abs(h.y * v.y) + Math.abs(h.z * v.z);
+  const ea = reachOf(a), eu = reachOf(u) * 0.8, ew = reachOf(w) * 0.8, out = {};
+  for (const s of [1, -1]) {
+    const dir = a.clone().multiplyScalar(s);
+    let best = null;
+    for (const [fu, fw] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const from = c.clone().addScaledVector(dir, ea - 0.005).addScaledVector(u, fu * eu).addScaledVector(w, fw * ew);
+      const hit = probe(from, dir, 60, /./, sel);
+      if (hit && (!best || hit.distance < best.d)) best = { d: Math.max(0, hit.distance - 0.005), what: cell(hit.index, CATEGORY) };
+    }
+    out[s] = best;
+  }
+  return out;
+}
+/** Space: what is selected turns 90° about Z in Revit, each about its own middle. */
+function turnSelected() {
+  if (pending || waiting) { hint('Revit is still doing the last change.'); return; }
+  const rotate = can.split(',').find(one => one.startsWith('rotate:'));
+  if (!rotate || !rotate.includes('z')) { hint(canFor ? 'Asking Revit what these allow: press Space again in a moment.' : 'Revit does not allow these to turn about Z from here' + (editWhy.textContent ? ': ' + editWhy.textContent : '.')); return; }
+  edit.axis = 2; edit.angle = Math.PI / 2;
+  send('rotate', { numbers: [2, Math.PI / 2, 1] });
+  hint('Turning ' + (sel.size === 1 ? 'it' : 'each') + ' 90° about its middle...');
 }
 /** How far along a line (from a point, one way) the mouse ray at x, y passes nearest it; null when the line runs along the ray. */
 function alongAxis(from, way, x, y) {
@@ -1777,10 +1825,14 @@ function askUser(text, yes, does) {
   $('askYes').focus();
 }
 function heardAnswer(m) {
-  note('answer ' + m.verb + ' ' + m.number + ' ' + (m.ok ? 'ok' : 'not') + ' [' + m.can + '] ' + m.text);
+  note('answer ' + m.verb + ' ' + m.number + ' ' + (m.ok ? 'ok' : 'not') + ' [' + (m.can || '').slice(0, 80) + '] ' + (m.lines && m.lines.length > 20 ? m.lines.length + ' lines' : m.text));
+  if (m.verb === 'families') { gotFamilies(m); return; }
+  if (m.verb === 'previews') { gotPictures(m); return; }
+  if (m.verb === 'place') { placed(m); return; }
   if (m.verb === 'can') {
     if (m.number !== canFor) return;
     canFor = 0; can = m.can || '';
+    insertFrom(can);
     if (m.lines && m.lines.length) showProps(m.lines);
     $('editWhy').textContent = can ? (m.text ? 'Some changes are not offered: ' + m.text + '.' : 'Ctrl + click selects more.') : (m.text || 'Revit allows no changes to these from here.') + (can ? '' : '.');
     $('editWhy').dataset.kept = '1';
@@ -1866,6 +1918,284 @@ function runTool(words, command, clicks) {
 $('ribbonShut').onclick = () => { ribbonShut = true; editBar(); };
 // Back here after a tool in Revit: Always in front again, as it was.
 addEventListener('focus', () => { if (frontPaused) { frontPaused = false; showFront(); } });
+
+// ============================================================ the families: the project's types, ready to place here (CoordScape 1.5)
+
+// Revit lists every type that places at a point (as the Family Viewer lists them), with how it places and what it usually goes on, and
+// draws each type's picture on request. Placing is smart about where: wall devices go on the face of the wall clicked, turned with it;
+// duct and pipe accessories break into the run clicked; equipment clicked against a wall stands on the floor below, its back to the wall;
+// light fittings and air terminals clicked on a floor go up to the ceiling above; anything else sits where it is clicked, on its face.
+var fams = [], famsAsked = 0, famsAskedAt = 0, famPics = new Map(), famPicFor = 0, famOpen = new Set(), placing = null, liveZero = null, insertAt = null;
+const FT = 0.3048;
+const famKey = row => row.category;
+const BADGE = { break: ['Breaks in', 'break'], wall: ['On walls', 'wall'], ceiling: ['Ceilings', ''], floor: ['Floor', ''] };
+/** A point Revit gives (feet, its coordinates) on the page. */
+function fromRevit(p) {
+  if (!liveZero || !liveAxes) return null;
+  const v = V(...liveZero);
+  for (let k = 0; k < 3; k++) v.addScaledVector(axisV(k), p[k] * FT);
+  return v;
+}
+function askFamilies() { if (!liveOn) return; famsAskedAt = performance.now(); famsAsked = askRevit('families', { ids: [] }); $('famNote').textContent = 'Asking Revit for the families...'; }
+function gotFamilies(m) {
+  if (m.number !== famsAsked) return;
+  famsAsked = 0;
+  const nums = text => text ? text.split(',').map(Number) : null;
+  fams = (m.lines || []).map(line => {
+    const c = line.split('\t');
+    return { id: c[0], family: c[1], type: c[2], category: c[3], places: c[4], usual: c[5], count: +c[6] || 0, box: nums(c[7]), facing: nums(c[8]), domain: c[9] || '' };
+  }).sort((a, b) => a.category.localeCompare(b.category) || a.family.localeCompare(b.family) || a.type.localeCompare(b.type, undefined, { numeric: true }));
+  const cats = [...new Set(fams.map(famKey))];
+  const now = $('famCat').value;
+  $('famCat').replaceChildren(make('option', '', 'All categories (' + cats.length + ')'), ...cats.map(name => { const o = make('option', '', name); o.value = name; return o; }));
+  $('famCat').firstChild.value = '';
+  if (cats.includes(now)) $('famCat').value = now;
+  $('famCount').textContent = fams.length.toLocaleString('en-GB') + ' types';
+  $('famNote').textContent = m.ok ? 'Click a type, then where it goes. Space turns it 90°, Esc stops.' : m.text;
+  fillFams();
+}
+/** The list: by category (folded until opened, or when searching), then family, then its types with their pictures. */
+function fillFams() {
+  const find = $('famFind').value.trim().toLowerCase(), only = $('famCat').value, list = $('famList');
+  const shown = fams.filter(row => (!only || row.category === only) && (!find || (row.family + ' ' + row.type + ' ' + row.category).toLowerCase().includes(find)));
+  const out = [];
+  let cat = null, fam = null, open = false;
+  const byCat = new Map();
+  for (const row of shown) byCat.set(row.category, (byCat.get(row.category) || 0) + 1);
+  for (const row of shown) {
+    if (row.category !== cat) {
+      cat = row.category; fam = null;
+      open = !!find || !!only || famOpen.has(cat);
+      const head = make('div', 'fcat' + (open ? ' open' : ''));
+      head.append(make('b', '', cat), make('span', '', byCat.get(cat)));
+      const name = cat;
+      head.onclick = () => { if (famOpen.has(name)) famOpen.delete(name); else famOpen.add(name); fillFams(); };
+      out.push(head);
+    }
+    if (!open) continue;
+    if (row.family !== fam) { fam = row.family; out.push(make('div', 'ffam', fam)); }
+    const r = make('div', 'frow' + (placing && placing.row === row ? ' on' : ''));
+    const pic = famPics.get(row.id);
+    const img = pic ? make('img') : make('i');
+    if (pic) { img.src = 'https://model.example/' + pic; img.alt = ''; }
+    img.dataset.pic = row.id;
+    const words = make('div', 'fname');
+    words.append(make('div', '', row.type), make('div', 'small', row.count ? row.count + ' placed' : 'none placed yet'));
+    const badge = BADGE[row.usual] || [row.places === 'hosted' ? 'Hosted' : row.places === 'face' ? 'On faces' : 'Level', ''];
+    r.append(img, words, make('span', 'fbadge ' + badge[1], badge[0]));
+    r.title = row.family + ' : ' + row.type + '\n' + howItPlaces(row);
+    r.onclick = () => { if (placing && placing.row === row) stopPlacing(); else startPlacing(row); };
+    out.push(r);
+  }
+  if (!out.length) out.push(make('div', 'small', fams.length ? 'Nothing matches.' : liveOn ? 'No families yet.' : ''));
+  list.replaceChildren(...out);
+  morePictures();
+}
+function howItPlaces(row) {
+  return { break: 'Click a ' + (row.domain || 'duct or pipe') + ' to break it in there, as in Revit, or anywhere to place it on its own.',
+    wall: 'Click a wall: it goes on the wall face, turned with the wall. Space turns it 90° first.',
+    ceiling: 'Click a ceiling (or the floor below one): it goes on the ceiling.', floor: 'Click a floor, or a wall to stand it against it, its back to the wall.' }[row.usual]
+    || (row.places === 'hosted' ? 'Needs a host: click a wall.' : 'Click where it goes: it sits on the face clicked.');
+}
+/** The pictures of the types on show, a few at a time, as Revit draws them. */
+let famPicAt = 0;
+function morePictures() {
+  if ((famPicFor && performance.now() - famPicAt < 20000) || !liveOn) return;
+  famPicAt = performance.now();
+  const want = [...$('famList').querySelectorAll('[data-pic]')].map(e => e.dataset.pic).filter(id => !famPics.has(id)).slice(0, 24);
+  if (want.length) famPicFor = askRevit('previews', { ids: want });
+}
+function gotPictures(m) {
+  if (m.number !== famPicFor) return;
+  famPicFor = 0;
+  for (const line of m.lines || []) {
+    const [id, file] = line.split('\t');
+    famPics.set(id, file || '');
+    if (!file) continue;
+    for (const e of $('famList').querySelectorAll(`[data-pic="${id}"]`)) {
+      if (e.tagName === 'IMG') continue;
+      const img = make('img'); img.src = 'https://model.example/' + file; img.alt = ''; img.dataset.pic = id; e.replaceWith(img);
+    }
+  }
+  if (m.ok) morePictures();
+}
+{
+  const panel = $('fams');
+  const fold = on => {
+    panel.classList.toggle('folded', on);
+    try { localStorage.setItem('famsFolded', on ? '1' : '0'); } catch { /* not remembered */ }
+    // Not asked yet, or asked and never answered (Revit was busy, or closed a dialog): asked now.
+    if (!on && !fams.length && (!famsAsked || performance.now() - famsAskedAt > 20000)) askFamilies();
+    if (!on) morePictures();
+  };
+  $('famsOpen').onclick = () => fold(false);
+  $('famsFold').onclick = () => fold(true);
+  $('famsRefresh').onclick = () => { famPics.clear(); askFamilies(); };
+  $('famFind').oninput = fillFams;
+  $('famCat').onchange = fillFams;
+  $('famList').addEventListener('scroll', () => morePictures());
+}
+// The tool bar keeps clear of the display buttons at the bottom left, however many there are (Lights on, Lux values).
+new ResizeObserver(() => { $('bar').style.left = Math.max(200, $('displayRow').getBoundingClientRect().right - stage.getBoundingClientRect().left + 14) + 'px'; }).observe($('displayRow'));
+function famsLive(on) {
+  $('fams').hidden = !on;
+  if (!on) { stopPlacing(); return; }
+  let folded = null;
+  try { folded = localStorage.getItem('famsFolded'); } catch { /* folded */ }
+  $('fams').classList.toggle('folded', folded !== '0');
+  if (folded === '0' && !fams.length && !famsAsked) askFamilies();
+}
+
+// ---------------------------------------------------------------- placing
+
+function startPlacing(row) {
+  if (!liveOn) return;
+  setTool(null);
+  if (mode !== 'orbit') setMode('orbit');
+  placing = { row, angle: 0, at: null, mouse: null, done: null, height: null };
+  canvas.style.cursor = 'copy';
+  hint('Placing ' + row.family + ' : ' + row.type + '. ' + howItPlaces(row) + ' Space turns it 90°, Esc stops.', true);
+  fillFams(); redraw();
+}
+function stopPlacing() {
+  if (!placing) return;
+  placing = null;
+  setMode(mode);
+  hint('');
+  fillFams(); redraw();
+}
+/** Metres a screen pixel is, at a point. */
+function pixelAt(p) { const deep = parallel ? reach : Math.max(0.2, p.clone().sub(eye.position).dot(ahead())); return 2 * deep * tangent / height; }
+const DUCTS = /^(ducts|flex ducts)$/i, PIPES = /^(pipes|flex pipes)$/i;
+/**
+ * Where the type would go for the pointer at x, y: the point, the face's normal (towards the eye), how (free, face, break), the element it
+ * goes on, and what that is. Worked out as the type usually goes (its category), from what is under the pointer.
+ */
+function aimAt(x, y) {
+  const row = placing.row, hit = under(x, y, true);
+  const out = { p: null, n: null, how: 'free', host: null, on: '', way: null, bad: '' };
+  const hostOf = i => isLive(i) && !isLinked(i) ? cell(i, ID) : null;
+  if (!hit) {
+    // In the air: on the level where the last one went, or the ground.
+    const ray = new T.Raycaster();
+    ray.setFromCamera(new T.Vector2(x / width * 2 - 1, 1 - y / height * 2), camera());
+    const level = placing.height !== null ? placing.height : ground, d = ray.ray.direction;
+    if (Math.abs(d.y) < 1e-4) return null;
+    const t = (level - ray.ray.origin.y) / d.y;
+    if (t <= 0) return null;
+    out.p = ray.ray.origin.clone().addScaledVector(d, t); out.n = up.clone(); out.on = 'the level';
+    if (row.places === 'hosted') out.bad = 'needs a wall';
+    return out;
+  }
+  const cat = cell(hit.index, CATEGORY);
+  let n = hit.face ? hit.face.clone() : up.clone();
+  const toEye = parallel ? ahead().negate() : eye.position.clone().sub(hit.place);
+  if (n.dot(toEye) < 0) n.negate();
+  const level = n.y > 0.7, under_ = n.y < -0.7, side = !level && !under_;
+  out.p = hit.place.clone(); out.n = n; out.on = cat;
+  const host = hostOf(hit.index);
+  if (row.usual === 'break' && (row.domain === 'duct' ? DUCTS : row.domain === 'pipe' ? PIPES : /^(ducts|pipes)$/i).test(cat)) {
+    // On the run's centre line: the long way of its box, through its middle.
+    const b = new T.Box3(V().fromArray(boxes, hit.index * 6), V().fromArray(boxes, hit.index * 6 + 3)), c = b.getCenter(V()), s = b.getSize(V());
+    const k = s.x >= s.y && s.x >= s.z ? 'x' : s.y >= s.z ? 'y' : 'z';
+    out.p = c.clone(); out.p[k] = hit.place[k];
+    out.way = V(k === 'x' ? 1 : 0, k === 'y' ? 1 : 0, k === 'z' ? 1 : 0);
+    out.n = out.way.clone();
+    if (host) { out.how = 'break'; out.host = host; out.on = cat.replace(/s$/, '').toLowerCase() + ' (breaks in)'; }
+    else out.on += ' (linked: placed beside it)';
+    return out;
+  }
+  if (row.usual === 'floor' && side) {
+    // Equipment against a wall: on the floor below, its back to the wall.
+    const foot = probe(hit.place.clone().addScaledVector(n, 0.05), V(0, -1, 0), 30, /./);
+    if (foot) { out.p = foot.place.clone().addScaledVector(n, 0.002); out.on = cell(foot.index, CATEGORY) + ', against the ' + cat.toLowerCase(); out.n = V(n.x, 0, n.z).normalize(); return out; }
+  }
+  if (row.usual === 'ceiling' && level) {
+    // A light fitting or air terminal clicked on a floor: on the ceiling above.
+    const top = probe(hit.place.clone().addScaledVector(up, 0.05), up, 12, /./);
+    if (top) {
+      out.p = top.place.clone(); out.n = V(0, -1, 0); out.on = cell(top.index, CATEGORY) + ' above';
+      const h = hostOf(top.index);
+      if (h && row.places !== 'level') { out.how = 'face'; out.host = h; }
+      return out;
+    }
+  }
+  if ((row.places === 'face' || row.places === 'hosted') && host) { out.how = 'face'; out.host = host; }
+  else if (row.places === 'hosted') out.bad = isLinked(hit.index) ? 'a linked wall cannot host it' : 'needs a wall';
+  return out;
+}
+/** The box the type will take, on the page, as its corners (the order cornersOf has): from one placed already, else a small cube. */
+function placeCorners(a) {
+  const row = placing.row, b = row.box || [-0.5, -0.5, 0, 0.5, 0.5, 1];
+  let X, Y, Z;
+  if (a.how === 'break' && a.way) {
+    X = a.way.clone(); Z = Math.abs(X.y) > 0.9 ? axisV(0) : up.clone(); Y = Z.clone().cross(X).normalize(); Z = X.clone().cross(Y).normalize();
+    const half = Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2;
+    const q = [-half, -half, -half, half, half, half];
+    return Array.from({ length: 8 }, (_, n) => a.p.clone().addScaledVector(X, (n & 1 ? q[3] : q[0]) * FT).addScaledVector(Y, (n & 2 ? q[4] : q[1]) * FT).addScaledVector(Z, (n & 4 ? q[5] : q[2]) * FT));
+  }
+  if (a.how === 'face' && row.places === 'face') {
+    // A face based family: its Z out of the face, its X along it (level, on a wall), turned in the face.
+    Z = a.n.clone();
+    X = Math.abs(Z.y) < 0.9 ? up.clone().cross(Z).normalize() : axisV(0);
+    X.applyAxisAngle(Z, placing.angle);
+    Y = Z.clone().cross(X);
+  } else {
+    // Level based: upright, turned about Z so it faces away from a wall it is against, then the quarter turns.
+    const f = row.facing || [0, 1, 0], R = [axisV(0), axisV(1)];
+    let phi = placing.angle;
+    if (a.n && Math.abs(a.n.y) < 0.5) { const want = a.n.clone().setY(0).normalize(); phi += Math.atan2(want.dot(R[1]), want.dot(R[0])) - Math.atan2(f[1], f[0]); }
+    X = R[0].clone().multiplyScalar(Math.cos(phi)).addScaledVector(R[1], Math.sin(phi));
+    Y = R[0].clone().multiplyScalar(-Math.sin(phi)).addScaledVector(R[1], Math.cos(phi));
+    Z = axisV(2);
+  }
+  return Array.from({ length: 8 }, (_, n) => a.p.clone().addScaledVector(X, (n & 1 ? b[3] : b[0]) * FT).addScaledVector(Y, (n & 2 ? b[4] : b[1]) * FT).addScaledVector(Z, (n & 4 ? b[5] : b[2]) * FT));
+}
+/** What is drawn of the type where it would go: its box, its insertion point and the face's normal, and a tag of what it goes on. */
+function drawPlacing() {
+  if (!placing || !liveAxes) return { svg: '', tags: [] };
+  if (placing.mouse && placing.done !== placing.mouse) { placing.done = placing.mouse; placing.at = aimAt(placing.mouse.x, placing.mouse.y); }
+  const a = placing.at;
+  if (!a || !a.p) return { svg: '', tags: [] };
+  const seen = placeCorners(a).map(project), p = project(a.p);
+  let svg = `<g class="place${a.bad ? ' bad' : ''}">`;
+  for (const [i, j] of EDGES) if (seen[i] && seen[j]) svg += `<line x1="${seen[i][0]}" y1="${seen[i][1]}" x2="${seen[j][0]}" y2="${seen[j][1]}"/>`;
+  if (p) {
+    const tip = a.n && a.how !== 'break' ? project(a.p.clone().addScaledVector(a.n, 40 * pixelAt(a.p))) : null;
+    if (tip) svg += `<line class="normal" x1="${p[0]}" y1="${p[1]}" x2="${tip[0]}" y2="${tip[1]}"/>`;
+    svg += `<circle cx="${p[0]}" cy="${p[1]}" r="4.5"/>`;
+  }
+  svg += '</g>';
+  const tags = [];
+  if (p) {
+    const turn = Math.round(((placing.angle * 180 / Math.PI) % 360 + 360) % 360);
+    const tag = make('div', 'placetag', placing.row.type + (a.bad ? ': ' + a.bad : ' on ' + a.on) + (turn ? '  ' + turn + '°' : ''));
+    tag.style.left = p[0] + 'px'; tag.style.top = (p[1] - 22) + 'px'; tags.push(tag);
+  }
+  return { svg, tags };
+}
+/** A click while placing: Revit places it there. Placing goes on, for the next one. */
+function placeHere() {
+  const a = placing && placing.at;
+  if (!a || !a.p) return;
+  if (a.bad) { hint(placing.row.family + ' ' + a.bad + '.'); return; }
+  const row = placing.row, toward = a.p.clone().add(a.n || up);
+  askRevit('place', { ids: a.host ? [row.id, a.host] : [row.id], point: a.p.toArray(), point2: toward.toArray(), numbers: [placing.angle], text: a.how, about: row.family + ' : ' + row.type });
+  if (a.how !== 'break' && Math.abs((a.n || up).y) > 0.7) placing.height = a.p.y;
+  hint('Placing ' + row.type + ' in Revit...', true);
+}
+function placed(m) {
+  hint(m.text, !m.ok);
+  if (!m.ok) return;
+  const id = placing && placing.row.id, row = fams.find(one => m.text.includes(one.family + ' : ' + one.type)) || fams.find(one => one.id === id);
+  if (row) { row.count++; fillFams(); }
+  // Revit sends the new element with the next update; Auto Sync off, the update comes because of the change.
+}
+// The live model's insertion point and Revit's origin, for the gizmo.
+function insertFrom(can) {
+  const at = (can || '').split(',').find(one => one.startsWith('at:'));
+  insertAt = at ? fromRevit(at.slice(3).split(';').map(Number)) : null;
+}
 
 // ============================================================ icons on the tools (CoordScape 1.3)
 
@@ -2170,7 +2500,7 @@ window.viewer = {
   get box() { return box; }, get whole() { return whole; }, get rows() { return rows; }, code: i => dots[i * 4 + 3], size: i => [...boxes.slice(i * 6, i * 6 + 6)], cell,
   stop() { if (glide) glide.at = -1e6; },
   get rbox() { return rbox; }, get auto() { return auto; }, pullBox, letGoBox, setTool, edit, letGoGizmo, issue, probe, sel, get can() { return can; }, get speed() { return set.speed; }, rboxOn(on) { rboxOn = on; redraw(); }, get fov() { return eye.fov; },
-  alongAxis, sampleLux, runTool, get luxPoints() { return luxPoints; }, get mode() { return mode; }, get pending() { return pending; },
+  alongAxis, sampleLux, runTool, get fams() { return fams; }, get famsAsked() { return famsAsked; }, startPlacing, stopPlacing, aimAt, placeHere, get placing() { return placing; }, contacts, turnSelected, fromRevit, get insertAt() { return insertAt; }, get luxPoints() { return luxPoints; }, get mode() { return mode; }, get pending() { return pending; },
   get lamps() { return { all: allLamps().length, webs: lampWebs, used: light.uniforms.lampCount.value }; },
   get state() { const n = [0, 0, 0, 0]; each(i => n[dots[i * 4 + 3] & 3]++); return { models: models.size, total, rows: rows.length, gone: n[0], ghost: n[1], solid: n[2] + n[3], spared: count(i => dots[i * 4 + 3] & 4), cuts: cuts.length, boxed: !!box, style }; },
 };

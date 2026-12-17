@@ -593,7 +593,8 @@ namespace RevoBIM.RevitViewer
             };
             // Revit's X, Y and Z on the page: the edit arrows go along them.
             double[] x = { 1, 0, 0 }, y = { 0, 1, 0 }, z = { 0, 0, 1 };
-            Send(new { type = "live", auto = current.Auto, box, update = current.Update, axes = new[] { turn(x, 0, false), turn(y, 0, false), turn(z, 0, false) } });
+            // And where Revit's origin is on the page: with the axes, any point Revit gives in feet can be put on the page.
+            Send(new { type = "live", auto = current.Auto, box, update = current.Update, axes = new[] { turn(x, 0, false), turn(y, 0, false), turn(z, 0, false) }, zero = turn(new double[3], 0, true) });
         }
 
         /// <summary>The page's metres back into Revit's feet: a point on the page as Revit has it. Null until the live model is up.</summary>
@@ -637,7 +638,15 @@ namespace RevoBIM.RevitViewer
                 switch (verb)
                 {
                     case "move": case "copy": ask.Numbers = n.Take(3).Select(v => v / Metre).ToArray(); break;
-                    case "rotate": ask.Numbers = n.Take(2).ToArray(); break;
+                    case "rotate": ask.Numbers = n.Take(3).ToArray(); break;
+                    case "place":
+                    {
+                        // Where it goes, and the face's normal (or the run's way) as a second point: both in Revit's terms. Then the turn.
+                        double[] towards = Unturn(Numbers("point2"));
+                        if (point == null) throw new InvalidOperationException("the point clicked could not be found in Revit's terms");
+                        ask.Numbers = point.Concat(towards ?? point).Concat(new[] { n.Length > 0 ? n[0] : 0 }).ToArray();
+                        break;
+                    }
                     case "split":
                         if (point == null) throw new InvalidOperationException("the point clicked could not be found in Revit's terms");
                         ask.Numbers = point.Concat(new[] { (n.Length > 0 ? n[0] : 0) / 304.8 }).ToArray();
@@ -661,13 +670,38 @@ namespace RevoBIM.RevitViewer
                     answers.Renamed += (s, e) => Dispatcher.BeginInvoke(new Action(Answered));
                     answers.EnableRaisingEvents = true;
                 }
-                ask.Write(CsLive.DoOf(LiveFile));
+                Post(ask);
                 Trace.WriteLine("asked Revit: " + verb + " " + ask.Number + " " + string.Join(",", ask.Ids) + " | " + string.Join(" ", ask.Numbers.Select(v => v.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture))));
             }
             catch (Exception error)
             {
                 Send(new { type = "answer", verb = message.TryGetValue("verb", out object v) ? v : "", number = message.TryGetValue("number", out object k) ? k : 0, ok = false, can = "", text = "Revit could not be asked: " + error.Message });
             }
+        }
+
+        // An ask waits while the last is still there for Revit to take, so a quick run of them (the family pictures, a selection while they
+        // come) never has one written over another; it goes as soon as Revit has taken the last, or has answered it.
+        private readonly Queue<CsAsk> asksWaiting = new Queue<CsAsk>();
+        private System.Windows.Threading.DispatcherTimer askTimer;
+
+        private void Post(CsAsk ask)
+        {
+            asksWaiting.Enqueue(ask);
+            NextAsk();
+            if (askTimer == null)
+            {
+                askTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+                askTimer.Tick += (s, e) => NextAsk();
+                askTimer.Start();
+            }
+        }
+
+        private void NextAsk()
+        {
+            if (asksWaiting.Count == 0 || closed || LiveFile.Length == 0) return;
+            string file = CsLive.DoOf(LiveFile);
+            if (File.Exists(file)) return;
+            asksWaiting.Dequeue().Write(file);
         }
 
         /// <summary>Revit's answer to the last ask, for the page.</summary>
@@ -680,6 +714,7 @@ namespace RevoBIM.RevitViewer
             if (answer == null) return;
             try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             Send(new { type = "answer", verb = answer.Verb, number = answer.Number, ok = answer.Ok, can = answer.Can, text = answer.Text, lines = answer.Lines });
+            NextAsk();
         }
 
         /// <summary>The page's Browse button for the coordination issue family.</summary>

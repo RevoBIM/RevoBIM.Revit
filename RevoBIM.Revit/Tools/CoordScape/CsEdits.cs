@@ -13,7 +13,7 @@ namespace RevoBIM.Tools.CoordScape
     /// The changes the viewer asks for (CsAsk): which ones each element allows, and moving, copying, rotating and splitting host elements, and
     /// placing a coordination issue family. Each change is one transaction named after it; nothing is kept of one that fails.
     /// </summary>
-    internal static class CsEdits
+    internal static partial class CsEdits
     {
         /// <summary>The coordination issue family looked for when the viewer names none.</summary>
         internal const string IssueFamily = "BGL_GEN_Clash Sphere";
@@ -25,7 +25,10 @@ namespace RevoBIM.Tools.CoordScape
             {
                 switch (ask.Verb)
                 {
-                    case "can": answer.Can = Can(doc, ask.Ids, out string why); answer.Text = why; answer.Ok = true; answer.Lines = Properties(doc, ask.Ids); break;
+                    case "can": answer.Can = Can(doc, ask.Ids, out string why) + InsertionOf(doc, ask.Ids); answer.Text = why; answer.Ok = true; answer.Lines = Properties(doc, ask.Ids); break;
+                    case "families": Families(doc, answer); break;
+                    case "previews": Previews(doc, ask, answer); break;
+                    case "place": Place(doc, ask, answer); break;
                     case "move": case "copy": Move(doc, ask, answer); break;
                     case "rotate": Rotate(doc, ask, answer); break;
                     case "split": Split(doc, ask, answer); break;
@@ -54,6 +57,8 @@ namespace RevoBIM.Tools.CoordScape
                 case "split": return "The split";
                 case "rejoin": return "Rejoining";
                 case "issue": return "The coordination issue";
+                case "place": return "Placing it";
+                case "families": return "Listing the families";
                 default: return "It";
             }
         }
@@ -105,6 +110,17 @@ namespace RevoBIM.Tools.CoordScape
 
         private static string Keep(string axes, string allowed) { return new string(axes.Where(allowed.Contains).ToArray()); }
 
+        /// <summary>
+        /// ",at:x;y;z": the insertion point of the first element when it is a family placed at a point, feet. The viewer moves it from there
+        /// (a cabinet from the middle of its base, say) and snaps it to what it comes up against.
+        /// </summary>
+        private static string InsertionOf(Document doc, IList<long> ids)
+        {
+            if (ids.Count == 0 || !(doc.GetElement(RevoBIM.Helpers.RevitCompat.Id(ids[0])) is FamilyInstance one) || !(one.Location is LocationPoint at)) return "";
+            XYZ p = at.Point;
+            return ",at:" + string.Join(";", new[] { p.X, p.Y, p.Z }.Select(v => v.ToString("R", CultureInfo.InvariantCulture)));
+        }
+
         private static bool IsSplittable(Element element)
         {
             if (!(element is Wall || element is MEPCurve)) return false;
@@ -143,17 +159,19 @@ namespace RevoBIM.Tools.CoordScape
             if (Math.Abs(angle) < 1e-6) { answer.Text = "Nothing to turn: the angle is nought."; return; }
             if (!Allowed(doc, ask, "rotate:" + "xyz"[axis], answer)) return;
             List<Element> all = Elements(doc, ask.Ids);
-            XYZ middle = Middle(all);
             XYZ way = axis == 0 ? XYZ.BasisX : axis == 1 ? XYZ.BasisY : XYZ.BasisZ;
+            // Each about its own middle (Space in the viewer), or all together about the middle of them all.
+            bool each = ask.Numbers.Length > 2 && ask.Numbers[2] > 0.5;
             using (var t = new Transaction(doc, "CoordScape rotate"))
             {
                 t.Start();
                 Quiet(t);
-                ElementTransformUtils.RotateElements(doc, all.Select(element => element.Id).ToList(), Line.CreateUnbound(middle, way), angle);
+                if (each) foreach (Element one in all) ElementTransformUtils.RotateElement(doc, one.Id, Line.CreateUnbound(Middle(new[] { one }), way), angle);
+                else ElementTransformUtils.RotateElements(doc, all.Select(element => element.Id).ToList(), Line.CreateUnbound(Middle(all), way), angle);
                 Commit(t);
             }
             answer.Ok = true;
-            answer.Text = "Turned " + Count(all.Count) + " " + (angle * 180 / Math.PI).ToString("0.#", CultureInfo.InvariantCulture) + "° about " + "XYZ"[axis] + ".";
+            answer.Text = "Turned " + Count(all.Count) + " " + (angle * 180 / Math.PI).ToString("0.#", CultureInfo.InvariantCulture) + "° about " + "XYZ"[axis] + (each ? (all.Count > 1 ? ", each about its own middle" : " about its middle") : "") + ".";
         }
 
         /// <summary>The middle of the elements' boxes together.</summary>

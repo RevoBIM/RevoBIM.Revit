@@ -166,7 +166,10 @@ namespace RevoBIM.Tools.CoordScape
     /// Revit's internal coordinates (the viewer turns its metres into them), angles radians.
     /// Verbs: "can" (which changes each element allows: the answer's Can), "move" and "copy" (Numbers: X, Y, Z), "rotate" (Numbers: the axis,
     /// 0 X, 1 Y, 2 Z, then the angle about the middle of the elements), "split" (one element; Numbers: the point, then the gap),
-    /// "issue" (a coordination issue family at a point; Numbers: the point, then 1 when the family may be loaded; Text: the family's file).
+    /// "issue" (a coordination issue family at a point; Numbers: the point, then 1 when the family may be loaded; Text: the family's file),
+    /// "families" (the types that can be placed: the answer's Lines), "previews" (Ids: types; their pictures' files), "place" (Ids: the type,
+    /// then what it goes on; Numbers: the point, a point the normal away, the turn; Text: free, face or break). "rotate" may have a third
+    /// number, 1: each element about its own middle.
     /// </summary>
     public sealed class CsAsk
     {

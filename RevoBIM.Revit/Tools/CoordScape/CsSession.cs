@@ -29,7 +29,7 @@ namespace RevoBIM.Tools.CoordScape
     /// </summary>
     internal sealed class CsSession
     {
-        internal const string Version = "1.4.0";
+        internal const string Version = "1.5.0";
         internal const string Title = "CoordScape";
         private const int PartSize = 2500;
 
@@ -567,7 +567,8 @@ namespace RevoBIM.Tools.CoordScape
                         CsAnswer answer = edit.Verb == "run" ? CsEdits.Run(app, session.Doc, edit) : CsEdits.Do(session.Doc, edit);
                         answer.Write(CsLive.DoneOf(session.live));
                         if (edit.Verb == "run" && answer.Ok) { session.StartRun(app); return; }
-                        if (edit.Verb != "can" && answer.Ok) update = true;
+                        // Asking only (what elements allow, the family list, their pictures) changes nothing to send.
+                        if (edit.Verb != "can" && edit.Verb != "families" && edit.Verb != "previews" && answer.Ok) update = true;
                     }
                     View3D view = app.ActiveUIDocument?.Document.Equals(session.Doc) == true ? app.ActiveUIDocument.ActiveView as View3D : null;
                     if (view == null || view.IsTemplate) view = session.Doc.GetElement(session.LastView) as View3D;
