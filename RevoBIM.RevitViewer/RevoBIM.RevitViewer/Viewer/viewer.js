@@ -191,12 +191,14 @@ function next() {
     else if (got.type === 'failed') fail(got.text);
     else {
       worker.terminate(); m.worker = null;
-      Object.assign(m, { count: got.count, faces: got.faces, own: got.boxes, columns: got.columns });
+      Object.assign(m, { count: got.count, faces: got.faces, own: got.boxes, columns: got.columns, cores: got.cores || 1, shaped: got.shaped || 0, took: got.took, origin: got.origin });
       // Where an IFC lies is only known now. The app says where that is beside the first model, and then it is put up.
       tell({ type: 'measured', key: m.key, origin: got.origin, shared: got.shared });
     }
   };
-  worker.postMessage(wasAhead ? { type: 'go', first: m.first } : { url: m.url, list: m.list, first: m.first, kinds: m.kinds });
+  let ifcParts = 0;
+  try { ifcParts = +localStorage.getItem('ifcParts') || 0; } catch { /* as many as it can */ }
+  worker.postMessage(wasAhead ? { type: 'go', first: m.first } : { url: m.url, list: m.list, first: m.first, kinds: m.kinds, parts: ifcParts });
   readAhead();
   if (m.skins) light.skinsOf(m.skins, gl.capabilities.getMaxAnisotropy(), redraw).then(own => {
     if (!own) return;
