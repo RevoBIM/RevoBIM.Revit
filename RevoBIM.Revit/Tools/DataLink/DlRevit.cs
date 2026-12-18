@@ -54,7 +54,8 @@ namespace RevoBIM.Tools.DataLink
         public string Label { get { return Name + (IsType ? "  (type)" : ""); } }
     }
 
-    /// <summary>Data Link, the Revit side: what can be exported, the tables, and writing an import back.</summary>
+    /// <summary>Data Link, the Revit side: what can be exported, the tables, and writing an import back (creating the
+    /// sheets, rooms and spaces its rows marked NEW ask for).</summary>
     public static class DlRevit
     {
         // ----------------------------------------------------------------- lists
@@ -232,7 +233,7 @@ namespace RevoBIM.Tools.DataLink
                 return null;
             }
             string note = (string.Join(" ", model.Notes) + " " + model.CalcNote).Trim();
-            var inst = new DlTable { Name = vs.Name, Source = "schedule", Note = note };
+            var inst = new DlTable { Name = vs.Name, Source = "schedule", Note = note, Kind = ScheduleKind(vs) };
             var type = new DlTable { Name = vs.Name + " (types)", Source = "schedule", Note = note, ByType = true };
             type.Columns.Add(new DlColumn { Heading = "Family", Key = "X:Family", IsType = true });
             type.Columns.Add(new DlColumn { Heading = "Type", Key = "X:Type", IsType = true });
@@ -383,7 +384,7 @@ namespace RevoBIM.Tools.DataLink
         /// </summary>
         public static DlTable KindTable(Document doc, DlKindInfo kind, bool readOnlyToo, int maxRows = 0)
         {
-            var table = new DlTable { Name = kind.Name.Replace(" (placed or not)", ""), Source = "project" };
+            var table = new DlTable { Name = kind.Name.Replace(" (placed or not)", ""), Source = "project", Kind = CanCreate(kind.Key) ? kind.Key : "" };
             var info = new List<KeyValuePair<string, Func<Element, string>>>();
             if (kind.Key == "viewports")
             {
@@ -402,6 +403,17 @@ namespace RevoBIM.Tools.DataLink
             {
                 info.Add(new KeyValuePair<string, Func<Element, string>>("Element", e => e.Name));
                 if (kind.Key == "views") info.Add(new KeyValuePair<string, Func<Element, string>>("View type", e => ((View)e).ViewType.ToString()));
+                if (kind.Key == "sheets")
+                {
+                    // read for an existing sheet; on a row marked NEW it names the title block the new sheet gets
+                    Dictionary<long, string> blocks = null;
+                    info.Add(new KeyValuePair<string, Func<Element, string>>("Title block", e =>
+                    {
+                        if (blocks == null) blocks = TitleBlocksBySheet(doc);
+                        string name;
+                        return blocks.TryGetValue(e.Id.Value, out name) ? name : "";
+                    }));
+                }
             }
             foreach (var i in info) table.Columns.Add(new DlColumn { Heading = i.Key, Key = "X:" + i.Key });
 
@@ -440,6 +452,129 @@ namespace RevoBIM.Tools.DataLink
             return table;
         }
 
+        // ----------------------------------------------------------------- new elements
+
+        /// <summary>The map key of the Sheets table's Title block column.</summary>
+        public const string TitleBlockKey = "X:Title block";
+
+        /// <summary>The map key of a room's or space's Phase column (there when read-only parameters were exported).</summary>
+        public static readonly string PhaseKey = "I:" + ((long)(int)BuiltInParameter.ROOM_PHASE).ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>True for the kinds a row marked NEW can create.</summary>
+        public static bool CanCreate(string kind)
+        {
+            return kind == "sheets" || kind == "rooms" || kind == "spaces";
+        }
+
+        public static string CreateNoun(string kind)
+        {
+            return kind == "sheets" ? "sheet" : kind == "rooms" ? "room" : kind == "spaces" ? "space" : "element";
+        }
+
+        private static string CategoryKind(long categoryId)
+        {
+            if (categoryId == (long)(int)BuiltInCategory.OST_Sheets) return "sheets";
+            if (categoryId == (long)(int)BuiltInCategory.OST_Rooms) return "rooms";
+            if (categoryId == (long)(int)BuiltInCategory.OST_MEPSpaces) return "spaces";
+            return "";
+        }
+
+        /// <summary>A sheet list, room schedule or space schedule takes NEW rows too (not a key schedule).</summary>
+        private static string ScheduleKind(ViewSchedule vs)
+        {
+            try
+            {
+                ScheduleDefinition d = vs.Definition;
+                return d.IsKeySchedule ? "" : CategoryKind(d.CategoryId.Value);
+            }
+            catch (Exception)
+            {
+                return "";
+            }
+        }
+
+        private static string TitleBlockName(FamilySymbol symbol)
+        {
+            return symbol == null ? "" : Safe(() => symbol.FamilyName) + ": " + Safe(() => symbol.Name);
+        }
+
+        /// <summary>Sheet id -> the title block on it ("Family: Type"; the first, where a sheet has several).</summary>
+        private static Dictionary<long, string> TitleBlocksBySheet(Document doc)
+        {
+            var map = new Dictionary<long, string>();
+            foreach (FamilyInstance fi in new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_TitleBlocks).OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>())
+            {
+                try
+                {
+                    long owner = fi.OwnerViewId.Value;
+                    if (!map.ContainsKey(owner)) map[owner] = TitleBlockName(fi.Symbol);
+                }
+                catch (Exception)
+                {
+                }
+            }
+            return map;
+        }
+
+        /// <summary>
+        /// The title block type a new sheet gets: the one named ("Family: Type", or a type or family name on its own), else
+        /// the one most sheets use, else the first loaded, else none. A name that matches nothing is an error, not a guess.
+        /// </summary>
+        private static ElementId ResolveTitleBlock(Document doc, string wanted)
+        {
+            List<FamilySymbol> symbols = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_TitleBlocks)
+                .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>().ToList();
+            wanted = (wanted ?? "").Trim();
+            if (wanted.Length > 0)
+            {
+                Func<string, string> norm = s => (s ?? "").Replace(" ", "").ToUpperInvariant();
+                string w = norm(wanted);
+                FamilySymbol hit = symbols.FirstOrDefault(s => norm(TitleBlockName(s)) == w)
+                                   ?? symbols.FirstOrDefault(s => norm(Safe(() => s.Name)) == w)
+                                   ?? symbols.FirstOrDefault(s => norm(Safe(() => s.FamilyName)) == w);
+                if (hit == null) throw new InvalidOperationException("no title block named \"" + wanted + "\" is loaded");
+                return hit.Id;
+            }
+            var used = new Dictionary<long, int>();
+            foreach (FamilyInstance fi in new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_TitleBlocks).OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>())
+            {
+                long id = fi.GetTypeId().Value;
+                int n;
+                used[id] = used.TryGetValue(id, out n) ? n + 1 : 1;
+            }
+            if (used.Count > 0)
+            {
+                long most = used.OrderByDescending(p => p.Value).First().Key;
+                return RevoBIM.Helpers.RevitCompat.Id(most);
+            }
+            return symbols.Count > 0 ? symbols[0].Id : ElementId.InvalidElementId;
+        }
+
+        /// <summary>The phase a new room or space goes in: the one named, else the project's last.</summary>
+        private static Phase ResolvePhase(Document doc, string wanted)
+        {
+            var phases = new List<Phase>();
+            foreach (Phase p in doc.Phases) phases.Add(p);
+            if (phases.Count == 0) throw new InvalidOperationException("the project has no phases");
+            wanted = (wanted ?? "").Trim();
+            if (wanted.Length == 0) return phases[phases.Count - 1];
+            Phase hit = phases.FirstOrDefault(p => string.Equals(p.Name, wanted, StringComparison.CurrentCultureIgnoreCase));
+            if (hit == null) throw new InvalidOperationException("no phase named \"" + wanted + "\"");
+            return hit;
+        }
+
+        /// <summary>Makes the element a row marked NEW asks for: a sheet, or an unplaced room or space. Inside a transaction.</summary>
+        private static Element Create(Document doc, DlNewRow nr)
+        {
+            switch (nr.Kind)
+            {
+                case "sheets": return ViewSheet.Create(doc, ResolveTitleBlock(doc, nr.TitleBlock));
+                case "rooms": return doc.Create.NewRoom(ResolvePhase(doc, nr.Phase));
+                case "spaces": return doc.Create.NewSpace(ResolvePhase(doc, nr.Phase));
+            }
+            throw new InvalidOperationException("rows marked NEW create sheets, rooms and spaces only");
+        }
+
         private static long ParamIdOf(string key)
         {
             return long.Parse(key.Substring(2), CultureInfo.InvariantCulture);
@@ -451,7 +586,7 @@ namespace RevoBIM.Tools.DataLink
         /// </summary>
         public static DlTable CategoryTable(Document doc, DlCategoryInfo cat, List<Element> elements, List<DlParamInfo> picked, bool byType)
         {
-            var table = new DlTable { Name = cat.Name + (byType ? " (types)" : ""), Source = "category", ByType = byType };
+            var table = new DlTable { Name = cat.Name + (byType ? " (types)" : ""), Source = "category", ByType = byType, Kind = byType ? "" : CategoryKind(cat.Id) };
             table.Columns.Add(new DlColumn { Heading = "Family", Key = "X:Family" });
             table.Columns.Add(new DlColumn { Heading = "Type", Key = "X:Type" });
             List<DlParamInfo> cols = byType ? picked.Where(p => p.IsType).ToList() : picked;
@@ -610,7 +745,42 @@ namespace RevoBIM.Tools.DataLink
                 {
                     try
                     {
-                        Element e = doc.GetElement(RevoBIM.Helpers.RevitCompat.Id(ch.Id));
+                        Element e;
+                        if (ch.Create != null)
+                        {
+                            // a row marked NEW: its element is made once, by the first of its changes to get here
+                            DlNewRow nr = ch.Create;
+                            if (!nr.Tried)
+                            {
+                                nr.Tried = true;
+                                try
+                                {
+                                    nr.Made = Create(doc, nr);
+                                    doc.Regenerate();
+                                }
+                                catch (Exception ex)
+                                {
+                                    nr.Error = ex.Message;
+                                    DlCore.Log("create failed (" + nr.Kind + ", sheet " + nr.Sheet + "): " + ex.Message);
+                                }
+                            }
+                            e = nr.Made as Element;
+                            if (e == null)
+                            {
+                                ch.Error = ch.Key.Length == 0 ? "not created: " + (nr.Error ?? "Revit made nothing") : "its element was not created";
+                                continue;
+                            }
+                            ch.Id = e.Id.Value;
+                            if (ch.Key.Length == 0)
+                            {
+                                written++;
+                                continue;
+                            }
+                        }
+                        else
+                        {
+                            e = doc.GetElement(RevoBIM.Helpers.RevitCompat.Id(ch.Id));
+                        }
                         Element owner;
                         Parameter p = Find(doc, e, ch.Key, cache, out owner);
                         if (p == null)
@@ -646,6 +816,12 @@ namespace RevoBIM.Tools.DataLink
                     foreach (DlChange ch in changes) if (ch.Error == null) ch.Error = "Revit rolled the import back";
                     return 0;
                 }
+            }
+            // a new element is named as it ended up (its number and name are among the values just written)
+            foreach (DlChange ch in changes)
+            {
+                Element made = ch.Create != null ? ch.Create.Made as Element : null;
+                if (made != null) ch.Element = "NEW  " + Label(made);
             }
             return written;
         }

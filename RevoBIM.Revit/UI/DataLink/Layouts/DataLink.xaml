@@ -238,7 +238,7 @@
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
           <Button x:Name="import_btn" Style="{DynamicResource OrangeBtn}" Padding="14,6" Margin="0,0,8,0"
-                  ToolTip="Pull: read an edited workbook, show every change it would make, and write them to the model in one transaction when you press Apply">
+                  ToolTip="Pull: read an edited workbook, show every change it would make, and write them to the model in one transaction when you press Apply. A row with NEW as its Revit ID, on a sheet of Sheets, Rooms or Spaces, creates that element first">
             <TextBlock Text="Import from Excel..."/>
           </Button>
           <Button x:Name="export_btn" Style="{DynamicResource GreenBtn}" Padding="18,6"

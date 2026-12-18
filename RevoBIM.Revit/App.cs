@@ -1108,7 +1108,8 @@ namespace RevoBIM
                           "systems...) to one workbook, and pull the edited workbook back. A schedule or category exports as an " +
                           "instance sheet (one row per element), a type sheet (one row per type, type parameters only) or both; click " +
                           "a schedule to preview either. Instance values are blue, type values orange, read-only cells red, parameters " +
-                          "an element does not have grey. Rows are matched on Revit ID. Import shows every change first and writes " +
+                          "an element does not have grey. Rows are matched on Revit ID; a row with NEW as its Revit ID creates a sheet, " +
+                          "an unplaced room or a space. Import shows every change first and writes " +
                           "them in one transaction.",
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
                 LargeImage = Icon("DataLink", 32),

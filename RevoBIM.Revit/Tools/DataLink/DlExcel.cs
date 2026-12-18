@@ -89,7 +89,7 @@ namespace RevoBIM.Tools.DataLink
             Sheet map = wb.Sheet(DlCore.MapSheet);
             map.Hidden = true;
             map.AddRow(new List<SheetCell> { new SheetCell("Sheet", 0), new SheetCell("Column", 0), new SheetCell("Heading", 0),
-                                             new SheetCell("Key", 0), new SheetCell("Source", 0) });
+                                             new SheetCell("Key", 0), new SheetCell("Source", 0), new SheetCell("Kind", 0), new SheetCell("Editable", 0) });
             for (int ti = 0; ti < tables.Count; ti++)
                 for (int i = 0; i < tables[ti].Columns.Count; i++)
                     map.AddRow(new List<SheetCell>
@@ -97,6 +97,9 @@ namespace RevoBIM.Tools.DataLink
                         new SheetCell(names[ti], 0), new SheetCell((i + 2).ToString(CultureInfo.InvariantCulture), 0, true),
                         new SheetCell(tables[ti].Columns[i].Heading, 0), new SheetCell(tables[ti].Columns[i].Key, 0),
                         new SheetCell(tables[ti].Source, 0),
+                        // "-" rather than an empty cell, so the cells after it keep their place when read back
+                        new SheetCell(string.IsNullOrEmpty(tables[ti].Kind) ? "-" : tables[ti].Kind, 0),
+                        new SheetCell(tables[ti].Columns[i].Editable ? "1" : "0", 0),
                     });
             wb.Save(path);
             return names;
@@ -137,6 +140,15 @@ namespace RevoBIM.Tools.DataLink
                 "A sheet with one row per type holds type parameters only; on a sheet with one row per element the type parameters are kept and marked Type. " +
                 "Rows are matched on Revit ID, so sorting and filtering is safe; adding rows or renaming sheets is not.", val), new SheetCell(null, val) }, 62);
             sheet.Merges.Add((sheet.Rows.Count - 1, 0, sheet.Rows.Count - 1, 1));
+            if (tables.Any(t => t.Kind.Length > 0))
+            {
+                sheet.AddRow(new List<SheetCell>());
+                sheet.AddRow(new List<SheetCell> { new SheetCell("New elements: on " + string.Join(", ", names.Where((n, i) => tables[i].Kind.Length > 0)) +
+                    ", add a row, type NEW in its Revit ID cell and fill in the blue cells (copying an existing row and changing its Revit ID to NEW works too). " +
+                    "Import creates a sheet (with the title block named in the Title block column, or the one most sheets use), or an unplaced room or space " +
+                    "(in the phase named in a Phase column, or the last phase), then writes the row's values to it.", val), new SheetCell(null, val) }, 62);
+                sheet.Merges.Add((sheet.Rows.Count - 1, 0, sheet.Rows.Count - 1, 1));
+            }
             sheet.Width(0, 24.0);
             sheet.Width(1, 80.0);
         }
@@ -149,6 +161,17 @@ namespace RevoBIM.Tools.DataLink
             public int KeyCol = -1;
             public List<List<string>> Rows = new List<List<string>>();
             public Dictionary<int, string> Keys = new Dictionary<int, string>();
+            /// <summary>The columns that were editable when exported (from the map).</summary>
+            public HashSet<int> EditableCols = new HashSet<int>();
+            /// <summary>"sheets", "rooms" or "spaces" when a NEW row of this sheet can create one (from the map); else empty.</summary>
+            public string Kind = "";
+        }
+
+        /// <summary>One column of a sheet as the map recorded it.</summary>
+        private sealed class MapCol
+        {
+            public string Heading = "", Key = "";
+            public bool Editable;
         }
 
         /// <summary>Every data sheet of the workbook that has a Revit ID column.</summary>
@@ -156,17 +179,18 @@ namespace RevoBIM.Tools.DataLink
         {
             var output = new List<SheetIn>();
             var parts = XlsxIo.SheetParts(path);
-            var maps = new Dictionary<string, Dictionary<int, string>>(StringComparer.OrdinalIgnoreCase);
+            // sheet -> its columns as exported (heading, key, editable), and the kind of data it holds
+            var maps = new Dictionary<string, List<MapCol>>(StringComparer.OrdinalIgnoreCase);
+            var kinds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (parts.Any(p => string.Equals(p.Key, DlCore.MapSheet, StringComparison.OrdinalIgnoreCase)))
             {
                 foreach (List<string> r in XlsxIo.ReadSheet(path, DlCore.MapSheet).Skip(1))
                 {
                     if (r.Count < 4) continue;
-                    int col;
-                    if (!int.TryParse(r[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out col)) continue;
-                    Dictionary<int, string> m;
-                    if (!maps.TryGetValue(r[0], out m)) maps[r[0]] = m = new Dictionary<int, string>();
-                    m[col] = r[3];
+                    List<MapCol> m;
+                    if (!maps.TryGetValue(r[0], out m)) maps[r[0]] = m = new List<MapCol>();
+                    m.Add(new MapCol { Heading = ExcelBridge.NormHeader(r[2]), Key = r[3], Editable = r.Count > 6 && r[6] == "1" });
+                    if (r.Count > 5 && r[5].Length > 0 && r[5] != "-") kinds[r[0]] = r[5];
                 }
             }
             else
@@ -194,50 +218,25 @@ namespace RevoBIM.Tools.DataLink
                     continue;
                 }
                 var s = new SheetIn { Name = part.Key, Header = table[headerAt], KeyCol = keyCol, Rows = table.Skip(headerAt + 1).ToList() };
-                Dictionary<int, string> map;
+                List<MapCol> map;
                 if (maps.TryGetValue(part.Key, out map))
                 {
-                    // the map holds the exported column positions; a column moved in Excel is found again by its heading
-                    var byHeading = new Dictionary<string, string>(StringComparer.Ordinal);
-                    foreach (var kv in map)
-                    {
-                        string mapHeading = MapHeading(path, part.Key, kv.Key, kv.Value);
-                        if (mapHeading != null && !byHeading.ContainsKey(mapHeading)) byHeading[mapHeading] = kv.Value;
-                    }
+                    // columns are matched on their heading, so one moved in Excel is still found
                     for (int c = 0; c < s.Header.Count; c++)
                     {
-                        string k;
-                        if (byHeading.TryGetValue(ExcelBridge.NormHeader(s.Header[c]), out k)) s.Keys[c] = k;
+                        string norm = ExcelBridge.NormHeader(s.Header[c]);
+                        MapCol mc = map.FirstOrDefault(x => x.Heading == norm);
+                        if (mc == null) continue;
+                        s.Keys[c] = mc.Key;
+                        if (mc.Editable) s.EditableCols.Add(c);
                     }
                 }
+                string kind;
+                if (kinds.TryGetValue(part.Key, out kind)) s.Kind = kind;
                 output.Add(s);
             }
             return output;
         }
 
-        private static Dictionary<string, List<List<string>>> mapCache = new Dictionary<string, List<List<string>>>();
-
-        /// <summary>The heading (normalised) the map recorded for a sheet's column.</summary>
-        private static string MapHeading(string path, string sheet, int col, string key)
-        {
-            List<List<string>> rows;
-            if (!mapCache.TryGetValue(path, out rows))
-            {
-                mapCache.Clear();
-                rows = XlsxIo.ReadSheet(path, DlCore.MapSheet);
-                mapCache[path] = rows;
-            }
-            string colText = col.ToString(CultureInfo.InvariantCulture);
-            foreach (List<string> r in rows)
-                if (r.Count >= 4 && string.Equals(r[0], sheet, StringComparison.OrdinalIgnoreCase) && r[1] == colText && r[3] == key)
-                    return ExcelBridge.NormHeader(r[2]);
-            return null;
-        }
-
-        /// <summary>Forget the map read for the last workbook (it may have been saved again since).</summary>
-        public static void ForgetCache()
-        {
-            mapCache.Clear();
-        }
     }
 }

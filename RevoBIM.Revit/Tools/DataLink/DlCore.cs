@@ -15,7 +15,7 @@ namespace RevoBIM.Tools.DataLink
     /// </summary>
     public static class DlCore
     {
-        public const string Version = "2.0.0";
+        public const string Version = "2.1.0";
         public const string ToolName = "Data Link";
         public const string MapSheet = "_RevoBIM map";
         public const string InfoSheet = "RevoBIM";
@@ -207,6 +207,8 @@ namespace RevoBIM.Tools.DataLink
         public string Name = "";
         /// <summary>"schedule", "category" or "project".</summary>
         public string Source = "";
+        /// <summary>"sheets", "rooms" or "spaces" when a row marked NEW in this table can create one; else empty.</summary>
+        public string Kind = "";
         /// <summary>True for a one-row-per-type table (type parameters only).</summary>
         public bool ByType;
         /// <summary>Rows the source holds, when the table was cut short for the preview (0 = all are here).</summary>
@@ -229,6 +231,24 @@ namespace RevoBIM.Tools.DataLink
         public string New { get; set; } = "";
         /// <summary>After Apply: "written", or why Revit refused it.</summary>
         public string Error { get; set; }
+        /// <summary>The row marked NEW this change belongs to (its element is made on Apply), or null for an element in the model.</summary>
+        public DlNewRow Create;
+    }
+
+    /// <summary>A workbook row whose Revit ID is NEW: the element Apply creates before it writes the row's values.</summary>
+    public sealed class DlNewRow
+    {
+        /// <summary>"sheets", "rooms" or "spaces".</summary>
+        public string Kind = "";
+        public string Sheet = "";
+        /// <summary>Sheets: the title block asked for ("Family: Type"), empty for the project's usual one.</summary>
+        public string TitleBlock = "";
+        /// <summary>Rooms and spaces: the phase asked for, empty for the last phase.</summary>
+        public string Phase = "";
+        public bool Tried;
+        public string Error;
+        /// <summary>The element made (a Revit Element; an object here, as this file knows no Revit).</summary>
+        public object Made;
     }
 
     /// <summary>What reading a workbook found, before anything is written.</summary>
@@ -237,6 +257,6 @@ namespace RevoBIM.Tools.DataLink
         public readonly List<DlChange> Changes = new List<DlChange>();
         public readonly List<string> Notes = new List<string>();
         public readonly List<string> Errors = new List<string>();
-        public int Sheets, Rows, Unchanged, ReadOnlyIgnored, UnmatchedRows;
+        public int Sheets, Rows, Unchanged, ReadOnlyIgnored, UnmatchedRows, NewRows;
     }
 }

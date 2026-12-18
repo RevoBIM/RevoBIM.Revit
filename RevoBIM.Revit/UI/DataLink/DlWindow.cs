@@ -556,7 +556,7 @@ namespace RevoBIM.UI.DataLink
             SetText("hint_text", cats
                 ? "Tick categories, then add parameters to Exported columns. One sheet per category."
                 : project
-                    ? "Tick the data to export; click a row to preview it. One sheet each, every editable parameter."
+                    ? "Tick the data to export; click a row to preview it. In Excel, a row with NEW as its Revit ID creates a sheet, room or space."
                     : "Tick schedules to export; click one to preview it. Calculated fields carry their values.");
             Counts();
             UpdatePreview();
@@ -1005,6 +1005,21 @@ namespace RevoBIM.UI.DataLink
             pairCache.Clear();
             pairErrors.Clear();
             kindCache.Clear();
+            if (res.NewRows > 0)
+            {
+                // sheets, rooms or spaces were created: count the project data again
+                Remember();
+                loading = true;
+                try
+                {
+                    LoadKinds();
+                }
+                finally
+                {
+                    loading = false;
+                }
+                Refilter();
+            }
             UpdatePreview();
         }
     }
@@ -1023,15 +1038,15 @@ namespace RevoBIM.UI.DataLink
             this.res = res;
             this.doc = doc;
             SetText("file_text", path);
-            int n = res.Changes.Count;
-            SetText("summary_text", n + " change" + (n == 1 ? "" : "s") + " found in " + res.Rows + " rows of " + res.Sheets + " sheet" + (res.Sheets == 1 ? "" : "s") +
+            int n = res.Changes.Count(c => c.Create == null || c.Key.Length > 0), made = res.NewRows;
+            SetText("summary_text", (made > 0 ? made + " new element" + (made == 1 ? "" : "s") + " and " : "") + n + " change" + (n == 1 ? "" : "s") + " found in " + res.Rows + " rows of " + res.Sheets + " sheet" + (res.Sheets == 1 ? "" : "s") +
                                     " (" + res.Unchanged + " values unchanged" + (res.UnmatchedRows > 0 ? ", " + res.UnmatchedRows + " rows matched no element" : "") +
                                     (res.ReadOnlyIgnored > 0 ? ", " + res.ReadOnlyIgnored + " read-only edits ignored" : "") + ")");
             var notes = Find<TextBox>("notes_text");
             notes.Text = string.Join("\n", res.Notes);
             notes.Visibility = res.Notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             Find<DataGrid>("changes_grid").ItemsSource = res.Changes;
-            SetText("apply_text", "Apply " + n + " change" + (n == 1 ? "" : "s"));
+            SetText("apply_text", made > 0 ? "Create " + made + " and apply " + n + " change" + (n == 1 ? "" : "s") : "Apply " + n + " change" + (n == 1 ? "" : "s"));
             Find<Button>("cancel_btn").Click += (s, a) => Win.Close();
             Find<Button>("apply_btn").Click += (s, a) => Apply();
         }

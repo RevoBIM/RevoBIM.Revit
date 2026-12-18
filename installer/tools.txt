@@ -39,7 +39,7 @@ FAB Automation|FabOffset|FAB Offset|Move fabrication parts up, down or across an
 FAB Automation|FabSpool|FAB Spool / Section|Group fabrication parts into numbered spools by run and floor, name them and colour them in the view.
 FAB Automation|FabSpec|FAB Spec Setter|Size rules for the specification, material and insulation of fabrication parts (seams and stiffeners in Revit 2027).
 Management|ExcelForRevit|Excel for Revit|Edit a schedule in a spreadsheet grid, then apply it in one transaction. Calculated (formula) columns show and export the value Revit works out.
-Management|DataLink|Data Link|Push schedules (per element, per type or both, with a live preview), any categories' elements, or project data such as sheets, views, levels, rooms, materials and revisions to one Excel workbook coloured by what can be edited, and pull it back with a preview of every change.
+Management|DataLink|Data Link|Push schedules (per element, per type or both, with a live preview), any categories' elements, or project data such as sheets, views, levels, rooms, materials and revisions to one Excel workbook coloured by what can be edited, and pull it back with a preview of every change; a row marked NEW creates a sheet, room or space.
 Management|FilterManager|Filter Manager|Edit every view filter, see them all in a table, and push them between view templates.
 Management|ModelCleanup|Model Cleanup|Save a detached copy and strip it ready to send.
 Management|WorksetManagement|Workset Management|Rename, merge, delete and create worksets in a table, see them coloured in 3D, tidy scope boxes, and assign elements onto worksets by category or by filter-style routines.
