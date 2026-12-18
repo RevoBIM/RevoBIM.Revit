@@ -288,7 +288,10 @@ namespace RevoBIM.UI.DataLink
 
             scope = DlCore.Get("scope");
             if (scope == "selection" && selection.Count == 0) scope = "model";
-            if (selection.Count > 0) scope = "selection";       // as SheetLink: a selection when the tool opens is what is meant
+            // schedules picked in the Project Browser (or placed on a sheet), else the schedule that is the active view
+            List<long> wanted = SelectedSchedules();
+            // as SheetLink: a selection when the tool opens is what is meant (schedules picked are for the Schedules tab)
+            if (selection.Count > 0 && wanted.Count == 0) scope = "selection";
             var radios = new Dictionary<string, RadioButton>
             {
                 { "model", Find<RadioButton>("scope_model") }, { "view", Find<RadioButton>("scope_view") }, { "selection", Find<RadioButton>("scope_sel") },
@@ -316,7 +319,13 @@ namespace RevoBIM.UI.DataLink
             LoadKinds();
             loading = false;
             string last = DlCore.Get("tab");
-            ShowTab(last == "categories" || last == "project" ? last : "schedules");
+            DlItem first = wanted.Count > 0 ? TickWanted(wanted) : null;
+            ShowTab(first != null ? "schedules" : last == "categories" || last == "project" ? last : "schedules");
+            if (first != null)
+            {
+                schList.SelectedItem = first;
+                Win.Loaded += (s, a) => schList.ScrollIntoView(first);
+            }
             Win.Closing += (s, a) =>
             {
                 int staged = edits.Values.Count(e => e.Dirty);
@@ -329,6 +338,49 @@ namespace RevoBIM.UI.DataLink
                 }
                 Remember();
             };
+        }
+
+        /// <summary>The schedules Revit had selected when the tool was started: picked in the Project Browser, or their
+        /// instances picked on a sheet. With none, the active view when it is a schedule.</summary>
+        private List<long> SelectedSchedules()
+        {
+            var ids = new List<long>();
+            foreach (ElementId id in selection)
+            {
+                try
+                {
+                    Element e = doc.GetElement(id);
+                    var placed = e as ScheduleSheetInstance;
+                    long found = e is ViewSchedule ? Efr.EidValue(e.Id) : placed != null ? Efr.EidValue(placed.ScheduleId) : -1;
+                    if (found >= 0 && !ids.Contains(found)) ids.Add(found);
+                }
+                catch (Exception)
+                {
+                }
+            }
+            if (ids.Count == 0 && activeView is ViewSchedule) ids.Add(Efr.EidValue(activeView.Id));
+            return ids;
+        }
+
+        /// <summary>Ticks those schedules and no others, and returns the first of them in the list (null when none can be
+        /// exported): the one whose preview the window opens on.</summary>
+        private DlItem TickWanted(List<long> wanted)
+        {
+            List<DlItem> found = schItems.Where(i => ((DlScheduleInfo)i.Tag).Supported && wanted.Contains(((DlScheduleInfo)i.Tag).Id)).ToList();
+            DlCore.Log("selected in Revit: " + wanted.Count + " schedule" + (wanted.Count == 1 ? "" : "s") + ", " + found.Count + " in the list: " + string.Join(", ", found.Select(i => i.Name)));
+            if (found.Count == 0) return null;
+            bool was = loading;
+            loading = true;
+            try
+            {
+                foreach (DlItem item in schItems) item.Checked = found.Contains(item);
+            }
+            finally
+            {
+                loading = was;
+            }
+            Counts();
+            return found[0];
         }
 
         /// <summary>A tick box kept in a setting ("1" / "0").</summary>
@@ -1129,6 +1181,23 @@ namespace RevoBIM.UI.DataLink
             var problems = new List<string>();
             var skipped = new List<string>();
             string suggested;
+            if (tab != "project")
+            {
+                // nothing ticked: say so before asking how
+                bool any = tab == "categories" ? catItems.Any(i => i.Checked) && pickedItems.Count > 0 : schItems.Any(i => i.Checked);
+                if (any)
+                {
+                    string pick = DlUi.Ask(this, "Export to Excel", "Export one row per element, one row per type, or both?\n\n" +
+                        "Instance: every element, with its type parameters shown in orange.\n" +
+                        "Type: every type once, with its type parameters only.\n" +
+                        "Both: the two sheets in one workbook.",
+                        new[] { "Cancel", null }, new[] { "Instance", null }, new[] { "Type", "OrangeBtn" }, new[] { "Both", "GreenBtn" });
+                    if (pick != "Instance" && pick != "Type" && pick != "Both") return;
+                    // kept in the Export as ticks, which is where it is remembered
+                    outInst.IsChecked = pick != "Type";
+                    outType.IsChecked = pick != "Instance";
+                }
+            }
             bool inst = outInst.IsChecked == true, type = outType.IsChecked == true;
             if (tab != "project" && !inst && !type)
             {
@@ -1228,7 +1297,7 @@ namespace RevoBIM.UI.DataLink
                 return;
             }
 
-            string path = EfrUi.AskSavePath(suggested);
+            string path = AskSave(suggested);
             if (string.IsNullOrEmpty(path)) return;
             if (!path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) path += ".xlsx";
             List<string> sheets;
@@ -1242,7 +1311,9 @@ namespace RevoBIM.UI.DataLink
                 DlUi.Tell(this, "Export to Excel", "The workbook could not be written (is it open in Excel?):\n\n" + ex.Message);
                 return;
             }
-            EfrUi.RememberFolder(path);
+            // where the next export starts, and where Import from Excel looks first
+            DlCore.Set("export_dir", System.IO.Path.GetDirectoryName(path) ?? "");
+            DlCore.Set("export_file", System.IO.Path.GetFileName(path) ?? "");
             int rowsOut = tables.Sum(t => t.Rows.Count);
             SetStatus("Exported " + tables.Count + " sheet" + (tables.Count == 1 ? "" : "s") + ", " + rowsOut + " rows, to " + System.IO.Path.GetFileName(path) + "." +
                       (skipped.Count > 0 ? " Note: " + string.Join("; ", skipped) + "." : ""));
@@ -1250,7 +1321,8 @@ namespace RevoBIM.UI.DataLink
 
             if (Find<CheckBox>("open_chk").IsChecked == true && problems.Count == 0)
             {
-                OpenFile(path);
+                // the folder, with the workbook selected: not the workbook itself
+                if (!EfrUi.RevealInExplorer(path)) SetStatus("Exported to " + path + " (the folder could not be opened).");
                 return;
             }
             string body = tables.Count + " sheet" + (tables.Count == 1 ? "" : "s") + ", " + rowsOut + " rows, written to\n" + path +
@@ -1259,9 +1331,9 @@ namespace RevoBIM.UI.DataLink
                           "headings says whether a column is Instance or Type. Save the workbook, then press Import from Excel." +
                           (skipped.Count > 0 ? "\n\nLeft out:\n" + string.Join("\n", skipped) : "") +
                           (problems.Count > 0 ? "\n\nNot exported:\n" + string.Join("\n", problems) : "");
-            string pick = DlUi.Ask(this, "Export to Excel", body, new[] { "Close", null }, new[] { "Show in folder", null }, new[] { "Open in Excel", "GreenBtn" });
-            if (pick == "Open in Excel") OpenFile(path);
-            else if (pick == "Show in folder") EfrUi.RevealInExplorer(path);
+            string after = DlUi.Ask(this, "Export to Excel", body, new[] { "Close", null }, new[] { "Open in Excel", null }, new[] { "Show in folder", "GreenBtn" });
+            if (after == "Open in Excel") OpenFile(path);
+            else if (after == "Show in folder") EfrUi.RevealInExplorer(path);
         }
 
         private string SafeTitle()
@@ -1283,11 +1355,65 @@ namespace RevoBIM.UI.DataLink
 
         // ================================================================== import
 
+        /// <summary>The folder of the last export, when it is still there.</summary>
+        private static string ExportFolder()
+        {
+            string folder = DlCore.Get("export_dir");
+            try
+            {
+                return !string.IsNullOrEmpty(folder) && System.IO.Directory.Exists(folder) ? folder : null;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Save As, opening in the folder of the last export (Excel for Revit's folder until there is one).</summary>
+        private static string AskSave(string suggested)
+        {
+            string folder = ExportFolder();
+            if (folder == null) return EfrUi.AskSavePath(suggested);
+            try
+            {
+                var dialog = new System.Windows.Forms.SaveFileDialog
+                {
+                    Title = "Export to Excel", Filter = "Excel workbook (*.xlsx)|*.xlsx", DefaultExt = "xlsx", AddExtension = true, OverwritePrompt = true,
+                    FileName = EfrUi.SafeFilename(suggested), InitialDirectory = folder,
+                };
+                return dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK ? dialog.FileName : null;
+            }
+            catch (Exception)
+            {
+                return EfrUi.AskSavePath(suggested);
+            }
+        }
+
+        /// <summary>Open, starting in the folder of the last export with that workbook offered, when they are still there.</summary>
+        private static string AskOpen()
+        {
+            string folder = ExportFolder();
+            if (folder == null) return EfrUi.AskOpenPath();
+            try
+            {
+                var dialog = new System.Windows.Forms.OpenFileDialog
+                {
+                    Title = "Import from Excel", Filter = "Excel workbook (*.xlsx)|*.xlsx", Multiselect = false, InitialDirectory = folder,
+                };
+                string file = DlCore.Get("export_file");
+                if (!string.IsNullOrEmpty(file) && System.IO.File.Exists(System.IO.Path.Combine(folder, file))) dialog.FileName = file;
+                return dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK ? dialog.FileName : null;
+            }
+            catch (Exception)
+            {
+                return EfrUi.AskOpenPath();
+            }
+        }
+
         private void Import()
         {
-            string path = EfrUi.AskOpenPath();
+            string path = AskOpen();
             if (string.IsNullOrEmpty(path)) return;
-            EfrUi.RememberFolder(path);
             DlImport res;
             Mouse.OverrideCursor = Cursors.Wait;
             try
