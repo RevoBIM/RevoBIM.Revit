@@ -27,7 +27,8 @@ namespace RevoBIM.IfcConverter
 
         /// <param name="main">The tool's main window: it has the theme chip, the version and the logo easter egg.</param>
         /// <param name="grows">A window worth having full screen.</param>
-        internal static void Dress(Window window, string title, bool main, bool grows = false)
+        /// <param name="settings">Opens the tool's settings: given, the header has a Settings button (a cog) that calls it.</param>
+        internal static void Dress(Window window, string title, bool main, bool grows = false, Action settings = null, string settingsTip = null)
         {
             var shell = new Shell { window = window };
             var content = (UIElement)window.Content;
@@ -45,6 +46,12 @@ namespace RevoBIM.IfcConverter
             if (grows) shell.FullScreenButton.Visibility = Visibility.Visible;
             if (window.ResizeMode == ResizeMode.NoResize) shell.FullScreenButton.Visibility = Visibility.Collapsed;
 
+            if (settings != null)
+            {
+                shell.SettingsButton.Visibility = Visibility.Visible;
+                if (settingsTip != null) shell.SettingsButton.ToolTip = settingsTip;
+                shell.SettingsButton.Click += (s, e) => settings();
+            }
             shell.CloseButton.Click += (s, e) => window.Close();
             shell.ShrinkButton.Click += (s, e) => window.WindowState = WindowState.Minimized;
             shell.FullScreenButton.Click += (s, e) => shell.Grow();

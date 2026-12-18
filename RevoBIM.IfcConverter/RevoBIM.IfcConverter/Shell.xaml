@@ -9,6 +9,11 @@
             <Border Background="{DynamicResource BarBrush}" Padding="12,8,8,8" Height="58">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <!-- Shown only for a window that hands Dress its settings. The glyph is drawn, as the others are. -->
+                        <Button x:Name="SettingsButton" Style="{DynamicResource WindowButton}" Margin="0,0,10,0" ToolTip="Settings" Visibility="Collapsed">
+                            <Path Width="16" Height="16" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  Data="M 10.3,0 L 13.7,0 L 14.3,2.9 A 9.4,9.4 0 0 1 16.6,4.2 L 19.4,3.3 L 21.1,6.2 L 18.9,8.2 A 9.4,9.4 0 0 1 18.9,10.8 L 21.1,12.8 L 19.4,15.7 L 16.6,14.8 A 9.4,9.4 0 0 1 14.3,16.1 L 13.7,19 L 10.3,19 L 9.7,16.1 A 9.4,9.4 0 0 1 7.4,14.8 L 4.6,15.7 L 2.9,12.8 L 5.1,10.8 A 9.4,9.4 0 0 1 5.1,8.2 L 2.9,6.2 L 4.6,3.3 L 7.4,4.2 A 9.4,9.4 0 0 1 9.7,2.9 Z M 12,6.2 A 3.3,3.3 0 1 0 12,12.8 A 3.3,3.3 0 1 0 12,6.2 Z"/>
+                        </Button>
                         <Button x:Name="ThemeChip" Style="{DynamicResource ChipButton}" Margin="0,0,12,0" ToolTip="Dark or light. Auto follows Windows.">
                             <StackPanel Orientation="Horizontal">
                                 <Grid Width="12" Height="12" Margin="0,0,6,0" VerticalAlignment="Center">

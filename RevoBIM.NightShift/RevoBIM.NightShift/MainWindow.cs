@@ -19,6 +19,9 @@ namespace RevoBIM.NightShift
         private readonly StackPanel shifts = new StackPanel(), runs = new StackPanel();
         private readonly WrapPanel tiles = new WrapPanel();
         private readonly TextBlock warning = Ui.Text("", 12.5, false, "OrangeBrush");
+        private readonly TextBlock sent = Ui.Text("", 12.5, false, "BlueBrush");
+        /// <summary>The model the Night Shift button in Revit was just pressed in: what New shift and New wake-up start with.</summary>
+        private NsCard fromRevit;
         private FileSystemWatcher watcher;
 
         internal MainWindow()
@@ -33,7 +36,10 @@ namespace RevoBIM.NightShift
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
             var top = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-            StackPanel adds = Ui.Row(Ui.Button("Settings", () => new SettingsWindow { Owner = this }.ShowDialog(), "BaseButton", "Night Shift's settings, such as loading new add-ins without asking"), Ui.Button("New wake-up", () => Edit(NsShift.NewWakeUp(), true), "BaseButton", "A button that opens Revit with your models, ready to work in. It can also do it by itself each morning."), Ui.Button("New shift", () => Edit(new NsShift(), true), "GreenButton"));
+            // Settings is the cog in the header. A wake-up is orange and a shift green, so the two are not taken for each other.
+            StackPanel adds = Ui.Row(
+                Ui.Button(Ui.SunIcon, "New wake-up", () => Edit(Fresh(NsShift.NewWakeUp()), true), "OrangeButton", "A button that opens Revit with your models, ready to work in. It can also do it by itself each morning."),
+                Ui.Button(Ui.MoonIcon, "New shift", () => Edit(Fresh(new NsShift()), true), "GreenButton", "Opens Revit at a set time, runs its routines on each model, then synchronises and closes."));
             DockPanel.SetDock(adds, Dock.Right);
             adds.Margin = new Thickness(12, 0, -8, 0);
             top.Children.Add(adds);
@@ -52,8 +58,12 @@ namespace RevoBIM.NightShift
             DockPanel.SetDock(top, Dock.Top);
             DockPanel.SetDock(warning, Dock.Top);
             warning.Margin = new Thickness(0, 0, 0, 10);
+            DockPanel.SetDock(sent, Dock.Top);
+            sent.Margin = new Thickness(0, 0, 0, 10);
+            Ui.Shown(sent, false);
             page.Children.Add(top);
             page.Children.Add(warning);
+            page.Children.Add(sent);
             // Room for the shadow of the bottom row, and for two rows before it scrolls.
             tiles.Margin = new Thickness(2, 4, 0, 0);
             var wakeUps = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
@@ -65,7 +75,7 @@ namespace RevoBIM.NightShift
             page.Children.Add(wakeUps);
             page.Children.Add(body);
             Content = page;
-            Shell.Dress(this, Settings.Title, true, true);
+            Shell.Dress(this, Settings.Title, true, true, () => new SettingsWindow { Owner = this }.ShowDialog(), "Night Shift's settings, such as loading new add-ins without asking");
             Refresh();
             Closed += (s, e) => watcher?.Dispose();
         }
@@ -238,14 +248,30 @@ namespace RevoBIM.NightShift
             Process.Start(new ProcessStartInfo(typeof(MainWindow).Assembly.Location, "--run " + shift.Id + " --now") { UseShellExecute = false });
         }
 
-        /// <summary>From the Night Shift button in Revit: a new shift for that model, or a look at the ones it is in.</summary>
+        /// <summary>
+        /// From the Night Shift button in Revit: this page only, with nothing opened over it. The model is kept for the
+        /// next New shift or New wake-up, which starts with it, and a line says so.
+        /// </summary>
         internal void FromRevit(string cardPath)
         {
             NsCard card = NsCard.Read(cardPath);
             if (card == null) return;
-            List<NsShift> has = NsShift.All().Where(shift => shift.Models.Any(model => string.Equals(model.Key, card.Model.Key, StringComparison.OrdinalIgnoreCase))).ToList();
-            if (has.Count > 0 && !Prompt.Ask(this, card.Model.Name + " is already in " + (has.Count == 1 ? "\"" + has[0].Name + "\"" : Ns.Plural(has.Count, "shift")) + ".", "Its worksets, sheet parameters, views and templates have been brought up to date. Make another shift for it?", "New shift", "No")) return;
-            Edit(new NsShift { Name = card.Model.Name, Year = card.Year, Models = { card.Model } }, true);
+            fromRevit = card;
+            int has = NsShift.All().Count(shift => shift.Models.Any(model => string.Equals(model.Key, card.Model.Key, StringComparison.OrdinalIgnoreCase)));
+            sent.Text = card.Model.Name + " (Revit " + card.Year + ") came from Revit" +
+                        (has > 0 ? " and is already in " + (has == 1 ? "one of these" : has + " of these") + "; its worksets, sheet parameters, views and templates have been brought up to date" : "") +
+                        ". New shift or New wake-up starts with it.";
+            Ui.Shown(sent, true);
+        }
+
+        /// <summary>A new shift or wake-up, with the model that came from Revit when there is one.</summary>
+        private NsShift Fresh(NsShift shift)
+        {
+            if (fromRevit == null) return shift;
+            shift.Name = fromRevit.Model.Name;
+            shift.Year = fromRevit.Year;
+            shift.Models.Add(fromRevit.Model);
+            return shift;
         }
     }
 }

@@ -37,6 +37,21 @@ namespace RevoBIM.NightShift
             return button;
         }
 
+        /// <summary>A sun, for a wake-up, and a crescent moon, for a shift: drawn, in the colour of the button's own text.</summary>
+        internal const string SunIcon = "M 8,4.5 A 3.5,3.5 0 1 0 8,11.5 A 3.5,3.5 0 1 0 8,4.5 Z M 7.3,0 H 8.7 V 2.6 H 7.3 Z M 7.3,13.4 H 8.7 V 16 H 7.3 Z M 0,7.3 V 8.7 H 2.6 V 7.3 Z M 13.4,7.3 V 8.7 H 16 V 7.3 Z M 1.85,2.85 L 2.85,1.85 L 4.7,3.7 L 3.7,4.7 Z M 11.3,12.3 L 12.3,11.3 L 14.15,13.15 L 13.15,14.15 Z M 1.85,13.15 L 3.7,11.3 L 4.7,12.3 L 2.85,14.15 Z M 11.3,3.7 L 13.15,1.85 L 14.15,2.85 L 12.3,4.7 Z";
+        internal const string MoonIcon = "M 9.5,0.6 A 7.6,7.6 0 1 0 15.4,10.6 A 6.4,6.4 0 0 1 9.5,0.6 Z";
+
+        /// <summary>A button with a drawn icon before its text.</summary>
+        internal static Button Button(string icon, string text, Action click, string style = "BaseButton", string tip = null)
+        {
+            Button button = Button(text, click, style, tip);
+            var glyph = new System.Windows.Shapes.Path { Data = Geometry.Parse(icon), Width = 14, Height = 14, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
+            glyph.SetBinding(System.Windows.Shapes.Shape.FillProperty, new System.Windows.Data.Binding("Foreground") { Source = button });
+            var label = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center };
+            button.Content = Row(glyph, label);
+            return button;
+        }
+
         internal static StackPanel Row(params UIElement[] parts) { return Stack(Orientation.Horizontal, parts); }
         internal static StackPanel Column(params UIElement[] parts) { return Stack(Orientation.Vertical, parts); }
 
