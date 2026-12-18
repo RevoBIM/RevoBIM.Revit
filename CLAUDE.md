@@ -22,7 +22,8 @@ C# Revit add-in ("RevoBIM Tools") for Revit 2023, 2024, 2025, 2026 and 2027, bei
 ## Structure and conventions
 - `App.cs` (`RevoBIM.App`, IExternalApplication) builds the ribbon: tab "RevoBIM", panels mirror the pyRevit tab/panel layout.
 - One command class per tool in `Commands\`, namespace `RevoBIM.Commands`, following `Commands\LegendCreatorCommand.cs`. Add the tool's button to `App.cs`.
-- Wrap every model change in a `Transaction` (or `TransactionGroup`) with a clear name; use `using` and roll back on failure. Commands use `[Transaction(TransactionMode.Manual)]`.
+- Wrap every model change in a `Transaction` (or `TransactionGroup`) with a clear name; use `using` and roll back on failure. Commands use `[Transaction(TransactionMode.Manual)]`. New code opens transactions with `Helpers\RevoTransaction.cs` (`RevoTransaction.Start(doc, name[, preprocessor])` in a `using`, or `RevoTransaction.Run(doc, name, body)`): warnings deleted by `RevoWarningsDeleted` unless a tool passes its own preprocessor, and never left open if setting it up fails. Do not write another per-tool warning swallower or transaction factory.
+- Speed: filter collectors in Revit (`OfClass`, `OfCategory`, `FamilyInstanceFilter`, a view id), not in LINQ over the whole model; never keep a Document, or ids read from one, in a static unless it is checked against the document it came from (a wake-up or a batch runs several models in one Revit).
 - A tool's own non-UI code (logic, model reading, building) goes in `Tools\<Tool>\`, namespace `RevoBIM.Tools.<Tool>` (e.g. `Tools\LegendCreator\`). Keep the command class in `Commands\` thin: it runs the flow and calls into `Tools\<Tool>\`.
 - Shared helpers go in `Helpers\` once two or more tools need them. Convert a helper once and reuse it.
 - WPF windows (pyRevit XAML forms) go in `UI\<Tool>\`, namespace `RevoBIM.UI.<Tool>`. Convert these after the simpler tools.

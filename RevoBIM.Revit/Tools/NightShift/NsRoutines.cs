@@ -259,7 +259,7 @@ namespace RevoBIM.Tools.NightShift
             Count("Elements", () => new FilteredElementCollector(doc).WhereElementIsNotElementType().GetElementCount());
             Count("Sheets", () => new FilteredElementCollector(doc).OfClass(typeof(ViewSheet)).GetElementCount());
             Count("Views", () => views.Count);
-            Count("Views not on a sheet", () => views.Count(view => !OnSheet(doc).Contains(view.Id)));
+            Count("Views not on a sheet", () => { HashSet<ElementId> placed = OnSheet(doc); return views.Count(view => !placed.Contains(view.Id)); });
             Count("In-place families", () => new FilteredElementCollector(doc).OfClass(typeof(Family)).Cast<Family>().Count(family => family.IsInPlace));
             Count("Rooms not placed", () => new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Rooms).WhereElementIsNotElementType().Cast<SpatialElement>().Count(room => room.Location == null));
             Count("Spaces not placed", () => new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_MEPSpaces).WhereElementIsNotElementType().Cast<SpatialElement>().Count(space => space.Location == null));
@@ -274,12 +274,11 @@ namespace RevoBIM.Tools.NightShift
 
         private static List<RevitLinkType> Links(Document doc) { return new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType)).Cast<RevitLinkType>().Where(link => !link.IsNestedLink).ToList(); }
 
-        private static HashSet<ElementId> placed;
-
+        // read fresh for each model: a wake-up runs this on several models in one Revit, and a static cache
+        // kept the first model's sheets for every model after it
         private static HashSet<ElementId> OnSheet(Document doc)
         {
-            if (placed != null) return placed;
-            placed = new HashSet<ElementId>(new FilteredElementCollector(doc).OfClass(typeof(Viewport)).Cast<Viewport>().Select(port => port.ViewId));
+            var placed = new HashSet<ElementId>(new FilteredElementCollector(doc).OfClass(typeof(Viewport)).Cast<Viewport>().Select(port => port.ViewId));
             placed.UnionWith(new FilteredElementCollector(doc).OfClass(typeof(ScheduleSheetInstance)).Cast<ScheduleSheetInstance>().Select(schedule => schedule.ScheduleId));
             return placed;
         }

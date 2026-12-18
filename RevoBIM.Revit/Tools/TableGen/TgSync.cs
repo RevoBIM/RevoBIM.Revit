@@ -47,25 +47,10 @@ namespace RevoBIM.Tools.TableGen
     /// </summary>
     public static class TgSync
     {
-        private sealed class Swallower : IFailuresPreprocessor
-        {
-            public FailureProcessingResult PreprocessFailures(FailuresAccessor a)
-            {
-                foreach (FailureMessageAccessor f in a.GetFailureMessages())
-                    if (f.GetSeverity() == FailureSeverity.Warning) a.DeleteWarning(f);
-                return FailureProcessingResult.Continue;
-            }
-        }
-
+        // warnings deleted, never left open if setting its options fails (the shared helper)
         private static Transaction Start(Document doc, string name)
         {
-            var t = new Transaction(doc, name);
-            t.Start();
-            FailureHandlingOptions options = t.GetFailureHandlingOptions();
-            options.SetFailuresPreprocessor(new Swallower());
-            options.SetClearAfterRollback(true);
-            t.SetFailureHandlingOptions(options);
-            return t;
+            return RevoBIM.Helpers.RevoTransaction.Start(doc, name);
         }
 
         public static string DocKey(Document doc)

@@ -738,17 +738,26 @@ namespace RevoBIM.Tools.ClashAnalysis
             }
         }
 
+        // from the family to its types, then Revit's own instance filter per type: on a large model this reads only the
+        // family's instances instead of every family instance (each one's type and family) in the model
         private static IEnumerable<FamilyInstance> InstancesOf(Document doc, string familyName)
         {
-            List<FamilyInstance> all;
-            try { all = new FilteredElementCollector(doc).OfClass(typeof(FamilyInstance)).WhereElementIsNotElementType().Cast<FamilyInstance>().ToList(); }
-            catch (Exception) { yield break; }
-            foreach (FamilyInstance inst in all)
+            var all = new List<FamilyInstance>();
+            try
             {
-                bool match;
-                try { match = inst.Symbol.Family.Name == familyName; } catch (Exception) { match = false; }
-                if (match) yield return inst;
+                foreach (Family family in new FilteredElementCollector(doc).OfClass(typeof(Family)).Cast<Family>())
+                {
+                    if (family.Name != familyName) continue;
+                    foreach (ElementId symbolId in family.GetFamilySymbolIds())
+                        all.AddRange(new FilteredElementCollector(doc).OfClass(typeof(FamilyInstance))
+                            .WherePasses(new FamilyInstanceFilter(doc, symbolId)).Cast<FamilyInstance>());
+                }
             }
+            catch (Exception)
+            {
+                return Enumerable.Empty<FamilyInstance>();
+            }
+            return all;
         }
 
         /// <summary>Comments of every placed instance of the family (for the column width).</summary>

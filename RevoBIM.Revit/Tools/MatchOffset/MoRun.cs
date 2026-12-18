@@ -195,13 +195,8 @@ namespace RevoBIM.Tools.MatchOffset
         /// </summary>
         public static Transaction StartTransaction(Document doc, string name)
         {
-            var transaction = new Transaction(doc, name);
-            transaction.Start();
-            FailureHandlingOptions options = transaction.GetFailureHandlingOptions();
-            options.SetFailuresPreprocessor(Preprocessor);
-            options.SetClearAfterRollback(true);
-            transaction.SetFailureHandlingOptions(options);
-            return transaction;
+            // the shared helper rolls the transaction back if setting its options fails, instead of leaving it open
+            return RevoTransaction.Start(doc, name, Preprocessor);
         }
 
         // ======================================================================
