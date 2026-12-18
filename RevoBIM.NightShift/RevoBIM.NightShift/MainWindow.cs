@@ -33,7 +33,7 @@ namespace RevoBIM.NightShift
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
             var top = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-            StackPanel adds = Ui.Row(Ui.Button("New wake-up", () => Edit(NsShift.NewWakeUp(), true), "BaseButton", "A button that opens Revit with your models, ready to work in. It can also do it by itself each morning."), Ui.Button("New shift", () => Edit(new NsShift(), true), "GreenButton"));
+            StackPanel adds = Ui.Row(Ui.Button("Settings", () => new SettingsWindow { Owner = this }.ShowDialog(), "BaseButton", "Night Shift's settings, such as loading new add-ins without asking"), Ui.Button("New wake-up", () => Edit(NsShift.NewWakeUp(), true), "BaseButton", "A button that opens Revit with your models, ready to work in. It can also do it by itself each morning."), Ui.Button("New shift", () => Edit(new NsShift(), true), "GreenButton"));
             DockPanel.SetDock(adds, Dock.Right);
             adds.Margin = new Thickness(12, 0, -8, 0);
             top.Children.Add(adds);
@@ -163,7 +163,8 @@ namespace RevoBIM.NightShift
             RunRecord last = RunRecord.All().FirstOrDefault(run => run.ShiftId == wake.Id);
             if (last != null) Item("Last report", () => Computer.Open(last.Report));
             Item("Delete", () => Delete(wake));
-            string when = next != null ? "Next: " + Near(next.Value) : "Press to wake up";
+            string when = next != null ? "Next: " + Near(next.Value) : "Press \u25B6 to wake up";
+            // Only its play button wakes it up: the rest of it is for changing it, so a press meant for that never starts Revit.
             return Tiles.Tile(wake, when, problem, () => { if (problem.Length > 0) Edit(wake, false); else Wake(wake); }, () => Edit(wake, false), menu);
         }
 

@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Automation;
 using Microsoft.Win32;
+using RevoBIM.IfcConverter;
 using RevoBIM.Tools.NightShift;
 
 namespace RevoBIM.NightShift
@@ -146,34 +147,142 @@ namespace RevoBIM.NightShift
             return titles;
         }
 
-        /// <summary>
-        /// Revit's question about an add-in it has not loaded before ("Security - Unsigned Add-In", or a publisher it does not know),
-        /// answered Always Load, so a Revit that Night Shift started does not wait on it. Only in that Revit, and only that question.
-        /// Gives what the question said, for the log, or null when there was none.
-        /// </summary>
-        internal static string AllowAddin(int process)
+        /// <summary>The setting: add-ins Revit has not loaded before are loaded without asking (Always Load) in a Revit that Night Shift starts.</summary>
+        internal static bool AlwaysLoad
         {
+            get { return Settings.Get("always_load", "1") != "0"; }
+            set { Settings.Set("always_load", value ? "1" : "0"); }
+        }
+
+        /// <summary>
+        /// What pressing Always Load does, done before Revit starts so it never asks: each add-in installed for that Revit, by its id,
+        /// marked as allowed where Revit keeps that (HKCU\SOFTWARE\Autodesk\Revit\Autodesk Revit year\CodeSigning, a DWORD of 1).
+        /// One Revit already knows, allowed or not, is left as it is. Gives the names of those it marked.
+        /// </summary>
+        internal static List<string> TrustAddins(string year, string key = null, IEnumerable<string> folders = null)
+        {
+            var marked = new List<string>();
             try
             {
-                if (!Windows(process).Any(title => title.StartsWith("Security", StringComparison.OrdinalIgnoreCase))) return null;
-                var mine = new PropertyCondition(AutomationElement.ProcessIdProperty, process);
-                foreach (AutomationElement window in AutomationElement.RootElement.FindAll(TreeScope.Children, mine))
+                key = key ?? @"SOFTWARE\Autodesk\Revit\Autodesk Revit " + year + @"\CodeSigning";
+                using (RegistryKey trust = Registry.CurrentUser.CreateSubKey(key))
                 {
-                    string title = window.Current.Name ?? "";
-                    if (!title.StartsWith("Security", StringComparison.OrdinalIgnoreCase)) continue;
-                    AutomationElement always = window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)).Cast<AutomationElement>()
-                        .FirstOrDefault(button => (button.Current.Name ?? "").TrimStart().StartsWith("Always Load", StringComparison.OrdinalIgnoreCase));
-                    if (always == null || !always.TryGetCurrentPattern(InvokePattern.Pattern, out object press)) continue;
-                    string said = string.Join(" ", window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)).Cast<AutomationElement>()
-                        .Select(text => (text.Current.Name ?? "").Replace("\r", " ").Replace("\n", " ").Trim()).Where(text => text.Length > 0).Distinct());
-                    ((InvokePattern)press).Invoke();
-                    return title + (said.Length > 0 ? ": " + (said.Length > 400 ? said.Substring(0, 400) + "..." : said) : "");
+                    var known = new HashSet<string>(trust.GetValueNames(), StringComparer.OrdinalIgnoreCase);
+                    foreach (KeyValuePair<string, string> addin in Addins(year, folders))
+                    {
+                        if (known.Contains(addin.Key)) continue;
+                        trust.SetValue(addin.Key, 1, RegistryValueKind.DWord);
+                        known.Add(addin.Key);
+                        marked.Add(addin.Value);
+                    }
+                }
+            }
+            catch (Exception error) { marked.Add("(could not be done: " + error.Message + ")"); }
+            return marked;
+        }
+
+        /// <summary>The add-ins installed for a Revit: id (lower case, as Revit keeps it) and name, from their .addin files.</summary>
+        internal static List<KeyValuePair<string, string>> Addins(string year, IEnumerable<string> folders = null)
+        {
+            string roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), common = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+            folders = folders ?? new[]
+            {
+                Path.Combine(roaming, @"Autodesk\Revit\Addins", year),
+                Path.Combine(common, @"Autodesk\Revit\Addins", year),
+                Path.Combine(roaming, @"Autodesk\ApplicationPlugins"),
+                Path.Combine(common, @"Autodesk\ApplicationPlugins"),
+            };
+            var found = new List<KeyValuePair<string, string>>();
+            foreach (string folder in folders)
+            {
+                if (!Directory.Exists(folder)) continue;
+                bool bundles = folder.EndsWith("ApplicationPlugins", StringComparison.OrdinalIgnoreCase);
+                IEnumerable<string> files;
+                try { files = Directory.EnumerateFiles(folder, "*.addin", bundles ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly).ToList(); }
+                catch (Exception) { continue; }
+                foreach (string file in files)
+                {
+                    try
+                    {
+                        foreach (System.Xml.Linq.XElement addin in System.Xml.Linq.XDocument.Load(file).Descendants().Where(element => element.Name.LocalName == "AddIn"))
+                        {
+                            string id = addin.Elements().FirstOrDefault(element => element.Name.LocalName == "AddInId" || element.Name.LocalName == "ClientId")?.Value.Trim().Trim('{', '}') ?? "";
+                            if (!Guid.TryParse(id, out Guid guid)) continue;
+                            string name = addin.Elements().FirstOrDefault(element => element.Name.LocalName == "Name")?.Value.Trim() ?? "";
+                            if (found.All(one => one.Key != guid.ToString())) found.Add(new KeyValuePair<string, string>(guid.ToString(), (name.Length > 0 ? name : Path.GetFileNameWithoutExtension(file)) + " (" + Path.GetFileName(file) + ")"));
+                        }
+                    }
+                    catch (Exception) { }
+                }
+            }
+            return found;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder name, int most);
+        [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint relation);
+
+        /// <summary>The buttons pressed on a question while Revit loads, best first. Never Cancel or anything that throws work away.</summary>
+        private static readonly string[] Harmless = { "OK", "Close", "Continue", "Skip", "Ignore", "Not now", "Later", "Remind me later", "No thanks", "Dismiss", "Got it" };
+        private static readonly HashSet<string> Unanswered = new HashSet<string>();
+
+        /// <summary>
+        /// Questions on the screen of a Revit that Night Shift started, answered from outside it: what Revit asks before the RevoBIM
+        /// add-in is there to answer, and what other add-ins show in windows of their own, which Revit's own event never sees.
+        /// A question is a dialog of Revit's process (a Windows dialog, or a window that belongs to another of its windows), whatever its title.
+        /// An add-in Revit has not loaded before is answered Always Load (when that setting is on); while Revit loads and opens the models,
+        /// anything else gets a harmless button (Harmless). The Autodesk sign-in is never touched. Gives a line for the log for each one
+        /// answered, and once for each that could not be.
+        /// </summary>
+        internal static List<string> AnswerQuestions(int process, bool loading, bool alwaysLoad)
+        {
+            var said = new List<string>();
+            var dialogs = new List<IntPtr>();
+            try
+            {
+                EnumWindows((window, extra) =>
+                {
+                    GetWindowThreadProcessId(window, out uint owner);
+                    if (owner != process || !IsWindowVisible(window)) return true;
+                    var kind = new StringBuilder(256);
+                    GetClassName(window, kind, kind.Capacity);
+                    if (kind.ToString() == "#32770" || GetWindow(window, 4) != IntPtr.Zero) dialogs.Add(window); // 4: GW_OWNER
+                    return true;
+                }, IntPtr.Zero);
+                foreach (IntPtr handle in dialogs)
+                {
+                    AutomationElement window = AutomationElement.FromHandle(handle);
+                    string title = (window.Current.Name ?? "").Trim();
+                    if (title.IndexOf("sign in", StringComparison.OrdinalIgnoreCase) >= 0 || title.IndexOf("Autodesk ID", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    // Not the window's own title-bar buttons: its X is Cancel.
+                    List<AutomationElement> buttons = window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)).Cast<AutomationElement>()
+                        .Where(button => TreeWalker.ControlViewWalker.GetParent(button)?.Current.ControlType != ControlType.TitleBar).ToList();
+                    if (buttons.Count == 0) continue; // progress and splash windows: nothing to answer
+                    string Name(AutomationElement button) { return (button.Current.Name ?? "").Replace("&", "").Trim(); }
+                    string text = string.Join(" ", window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)).Cast<AutomationElement>()
+                        .Select(one => (one.Current.Name ?? "").Replace("\r", " ").Replace("\n", " ").Trim()).Where(one => one.Length > 0).Distinct());
+                    string what = (title.Length > 0 ? title : "a question") + (text.Length > 0 ? ": " + (text.Length > 300 ? text.Substring(0, 300) + "..." : text) : "");
+                    AutomationElement always = buttons.FirstOrDefault(button => Name(button).StartsWith("Always Load", StringComparison.OrdinalIgnoreCase));
+                    AutomationElement chosen = null;
+                    if (always != null) { if (alwaysLoad) chosen = always; }
+                    else if (loading)
+                        foreach (string wanted in Harmless)
+                        {
+                            chosen = buttons.FirstOrDefault(button => Name(button).StartsWith(wanted, StringComparison.OrdinalIgnoreCase) && button.Current.IsEnabled);
+                            if (chosen != null) break;
+                        }
+                    if (chosen != null && chosen.TryGetCurrentPattern(InvokePattern.Pattern, out object press))
+                    {
+                        string label = Name(chosen);
+                        ((InvokePattern)press).Invoke();
+                        said.Add("pressed " + label.Split('\n')[0].Trim() + " on " + what);
+                    }
+                    else if (Unanswered.Add(process + " " + text))
+                        said.Add("NOT ANSWERED (" + (always != null ? "loading new add-ins without asking is off in Settings" : loading ? "no harmless button: " + string.Join(", ", buttons.Select(Name)) : "Revit has loaded") + "): " + what);
                 }
             }
             catch (Exception) { }
-            return null;
+            return said;
         }
-
         /// <summary>False when Windows is set not to let a task wake the computer on mains power.</summary>
         internal static bool MayWake()
         {

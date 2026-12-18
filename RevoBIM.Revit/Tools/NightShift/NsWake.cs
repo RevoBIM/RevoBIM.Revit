@@ -85,8 +85,8 @@ namespace RevoBIM.Tools.NightShift
             try
             {
                 string id = args.DialogId ?? "", text = args is TaskDialogShowingEventArgs task ? task.Message : args is MessageBoxShowingEventArgs box ? box.Message : "";
-                // Links that cannot be found: carry on without them. Anything else is told OK, or failing that Cancel or Close.
-                int[] answers = id == "TaskDialog_Unresolved_References" ? new[] { 1002, 1 } : new[] { 1, 2, 8 };
+                // Links that cannot be found: carry on without them. A new add-in: Always Load, by the setting. Anything else: OK, or failing that Cancel or Close.
+                int[] answers = Ns.Answers(id);
                 int given = answers.FirstOrDefault(answer => args.OverrideResult(answer));
                 job.Log("Revit asked " + (id.Length > 0 ? id : "something") + ", " + (given == 0 ? "and could NOT be answered" : "answered " + given) + (string.IsNullOrEmpty(text) ? "" : ": " + text.Replace("\r", " ").Replace("\n", " ")));
             }

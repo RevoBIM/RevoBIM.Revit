@@ -58,19 +58,21 @@ namespace RevoBIM.NightShift
                 job.Write();
                 job.Log("RevoBIM Night Shift " + typeof(Waker).Assembly.GetName().Version.ToString(3) + ", wake-up \"" + Shift.Name + "\", " + Ns.Plural(Shift.Models.Count, "model") + ", " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
                 job.Log(exe + " " + arguments + ", " + Shift.WorksetsText());
+                bool alwaysLoad = Computer.AlwaysLoad;
+                if (alwaysLoad) { var marked = Computer.TrustAddins(Shift.Year); job.Log(marked.Count == 0 ? "new add-ins: none, Revit knows every one" : "new add-ins, loaded without asking (Always Load): " + string.Join(", ", marked)); }
                 var start = new ProcessStartInfo(exe, arguments) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) };
                 start.EnvironmentVariables.Remove(Ns.EnvironmentName);
                 start.EnvironmentVariables[Ns.WakeName] = job.Folder;
+                start.EnvironmentVariables[Ns.AlwaysLoadName] = alwaysLoad ? "1" : "0";
                 using (Process revit = Process.Start(start))
                 {
                     job.Log("started Revit, process " + revit.Id);
                     Stopwatch clock = Stopwatch.StartNew();
                     while (true)
                     {
-                        string allowed = Computer.AllowAddin(revit.Id);
-                        if (allowed != null) job.Log("pressed Always Load on a new add-in: " + allowed);
                         bool gone = revit.HasExited;
                         status = NsStatus.Read(job) ?? status ?? new NsStatus();
+                        foreach (string line in Computer.AnswerQuestions(revit.Id, status.State == NsStatus.Starting || status.State == NsStatus.Opening, alwaysLoad)) job.Log(line);
                         Show(status, clock.Elapsed);
                         if (status.State == NsStatus.Done) { problem = status.Error; break; }
                         if (gone) { problem = status.State == NsStatus.Starting ? "Revit closed before it got going." : "Revit closed while it was: " + status.Stage; break; }

@@ -157,8 +157,11 @@ namespace RevoBIM.NightShift
 
             string problem = "";
             NsStatus status = null;
+            bool alwaysLoad = Computer.AlwaysLoad;
+            if (alwaysLoad) { var marked = Computer.TrustAddins(Shift.Year); job.Log(marked.Count == 0 ? "new add-ins: none, Revit knows every one" : "new add-ins, loaded without asking (Always Load): " + string.Join(", ", marked)); }
             var start = new ProcessStartInfo(exe, arguments) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) };
             start.EnvironmentVariables[Ns.EnvironmentName] = job.Folder;
+            start.EnvironmentVariables[Ns.AlwaysLoadName] = alwaysLoad ? "1" : "0";
             using (Process revit = Process.Start(start))
             {
                 job.Log("started Revit, process " + revit.Id);
@@ -168,10 +171,9 @@ namespace RevoBIM.NightShift
                 while (true)
                 {
                     // Asked before the file is read: a run that finishes in between is seen as finished next time, never as a crash.
-                    string allowed = Computer.AllowAddin(revit.Id);
-                    if (allowed != null) job.Log("pressed Always Load on a new add-in: " + allowed);
                     bool gone = revit.HasExited;
                     status = NsStatus.Read(job) ?? status ?? new NsStatus();
+                    foreach (string line in Computer.AnswerQuestions(revit.Id, status.State == NsStatus.Starting || status.State == NsStatus.Opening, alwaysLoad)) job.Log(line);
                     Show(one, status, clock.Elapsed, whole.Elapsed);
                     if (status.State == NsStatus.Done)
                     {

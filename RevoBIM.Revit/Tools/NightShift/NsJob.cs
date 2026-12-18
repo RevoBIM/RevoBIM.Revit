@@ -19,6 +19,8 @@ namespace RevoBIM.Tools.NightShift
         public const string EnvironmentName = "REVOBIM_NIGHTSHIFT_JOB";
         /// <summary>Set only on the Revit a wake-up starts: the job folder. That Revit is an ordinary one, ribbon and all, and stays open.</summary>
         public const string WakeName = "REVOBIM_NIGHTSHIFT_WAKE";
+        /// <summary>Set to 1 by the app when an add-in Revit has not loaded before is to be answered Always Load (its setting).</summary>
+        public const string AlwaysLoadName = "REVOBIM_NIGHTSHIFT_ALWAYSLOAD";
         /// <summary>The first add-in that knows what to do with a job. An older one would just open as an ordinary Revit.</summary>
         public static readonly Version FirstAddin = new Version(0, 143, 0);
         /// <summary>The first add-in that knows a wake-up.</summary>
@@ -57,6 +59,17 @@ namespace RevoBIM.Tools.NightShift
             return false;
         }
 
+        /// <summary>
+        /// The answers to try, in turn, to a question Revit asks in a Revit that Night Shift started. Links that cannot be found: carry on
+        /// without them. An add-in Revit has not loaded before: Always Load when that setting is on, and otherwise left for the user, never
+        /// Do Not Load. Anything else is told OK, or failing that Cancel or Close.
+        /// </summary>
+        public static int[] Answers(string dialogId)
+        {
+            if (dialogId == "TaskDialog_Unresolved_References") return new[] { 1002, 1 };
+            if (dialogId.StartsWith("TaskDialog_Security_", StringComparison.Ordinal)) return Environment.GetEnvironmentVariable(AlwaysLoadName) == "1" ? new[] { 1001 } : new int[0];
+            return new[] { 1, 2, 8 };
+        }
         /// <summary>The same file name each time for the same model, whatever is in its path.</summary>
         public static string FileKey(string key)
         {

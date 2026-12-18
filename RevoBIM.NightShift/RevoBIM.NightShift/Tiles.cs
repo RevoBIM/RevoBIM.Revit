@@ -92,7 +92,7 @@ namespace RevoBIM.NightShift
             return square;
         }
 
-        /// <summary>The button itself. Pressing it is the wake-up; right-click for the rest.</summary>
+        /// <summary>The button itself. Only its round play button wakes it up; pressing the rest of it changes it; right-click for the rest.</summary>
         internal static Button Tile(NsShift shift, string next, string problem, Action press, Action edit, ContextMenu menu)
         {
             var stripe = new Border { Height = 4, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 0, 10) };
@@ -100,17 +100,12 @@ namespace RevoBIM.NightShift
             FrameworkElement badge = Badge(shift, 52);
             badge.Margin = new Thickness(0, 0, 12, 0);
             badge.VerticalAlignment = VerticalAlignment.Top;
-            Button change = Ui.Button("Edit", edit, "ChipButton", "Change this wake-up");
-            change.Margin = new Thickness(6, 0, 0, 0);
-            change.VerticalAlignment = VerticalAlignment.Top;
             TextBlock name = Ui.Text(shift.Name.Length > 0 ? shift.Name : "(no name)", 14.5, true);
             name.TextTrimming = TextTrimming.CharacterEllipsis;
             name.MaxHeight = 40;
             var top = new DockPanel();
             DockPanel.SetDock(badge, Dock.Left);
-            DockPanel.SetDock(change, Dock.Right);
             top.Children.Add(badge);
-            top.Children.Add(change);
             string models = shift.Models.Count == 1 ? shift.Models[0].Name : Ns.Plural(shift.Models.Count, "model");
             TextBlock what = Ui.Muted("Revit " + shift.Year + ", " + models);
             what.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -119,8 +114,26 @@ namespace RevoBIM.NightShift
             TextBlock when = Ui.Text(problem.Length > 0 ? problem : next, 12, false, problem.Length > 0 ? "OrangeBrush" : "BlueBrush");
             when.TextTrimming = TextTrimming.CharacterEllipsis;
             when.TextWrapping = TextWrapping.NoWrap;
-            // A round play button in its colour: what pressing it does.
-            var go = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Margin = new Thickness(8, 0, 0, 0) };
+            // A round play button in its colour: the only thing that wakes it up. It grows under the mouse and dips when pressed;
+            // its presses are its own, so the card around it never sees them.
+            var go = new Border
+            {
+                Width = 36, Height = 36, CornerRadius = new CornerRadius(18), Margin = new Thickness(8, 0, 0, 0), Cursor = System.Windows.Input.Cursors.Hand,
+                RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new ScaleTransform(1, 1),
+                ToolTip = problem.Length > 0 ? problem : "Wake up now: opens Revit " + shift.Year + " with " + (shift.Models.Count == 1 ? shift.Models[0].Name : Ns.Plural(shift.Models.Count, "model")) + (shift.Routines.Count > 0 ? ", then runs " + Ns.Plural(shift.Routines.Count, "routine") : ""),
+            };
+            var scale = (ScaleTransform)go.RenderTransform;
+            void Size(double to) { scale.ScaleX = scale.ScaleY = to; }
+            bool down = false;
+            go.MouseEnter += (s, e) => Size(1.12);
+            go.MouseLeave += (s, e) => { down = false; Size(1); };
+            go.PreviewMouseLeftButtonDown += (s, e) => { e.Handled = true; down = true; Size(0.92); };
+            go.PreviewMouseLeftButtonUp += (s, e) =>
+            {
+                e.Handled = true;
+                Size(go.IsMouseOver ? 1.12 : 1);
+                if (down) { down = false; press(); }
+            };
             Paint(go, Border.BackgroundProperty, shift.Accent);
             go.Child = new System.Windows.Shapes.Path { Data = Geometry.Parse("M 0,0 L 10,6 L 0,12 Z"), Fill = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 0, 0) };
             var bottom = new DockPanel();
@@ -139,10 +152,10 @@ namespace RevoBIM.NightShift
             {
                 Template = Face, Content = face, Width = Width, Height = Height, Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 0, 14, 14),
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, Cursor = System.Windows.Input.Cursors.Hand,
-                ToolTip = problem.Length > 0 ? problem : "Press to open Revit " + shift.Year + " with " + models + (shift.Routines.Count > 0 ? ", then run " + Ns.Plural(shift.Routines.Count, "routine") : "") + ". Right-click for more.",
+                ToolTip = (problem.Length > 0 ? problem + ". " : "") + "Press to change this wake-up. Only the round play button wakes it up. Right-click for more.",
                 ContextMenu = menu,
             };
-            button.Click += (s, e) => press();
+            button.Click += (s, e) => edit();
             return button;
         }
     }

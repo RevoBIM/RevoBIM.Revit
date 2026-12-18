@@ -327,30 +327,70 @@ namespace RevoBIM.NightShift
                 File.WriteAllBytes(rvt, new byte[(1 << 24) + 500].Concat(Encoding.Unicode.GetBytes("Format: 2024\r\nBuild")).Concat(new byte[90]).ToArray());
                 Check("the year of an RVT", RevitInstall.SavedIn(rvt) == 2024 && RevitInstall.SavedIn(cardPath) == 0);
 
-                // Revit's question about a new add-in, as a stand-in window of this process: Always Load is pressed, Load Once is not.
-                bool always = false, once = false;
-                var shown = new ManualResetEventSlim();
-                System.Windows.Forms.Form question = null;
-                var asking = new Thread(() =>
+                // Questions as Revit shows them, stand-ins in this process: windows that belong to another window, whatever their title.
+                string Asked(string title, string words, bool loading, bool always, params string[] buttons)
                 {
-                    question = new System.Windows.Forms.Form { Text = "Security - Unsigned Add-In", Width = 420, Height = 220, ShowInTaskbar = false, StartPosition = System.Windows.Forms.FormStartPosition.Manual, Left = -2000, Top = -2000 };
-                    var said = new System.Windows.Forms.Label { Text = "The publisher of this add-in could not be verified.", Top = 10, Left = 10, Width = 380 };
-                    var first = new System.Windows.Forms.Button { Text = "Always Load", Top = 60, Left = 10, Width = 120 };
-                    var second = new System.Windows.Forms.Button { Text = "Load Once", Top = 60, Left = 140, Width = 120 };
-                    first.Click += (sender, e) => { always = true; question.Close(); };
-                    second.Click += (sender, e) => { once = true; question.Close(); };
-                    question.Controls.AddRange(new System.Windows.Forms.Control[] { said, first, second });
-                    question.Shown += (sender, e) => shown.Set();
-                    System.Windows.Forms.Application.Run(question);
-                }) { IsBackground = true };
-                asking.SetApartmentState(ApartmentState.STA);
-                asking.Start();
-                shown.Wait(10000);
-                string allowed = null;
-                for (int tries = 0; tries < 20 && allowed == null; tries++) { allowed = Computer.AllowAddin(Process.GetCurrentProcess().Id); if (allowed == null) Thread.Sleep(250); }
-                asking.Join(5000);
-                Check("a new add-in: Always Load is pressed", allowed != null && always && !once && allowed.Contains("could not be verified"), allowed ?? "not found");
-                Check("nothing pressed when Revit asks nothing", Computer.AllowAddin(Process.GetCurrentProcess().Id) == null);
+                    string pressed = "";
+                    var shown = new ManualResetEventSlim();
+                    var asking = new Thread(() =>
+                    {
+                        var owner = new System.Windows.Forms.Form { ShowInTaskbar = false, StartPosition = System.Windows.Forms.FormStartPosition.Manual, Left = -3000, Top = -3000, Width = 100, Height = 100 };
+                        var question = new System.Windows.Forms.Form { Text = title, Width = 460, Height = 200, ShowInTaskbar = false, StartPosition = System.Windows.Forms.FormStartPosition.Manual, Left = -2500, Top = -2500 };
+                        question.Controls.Add(new System.Windows.Forms.Label { Text = words, Top = 10, Left = 10, Width = 420 });
+                        for (int index = 0; index < buttons.Length; index++)
+                        {
+                            var button = new System.Windows.Forms.Button { Text = buttons[index], Top = 70, Left = 10 + 110 * index, Width = 100 };
+                            button.Click += (sender, e) => { pressed = ((System.Windows.Forms.Button)sender).Text; owner.Close(); };
+                            question.Controls.Add(button);
+                        }
+                        owner.Shown += (sender, e) => { question.Show(owner); shown.Set(); };
+                        System.Windows.Forms.Application.Run(owner);
+                    }) { IsBackground = true };
+                    asking.SetApartmentState(ApartmentState.STA);
+                    asking.Start();
+                    shown.Wait(10000);
+                    Thread.Sleep(300);
+                    var lines = new List<string>();
+                    for (int tries = 0; tries < 12 && pressed.Length == 0; tries++)
+                    {
+                        lines.AddRange(Computer.AnswerQuestions(Process.GetCurrentProcess().Id, loading, always));
+                        if (pressed.Length == 0) Thread.Sleep(250);
+                    }
+                    if (pressed.Length == 0) { try { foreach (System.Windows.Forms.Form open in System.Windows.Forms.Application.OpenForms.Cast<System.Windows.Forms.Form>().ToList()) open.BeginInvoke(new Action(open.Close)); } catch (Exception) { } }
+                    asking.Join(5000);
+                    return pressed + " | " + string.Join(" / ", lines);
+                }
+                string asked = Asked("Security - Unsigned Add-In", "The publisher of this add-in could not be verified. What do you want to do?", false, true, "Always Load", "Load Once", "Do Not Load");
+                Check("a new add-in: Always Load is pressed, also once Revit has loaded", asked.StartsWith("Always Load |") && asked.Contains("could not be verified"), asked);
+                asked = Asked("Revit", "The publisher of this add-in could not be verified.", true, false, "Always Load", "Load Once", "Do Not Load");
+                Check("with the setting off it is left for you", asked.StartsWith(" |") && asked.Contains("NOT ANSWERED"), asked);
+                asked = Asked("Some add-in", "A new version is available.", true, true, "Cancel", "Remind me later", "OK");
+                Check("anything else while Revit loads: OK, never Cancel", asked.StartsWith("OK |"), asked);
+                asked = Asked("Some add-in", "Pick one.", true, true, "Cancel", "Delete");
+                Check("nothing harmless to press: left, and asked once", asked.StartsWith(" |") && asked.Contains("NOT ANSWERED") && asked.Split(new[] { "NOT ANSWERED" }, StringSplitOptions.None).Length == 2, asked);
+                asked = Asked("Some add-in", "Hello.", false, true, "OK");
+                Check("once Revit has loaded, its questions are yours", asked.StartsWith(" |"), asked);
+                Check("nothing pressed when Revit asks nothing", Computer.AnswerQuestions(Process.GetCurrentProcess().Id, true, true).Count == 0);
+                // Always Load done before Revit starts, on a key of its own and a folder of made-up add-ins, never Revit's.
+                string addins = Path.Combine(temp, "Addins");
+                Directory.CreateDirectory(addins);
+                File.WriteAllText(Path.Combine(addins, "Two.addin"), "<?xml version=\"1.0\" encoding=\"utf-8\"?><RevitAddIns><AddIn Type=\"Application\"><Name>First</Name><AddInId>{AAAAAAAA-1111-2222-3333-444444444444}</AddInId></AddIn><AddIn Type=\"Command\"><Text>Second</Text><ClientId>bbbbbbbb-1111-2222-3333-444444444444</ClientId></AddIn></RevitAddIns>");
+                File.WriteAllText(Path.Combine(addins, "Broken.addin"), "not xml");
+                const string trustKey = @"Software\RevoBIM\NightShiftSelftest\CodeSigning";
+                try
+                {
+                    using (Microsoft.Win32.RegistryKey made = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(trustKey)) made.SetValue("bbbbbbbb-1111-2222-3333-444444444444", 0, Microsoft.Win32.RegistryValueKind.DWord);
+                    List<string> marked = Computer.TrustAddins("2024", trustKey, new[] { addins });
+                    using (Microsoft.Win32.RegistryKey trusted = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(trustKey))
+                        Check("new add-ins marked Always Load; one Revit was told not to load is left so", marked.Count == 1 && marked[0].StartsWith("First") && trusted.GetValue("aaaaaaaa-1111-2222-3333-444444444444") is int one && one == 1 && trusted.GetValue("bbbbbbbb-1111-2222-3333-444444444444") is int other && other == 0, string.Join(", ", marked));
+                    Check("and none again the next time", Computer.TrustAddins("2024", trustKey, new[] { addins }).Count == 0);
+                }
+                finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\RevoBIM\NightShiftSelftest", false); }
+
+                broken = "";
+                try { new SettingsWindow().Close(); }
+                catch (Exception error) { broken = error.Message; }
+                Check("the settings window", broken.Length == 0, broken);
             }
             catch (Exception error) { Check("no errors", false, error.ToString()); }
             try { Directory.Delete(temp, true); }
