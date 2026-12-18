@@ -1096,8 +1096,8 @@ function elementMenu(hit) {
     ...(cuts.length || box ? ['Leave whole when cutting', { text: 'This element', icon: 'whole', on: spare.ones.has(i), does: () => toggle(spare.ones, i) }, { text: 'Category: ' + name, icon: 'whole', on: spare.kinds.has(name), does: () => toggle(spare.kinds, name) },
       ...(several ? [{ text: 'Model: ' + m.name, icon: 'whole', on: spare.models.has(m.key), does: () => toggle(spare.models, m.key) }] : []), { text: 'Remove cuts', icon: 'uncut', does: uncut }] : []),
     ...(anyGone() ? ['Hidden', { text: 'Show everything', icon: 'show', does: showAll }] : []),
-    'Colour', { text: sel.size > 1 ? 'The ' + sel.size + ' selected' : 'This element', icon: 'colour', does: () => colourPick('Colour of ' + (sel.size > 1 ? 'the ' + sel.size + ' selected' : 'this element'), (hex, off) => colourOnes(sel.size ? [...sel] : [i], hex, off)) },
-    { text: 'Category: ' + name, icon: 'colour', does: () => colourPick('Colour of ' + name, (hex, off) => colourKind(name, hex, off)) },
+    'Colour', { text: sel.size > 1 ? 'The ' + sel.size + ' selected' : 'This element', icon: 'colour', does: () => colourPick('Colour of ' + (sel.size > 1 ? 'the ' + sel.size + ' selected' : 'this element'), (hex, off) => colourOnes(sel.size ? [...sel] : [i], hex, off), colourNow(sel.size ? [...sel] : [i])) },
+    { text: 'Category: ' + name, icon: 'colour', does: () => colourPick('Colour of ' + name, (hex, off) => colourKind(name, hex, off), recolour.kinds.get(name)) },
     ...(recolour.ones.size + recolour.kinds.size ? [{ text: 'Reset all colours', icon: 'uncolour', does: resetColours }] : []),
   ];
 }
@@ -1105,7 +1105,7 @@ function rowMenu(row) {
   const off = row.there.every(i => gone[i]);
   return [row.key, { text: 'Box cut round it', icon: 'box', big: true, does: () => boxRound(row.there) },
     { text: off ? 'Show' : 'Hide', icon: off ? 'show' : 'hide', does: () => way === 0 && !off ? hideKind(row.key) : vanish(row.there, !off) }, { text: 'Isolate', icon: 'isolate', does: () => { solo.clear(); chosen = new Set([row.key]); last = row.key; isolate(true); } },
-    ...(way === 0 ? [{ text: 'Leave whole when cutting', icon: 'whole', on: spare.kinds.has(row.key), does: () => toggle(spare.kinds, row.key) }, { text: 'Colour', icon: 'colour', does: () => colourPick('Colour of ' + row.key, (hex, off) => colourKind(row.key, hex, off)) }] : [{ text: 'Colour', icon: 'colour', does: () => colourPick('Colour of ' + row.key, (hex, off) => colourOnes(row.there, hex, off)) }]),
+    ...(way === 0 ? [{ text: 'Leave whole when cutting', icon: 'whole', on: spare.kinds.has(row.key), does: () => toggle(spare.kinds, row.key) }, { text: 'Colour', icon: 'colour', does: () => colourPick('Colour of ' + row.key, (hex, off) => colourKind(row.key, hex, off), recolour.kinds.get(row.key)) }] : [{ text: 'Colour', icon: 'colour', does: () => colourPick('Colour of ' + row.key, (hex, off) => colourOnes(row.there, hex, off), colourNow(row.there)) }]),
     ...(recolour.ones.size + recolour.kinds.size ? [{ text: 'Reset all colours', icon: 'uncolour', does: resetColours }] : [])];
 }
 // ============================================================ colours given here (CoordScape 1.9)
@@ -1113,26 +1113,39 @@ function rowMenu(row) {
 let colourClear = 0;
 const SWATCHES = ['#e5484d', '#f76b15', '#ffc53d', '#46a758', '#12a594', '#0090ff', '#3e63dd', '#8e4ec6', '#d6409f', '#ad7f58', '#8b8d98', '#1c2024'];
 /** A row of colours to click, and any colour at all; the colour goes on at once. */
-function colourPick(title, apply) {
+/**
+ * The colour box (CoordScape 1.10.1): a swatch or any colour is chosen, and the transparency, and Apply puts both on. It opens with the colour
+ * and transparency already given, so only the transparency can be changed. A double click on a swatch puts it on at once.
+ */
+function colourPick(title, apply, now) {
   const box = $('palette');
-  const own = make('input', ''); own.type = 'color'; own.value = '#ff8000'; own.title = 'Any colour';
+  let hex = now !== undefined ? now % 16777216 : parseInt(SWATCHES[0].slice(1), 16);
+  if (now !== undefined) colourClear = Math.floor(now / 16777216);
+  const own = make('input', ''); own.type = 'color'; own.title = 'Any colour';
   const head = make('div', 'head', title), shut = make('button', 'plain', '\u2715', 'Close'); shut.onclick = () => { box.hidden = true; }; head.append(shut);
-  const swatches = make('div', 'swatches');
-  // How see-through (CoordScape 1.10): in tenths, kept with the colour (0xRRGGBB + tenths * 2^24), and the last one used is offered again.
+  const swatches = make('div', 'swatches'), chip = make('span', 'chip');
   const clearRow = make('label', 'slide'), clearIn = make('input', ''), clearOut = make('output', '');
   clearIn.type = 'range'; clearIn.min = 0; clearIn.max = 90; clearIn.step = 10; clearIn.value = colourClear * 10;
-  const shownClear = () => { clearOut.textContent = clearIn.value + '%'; }; shownClear();
-  clearIn.oninput = () => { colourClear = +clearIn.value / 10; shownClear(); };
+  const shown = () => {
+    const css = '#' + hex.toString(16).padStart(6, '0');
+    own.value = css; chip.style.background = css; chip.style.opacity = 1 - colourClear * 0.1; clearOut.textContent = clearIn.value + '%';
+    for (const b of swatches.children) b.classList.toggle('on', b.title.toLowerCase() === css);
+  };
+  clearIn.oninput = () => { colourClear = +clearIn.value / 10; shown(); };
   clearRow.title = 'How see-through the colour makes them: 0% solid, 90% almost gone'; clearRow.append('Transparency ', clearIn, clearOut);
-  const packed = hex => hex + colourClear * 16777216;
-  for (const c of SWATCHES) { const b = make('button', 'sw', undefined, c); b.style.background = c; b.onclick = () => { apply(packed(parseInt(c.slice(1), 16))); box.hidden = true; }; swatches.append(b); }
-  const line = make('div', 'line'), go = make('button', '', 'Use this colour'); go.onclick = () => { apply(packed(parseInt(own.value.slice(1), 16))); box.hidden = true; };
-  line.append(own, go);
+  const put = () => { apply(hex + colourClear * 16777216); box.hidden = true; };
+  for (const c of SWATCHES) { const b = make('button', 'sw', undefined, c); b.style.background = c; b.onclick = () => { hex = parseInt(c.slice(1), 16); shown(); }; b.ondblclick = put; swatches.append(b); }
+  own.oninput = () => { hex = parseInt(own.value.slice(1), 16); shown(); };
+  const line = make('div', 'line'); line.append(own, make('span', 'small', 'Any colour'), chip);
+  const go = make('button', 'apply', 'Apply', 'Put the colour and the transparency on'); go.onclick = put;
   const off = make('button', 'plain', 'Take this colour off'); off.onclick = () => { apply(0, true); box.hidden = true; };
-  box.replaceChildren(head, swatches, clearRow, line, off);
+  const foot = make('div', 'foot'); foot.append(off, go);
+  box.replaceChildren(head, swatches, line, clearRow, foot);
+  shown();
   box.hidden = false;
 }
-function colourOnes(list, hex, off) {
+/** The colour already given to the first of these elements, if any. */
+function colourNow(list) { for (const i of list) { if (!home[i]) continue; const v = recolour.ones.get((home[i].group || home[i].key) + '|' + cell(i, ID)); if (v !== undefined) return v; } return undefined; }function colourOnes(list, hex, off) {
   for (const i of list) { if (!home[i]) continue; const key = (home[i].group || home[i].key) + '|' + cell(i, ID); if (off) recolour.ones.delete(key); else recolour.ones.set(key, hex); }
   hint(off ? 'Colour taken off.' : 'Coloured: ' + say(list.length) + (list.length === 1 ? ' element' : ' elements') + '. Reset colours brings back the view\'s own.');
   recolourNow();
@@ -3610,7 +3623,7 @@ function placeSpheres(mayLoad, list) {
       numbers.push(...c.at);
       about.push((c.testName || 'Clash') + '-' + stamp + '\t' + 'Clash #' + c.n + ' (' + c.testName + '): ' + cell(c.a, CATEGORY) + ' ' + cell(c.a, ID) + ' vs ' + cell(c.b, CATEGORY) + ' ' + cell(c.b, ID) + (c.d > 0 ? ', ' + Math.round(c.d * 1000) + ' mm apart' : ', ' + Math.round(c.depth * 1000) + ' mm into each other') + (c.rate ? ', ' + RATES[c.rate] : ''));
     }
-    sphereAsk = askRevit('spheres', { ids: [], numbers, text: set.family, about: about.join('\n') });
+    sphereAsk = askRevit('spheres', { ids: [], numbers, text: set.family, about: about.join('\u001e') });
     hint('Placing ' + say(list.length) + ' clash spheres in Revit...', true);
   };
   if (mayLoad) go();

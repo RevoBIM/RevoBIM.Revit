@@ -616,3 +616,8 @@ body:has(#placePrompt:not([hidden])) #hint { top:auto; bottom:150px; }
 #clashList .clash .bulb.g svg { fill:#46a758; } #clashList .clash .bulb.a svg { fill:#ffb224; } #clashList .clash .bulb.r svg { fill:#e5484d; }
 #clashList .clash.rate-g { box-shadow:inset 3px 0 #46a758; } #clashList .clash.rate-a { box-shadow:inset 3px 0 #ffb224; } #clashList .clash.rate-r { box-shadow:inset 3px 0 #e5484d; }
 #lines .cpin.rate-g circle:first-of-type { stroke:#46a758; stroke-width:4; } #lines .cpin.rate-a circle:first-of-type { stroke:#ffb224; stroke-width:4; } #lines .cpin.rate-r circle:first-of-type { stroke:#e5484d; stroke-width:4; }
+/* CoordScape 1.10.1: the colour box's Apply */
+#palette .sw.on { border-color:#fff; box-shadow:0 0 0 2px var(--blue); }
+#palette .line .chip { width:44px; height:24px; border-radius:6px; margin-left:auto; border:1px solid var(--edge); }
+#palette .foot { display:flex; justify-content:space-between; align-items:center; gap:8px; border-top:1px solid var(--edge); padding-top:8px; }
+#palette button.apply { background:var(--orange); border-color:var(--orange); color:#fff; font-weight:700; padding:6px 22px; }

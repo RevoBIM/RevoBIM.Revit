@@ -480,7 +480,9 @@ namespace RevoBIM.Tools.CoordScape
                 if (open == null || !open.Document.Equals(doc)) throw new InvalidOperationException("the model is not the one open in Revit now");
                 bool back = ask.Verb == "undo";
                 RevitCommandId command = RevitCommandId.LookupCommandId(back ? "ID_EDIT_UNDO" : "ID_EDIT_REDO");
-                if (command == null || !uiapp.CanPostCommand(command)) throw new InvalidOperationException("Revit has nothing to " + ask.Verb + " now");
+                // Not asked first whether it can: while the viewer's ask is being done Revit always says no. Posted, it runs once this ends;
+                // with nothing to undo Revit does nothing (CoordScape 1.10.1).
+                if (command == null) throw new InvalidOperationException("Revit has no " + ask.Verb + " command");
                 uiapp.PostCommand(command);
                 answer.Ok = true;
                 answer.Can = "revit";
@@ -506,9 +508,10 @@ namespace RevoBIM.Tools.CoordScape
         private static void Spheres(Document doc, CsAsk ask, CsAnswer answer)
         {
             if (doc.IsFamilyDocument) { answer.Text = "Clash spheres go in a project, not a family."; return; }
-            string[] lines = (ask.About ?? "").Split('\n');
+            // One line for each clash: the ask file keeps About on one line, so they are separated by U+001E (CoordScape 1.10.1).
+            string[] lines = (ask.About ?? "").Split(new[] { '\u001e', '\n' }, StringSplitOptions.None);
             int count = (ask.Numbers.Length - 1) / 3;
-            if (count < 1 || lines.Length < count) throw new ArgumentException("no clashes came with it");
+            if (count < 1) throw new ArgumentException("no clashes came with it");
             string file = Environment.ExpandEnvironmentVariables((ask.Text ?? "").Trim().Trim('"'));
             string name = file.Length > 0 ? Path.GetFileNameWithoutExtension(file) : IssueFamily;
             bool mayLoad = ask.Numbers[0] > 0.5;
@@ -536,7 +539,7 @@ namespace RevoBIM.Tools.CoordScape
                     catch (Exception) { try { placed = doc.Create.NewFamilyInstance(point, symbol, StructuralType.NonStructural); } catch (Exception error) { CsSession.Log("clash sphere " + (k + 1) + " not placed: " + error.Message); continue; } }
                     doc.Regenerate();
                     if (placed.Location is LocationPoint at && at.Point.DistanceTo(point) > 1e-3) ElementTransformUtils.MoveElement(doc, placed.Id, point - at.Point);
-                    string[] parts = lines[k].Split(new[] { '\t' }, 2);
+                    string[] parts = (k < lines.Length ? lines[k] : "Clash spheres").Split(new[] { '\t' }, 2);
                     string comment = parts.Length > 1 ? parts[1] : "";
                     Parameter comments = placed.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS);
                     if (comments != null && !comments.IsReadOnly && comment.Length > 0) comments.Set(comment.Length > 250 ? comment.Substring(0, 247) + "..." : comment);

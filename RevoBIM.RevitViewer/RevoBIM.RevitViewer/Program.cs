@@ -632,10 +632,12 @@ namespace RevoBIM.RevitViewer
                         if (!undoOk) code = 1;
                         await Task.Delay(300);
                         // Clash spheres: each clash's point, in Revit's terms, and the group it goes in (the test and the time).
-                        CsAsk sphereAsk = await Asked("(() => { const i = [...viewer.models.values()][0].first; const at = viewer.size(i).slice(0, 3); viewer.placeSpheres(true, [{ n: 1, at, a: i, b: i + 1, d: 0, depth: 0.02, rate: 'r', testName: 'Ducts vs walls' }]); })()", "spheres");
+                        CsAsk sphereAsk = await Asked("(() => { const i = [...viewer.models.values()][0].first; const at = viewer.size(i).slice(0, 3); viewer.placeSpheres(true, [{ n: 1, at, a: i, b: i + 1, d: 0, depth: 0.02, rate: 'r', testName: 'Ducts vs walls' }, { n: 2, at, a: i, b: i + 1, d: 0.01, depth: 0, rate: '', testName: 'Pipes vs walls' }]); })()", "spheres");
                         if (sphereAsk != null) new CsAnswer { Verb = "spheres", Number = sphereAsk.Number, Ok = true, Text = "1 clash sphere placed, grouped as Ducts vs walls-2026 (1)." }.Write(doneFile);
-                        bool sphereOk = sphereAsk != null && sphereAsk.Numbers.Length == 4 && sphereAsk.Numbers[0] == 1 && System.Text.RegularExpressions.Regex.IsMatch(sphereAsk.About ?? "", @"^Ducts vs walls-\d{4}\.\d{2}\.\d{2}\.\d{2}\.\d{2}\tClash #1 ");
-                        log.AppendLine((sphereOk ? "PASS" : "FAIL") + " a clash sphere is asked of Revit at the clash, grouped by test and time (" + (sphereAsk == null ? "no ask" : string.Join(" ", sphereAsk.Numbers.Select(n => n.ToString("0.###"))) + " | " + sphereAsk.About.Replace("\t", " >> ")) + ")");
+                        // Two clashes, two lines that come through the ask file (which keeps About on one line): CoordScape 1.10.1.
+                        string[] sphereLines = (sphereAsk?.About ?? "").Split(new[] { '\u001e', '\n' });
+                        bool sphereOk = sphereAsk != null && sphereAsk.Numbers.Length == 7 && sphereAsk.Numbers[0] == 1 && sphereLines.Length == 2 && System.Text.RegularExpressions.Regex.IsMatch(sphereLines[0], @"^Ducts vs walls-\d{4}\.\d{2}\.\d{2}\.\d{2}\.\d{2}\tClash #1 ") && sphereLines[1].StartsWith("Pipes vs walls-");
+                        log.AppendLine((sphereOk ? "PASS" : "FAIL") + " a clash sphere is asked of Revit at the clash, grouped by test and time (" + (sphereAsk == null ? "no ask" : string.Join(" ", sphereAsk.Numbers.Select(n => n.ToString("0.###"))) + " | " + sphereAsk.About.Replace("\t", " >> ").Replace("\u001e", " || ")) + ")");
                         if (!sphereOk) code = 1;
                         await Task.Delay(300);
                         log.AppendLine((canOk ? "PASS" : "FAIL") + " a selection asks Revit what it allows (" + (canAsk == null ? "no ask" : canAsk.Verb + " " + string.Join(",", canAsk.Ids)) + "), and the edit bar follows the answer (" + bar + ")");
