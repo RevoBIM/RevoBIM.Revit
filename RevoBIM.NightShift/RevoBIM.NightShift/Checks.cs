@@ -131,6 +131,20 @@ namespace RevoBIM.NightShift
                 Check("a shift that closes still needs a routine", new NsShift { Name = "n", Year = "2024", Models = { wakeUp.Models[0] } }.Problem() == "Add at least one routine.");
                 File.Delete(wakeUp.FilePath);
 
+                // Worksets by name
+                var byName = new NsShift { Worksets = NsShift.Filter, WorksetFilter = " link ; Shared;;", WorksetWay = NsShift.Lacks };
+                Check("worksets that do not contain LINK", byName.FilterWords().Count == 2 && byName.Opens("M_Ventilation") && !byName.Opens("Z-LINK-Architecture") && !byName.Opens("Shared Levels and Grids") && byName.Opens(""));
+                byName.WorksetWay = NsShift.Contains;
+                Check("worksets that contain LINK", !byName.Opens("M_Ventilation") && byName.Opens("Z-Link-Architecture") && byName.WorksetsText() == "worksets whose name contains link or Shared");
+                NsShift filtered = Sample("good");
+                filtered.Worksets = NsShift.Filter;
+                filtered.WorksetFilter = "LINK";
+                NsShift filteredBack = NsShift.Read(filtered.Write());
+                Check("the filter is kept, and needs a new add-in", filteredBack.Worksets == NsShift.Filter && filteredBack.WorksetFilter == "LINK" && filteredBack.WorksetWay == NsShift.Lacks && filtered.NeedsAddin == Ns.FirstFilter && Sample("good").NeedsAddin == Ns.FirstAddin && NsShift.NewWakeUp().NeedsAddin == Ns.FirstWake);
+                filtered.WorksetFilter = " ; ";
+                Check("a filter with no word", filtered.Problem() == "Say what the names of the worksets contain.");
+                Check("an old add-in is not used for it", new RevitInstall { Year = "2024", Addin = new Version(0, 161, 0) }.ProblemFor(filtered).Contains("too old for worksets by name") && new RevitInstall { Year = "2024", Addin = Ns.FirstFilter }.ProblemFor(filtered) == "");
+
                 // Models on Autodesk Docs, from Revit's journals
                 string[] lines =
                 {
@@ -401,7 +415,16 @@ namespace RevoBIM.NightShift
                 runner.Record.Models[0].Took = TimeSpan.FromMinutes(14);
                 window = new RunWindow(runner);
             }
-            if (how.Contains("wakeedit")) window = new ShiftWindow(audit.Copy(), false) { Height = 1250 };
+            if (how.Contains("wakeedit"))
+            {
+                NsShift edited = audit.Copy();
+                edited.Models[0] = card.Model;
+                edited.Worksets = NsShift.Filter;
+                edited.WorksetFilter = "LINK";
+                card.Worksets.Add("Z-LINK-Architecture");
+                card.Store();
+                window = new ShiftWindow(edited, false) { Height = 1300 };
+            }
             if (how.Contains("picker"))
                 window = new CloudPicker(CloudModels.Merge(new[]
                 {

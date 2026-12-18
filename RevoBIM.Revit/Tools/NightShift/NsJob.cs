@@ -23,6 +23,8 @@ namespace RevoBIM.Tools.NightShift
         public static readonly Version FirstAddin = new Version(0, 143, 0);
         /// <summary>The first add-in that knows a wake-up.</summary>
         public static readonly Version FirstWake = new Version(0, 161, 0);
+        /// <summary>The first add-in that knows the filter of workset names.</summary>
+        public static readonly Version FirstFilter = new Version(0, 163, 0);
 
         internal static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -227,7 +229,9 @@ namespace RevoBIM.Tools.NightShift
     public sealed class NsShift
     {
         public const string Once = "once", Daily = "daily", Weekly = "weekly", Monthly = "monthly";
-        public const string AllOpen = "all", AllClosed = "none", LastViewed = "last", Only = "only";
+        public const string AllOpen = "all", AllClosed = "none", LastViewed = "last", Only = "only", Filter = "filter";
+        /// <summary>How the filter of workset names works: those whose name contains one of the words are opened, or those whose name contains none of them.</summary>
+        public const string Contains = "has", Lacks = "lacks";
         /// <summary>Open: a wake-up. The models are left open in Revit for whoever is at the computer.</summary>
         public const string Sync = "sync", Discard = "discard", Open = "open";
         /// <summary>The colours a wake-up's button can be, by the name of the brush in the theme.</summary>
@@ -258,6 +262,9 @@ namespace RevoBIM.Tools.NightShift
         public List<NsModel> Models = new List<NsModel>();
         public string Worksets = AllOpen;
         public string WorksetNames = "";
+        /// <summary>Words separated by semicolons, such as LINK; Shared. Case does not matter.</summary>
+        public string WorksetFilter = "";
+        public string WorksetWay = Lacks;
         public List<NsRoutine> Routines = new List<NsRoutine>();
 
         public string Finish = Sync;
@@ -302,7 +309,7 @@ namespace RevoBIM.Tools.NightShift
             {
                 ["id"] = Id, ["name"] = Name, ["on"] = Ns.Put(On), ["year"] = Year, ["repeat"] = Repeat, ["time"] = Ns.Put(Time),
                 ["date"] = Date.ToString("yyyy-MM-dd", Ns.Inv), ["days"] = Ns.Put(Days), ["day_of_month"] = Ns.Put(DayOfMonth), ["wake"] = Ns.Put(Wake), ["catch_up"] = Ns.Put(CatchUp),
-                ["worksets"] = Worksets, ["workset_names"] = WorksetNames, ["finish"] = Finish, ["comment"] = Comment, ["compact"] = Ns.Put(Compact), ["only_changed"] = Ns.Put(OnlyChanged),
+                ["worksets"] = Worksets, ["workset_names"] = WorksetNames, ["workset_filter"] = WorksetFilter, ["workset_way"] = WorksetWay, ["finish"] = Finish, ["comment"] = Comment, ["compact"] = Ns.Put(Compact), ["only_changed"] = Ns.Put(OnlyChanged),
                 ["limit"] = Ns.Put(LimitMinutes), ["retries"] = Ns.Put(Retries), ["show"] = Ns.Put(ShowRevit), ["after"] = After, ["countdown"] = Ns.Put(Countdown),
                 ["models"] = Ns.Put(Models.Count), ["routines"] = Ns.Put(Routines.Count), ["tile"] = Ns.Put(Tile), ["picture"] = Picture, ["accent"] = Accent,
             };
@@ -319,7 +326,7 @@ namespace RevoBIM.Tools.NightShift
                 Id = Ns.Text(values, "id", plain.Id), Name = Ns.Text(values, "name"), On = Ns.Flag(values, "on"), Year = Ns.Text(values, "year"),
                 Repeat = Ns.Text(values, "repeat", plain.Repeat), Time = Math.Max(0, Math.Min(1439, Ns.Number(values, "time", plain.Time))),
                 Days = Ns.Number(values, "days", plain.Days) & 0x7F, DayOfMonth = Ns.Number(values, "day_of_month", 1) > 28 ? 31 : Math.Max(1, Ns.Number(values, "day_of_month", 1)),
-                Wake = Ns.Flag(values, "wake", true), CatchUp = Ns.Flag(values, "catch_up"), Worksets = Ns.Text(values, "worksets", AllOpen), WorksetNames = Ns.Text(values, "workset_names"),
+                Wake = Ns.Flag(values, "wake", true), CatchUp = Ns.Flag(values, "catch_up"), Worksets = Ns.Text(values, "worksets", AllOpen), WorksetNames = Ns.Text(values, "workset_names"), WorksetFilter = Ns.Text(values, "workset_filter"), WorksetWay = Ns.Text(values, "workset_way", Lacks) == Contains ? Contains : Lacks,
                 Finish = Ns.Text(values, "finish", Discard), Comment = Ns.Text(values, "comment"), Compact = Ns.Flag(values, "compact"), OnlyChanged = Ns.Flag(values, "only_changed"),
                 LimitMinutes = Math.Max(5, Ns.Number(values, "limit", plain.LimitMinutes)), Retries = Math.Max(0, Math.Min(3, Ns.Number(values, "retries", 1))), ShowRevit = Ns.Flag(values, "show"),
                 After = Ns.Text(values, "after", Nothing), Countdown = Math.Max(1, Math.Min(60, Ns.Number(values, "countdown", 5))),
@@ -361,10 +368,36 @@ namespace RevoBIM.Tools.NightShift
             if (Repeat == Weekly && Days == 0) return "Tick at least one day of the week.";
             if (Models.Count == 0) return "Add at least one model.";
             if (Worksets == Only && WorksetNames.Split(';').All(name => name.Trim().Length == 0)) return "Name the worksets to open.";
+            if (Worksets == Filter && FilterWords().Count == 0) return "Say what the names of the worksets contain.";
             if (Routines.Count == 0 && !KeepsOpen) return "Add at least one routine.";
             NsRoutine bad = Routines.FirstOrDefault(routine => routine.Problem().Length > 0);
             return bad == null ? "" : bad.KindName + ": " + bad.Problem();
         }
+
+        public List<string> FilterWords() { return (WorksetFilter ?? "").Split(';').Select(word => word.Trim()).Where(word => word.Length > 0).ToList(); }
+
+        /// <summary>Whether the filter opens a workset of this name.</summary>
+        public bool Opens(string workset)
+        {
+            bool has = FilterWords().Any(word => (workset ?? "").IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0);
+            return WorksetWay == Contains ? has : !has;
+        }
+
+        /// <summary>The worksets in words, for the log and the lists.</summary>
+        public string WorksetsText()
+        {
+            switch (Worksets)
+            {
+                case AllClosed: return "all worksets closed";
+                case LastViewed: return "worksets as last viewed";
+                case Only: return "only " + WorksetNames;
+                case Filter: return "worksets whose name " + (WorksetWay == Contains ? "contains " : "does not contain ") + string.Join(" or ", FilterWords());
+                default: return "all worksets open";
+            }
+        }
+
+        /// <summary>The first add-in that can do all this shift asks: an older one would open every workset for a filter it does not know.</summary>
+        public Version NeedsAddin { get { return Worksets == Filter ? Ns.FirstFilter : KeepsOpen ? Ns.FirstWake : Ns.FirstAddin; } }
 
         /// <summary>The next time it runs after a moment, or null when it never does again.</summary>
         public DateTime? Next(DateTime after)

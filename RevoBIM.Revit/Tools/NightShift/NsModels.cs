@@ -77,6 +77,14 @@ namespace RevoBIM.Tools.NightShift
             {
                 case NsShift.AllClosed: return new WorksetConfiguration(WorksetConfigurationOption.CloseAllWorksets);
                 case NsShift.LastViewed: return new WorksetConfiguration(WorksetConfigurationOption.OpenLastViewed);
+                case NsShift.Filter:
+                    List<WorksetPreview> every = WorksharingUtils.GetUserWorksetInfo(path).ToList();
+                    List<WorksetPreview> opened = every.Where(one => shift.Opens(one.Name)).ToList();
+                    log(shift.WorksetsText() + ": " + opened.Count + " of " + every.Count + " opened. Open: " + string.Join(", ", opened.Select(one => one.Name)) + ". Closed: " + string.Join(", ", every.Where(one => !shift.Opens(one.Name)).Select(one => one.Name)));
+                    if (opened.Count == 0 && every.Count > 0) log("NO WORKSET is opened by the filter, so every one is closed");
+                    var chosen = new WorksetConfiguration(WorksetConfigurationOption.CloseAllWorksets);
+                    if (opened.Count > 0) chosen.Open(opened.Select(one => one.Id).ToList());
+                    return chosen;
                 case NsShift.Only:
                     var wanted = new HashSet<string>(shift.WorksetNames.Split(';').Select(name => name.Trim()).Where(name => name.Length > 0), StringComparer.OrdinalIgnoreCase);
                     List<WorksetPreview> found = WorksharingUtils.GetUserWorksetInfo(path).Where(one => wanted.Contains(one.Name)).ToList();

@@ -21,7 +21,12 @@ namespace RevoBIM.NightShift
         internal Version Addin;
 
         /// <summary>Why a wake-up cannot use it, or "".</summary>
-        internal string WakeProblem { get { return Problem.Length > 0 ? Problem : Addin != null && Addin < Ns.FirstWake ? "RevoBIM add-in " + Addin + " is too old for a wake-up: install " + Ns.FirstWake + " or later" : ""; } }
+        internal string ProblemFor(NsShift shift)
+        {
+            if (Problem.Length > 0) return Problem;
+            Version needs = shift.NeedsAddin;
+            return Addin != null && Addin < needs ? "RevoBIM add-in " + Addin + " is too old for " + (shift.Worksets == NsShift.Filter ? "worksets by name" : shift.KeepsOpen ? "a wake-up" : "Night Shift") + ": install " + needs + " or later" : "";
+        }
 
         public override string ToString() { return "Revit " + Year + (Problem.Length > 0 ? "  (" + Problem + ")" : ""); }
 

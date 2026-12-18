@@ -20,7 +20,10 @@ namespace RevoBIM.NightShift
         private readonly ComboBox repeat, date, monthDay, revit, worksets, finish, after, retries;
         private readonly CheckBox[] days;
         private readonly CheckBox wake, catchUp, onlyChanged, compact, show;
-        private readonly Suggest worksetNames;
+        private readonly Suggest worksetNames, worksetFilter;
+        private readonly ComboBox worksetWay;
+        private readonly TextBlock worksetPreview = Ui.Muted("");
+        private readonly FrameworkElement filterRow;
         private readonly StackPanel models = new StackPanel(), routines = new StackPanel();
         private readonly TextBlock problem = Ui.Text("", 12.5, false, "OrangeBrush");
         private readonly FrameworkElement dateRow, daysRow, monthRow, worksetRow, commentRow, countdownRow, timing, afterRow, care;
@@ -85,12 +88,25 @@ namespace RevoBIM.NightShift
             IEnumerable<KeyValuePair<string, string>> years = installs.Select(one => Ui.Choice(one.Year, one.ToString()));
             if (shift.Year.Length > 0 && installs.All(one => one.Year != shift.Year)) years = years.Concat(new[] { Ui.Choice(shift.Year, "Revit " + shift.Year + "  (not on this computer)") });
             revit = Ui.Combo(years, shift.Year, 320);
-            worksets = Ui.Combo(new[] { Ui.Choice(NsShift.AllOpen, "All worksets open"), Ui.Choice(NsShift.Only, "Only these worksets"), Ui.Choice(NsShift.LastViewed, "Worksets as last viewed"), Ui.Choice(NsShift.AllClosed, "All worksets closed") }, shift.Worksets, 320);
+            worksets = Ui.Combo(new[] { Ui.Choice(NsShift.AllOpen, "All worksets open"), Ui.Choice(NsShift.Only, "Only these worksets"), Ui.Choice(NsShift.Filter, "Worksets by name"), Ui.Choice(NsShift.LastViewed, "Worksets as last viewed"), Ui.Choice(NsShift.AllClosed, "All worksets closed") }, shift.Worksets, 320);
             worksetNames = new Suggest(shift.WorksetNames, () => Cards().SelectMany(card => card.Worksets).Distinct().OrderBy(one => one, StringComparer.CurrentCultureIgnoreCase), true);
             worksetRow = Ui.Field("Worksets", worksetNames);
+            // By name: those whose name contains, or does not contain, any of the words. "does not contain LINK" leaves the links closed.
+            worksetWay = Ui.Combo(new[] { Ui.Choice(NsShift.Lacks, "Open those whose name does not contain"), Ui.Choice(NsShift.Contains, "Open those whose name contains") }, shift.WorksetWay, 290);
+            worksetFilter = new Suggest(shift.WorksetFilter, () => Cards().SelectMany(card => card.Worksets).Distinct().OrderBy(one => one, StringComparer.CurrentCultureIgnoreCase), true);
+            worksetFilter.Box.ToolTip = "One or more words, separated by semicolons, such as LINK; Shared. Capitals do not matter.";
+            var filterLine = new DockPanel();
+            worksetWay.Margin = new Thickness(0, 0, 8, 0);
+            DockPanel.SetDock(worksetWay, Dock.Left);
+            filterLine.Children.Add(worksetWay);
+            filterLine.Children.Add(worksetFilter);
+            worksetPreview.Margin = new Thickness(0, 6, 0, 0);
+            filterRow = Ui.Field("Worksets", Ui.Column(filterLine, worksetPreview));
+            worksetWay.SelectionChanged += (s, e) => PreviewWorksets();
+            worksetFilter.Box.TextChanged += (s, e) => PreviewWorksets();
             Border which = Section("Revit and models", Ui.Field("Open with", revit), Ui.Spaced(models, 0, 10, 0, 0),
                 Ui.Spaced(Ui.Row(Ui.Button("Add from Autodesk Docs", AddFromDocs, "BaseButton", "Models on ACC, Forma or BIM 360 that Revit has opened on this computer."), Ui.Button("Add files", AddFiles), Ui.Button("Add from Revit", AddFromRevit, "BaseButton", "Models the Night Shift button in Revit was pressed in.")), 0, 8, 0, 0),
-                Ui.Field("Open", worksets), worksetRow,
+                Ui.Field("Open", worksets), worksetRow, filterRow,
                 Ui.Spaced(Ui.Muted(shift.Tile ? "A model on Autodesk Docs opens as it does from Revit's Home. A central model on the network opens through your own local file in Documents (model_username.rvt), made if it is not there, with the latest from central brought in." : "A central model is opened as a new local file, which is deleted afterwards. Your own local files are not touched."), 0, 8, 0, 0));
 
             // Routines
@@ -150,6 +166,8 @@ namespace RevoBIM.NightShift
             Ui.Shown(daysRow, how == NsShift.Weekly);
             Ui.Shown(monthRow, how == NsShift.Monthly);
             Ui.Shown(worksetRow, Ui.Chosen(worksets) == NsShift.Only);
+            Ui.Shown(filterRow, Ui.Chosen(worksets) == NsShift.Filter);
+            PreviewWorksets();
             bool sync = Ui.Chosen(finish) == NsShift.Sync, open = Ui.Chosen(finish) == NsShift.Open;
             Ui.Shown(commentRow, sync);
             Ui.Shown(compact, sync);
@@ -160,6 +178,21 @@ namespace RevoBIM.NightShift
             Ui.Shown(timing, !Shift.Tile || scheduled.IsChecked == true);
             routinesSaid.Text = open ? "None are needed. Any here run once the models are open, one after another, and the models are then left open for you."
                                      : "Each model is opened once. All of these run in it one after another, from top to bottom, and only then is it synchronised and closed. If one fails, the rest still run.";
+        }
+
+        /// <summary>What the filter opens and closes in the models whose worksets are known.</summary>
+        private void PreviewWorksets()
+        {
+            if (worksetFilter == null || worksetWay == null) return;
+            var test = new NsShift { WorksetFilter = worksetFilter.Value, WorksetWay = Ui.Chosen(worksetWay) };
+            List<NsCard> known = Cards().Where(card => card.Worksets.Count > 0).ToList();
+            if (test.FilterWords().Count == 0) { worksetPreview.Text = "Type a word, such as LINK. Several: LINK; Shared."; return; }
+            if (known.Count == 0) { worksetPreview.Text = "Which worksets that is shows here once the model's worksets are known: open it in Revit and press Night Shift there."; return; }
+            worksetPreview.Text = string.Join("\n", known.Select(card =>
+            {
+                List<string> open = card.Worksets.Where(test.Opens).ToList(), shut = card.Worksets.Where(one => !test.Opens(one)).ToList();
+                return (known.Count > 1 ? card.Model.Name + ": opens " : "Opens ") + (open.Count == 0 ? "none" : string.Join(", ", open)) + (shut.Count > 0 ? ". Closed: " + string.Join(", ", shut) : "");
+            }));
         }
 
         private void ShowBadge()
@@ -334,6 +367,8 @@ namespace RevoBIM.NightShift
             Shift.Year = Ui.Chosen(revit);
             Shift.Worksets = Ui.Chosen(worksets);
             Shift.WorksetNames = worksetNames.Value;
+            Shift.WorksetFilter = worksetFilter.Value;
+            Shift.WorksetWay = Ui.Chosen(worksetWay);
             Shift.Finish = Ui.Chosen(finish);
             Shift.Comment = comment.Text.Trim();
             Shift.Compact = compact.IsChecked == true;

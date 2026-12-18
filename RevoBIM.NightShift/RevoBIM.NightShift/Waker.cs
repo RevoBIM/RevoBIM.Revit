@@ -57,7 +57,7 @@ namespace RevoBIM.NightShift
             {
                 job.Write();
                 job.Log("RevoBIM Night Shift " + typeof(Waker).Assembly.GetName().Version.ToString(3) + ", wake-up \"" + Shift.Name + "\", " + Ns.Plural(Shift.Models.Count, "model") + ", " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
-                job.Log(exe + " " + arguments + ", worksets " + Shift.Worksets + " " + Shift.WorksetNames);
+                job.Log(exe + " " + arguments + ", " + Shift.WorksetsText());
                 var start = new ProcessStartInfo(exe, arguments) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) };
                 start.EnvironmentVariables.Remove(Ns.EnvironmentName);
                 start.EnvironmentVariables[Ns.WakeName] = job.Folder;

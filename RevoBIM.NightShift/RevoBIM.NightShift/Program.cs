@@ -84,7 +84,7 @@ namespace RevoBIM.NightShift
             RevitInstall revit = RevitInstall.Find().FirstOrDefault(one => one.Year == shift.Year);
             string wrong = shift.Problem();
             if (wrong.Length == 0 && revit == null) wrong = "Revit " + shift.Year + " is not on this computer.";
-            if (wrong.Length == 0 && revit.Problem.Length > 0) wrong = "Revit " + shift.Year + " cannot be used: " + revit.Problem + ".";
+            if (wrong.Length == 0 && revit.ProblemFor(shift).Length > 0) wrong = "Revit " + shift.Year + " cannot be used: " + revit.ProblemFor(shift) + ".";
             if (wrong.Length > 0)
             {
                 Refused(shift, wrong, Went.Failed);
@@ -135,7 +135,7 @@ namespace RevoBIM.NightShift
             RevitInstall revit = RevitInstall.Find().FirstOrDefault(one => one.Year == shift.Year);
             string wrong = shift.Problem();
             if (wrong.Length == 0 && revit == null) wrong = "Revit " + shift.Year + " is not on this computer.";
-            if (wrong.Length == 0 && revit.WakeProblem.Length > 0) wrong = "Revit " + shift.Year + " cannot be used: " + revit.WakeProblem + ".";
+            if (wrong.Length == 0 && revit.ProblemFor(shift).Length > 0) wrong = "Revit " + shift.Year + " cannot be used: " + revit.ProblemFor(shift) + ".";
             if (wrong.Length > 0)
             {
                 Refused(shift, wrong, Went.Failed);

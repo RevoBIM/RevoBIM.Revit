@@ -152,7 +152,7 @@ namespace RevoBIM.NightShift
             var job = new NsJob { Folder = Path.Combine(Ns.Jobs, DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N").Substring(0, 6)), Shift = Shift, Index = index };
             job.Write();
             job.Log("RevoBIM Night Shift " + typeof(Runner).Assembly.GetName().Version.ToString(3) + ", shift \"" + Shift.Name + "\", model " + (index + 1) + " of " + Shift.Models.Count + ", attempt " + one.Attempts + ", " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
-            job.Log(exe + " " + arguments + ", " + one.Model.Where + ", worksets " + Shift.Worksets + " " + Shift.WorksetNames + ", finish " + Shift.Finish + ", limit " + Shift.LimitMinutes + " min");
+            job.Log(exe + " " + arguments + ", " + one.Model.Where + ", " + Shift.WorksetsText() + ", finish " + Shift.Finish + ", limit " + Shift.LimitMinutes + " min");
             foreach (NsRoutine routine in Shift.Routines) job.Log("to do: " + routine + " | " + routine.Detail());
 
             string problem = "";
