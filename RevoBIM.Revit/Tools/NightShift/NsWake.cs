@@ -204,7 +204,7 @@ namespace RevoBIM.Tools.NightShift
             {
                 if (!Autodesk.Revit.ApplicationServices.Application.IsLoggedIn) throw new InvalidOperationException("Revit is not signed in to Autodesk. Sign in and press the wake-up again.");
                 ModelPath cloud = ModelPathUtils.ConvertCloudGUIDsToCloudPath(model.Region, new Guid(model.Project), new Guid(model.Model));
-                options.SetOpenWorksetsConfiguration(NsModels.Worksets(cloud, shift, model, job.Log, stage => Say(NsStatus.Opening, stage, false)));
+                options.SetOpenWorksetsConfiguration(NsModels.Worksets(uiapp.Application, cloud, shift, model, new KeepMine(), job.Log, stage => Say(NsStatus.Opening, stage, false)));
                 return uiapp.OpenAndActivateDocument(cloud, options, false, new KeepMine());
             }
 
@@ -240,7 +240,7 @@ namespace RevoBIM.Tools.NightShift
                 local = ModelPathUtils.ConvertUserVisiblePathToModelPath(mine);
             }
             else job.Log("this is a local file, so it is opened as it is");
-            options.SetOpenWorksetsConfiguration(NsModels.Worksets(source, shift, model, job.Log, stage => Say(NsStatus.Opening, stage, false)));
+            options.SetOpenWorksetsConfiguration(NsModels.Worksets(uiapp.Application, source, shift, model, new KeepMine(), job.Log, stage => Say(NsStatus.Opening, stage, false)));
             UIDocument opened = uiapp.OpenAndActivateDocument(local, options, false);
             try
             {

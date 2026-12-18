@@ -30,7 +30,7 @@ namespace RevoBIM.Tools.NightShift
             {
                 if (!Autodesk.Revit.ApplicationServices.Application.IsLoggedIn) throw new InvalidOperationException("Revit is not signed in to Autodesk. Open Revit, sign in, and keep it signed in.");
                 ModelPath cloud = ModelPathUtils.ConvertCloudGUIDsToCloudPath(model.Region, new Guid(model.Project), new Guid(model.Model));
-                options.SetOpenWorksetsConfiguration(Worksets(cloud, job.Shift, model, job.Log, say));
+                options.SetOpenWorksetsConfiguration(Worksets(app, cloud, job.Shift, model, new LeaveConflicts(), job.Log, say));
                 return app.OpenDocumentFile(cloud, options, new LeaveConflicts());
             }
 
@@ -67,7 +67,7 @@ namespace RevoBIM.Tools.NightShift
             WorksharingUtils.CreateNewLocal(source, local);
             say("Opening " + model.Name);
             options.DetachFromCentralOption = DetachFromCentralOption.DoNotDetach;
-            options.SetOpenWorksetsConfiguration(Worksets(source, job.Shift, model, job.Log, say));
+            options.SetOpenWorksetsConfiguration(Worksets(app, source, job.Shift, model, new LeaveConflicts(), job.Log, say));
             return app.OpenDocumentFile(local, options);
         }
 
@@ -76,7 +76,7 @@ namespace RevoBIM.Tools.NightShift
         /// (Ns.KeptWorksets), as asking Revit for them (GetUserWorksetInfo) downloads the model from Autodesk Docs first, with Revit frozen
         /// and no progress bar while it does. Only the first time, with nothing kept, is Revit asked.
         /// </summary>
-        internal static WorksetConfiguration Worksets(ModelPath path, NsShift shift, NsModel model, Action<string> log, Action<string> say)
+        internal static WorksetConfiguration Worksets(Autodesk.Revit.ApplicationServices.Application app, ModelPath path, NsShift shift, NsModel model, IOpenFromCloudCallback conflicts, Action<string> log, Action<string> say)
         {
             switch (shift.Worksets)
             {
@@ -84,7 +84,7 @@ namespace RevoBIM.Tools.NightShift
                 case NsShift.LastViewed: return new WorksetConfiguration(WorksetConfigurationOption.OpenLastViewed);
                 case NsShift.Filter:
                 case NsShift.Only:
-                    List<KeyValuePair<int, string>> every = Known(path, model, log, say);
+                    List<KeyValuePair<int, string>> every = Known(app, path, model, conflicts, log, say);
                     List<KeyValuePair<int, string>> opened;
                     if (shift.Worksets == NsShift.Filter)
                     {
@@ -106,7 +106,7 @@ namespace RevoBIM.Tools.NightShift
             }
         }
 
-        private static List<KeyValuePair<int, string>> Known(ModelPath path, NsModel model, Action<string> log, Action<string> say)
+        private static List<KeyValuePair<int, string>> Known(Autodesk.Revit.ApplicationServices.Application app, ModelPath path, NsModel model, IOpenFromCloudCallback conflicts, Action<string> log, Action<string> say)
         {
             List<KeyValuePair<int, string>> kept = Ns.KeptWorksets(model);
             if (kept != null && kept.Count > 0)
@@ -114,10 +114,25 @@ namespace RevoBIM.Tools.NightShift
                 log("worksets as kept from the last time it was open: " + kept.Count);
                 return kept;
             }
-            say(model.IsCloud ? "Reading the worksets from Autodesk Docs. This first time Revit may look frozen (Not Responding) for a few minutes: leave it, it is working"
-                              : "Reading the model's worksets");
             Stopwatch clock = Stopwatch.StartNew();
-            List<KeyValuePair<int, string>> read = WorksharingUtils.GetUserWorksetInfo(path).Select(one => new KeyValuePair<int, string>(one.Id.IntegerValue, one.Name)).ToList();
+            List<KeyValuePair<int, string>> read;
+            if (model.IsCloud)
+            {
+                // Not GetUserWorksetInfo: on Autodesk Docs it downloads the model's whole permission history first, piece by piece, with
+                // Revit frozen for many minutes (a wake-up was closed as Not Responding). Opened once with every workset closed, which
+                // is quick and shows Revit's own progress, its worksets are read and it is closed again, to be opened with the chosen ones.
+                say("Opening it once with every workset closed, to see which worksets it has (only the first time)");
+                var look = new OpenOptions();
+                look.SetOpenWorksetsConfiguration(new WorksetConfiguration(WorksetConfigurationOption.CloseAllWorksets));
+                Document doc = app.OpenDocumentFile(path, look, conflicts);
+                try { read = new FilteredWorksetCollector(doc).OfKind(WorksetKind.UserWorkset).Select(one => new KeyValuePair<int, string>(one.Id.IntegerValue, one.Name)).ToList(); }
+                finally { doc.Close(false); }
+            }
+            else
+            {
+                say("Reading the model's worksets");
+                read = WorksharingUtils.GetUserWorksetInfo(path).Select(one => new KeyValuePair<int, string>(one.Id.IntegerValue, one.Name)).ToList();
+            }
             log("worksets read from the model in " + clock.Elapsed.TotalSeconds.ToString("0.0", Ns.Inv) + " s: " + read.Count);
             Ns.KeepWorksets(model, read);
             return read;

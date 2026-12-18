@@ -73,7 +73,7 @@ namespace RevoBIM.NightShift
                         status = NsStatus.Read(job) ?? status ?? new NsStatus();
                         Show(status, clock.Elapsed);
                         if (status.State == NsStatus.Done) { problem = status.Error; break; }
-                        if (gone) { problem = status.State == NsStatus.Starting ? "Revit closed before it got going." : status.Stage.StartsWith("Reading the worksets", StringComparison.Ordinal) ? "Revit was closed while it was reading the worksets. It looks frozen then (Not Responding) but is working: next time leave it a few minutes." : "Revit closed while it was: " + status.Stage; break; }
+                        if (gone) { problem = status.State == NsStatus.Starting ? "Revit closed before it got going." : "Revit closed while it was: " + status.Stage; break; }
                         if (stopping) { problem = "You stopped watching. Revit carries on by itself."; break; }
                         if (status.State == NsStatus.Starting && clock.Elapsed > StartLimit) { problem = "Revit did not get going within " + StartLimit.TotalMinutes.ToString("0", CultureInfo.InvariantCulture) + " minutes. On its screen: " + Screen(revit) + ". It was left open."; break; }
                         if (clock.Elapsed > WholeLimit) { problem = "Still not open after " + RunRecord.Spell(WholeLimit) + ". It was left as it is."; break; }
