@@ -23,6 +23,7 @@ namespace RevoBIM.NightShift
         private readonly Suggest worksetNames, worksetFilter;
         private readonly ComboBox worksetWay;
         private readonly TextBlock worksetPreview = Ui.Muted("");
+        private readonly StackPanel worksetList = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
         private readonly FrameworkElement filterRow;
         private readonly StackPanel models = new StackPanel(), routines = new StackPanel();
         private readonly TextBlock problem = Ui.Text("", 12.5, false, "OrangeBrush");
@@ -101,7 +102,7 @@ namespace RevoBIM.NightShift
             filterLine.Children.Add(worksetWay);
             filterLine.Children.Add(worksetFilter);
             worksetPreview.Margin = new Thickness(0, 6, 0, 0);
-            filterRow = Ui.Field("Worksets", Ui.Column(filterLine, worksetPreview));
+            filterRow = Ui.Field("Worksets", Ui.Column(filterLine, worksetPreview, new ScrollViewer { Content = worksetList, MaxHeight = 230, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }));
             worksetWay.SelectionChanged += (s, e) => PreviewWorksets();
             worksetFilter.Box.TextChanged += (s, e) => PreviewWorksets();
             Border which = Section("Revit and models", Ui.Field("Open with", revit), Ui.Spaced(models, 0, 10, 0, 0),
@@ -186,13 +187,45 @@ namespace RevoBIM.NightShift
             if (worksetFilter == null || worksetWay == null) return;
             var test = new NsShift { WorksetFilter = worksetFilter.Value, WorksetWay = Ui.Chosen(worksetWay) };
             List<NsCard> known = Cards().Where(card => card.Worksets.Count > 0).ToList();
+            worksetList.Children.Clear();
+            Ui.Shown(worksetPreview, true);
             if (test.FilterWords().Count == 0) { worksetPreview.Text = "Type a word, such as LINK. Several: LINK; Shared."; return; }
             if (known.Count == 0) { worksetPreview.Text = "Which worksets that is shows here once the model's worksets are known: open it in Revit and press Night Shift there."; return; }
-            worksetPreview.Text = string.Join("\n", known.Select(card =>
+            Ui.Shown(worksetPreview, false);
+            foreach (NsCard card in known)
             {
                 List<string> open = card.Worksets.Where(test.Opens).ToList(), shut = card.Worksets.Where(one => !test.Opens(one)).ToList();
-                return (known.Count > 1 ? card.Model.Name + ": opens " : "Opens ") + (open.Count == 0 ? "none" : string.Join(", ", open)) + (shut.Count > 0 ? ". Closed: " + string.Join(", ", shut) : "");
-            }));
+                if (known.Count > 1)
+                {
+                    TextBlock name = Ui.Text(card.Model.Name, 12, true);
+                    name.Margin = new Thickness(0, worksetList.Children.Count == 0 ? 0 : 10, 0, 4);
+                    worksetList.Children.Add(name);
+                }
+                var columns = new Grid();
+                columns.ColumnDefinitions.Add(new ColumnDefinition());
+                columns.ColumnDefinitions.Add(new ColumnDefinition());
+                columns.Children.Add(WorksetColumn("Included, opened (" + open.Count + ")", "\u2713  ", open, "GreenHoverBrush", 0));
+                columns.Children.Add(WorksetColumn("Excluded, closed (" + shut.Count + ")", "\u2715  ", shut, "RedBrush", 1));
+                worksetList.Children.Add(columns);
+            }
+        }
+
+        private static StackPanel WorksetColumn(string heading, string mark, List<string> names, string brush, int column)
+        {
+            var list = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
+            Grid.SetColumn(list, column);
+            TextBlock title = Ui.Text(heading, 11.5, true, brush);
+            title.Margin = new Thickness(0, 0, 0, 3);
+            list.Children.Add(title);
+            if (names.Count == 0) list.Children.Add(Ui.Muted("none"));
+            foreach (string name in names)
+            {
+                TextBlock line = Ui.Text(mark + name, 11.5, false, brush);
+                line.TextTrimming = TextTrimming.CharacterEllipsis;
+                line.ToolTip = name;
+                list.Children.Add(line);
+            }
+            return list;
         }
 
         private void ShowBadge()

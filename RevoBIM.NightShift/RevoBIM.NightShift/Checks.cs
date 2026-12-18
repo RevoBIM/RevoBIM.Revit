@@ -326,6 +326,31 @@ namespace RevoBIM.NightShift
                 string rvt = Path.Combine(temp, "old.rvt");
                 File.WriteAllBytes(rvt, new byte[(1 << 24) + 500].Concat(Encoding.Unicode.GetBytes("Format: 2024\r\nBuild")).Concat(new byte[90]).ToArray());
                 Check("the year of an RVT", RevitInstall.SavedIn(rvt) == 2024 && RevitInstall.SavedIn(cardPath) == 0);
+
+                // Revit's question about a new add-in, as a stand-in window of this process: Always Load is pressed, Load Once is not.
+                bool always = false, once = false;
+                var shown = new ManualResetEventSlim();
+                System.Windows.Forms.Form question = null;
+                var asking = new Thread(() =>
+                {
+                    question = new System.Windows.Forms.Form { Text = "Security - Unsigned Add-In", Width = 420, Height = 220, ShowInTaskbar = false, StartPosition = System.Windows.Forms.FormStartPosition.Manual, Left = -2000, Top = -2000 };
+                    var said = new System.Windows.Forms.Label { Text = "The publisher of this add-in could not be verified.", Top = 10, Left = 10, Width = 380 };
+                    var first = new System.Windows.Forms.Button { Text = "Always Load", Top = 60, Left = 10, Width = 120 };
+                    var second = new System.Windows.Forms.Button { Text = "Load Once", Top = 60, Left = 140, Width = 120 };
+                    first.Click += (sender, e) => { always = true; question.Close(); };
+                    second.Click += (sender, e) => { once = true; question.Close(); };
+                    question.Controls.AddRange(new System.Windows.Forms.Control[] { said, first, second });
+                    question.Shown += (sender, e) => shown.Set();
+                    System.Windows.Forms.Application.Run(question);
+                }) { IsBackground = true };
+                asking.SetApartmentState(ApartmentState.STA);
+                asking.Start();
+                shown.Wait(10000);
+                string allowed = null;
+                for (int tries = 0; tries < 20 && allowed == null; tries++) { allowed = Computer.AllowAddin(Process.GetCurrentProcess().Id); if (allowed == null) Thread.Sleep(250); }
+                asking.Join(5000);
+                Check("a new add-in: Always Load is pressed", allowed != null && always && !once && allowed.Contains("could not be verified"), allowed ?? "not found");
+                Check("nothing pressed when Revit asks nothing", Computer.AllowAddin(Process.GetCurrentProcess().Id) == null);
             }
             catch (Exception error) { Check("no errors", false, error.ToString()); }
             try { Directory.Delete(temp, true); }

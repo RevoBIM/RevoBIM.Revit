@@ -21,13 +21,15 @@
     <ApplicationIcon>nightshift.ico</ApplicationIcon>
     <PlatformTarget>x64</PlatformTarget>
     <DebugType>embedded</DebugType>
-    <Version>0.4.1</Version>
+    <Version>0.5.0</Version>
     <Product>RevoBIM Night Shift</Product>
     <Company>RevoBIM LTD</Company>
   </PropertyGroup>
 
   <ItemGroup>
     <Reference Include="Microsoft.CSharp" />
+    <Reference Include="UIAutomationClient" />
+    <Reference Include="UIAutomationTypes" />
   </ItemGroup>
 
   <!-- Shared with the add-in (the job files and the look of its windows; none may use the Revit API) and with the IFC Converter app. -->

@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows.Automation;
 using Microsoft.Win32;
 using RevoBIM.Tools.NightShift;
 
@@ -143,6 +144,34 @@ namespace RevoBIM.NightShift
             }
             catch (Exception) { }
             return titles;
+        }
+
+        /// <summary>
+        /// Revit's question about an add-in it has not loaded before ("Security - Unsigned Add-In", or a publisher it does not know),
+        /// answered Always Load, so a Revit that Night Shift started does not wait on it. Only in that Revit, and only that question.
+        /// Gives what the question said, for the log, or null when there was none.
+        /// </summary>
+        internal static string AllowAddin(int process)
+        {
+            try
+            {
+                if (!Windows(process).Any(title => title.StartsWith("Security", StringComparison.OrdinalIgnoreCase))) return null;
+                var mine = new PropertyCondition(AutomationElement.ProcessIdProperty, process);
+                foreach (AutomationElement window in AutomationElement.RootElement.FindAll(TreeScope.Children, mine))
+                {
+                    string title = window.Current.Name ?? "";
+                    if (!title.StartsWith("Security", StringComparison.OrdinalIgnoreCase)) continue;
+                    AutomationElement always = window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)).Cast<AutomationElement>()
+                        .FirstOrDefault(button => (button.Current.Name ?? "").TrimStart().StartsWith("Always Load", StringComparison.OrdinalIgnoreCase));
+                    if (always == null || !always.TryGetCurrentPattern(InvokePattern.Pattern, out object press)) continue;
+                    string said = string.Join(" ", window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)).Cast<AutomationElement>()
+                        .Select(text => (text.Current.Name ?? "").Replace("\r", " ").Replace("\n", " ").Trim()).Where(text => text.Length > 0).Distinct());
+                    ((InvokePattern)press).Invoke();
+                    return title + (said.Length > 0 ? ": " + (said.Length > 400 ? said.Substring(0, 400) + "..." : said) : "");
+                }
+            }
+            catch (Exception) { }
+            return null;
         }
 
         /// <summary>False when Windows is set not to let a task wake the computer on mains power.</summary>

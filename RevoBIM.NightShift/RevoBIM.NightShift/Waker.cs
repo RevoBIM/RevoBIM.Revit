@@ -67,6 +67,8 @@ namespace RevoBIM.NightShift
                     Stopwatch clock = Stopwatch.StartNew();
                     while (true)
                     {
+                        string allowed = Computer.AllowAddin(revit.Id);
+                        if (allowed != null) job.Log("pressed Always Load on a new add-in: " + allowed);
                         bool gone = revit.HasExited;
                         status = NsStatus.Read(job) ?? status ?? new NsStatus();
                         Show(status, clock.Elapsed);

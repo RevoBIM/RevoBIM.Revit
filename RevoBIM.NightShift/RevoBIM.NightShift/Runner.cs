@@ -168,6 +168,8 @@ namespace RevoBIM.NightShift
                 while (true)
                 {
                     // Asked before the file is read: a run that finishes in between is seen as finished next time, never as a crash.
+                    string allowed = Computer.AllowAddin(revit.Id);
+                    if (allowed != null) job.Log("pressed Always Load on a new add-in: " + allowed);
                     bool gone = revit.HasExited;
                     status = NsStatus.Read(job) ?? status ?? new NsStatus();
                     Show(one, status, clock.Elapsed, whole.Elapsed);
