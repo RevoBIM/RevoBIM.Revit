@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Fabrication;
+using RevoBIM.Helpers;
 
 namespace RevoBIM.Tools.FabConnect
 {
@@ -21,6 +22,9 @@ namespace RevoBIM.Tools.FabConnect
     /// end (in line, gap or overlap); 3 move a part that is connected to nothing onto the other end; 4 Revit's Stretch
     /// and Fit from a fitting with one open end, which adds straights to bridge the gap. ConnectAndCouple makes the
     /// joint, adding a coupling where the two connection types need one. One undo step per pair.
+    /// One of the two can be a Revit family with connectors (duct accessory, air terminal, mechanical equipment...). The
+    /// fabrication part then does the work; an accessory or fitting connected to nothing can be moved onto the part, but
+    /// equipment and air terminals stay where they are unless move_equipment is on.
     /// </summary>
     public static class FcnRevit
     {
@@ -33,14 +37,52 @@ namespace RevoBIM.Tools.FabConnect
             try { return !fp.IsAHanger(); } catch (Exception) { return false; }
         }
 
-        private static List<Connector> Ends(FabricationPart p, bool openOnly)
+        /// <summary>A placed family with a duct, pipe or containment connector: accessory, air terminal, equipment...</summary>
+        public static bool IsFamily(Element e)
         {
-            var list = new List<Connector>();
+            return e is FamilyInstance && Ends(e, false).Count > 0;
+        }
+
+        private static bool IsStraight(Element e)
+        {
+            var fp = e as FabricationPart;
+            try { return fp != null && fp.IsAStraight(); } catch (Exception) { return false; }
+        }
+
+        /// <summary>Families that sit in the run and may follow the duct; everything else was put where it is on purpose.</summary>
+        private static bool IsInline(Element e)
+        {
+            if (e.Category == null) return false;
+            BuiltInCategory c = e.Category.BuiltInCategory;
+            return c == BuiltInCategory.OST_DuctAccessory || c == BuiltInCategory.OST_DuctFitting ||
+                   c == BuiltInCategory.OST_PipeAccessory || c == BuiltInCategory.OST_PipeFitting;
+        }
+
+        private static ConnectorManager Manager(Element e)
+        {
             try
             {
-                foreach (Connector c in p.ConnectorManager.Connectors)
+                if (e is MEPCurve) return ((MEPCurve)e).ConnectorManager;
+                if (e is FabricationPart) return ((FabricationPart)e).ConnectorManager;
+                if (e is FamilyInstance) return ((FamilyInstance)e).MEPModel?.ConnectorManager;
+            }
+            catch (Exception) { }
+            return null;
+        }
+
+        private static List<Connector> Ends(Element p, bool openOnly)
+        {
+            var list = new List<Connector>();
+            ConnectorManager cmgr = Manager(p);
+            if (cmgr == null) return list;
+            try
+            {
+                foreach (Connector c in cmgr.Connectors)
                 {
                     if (c.ConnectorType != ConnectorType.End) continue;
+                    // Equipment also has electrical connectors, which no fabrication part can join.
+                    if (p is FamilyInstance && c.Domain != Domain.DomainHvac && c.Domain != Domain.DomainPiping &&
+                        c.Domain != Domain.DomainCableTrayConduit) continue;
                     if (openOnly && c.IsConnected) continue;
                     list.Add(c);
                 }
@@ -49,7 +91,7 @@ namespace RevoBIM.Tools.FabConnect
             return list;
         }
 
-        private static int ConnectedEnds(FabricationPart p)
+        private static int ConnectedEnds(Element p)
         {
             int n = 0;
             foreach (Connector c in Ends(p, false)) if (c.IsConnected) n++;
@@ -58,9 +100,9 @@ namespace RevoBIM.Tools.FabConnect
 
         private static Connector Lookup(Document doc, ElementId partId, int connectorId)
         {
-            var p = doc.GetElement(partId) as FabricationPart;
-            if (p == null) return null;
-            try { return p.ConnectorManager.Lookup(connectorId); } catch (Exception) { return null; }
+            ConnectorManager cmgr = Manager(doc.GetElement(partId));
+            if (cmgr == null) return null;
+            try { return cmgr.Lookup(connectorId); } catch (Exception) { return null; }
         }
 
         private static string Size(Connector c)
@@ -78,8 +120,16 @@ namespace RevoBIM.Tools.FabConnect
             return "(" + FcnCore.F(p.X * MmPerFt) + ", " + FcnCore.F(p.Y * MmPerFt) + ", " + FcnCore.F(p.Z * MmPerFt) + ")";
         }
 
-        private static string Describe(FabricationPart p)
+        private static string Describe(Element e)
         {
+            var p = e as FabricationPart;
+            if (p == null)
+            {
+                string family = "";
+                try { family = ((FamilyInstance)e).Symbol.FamilyName; } catch (Exception) { }
+                return e.Id + " family, " + (e.Category == null ? "no category" : e.Category.Name) + " '" + family + ": " + e.Name + "', ends connected " +
+                       ConnectedEnds(e) + "/" + Ends(e, false).Count + (e.Pinned ? ", pinned" : "");
+            }
             string kind = "part";
             try { kind = p.IsAStraight() ? "straight" : p.IsATap() ? "tap" : "fitting"; } catch (Exception) { }
             string name = "";
@@ -91,17 +141,25 @@ namespace RevoBIM.Tools.FabConnect
         /// Joins part b (the second click) to part a. Writes nothing if no way works. Runs in its own transaction, or in a
         /// sub-transaction when the document is already being written (another tool calling it).
         /// </summary>
-        public static FcnResult Join(Document doc, FabricationPart a, FabricationPart b, Dictionary<string, string> settings, FcnLog log)
+        public static FcnResult Join(Document doc, Element a, Element b, Dictionary<string, string> settings, FcnLog log)
         {
             var result = new FcnResult();
+            Element family = IsFamily(a) ? a : IsFamily(b) ? b : null;
+            if (!(a is FabricationPart) && !(b is FabricationPart))
+            {
+                result.Reason = "One of the two has to be a fabrication part.";
+                log.Write("result: no fabrication part in the pair");
+                return result;
+            }
             double maxGap = FcnCore.Mm(settings, "max_gap_mm", 500) / MmPerFt;
             double aligned = Math.Max(0.05, FcnCore.Mm(settings, "aligned_mm", 1)) / MmPerFt;
 
             log.Write("pair: A " + Describe(a));
             log.Write("pair: B " + Describe(b));
-            if (Joined(doc, a.Id, b.Id))
+            // Equipment can be reached through its other connectors (supply and return), so there only a direct joint counts.
+            if (family == null ? Joined(doc, a.Id, b.Id) : Adjacent(a, b))
             {
-                result.Reason = "These two parts are already connected in one run.";
+                result.Reason = family == null ? "These two parts are already connected in one run." : "These two are already connected to each other.";
                 log.Write("result: already joined");
                 return result;
             }
@@ -109,7 +167,9 @@ namespace RevoBIM.Tools.FabConnect
             List<Connector> endsA = Ends(a, true), endsB = Ends(b, true);
             if (endsA.Count == 0 || endsB.Count == 0)
             {
-                result.Reason = (endsA.Count == 0 ? "The first part" : "The second part") + " has no open end: every end is already connected.";
+                result.Reason = (endsA.Count == 0 ? "The first one" : "The second one") + " has no open end: every end is already connected.";
+                if (family != null && IsStraight(family == a ? b : a) && (family == a ? endsB : endsA).Count == 0)
+                    result.Reason += " To connect into the side of a straight, put a tap on it first, then connect to the tap.";
                 log.Write("result: no open end (A " + endsA.Count + ", B " + endsB.Count + ")");
                 return result;
             }
@@ -120,11 +180,19 @@ namespace RevoBIM.Tools.FabConnect
             foreach (Connector x in endsA)
                 foreach (Connector y in endsB)
                 {
+                    if (family != null && x.Domain != y.Domain) continue;
                     double d = x.Origin.DistanceTo(y.Origin);
                     double facing = x.CoordinateSystem.BasisZ.DotProduct(y.CoordinateSystem.BasisZ);
                     double score = d + (facing > -0.9 ? 0.5 * Math.Max(d, 0.1) : 0);
                     if (score < best) { best = score; ca = x; cb = y; }
                 }
+
+            if (ca == null)
+            {
+                result.Reason = "They have no open ends of the same kind (a duct end only joins a duct connector, a pipe end a pipe connector).";
+                log.Write("result: no ends of the same domain");
+                return result;
+            }
 
             XYZ za = ca.CoordinateSystem.BasisZ, zb = cb.CoordinateSystem.BasisZ;
             XYZ gap = cb.Origin - ca.Origin;
@@ -160,15 +228,16 @@ namespace RevoBIM.Tools.FabConnect
             // 2 In line, with a gap or an overlap: stretch or shorten a straight (the second click first).
             if (inLine)
             {
-                if (b.IsAStraight()) attempts.Add(Attempt("lengthen B", n => Extend(doc, bId, cbId, aId, caId, aligned, n)));
-                if (a.IsAStraight()) attempts.Add(Attempt("lengthen A", n => Extend(doc, aId, caId, bId, cbId, aligned, n)));
+                if (IsStraight(b)) attempts.Add(Attempt("lengthen B", n => Extend(doc, bId, cbId, aId, caId, aligned, n)));
+                if (IsStraight(a)) attempts.Add(Attempt("lengthen A", n => Extend(doc, aId, caId, bId, cbId, aligned, n)));
             }
 
             // 3 A part connected to nothing is moved (and turned) onto the other end.
             if (FcnCore.On(settings, "allow_move_loose"))
             {
-                if (ConnectedEnds(b) == 0) attempts.Add(Attempt("move B onto A", n => MoveLoose(doc, bId, cbId, aId, caId, aligned, n)));
-                if (ConnectedEnds(a) == 0) attempts.Add(Attempt("move A onto B", n => MoveLoose(doc, aId, caId, bId, cbId, aligned, n)));
+                bool equipment = FcnCore.On(settings, "move_equipment");
+                if (CanMove(b, equipment)) attempts.Add(Attempt("move B onto A", n => Move(doc, bId, cbId, aId, caId, aligned, n)));
+                if (CanMove(a, equipment)) attempts.Add(Attempt("move A onto B", n => Move(doc, aId, caId, bId, cbId, aligned, n)));
             }
 
             // 4 Revit's Stretch and Fit from a fitting with one open end, which adds what it needs to bridge the gap.
@@ -187,19 +256,11 @@ namespace RevoBIM.Tools.FabConnect
             var notes = new List<string>();
             // Its own transaction when run on its own; a sub-transaction when another tool (Offset, Resize) is already writing.
             bool own = !doc.IsModifiable;
-            Transaction t = own ? new Transaction(doc, "RevoBIM FAB Connect") : null;
+            Transaction t = own ? RevoTransaction.Start(doc, "RevoBIM FAB Connect") : null;
             SubTransaction inner = own ? null : new SubTransaction(doc);
             try
             {
-                if (own)
-                {
-                    FailureHandlingOptions fho = t.GetFailureHandlingOptions();
-                    fho.SetFailuresPreprocessor(new WarningSwallower());
-                    fho.SetClearAfterRollback(true);
-                    t.SetFailureHandlingOptions(fho);
-                    t.Start();
-                }
-                else inner.Start();
+                if (!own) inner.Start();
                 foreach (var attempt in attempts)
                 {
                     var note = new StringBuilder();
@@ -214,6 +275,11 @@ namespace RevoBIM.Tools.FabConnect
                             {
                                 doc.Regenerate();
                                 ok = Joined(doc, aId, bId);
+                                if (ok && family != null)
+                                {
+                                    Connector fc = family.Id == aId ? Lookup(doc, aId, caId) : Lookup(doc, bId, cbId);
+                                    ok = fc != null && fc.IsConnected;
+                                }
                                 if (!ok) note.Append(" | not one run afterwards");
                             }
                         }
@@ -256,6 +322,9 @@ namespace RevoBIM.Tools.FabConnect
                 sb.Append("The ends are ").Append(FcnCore.F(dist * MmPerFt)).Append(" mm apart, ")
                   .Append(FcnCore.F(lateral * MmPerFt)).Append(" mm out of line and ").Append(angle.ToString("0.#")).Append(" deg off facing.");
                 sb.Append(sizeNote);
+                if (family != null && !IsInline(family) && ConnectedEnds(family) == 0 && !FcnCore.On(settings, "move_equipment"))
+                    sb.Append(" The ").Append(family.Category == null ? "family" : family.Category.Name).Append(" family was left where it is; set move_equipment=1 in ")
+                      .Append(FcnCore.SettingsPath()).Append(" to let it be moved onto the duct.");
                 if (attempts.Count == 0 || (attempts.Count == 1 && attempts[0].Key == "join as they are"))
                     sb.Append(" Neither part can be moved or stretched: both are connected to the rest of their run, the gap is not in line for a straight to be lengthened, and neither end is on a fitting Stretch and Fit can use.");
                 sb.Append("\n\nTried:\n- ").Append(string.Join("\n- ", notes.ToArray()));
@@ -270,9 +339,17 @@ namespace RevoBIM.Tools.FabConnect
             return new KeyValuePair<string, Func<StringBuilder, bool>>(name, run);
         }
 
-        private static bool CanFill(FabricationPart p)
+        /// <summary>Connected to nothing and not pinned; of the families, only those that sit in the run unless equipment may move.</summary>
+        private static bool CanMove(Element e, bool equipment)
         {
-            try { return !p.IsAStraight() && !p.IsATap() && !p.IsAHanger() && ConnectedEnds(p) == 1; }
+            if (ConnectedEnds(e) != 0) return false;
+            return e is FabricationPart || (!e.Pinned && (equipment || IsInline(e)));
+        }
+
+        private static bool CanFill(Element e)
+        {
+            var p = e as FabricationPart;
+            try { return p != null && !p.IsAStraight() && !p.IsATap() && !p.IsAHanger() && ConnectedEnds(p) == 1; }
             catch (Exception) { return false; }
         }
 
@@ -285,9 +362,38 @@ namespace RevoBIM.Tools.FabConnect
             double d = cm.Origin.DistanceTo(ct.Origin);
             note.Append(" | ends " + FcnCore.F(d * MmPerFt) + " mm apart");
             if (d > reach) { note.Append(" (not close enough)"); return false; }
-            bool ok = FabricationPart.ConnectAndCouple(doc, cm, ct);
-            note.Append(" | ConnectAndCouple " + ok);
-            return ok;
+            // Revit wants the fabrication part first and the family second.
+            bool withFamily = !(cm.Owner is FabricationPart) || !(ct.Owner is FabricationPart);
+            Connector first = cm.Owner is FabricationPart ? cm : ct, second = cm.Owner is FabricationPart ? ct : cm;
+            if (!withFamily)
+            {
+                bool ok = FabricationPart.ConnectAndCouple(doc, first, second);
+                note.Append(" | ConnectAndCouple " + ok);
+                return ok;
+            }
+            using (var st = new SubTransaction(doc))
+            {
+                st.Start();
+                try
+                {
+                    bool ok = FabricationPart.ConnectAndCouple(doc, first, second);
+                    note.Append(" | ConnectAndCouple " + ok);
+                    if (ok) { st.Commit(); return true; }
+                }
+                catch (Exception err) { note.Append(" | ConnectAndCouple: " + err.Message.Trim()); }
+                st.RollBack();
+            }
+            // A plain connection, only for ends that really meet and match: Revit would otherwise join across a gap.
+            first = Lookup(doc, first == cm ? mId : tId, first == cm ? cmId : ctId);
+            second = Lookup(doc, second == ct ? tId : mId, second == ct ? ctId : cmId);
+            if (first == null || second == null || d > 1 / MmPerFt || !Facing(first, second) || Size(first) != Size(second))
+            {
+                note.Append(" | plain connection not tried (ends do not meet and match)");
+                return false;
+            }
+            first.ConnectTo(second);
+            note.Append(" | ConnectTo " + first.IsConnectedTo(second));
+            return first.IsConnectedTo(second);
         }
 
         /// <summary>Lengthen (or shorten) straight s at its open end so it lands on the other end, then join.</summary>
@@ -374,6 +480,80 @@ namespace RevoBIM.Tools.FabConnect
             return false;
         }
 
+        private static bool Move(Document doc, ElementId mId, int cmId, ElementId tId, int ctId, double aligned, StringBuilder note)
+        {
+            return doc.GetElement(mId) is FabricationPart
+                ? MoveLoose(doc, mId, cmId, tId, ctId, aligned, note)
+                : MoveFamily(doc, mId, cmId, tId, ctId, aligned, note);
+        }
+
+        private static bool Facing(Connector x, Connector y)
+        {
+            return x.CoordinateSystem.BasisZ.DotProduct(y.CoordinateSystem.BasisZ) < -0.9999;
+        }
+
+        /// <summary>
+        /// Turn and move a family connected to nothing so its connector sits on the part's open end, then join. Some families
+        /// cannot be tilted out of their level or host; where it ended up is measured, and the move undone if it is not on the end.
+        /// </summary>
+        private static bool MoveFamily(Document doc, ElementId mId, int cmId, ElementId tId, int ctId, double aligned, StringBuilder note)
+        {
+            for (int quarter = 0; quarter < 4; quarter++)
+            {
+                using (var st = new SubTransaction(doc))
+                {
+                    st.Start();
+                    try
+                    {
+                        Connector cm = Lookup(doc, mId, cmId), ct = Lookup(doc, tId, ctId);
+                        if (cm == null || ct == null) { note.Append(" | connector gone"); st.RollBack(); return false; }
+                        bool round = cm.Shape == ConnectorProfileType.Round;
+                        if (round && quarter > 0) { st.RollBack(); break; }
+
+                        // Face the end: about the upright axis when it has to turn right round.
+                        XYZ z = cm.CoordinateSystem.BasisZ, want = ct.CoordinateSystem.BasisZ.Negate();
+                        double turn = z.AngleTo(want);
+                        if (turn > 1e-6)
+                        {
+                            XYZ axis = z.CrossProduct(want);
+                            if (axis.GetLength() < 1e-6) axis = Math.Abs(z.Z) < 0.9 ? z.CrossProduct(XYZ.BasisZ).CrossProduct(z) : cm.CoordinateSystem.BasisX;
+                            Turn(doc, mId, cm.Origin, axis, turn);
+                            cm = Lookup(doc, mId, cmId);
+                        }
+                        // Then width along width, a quarter at a time, starting from the way round it already is.
+                        if (!round)
+                        {
+                            XYZ along = ct.CoordinateSystem.BasisZ;
+                            double twist = cm.CoordinateSystem.BasisX.AngleOnPlaneTo(ct.CoordinateSystem.BasisX, along);
+                            twist = twist - Math.Round(twist / (Math.PI / 2)) * (Math.PI / 2) + quarter * Math.PI / 2;
+                            if (Math.Abs(twist) > 1e-6)
+                            {
+                                Turn(doc, mId, cm.Origin, along, twist);
+                                cm = Lookup(doc, mId, cmId);
+                            }
+                        }
+                        XYZ by = ct.Origin - cm.Origin;
+                        if (by.GetLength() > 1e-9) ElementTransformUtils.MoveElement(doc, mId, by);
+                        doc.Regenerate();
+                        cm = Lookup(doc, mId, cmId);
+                        ct = Lookup(doc, tId, ctId);
+                        bool on = cm.Origin.DistanceTo(ct.Origin) <= aligned && Facing(cm, ct);
+                        note.Append(" | family moved, quarter " + quarter + ", on the end " + on);
+                        if (on && (round || SameWayRound(cm, ct)) && Couple(doc, mId, cmId, tId, ctId, aligned, note)) { st.Commit(); return true; }
+                    }
+                    catch (Exception err) { note.Append(" | move family: " + err.Message.Trim()); }
+                    st.RollBack();
+                }
+            }
+            return false;
+        }
+
+        private static void Turn(Document doc, ElementId id, XYZ at, XYZ axis, double angle)
+        {
+            ElementTransformUtils.RotateElement(doc, id, Line.CreateBound(at, at + axis.Normalize()), angle);
+            doc.Regenerate();
+        }
+
         /// <summary>For rectangular and oval ends: width lies along width once aligned (or, for ends the same size, either way works).</summary>
         private static bool SameWayRound(Connector cm, Connector ct)
         {
@@ -401,6 +581,33 @@ namespace RevoBIM.Tools.FabConnect
             return fit == FabricationPartFitResult.Success;
         }
 
+        /// <summary>True when the two are joined to each other, directly or with one part (a coupling) between them.</summary>
+        private static bool Adjacent(Element a, Element b)
+        {
+            List<Element> near = Neighbours(a);
+            if (near.Exists(n => n.Id == b.Id)) return true;
+            foreach (Element n in Neighbours(b))
+            {
+                var fp = n as FabricationPart;
+                bool coupling = false;
+                try { coupling = fp != null && !fp.IsAStraight() && Ends(fp, false).Count == 2 && fp.CenterlineLength < 100 / MmPerFt; } catch (Exception) { }
+                if (coupling && near.Exists(x => x.Id == n.Id)) return true;
+            }
+            return false;
+        }
+
+        private static List<Element> Neighbours(Element e)
+        {
+            var list = new List<Element>();
+            foreach (Connector c in Ends(e, false))
+            {
+                if (!c.IsConnected) continue;
+                foreach (Connector r in c.AllRefs)
+                    if (r.Owner != null && r.Owner.Id != e.Id && !(r.Owner is MEPSystem)) list.Add(r.Owner);
+            }
+            return list;
+        }
+
         /// <summary>True when b can be reached from a through connected connectors.</summary>
         public static bool Joined(Document doc, ElementId a, ElementId b)
         {
@@ -409,15 +616,7 @@ namespace RevoBIM.Tools.FabConnect
             todo.Enqueue(a);
             while (todo.Count > 0 && seen.Count < 5000)
             {
-                Element e = doc.GetElement(todo.Dequeue());
-                ConnectorManager cmgr = null;
-                try
-                {
-                    if (e is MEPCurve) cmgr = ((MEPCurve)e).ConnectorManager;
-                    else if (e is FabricationPart) cmgr = ((FabricationPart)e).ConnectorManager;
-                    else if (e is FamilyInstance) cmgr = ((FamilyInstance)e).MEPModel?.ConnectorManager;
-                }
-                catch (Exception) { }
+                ConnectorManager cmgr = Manager(doc.GetElement(todo.Dequeue()));
                 if (cmgr == null) continue;
                 foreach (Connector c in cmgr.Connectors)
                 {
@@ -432,17 +631,6 @@ namespace RevoBIM.Tools.FabConnect
                 }
             }
             return false;
-        }
-
-        /// <summary>Warnings from the joint are deleted so they do not stop the run; errors still roll it back.</summary>
-        private sealed class WarningSwallower : IFailuresPreprocessor
-        {
-            public FailureProcessingResult PreprocessFailures(FailuresAccessor fa)
-            {
-                foreach (FailureMessageAccessor f in fa.GetFailureMessages())
-                    if (f.GetSeverity() == FailureSeverity.Warning) fa.DeleteWarning(f);
-                return FailureProcessingResult.Continue;
-            }
         }
     }
 }

@@ -13,7 +13,7 @@ namespace RevoBIM.Tools.FabConnect
     /// </summary>
     public static class FcnCore
     {
-        public const string Version = "1.1.2";
+        public const string Version = "1.2.0";
         public const string Title = "RevoBIM FAB Connect";
 
         public static string SettingsPath() { return Path.Combine(RevoBuild.DataDir(), "fab_connect.txt"); }
@@ -26,7 +26,8 @@ namespace RevoBIM.Tools.FabConnect
             new[] { "max_gap_mm", "500", "the furthest apart two open ends can be and still be joined" },
             new[] { "aligned_mm", "1", "ends closer than this, and in line, are joined where they are" },
             new[] { "allow_fill", "1", "1 = a fitting may be stretched and new straights added to bridge the gap (Revit's Stretch and Fit)" },
-            new[] { "allow_move_loose", "1", "1 = a part connected to nothing may be moved onto the other end" },
+            new[] { "allow_move_loose", "1", "1 = a part connected to nothing (or a loose duct or pipe accessory) may be moved onto the other end" },
+            new[] { "move_equipment", "0", "1 = equipment, air terminals and other families connected to nothing may be moved too" },
         };
 
         public static Dictionary<string, string> Load()
@@ -38,6 +39,7 @@ namespace RevoBIM.Tools.FabConnect
             {
                 if (File.Exists(path))
                 {
+                    var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     foreach (string raw in File.ReadAllLines(path))
                     {
                         string line = raw.Trim();
@@ -45,7 +47,13 @@ namespace RevoBIM.Tools.FabConnect
                         int eq = line.IndexOf('=');
                         if (eq <= 0) continue;
                         values[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim();
+                        found.Add(line.Substring(0, eq).Trim());
                     }
+                    // Settings newer than the file are added to it, so they can be found and edited.
+                    var more = new StringBuilder();
+                    foreach (string[] d in Defaults)
+                        if (!found.Contains(d[0])) more.Append("\r\n# ").Append(d[2]).Append("\r\n").Append(d[0]).Append('=').Append(d[1]).Append("\r\n");
+                    if (more.Length > 0) File.AppendAllText(path, more.ToString(), new UTF8Encoding(false));
                 }
                 else
                 {

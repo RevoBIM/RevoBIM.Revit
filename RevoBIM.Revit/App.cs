@@ -703,6 +703,9 @@ namespace RevoBIM
             string fabConnectTip =
                 "Join two fabrication parts that sit close together but will not connect. Click one part, then the part " +
                 "next to it: the two nearest open ends are made into one connected run.\n\n" +
+                "One of the two can be a Revit family with connectors: a duct accessory, air terminal, mechanical equipment and so on. " +
+                "Equipment and air terminals stay where they are and the fabrication part is fitted to them; a duct accessory " +
+                "connected to nothing can be moved onto the part.\n\n" +
                 "In line with a small gap or overlap, a straight is lengthened or shortened onto the other end. A part connected " +
                 "to nothing is moved and turned onto the other end. Otherwise a fitting with one open end is stretched and filled " +
                 "with Revit's Stretch and Fit. A coupling is added where the connection types need one. Each pair is one undo step.\n\n" +

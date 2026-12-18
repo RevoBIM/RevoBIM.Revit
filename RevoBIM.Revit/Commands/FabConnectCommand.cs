@@ -13,7 +13,8 @@ namespace RevoBIM.Commands
 {
     /// <summary>
     /// FAB Connect (new, not in pyRevit): click two fabrication parts whose ends sit close together but are not
-    /// connected, and they are joined into one run. Select exactly two parts first to join just those. Otherwise it
+    /// connected, and they are joined into one run. One of the two can be a Revit family with connectors (duct accessory,
+    /// air terminal, mechanical equipment...). Select exactly two parts first to join just those. Otherwise it
     /// keeps asking for pairs until Escape. No window, so it can go on a keyboard shortcut. Code in Tools\FabConnect\.
     /// </summary>
     [Transaction(TransactionMode.Manual)]
@@ -38,10 +39,11 @@ namespace RevoBIM.Commands
                 log.Write("settings: " + string.Join(", ", settings.Select(kv => kv.Key + "=" + kv.Value).ToArray()));
 
                 // Two parts selected first: join just those, and say how it went.
-                List<FabricationPart> pre = uidoc.Selection.GetElementIds()
-                    .Select(id => doc.GetElement(id)).Where(FcnRevit.IsJoinable).Cast<FabricationPart>().ToList();
-                log.Write("selection: " + pre.Count + " fabrication part(s)");
-                if (pre.Count == 2)
+                List<Element> pre = uidoc.Selection.GetElementIds()
+                    .Select(id => doc.GetElement(id)).Where(e => FcnRevit.IsJoinable(e) || FcnRevit.IsFamily(e)).ToList();
+                int parts = pre.Count(FcnRevit.IsJoinable);
+                log.Write("selection: " + parts + " fabrication part(s), " + (pre.Count - parts) + " family(ies) with connectors");
+                if (pre.Count == 2 && parts > 0)
                 {
                     stage = "joining the selected parts";
                     FcnResult r = FcnRevit.Join(doc, pre[0], pre[1], settings, log);
@@ -50,15 +52,18 @@ namespace RevoBIM.Commands
                 }
 
                 // One part selected (as when the button is pressed on the Modify tab): it is the first part of the first pair.
-                FabricationPart first = pre.Count == 1 ? pre[0] : null;
+                Element first = pre.Count == 1 ? pre[0] : null;
                 int joined = 0;
                 while (true)
                 {
                     stage = "picking";
-                    FabricationPart a = first ?? Pick(uidoc, null, "FAB Connect: click the first fabrication part (Esc to finish)");
+                    Element a = first ?? Pick(uidoc, null, true, "FAB Connect: click the first fabrication part, accessory, air terminal or equipment (Esc to finish)");
                     first = null;
                     if (a == null) break;
-                    FabricationPart b = Pick(uidoc, a.Id, "FAB Connect: click the part to connect it to (Esc to finish)");
+                    bool family = !(a is FabricationPart);
+                    Element b = Pick(uidoc, a.Id, !family, family
+                        ? "FAB Connect: click the fabrication part to connect it to (Esc to finish)"
+                        : "FAB Connect: click the part, accessory, air terminal or equipment to connect it to (Esc to finish)");
                     if (b == null) break;
                     stage = "joining " + a.Id + " and " + b.Id;
                     FcnResult r = FcnRevit.Join(doc, a, b, settings, log);
@@ -67,7 +72,7 @@ namespace RevoBIM.Commands
                     {
                         var td = new TaskDialog(FcnCore.Title)
                         {
-                            MainInstruction = "These two parts were not connected",
+                            MainInstruction = "These two were not connected",
                             MainContent = r.Reason,
                             FooterText = "Details: " + FcnCore.DebugPath(),
                         };
@@ -86,13 +91,13 @@ namespace RevoBIM.Commands
             }
         }
 
-        /// <summary>One pick of a fabrication part (hangers excluded); null on Escape.</summary>
-        private static FabricationPart Pick(UIDocument uidoc, ElementId exclude, string prompt)
+        /// <summary>One pick of a fabrication part (hangers excluded) or, if allowed, a family with connectors; null on Escape.</summary>
+        private static Element Pick(UIDocument uidoc, ElementId exclude, bool families, string prompt)
         {
             try
             {
-                Reference r = uidoc.Selection.PickObject(ObjectType.Element, new PartFilter(exclude), prompt);
-                return uidoc.Document.GetElement(r) as FabricationPart;
+                Reference r = uidoc.Selection.PickObject(ObjectType.Element, new PartFilter(exclude, families), prompt);
+                return uidoc.Document.GetElement(r);
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException)
             {
@@ -103,8 +108,12 @@ namespace RevoBIM.Commands
         private sealed class PartFilter : ISelectionFilter
         {
             private readonly ElementId _exclude;
-            public PartFilter(ElementId exclude) { _exclude = exclude; }
-            public bool AllowElement(Element e) { return FcnRevit.IsJoinable(e) && (_exclude == null || e.Id != _exclude); }
+            private readonly bool _families;
+            public PartFilter(ElementId exclude, bool families) { _exclude = exclude; _families = families; }
+            public bool AllowElement(Element e)
+            {
+                return (_exclude == null || e.Id != _exclude) && (FcnRevit.IsJoinable(e) || (_families && FcnRevit.IsFamily(e)));
+            }
             public bool AllowReference(Reference r, XYZ p) { return false; }
         }
     }
