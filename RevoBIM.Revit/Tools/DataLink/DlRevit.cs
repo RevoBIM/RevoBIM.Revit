@@ -234,21 +234,22 @@ namespace RevoBIM.Tools.DataLink
                 error = model.Error;
                 return null;
             }
-            string note = (string.Join(" ", model.Notes) + " " + model.CalcNote).Trim();
+            string note = (string.Join(" ", model.Notes.Where(n => n.IndexOf(" fields (", StringComparison.Ordinal) < 0)) + " " + model.CalcNote).Trim();
             var inst = new DlTable { Name = vs.Name, Suffix = " (instance)", Source = "schedule", Note = note, Kind = ScheduleKind(vs) };
             var type = new DlTable { Name = vs.Name, Suffix = " (type)", Source = "schedule", Note = note, ByType = true };
             type.Columns.Add(new DlColumn { Heading = "Family", Key = "X:Family", IsType = true });
             type.Columns.Add(new DlColumn { Heading = "Type", Key = "X:Type", IsType = true });
             type.Columns.Add(new DlColumn { Heading = "Count", Key = "X:Count", IsType = true });
             var typeFields = new List<int>();
+            bool[] isType = FieldsOnType(doc, model);
             for (int i = 0; i < model.Fields.Count; i++)
             {
                 FieldInfo fi = model.Fields[i];
                 string key = fi.ParamId != null && Efr.IsValidId(fi.ParamId) && fi.Supported
-                    ? (fi.IsType ? "T:" : "I:") + Efr.EidValue(fi.ParamId).ToString(CultureInfo.InvariantCulture)
+                    ? (isType[i] ? "T:" : "I:") + Efr.EidValue(fi.ParamId).ToString(CultureInfo.InvariantCulture)
                     : "X:" + fi.Name;
-                inst.Columns.Add(new DlColumn { Heading = fi.Name, Key = key, IsType = fi.IsType, Editable = fi.Supported, Calculated = fi.Calculated, Field = i });
-                if (!fi.IsType || fi.Calculated) continue;
+                inst.Columns.Add(new DlColumn { Heading = fi.Name, Key = key, IsType = isType[i], Editable = fi.Supported, Calculated = fi.Calculated, Field = i });
+                if (!isType[i] || fi.Calculated) continue;
                 typeFields.Add(i);
                 type.Columns.Add(new DlColumn { Heading = fi.Name, Key = key, IsType = true, Editable = fi.Supported, Field = i });
             }
@@ -290,6 +291,67 @@ namespace RevoBIM.Tools.DataLink
                 ids = null;
             }
             return new DlSchedulePair { Instance = inst, Type = type, TypeFields = typeFields.Count, FieldIds = ids };
+        }
+
+        /// <summary>
+        /// Which of the schedule's fields are type parameters. The schedule's own field type is no guide: Revit lists a
+        /// type parameter (Type Mark, a shared type parameter...) as an ordinary field, so each field is judged by where
+        /// its parameter was found, on the elements or on their types. With no element to go by (an empty schedule, a
+        /// parameter no row has) it is a project or shared parameter's binding that says.
+        /// </summary>
+        private static bool[] FieldsOnType(Document doc, ScheduleModel model)
+        {
+            var result = new bool[model.Fields.Count];
+            var log = new List<string>();
+            for (int i = 0; i < model.Fields.Count; i++)
+            {
+                FieldInfo fi = model.Fields[i];
+                if (!fi.Supported)
+                {
+                    // combined and calculated fields belong to the row
+                    continue;
+                }
+                int onType = 0, onInstance = 0;
+                foreach (RowInfo r in model.Rows)
+                {
+                    CellInfo ci = r.Cells[i];
+                    if ((ci.Reason ?? "").StartsWith("parameter not present", StringComparison.Ordinal)) continue;
+                    if (ci.IsType) onType++; else onInstance++;
+                }
+                string how;
+                if (onType + onInstance > 0)
+                {
+                    result[i] = onType > onInstance;
+                    how = onType + " on types, " + onInstance + " on elements";
+                }
+                else
+                {
+                    bool? bound = BoundToType(doc, fi.ParamId);
+                    result[i] = bound ?? fi.IsType;
+                    how = bound != null ? "by its binding" : "by the schedule's field type";
+                }
+                log.Add(fi.Name + " = " + (result[i] ? "type" : "instance") + " (" + how + ")");
+            }
+            DlCore.Log("type / instance: " + string.Join("; ", log));
+            return result;
+        }
+
+        /// <summary>For a project or shared parameter: true when it is bound to types, false to instances; null when it
+        /// is neither (a built-in parameter) or has no binding.</summary>
+        private static bool? BoundToType(Document doc, ElementId paramId)
+        {
+            try
+            {
+                var pe = doc.GetElement(paramId) as ParameterElement;
+                if (pe == null) return null;
+                Binding b = doc.ParameterBindings.get_Item(pe.GetDefinition());
+                if (b is TypeBinding) return true;
+                if (b is InstanceBinding) return false;
+            }
+            catch (Exception)
+            {
+            }
+            return null;
         }
 
         private static void AddCell(DlRow row, CellInfo ci)

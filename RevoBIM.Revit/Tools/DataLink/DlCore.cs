@@ -15,7 +15,7 @@ namespace RevoBIM.Tools.DataLink
     /// </summary>
     public static class DlCore
     {
-        public const string Version = "2.2.0";
+        public const string Version = "2.2.1";
         public const string ToolName = "Data Link";
         public const string MapSheet = "_RevoBIM map";
         public const string InfoSheet = "RevoBIM";
