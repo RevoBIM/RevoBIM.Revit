@@ -23,6 +23,8 @@ namespace RevoBIM.NightShift
         {
             Settings.App = "night_shift";
             Settings.Title = "Night Shift";
+            // Whatever goes wrong is written down, to send.
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => Crashed(e.ExceptionObject as Exception);
             string first = args.Length > 0 ? args[0] : "";
             switch (first)
             {
@@ -40,6 +42,19 @@ namespace RevoBIM.NightShift
             };
             new Application().Run(window);
             return 0;
+        }
+
+        internal static string CrashPath { get { return Path.Combine(Ns.Home, "crash.txt"); } }
+
+        private static void Crashed(Exception error)
+        {
+            try
+            {
+                Directory.CreateDirectory(Ns.Home);
+                File.AppendAllText(CrashPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  RevoBIM Night Shift " + typeof(Program).Assembly.GetName().Version.ToString(3) + ", " + string.Join(" ", Environment.GetCommandLineArgs().Skip(1)) + "\r\n" + error + "\r\n\r\n");
+                MessageBox.Show("Night Shift has to close: " + (error?.Message ?? "an error") + "\n\nThe details are in " + CrashPath + ". Send that file to RevoBIM.", "RevoBIM Night Shift", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            catch (Exception) { }
         }
 
         private static int Run(string id, bool now)

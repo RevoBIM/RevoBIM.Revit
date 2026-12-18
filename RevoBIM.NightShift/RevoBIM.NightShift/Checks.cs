@@ -289,6 +289,21 @@ namespace RevoBIM.NightShift
                 NsShift due2 = At(NsShift.Daily);
                 Check("not while something needs the computer", StaysOn(true, false, new List<NsShift>(), monday).Length > 0 && StaysOn(false, true, new List<NsShift>(), monday).Length > 0 && StaysOn(false, false, new List<NsShift> { due2 }, monday).Length > 0 && StaysOn(false, false, new List<NsShift> { due2 }, monday.AddHours(-5)).Length == 0);
 
+                // Every window can be put together, for a shift and for a wake-up.
+                if (Application.Current == null) new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                foreach (NsShift kind in new[] { Sample("good"), NsShift.NewWakeUp() })
+                    foreach (bool fresh in new[] { true, false })
+                    {
+                        string broke = "";
+                        try { new ShiftWindow(kind.Copy(), fresh).Close(); }
+                        catch (Exception error) { broke = error.Message; }
+                        Check("the " + (kind.Tile ? "wake-up" : "shift") + " window, " + (fresh ? "new" : "to edit"), broke.Length == 0, broke);
+                    }
+                string broken = "";
+                try { new MainWindow().Close(); new CloudPicker(new List<CloudModel>()).Close(); }
+                catch (Exception error) { broken = error.Message; }
+                Check("the main window and the Autodesk Docs list", broken.Length == 0, broken);
+
                 string rvt = Path.Combine(temp, "old.rvt");
                 File.WriteAllBytes(rvt, new byte[(1 << 24) + 500].Concat(Encoding.Unicode.GetBytes("Format: 2024\r\nBuild")).Concat(new byte[90]).ToArray());
                 Check("the year of an RVT", RevitInstall.SavedIn(rvt) == 2024 && RevitInstall.SavedIn(cardPath) == 0);

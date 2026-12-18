@@ -76,7 +76,8 @@ namespace RevoBIM.NightShift
             look.Children.Add(Ui.Column(
                 Ui.Field("Picture", Ui.Row(Ui.Button("Choose a picture", ChoosePicture, "BaseButton", "A PNG, JPG, BMP or ICO. A square one looks best."), Ui.Button("Use the letters", () => { picture = ""; ShowBadge(); }))),
                 Ui.Field("Colour", accent)));
-            Border button = Section("Button", Ui.Field("Name", name), look);
+            // The name box is in this section for a wake-up, in When for a shift: one box can only be in one place.
+            Border button = shift.Tile ? Section("Button", Ui.Field("Name", name), look) : null;
 
             // Revit and models
             List<RevitInstall> installs = RevitInstall.Find();
