@@ -3378,7 +3378,7 @@ let clash = { sets: [], current: '' }, clashFound = [], clashOn = -1, clashWorke
 const RATES = { g: 'Green', a: 'Amber', r: 'Red' }, RATE_KEYS = { 1: 'g', 2: 'a', 3: 'r' };
 const ratesOf = id => { try { return JSON.parse(localStorage.getItem('clashRate.' + id) || '{}'); } catch { return {}; } };
 const uid = () => Math.random().toString(36).slice(2, 10);
-const anySet = () => ({ models: [], cats: [], text: '' });
+const anySet = () => ({ models: [], cats: [], text: '', filters: [] });
 const newTest = (name, a, b, kind = 'hard', more = {}) => ({ id: uid(), name, on: true, kind, tolerance: 10, clearance: 50, a: { ...anySet(), cats: a || [] }, b: { ...anySet(), cats: b || [] }, ignore: ['fam'], ...more });
 /** The rulesets to start from: building services against structure and each other, as a coordination plan usually has them. */
 const TEMPLATE = () => ({ id: uid(), name: 'MEP coordination', master: false, tests: [
@@ -3389,6 +3389,9 @@ function clashLoad() {
   try { const kept = JSON.parse(localStorage.getItem('clashRulesets') || 'null'); if (kept && Array.isArray(kept.sets)) clash = kept; } catch { /* none */ }
   if (!clash.sets.length) { const t = TEMPLATE(); t.master = true; clash = { sets: [t], current: t.id }; }
   if (!clash.sets.some(s => s.id === clash.current)) clash.current = clash.sets[0].id;
+  // The filter library (CoordScape 1.11): a few to start from, once.
+  if (!Array.isArray(clash.filters)) clash.filters = [];
+  if (!clash.seeded) { for (const f of STARTERS()) if (!clash.filters.some(x => x.name === f.name)) clash.filters.push(f); clash.seeded = true; clashSave(); }
 }
 function clashSave() { try { localStorage.setItem('clashRulesets', JSON.stringify(clash)); } catch { hint('The rulesets could not be kept: save them to a file.'); } }
 const ruleset = () => clash.sets.find(s => s.id === clash.current);
@@ -3403,7 +3406,7 @@ function openClash(open) {
   if (open) {
     if (!clash.sets.length) clashLoad();
     if (!was) clashView = { p: eye.position.clone(), q: eye.quaternion.clone(), r: reach };
-    showRulesets(); showClashes();
+    showRulesets(); showClashes(); showFilters();
   } else if (was) {
     // Closed (CoordScape 1.10): the view as it was before, the clashes' isolating and selection gone.
     const looked = clashOn >= 0;
@@ -3417,7 +3420,8 @@ function openClash(open) {
 function clashTabTo(tab) {
   clashTab = tab;
   for (const b of document.querySelectorAll('[data-ctab]')) b.classList.toggle('on', b.dataset.ctab === tab);
-  $('clashRules').hidden = tab !== 'rules'; $('clashResults').hidden = tab !== 'results';
+  $('clashRules').hidden = tab !== 'rules'; $('clashResults').hidden = tab !== 'results'; $('clashFilters').hidden = tab !== 'filters';
+  if (tab === 'filters') showFilters();
 }
 /** What the models hold: their names and categories, for the sets to choose from. */
 function clashChoices() {
@@ -3439,7 +3443,7 @@ function showRulesets() {
 }
 /** What a test does, in one line, for its folded card. */
 function testSummary(t) {
-  const side = one => (one.cats.length ? (one.cats.length > 2 ? one.cats.slice(0, 2).join(', ') + ' +' + (one.cats.length - 2) : one.cats.join(', ')) : 'Everything') + (one.models.length ? ' in ' + one.models[0] : '') + (one.text ? ' "' + one.text + '"' : '');
+  const side = one => ((one.filters || []).length ? one.filters.map(id => (filterById(id) || { name: '?' }).name).join(' or ') + (one.cats.length ? ' in ' : '') : '') + (one.cats.length ? (one.cats.length > 2 ? one.cats.slice(0, 2).join(', ') + ' +' + (one.cats.length - 2) : one.cats.join(', ')) : ((one.filters || []).length ? '' : 'Everything')) + (one.models.length ? ' in ' + one.models[0] : '') + (one.text ? ' "' + one.text + '"' : '');
   return (t.kind === 'hard' ? 'Hard, ' + t.tolerance + ' mm' : 'Clearance ' + t.clearance + ' mm') + ' · ' + side(t.a) + ' vs ' + side(t.b);
 }
 function testCard(s, t, choices) {
@@ -3481,7 +3485,15 @@ function testCard(s, t, choices) {
     const text = make('input', ''); text.type = 'search'; text.placeholder = 'Family or type has...'; text.value = one.text; text.spellcheck = false;
     text.title = 'Only those whose family, type or name has these words (several: any of them, separated by commas)';
     text.onchange = () => { one.text = text.value.trim(); changed(); };
-    box.append(head, mods, narrow, cats, text);
+    // Filters from the library (CoordScape 1.11): an element in any of those chosen is in the set; the rest narrows it further.
+    const fsel = make('select', 'filtersPick'); fsel.multiple = true;
+    fsel.title = 'Filters from the library (Ctrl + click for several): an element in any of them is in the set. Model, categories and words below narrow it further. Make filters in the Filters tab';
+    for (const f of clash.filters || []) { const o = make('option', '', f.name); o.value = f.id; o.selected = (one.filters || []).includes(f.id); o.title = filterSummary(f); fsel.append(o); }
+    fsel.onchange = () => { one.filters = [...fsel.selectedOptions].map(o => o.value); changed(); };
+    narrow.placeholder = 'Search filters and categories';
+    const narrowCats = narrow.oninput;
+    narrow.oninput = () => { narrowCats(); const w = narrow.value.trim().toLowerCase(); for (const o of fsel.options) o.hidden = !!w && !o.textContent.toLowerCase().includes(w) && !o.selected; };
+    box.append(head, narrow, make('span', 'small', 'Filters'), fsel, make('span', 'small', 'or categories, model, words'), mods, cats, text);
     return box;
   };
   const sets = make('div', 'sets'); sets.append(setBox('a', 'SET A'), setBox('b', 'SET B'));
@@ -3490,18 +3502,386 @@ function testCard(s, t, choices) {
   card.append(top, note, row, sets, ign);
   return card;
 }
-/** The elements a set takes in. */
+// ============================================================ Clash filters (CoordScape 1.11)
+
+// Filters as Revit has them: categories, then rules on what the elements carry (field, operator, value), all of them or any. Kept in a library
+// with the rulesets (this computer, every project), used as set A and set B of a test (an element in any of the filters chosen is in the set),
+// and brought in from Excel or sent to it in bulk with the rulesets: one workbook, a sheet of filters (a row per rule) and one of rulesets
+// (a row per test).
+const SYSTYPE = 9, SYSNAME = 10, SYSCLASS = 11, WORKSET = 12, MARK = 13, COMMENTS = 14;
+const fact = (i, c) => { const m = home[i], col = m && m.columns && m.columns[c]; return col ? String(col[i - m.first] || '') : ''; };
+const FIELDS = [
+  ['cat', 'Category', i => fact(i, CATEGORY)], ['fam', 'Family', i => fact(i, FAMILY)], ['type', 'Type', i => fact(i, TYPE)],
+  ['famtype', 'Family and type', i => fact(i, FAMILY) + ': ' + fact(i, TYPE)], ['name', 'Name', i => fact(i, NAME)], ['level', 'Level', i => fact(i, LEVEL)],
+  ['systype', 'System Type', i => fact(i, SYSTYPE)], ['sysname', 'System Name', i => fact(i, SYSNAME)], ['sysclass', 'System Classification', i => fact(i, SYSCLASS)],
+  ['workset', 'Workset', i => fact(i, WORKSET)], ['mark', 'Mark', i => fact(i, MARK)], ['comments', 'Comments', i => fact(i, COMMENTS)],
+  ['ifc', 'IFC class', i => fact(i, CLASS)], ['model', 'Model', i => home[i].group ? 'Live model' : home[i].name], ['id', 'Element id', i => fact(i, ID)],
+];
+const OPS = [['eq', 'equals'], ['ne', 'does not equal'], ['has', 'contains'], ['hasnt', 'does not contain'], ['starts', 'begins with'], ['nstarts', 'does not begin with'],
+  ['ends', 'ends with'], ['nends', 'does not end with'], ['gt', 'is greater than'], ['ge', 'is greater than or equal to'], ['lt', 'is less than'], ['le', 'is less than or equal to'],
+  ['set', 'has a value'], ['unset', 'has no value']];
+const OP_WORDS = { '=': 'eq', '==': 'eq', '!=': 'ne', '<>': 'ne', '>': 'gt', '>=': 'ge', '<': 'lt', '<=': 'le', 'contains': 'has', 'does not contain': 'hasnt', 'not contains': 'hasnt', 'begins with': 'starts', 'starts with': 'starts', 'ends with': 'ends', 'equals': 'eq', 'is equal to': 'eq', 'does not equal': 'ne', 'is not equal to': 'ne', 'has a value': 'set', 'has no value': 'unset' };
+const fieldOf = word => { const w = String(word || '').trim().toLowerCase(); const f = FIELDS.find(x => x[0] === w || x[1].toLowerCase() === w); return f ? f[0] : ''; };
+const opOf = word => { const w = String(word || '').trim().toLowerCase(); const o = OPS.find(x => x[0] === w || x[1] === w); return o ? o[0] : OP_WORDS[w] || ''; };
+const newFilter = (name, cats = [], rules = [], more = {}) => ({ id: uid(), name, note: '', cats, match: 'all', rules, ...more });
+const STARTERS = () => [newFilter('Pipework', ['Pipes', 'Pipe Fittings', 'Pipe Accessories', 'Flex Pipes']), newFilter('Ductwork', ['Ducts', 'Duct Fittings', 'Duct Accessories', 'Flex Ducts', 'Air Terminals']),
+  newFilter('Containment', ['Cable Trays', 'Cable Tray Fittings', 'Conduits', 'Conduit Fittings']), newFilter('Structure', STRUCT.slice(0, 3)),
+  newFilter('Domestic water pipes', ['Pipes', 'Pipe Fittings'], [{ field: 'sysclass', op: 'has', value: 'Domestic' }])];
+/** A filter made ready to try on many elements: its rules' values in lower case, and as numbers. */
+function compiled(f) {
+  const cats = new Set((f.cats || []).map(c => c.toLowerCase()));
+  const rules = (f.rules || []).filter(r => r.field && r.op).map(r => ({ get: (FIELDS.find(x => x[0] === r.field) || [])[2], op: r.op, v: String(r.value ?? '').trim().toLowerCase(), n: parseFloat(r.value) }));
+  return { cats, rules: rules.filter(r => r.get), any: f.match === 'any' };
+}
+function ruleHolds(r, i) {
+  const raw = r.get(i), s = raw.toLowerCase();
+  switch (r.op) {
+    case 'eq': return s === r.v; case 'ne': return s !== r.v; case 'has': return s.includes(r.v); case 'hasnt': return !s.includes(r.v);
+    case 'starts': return s.startsWith(r.v); case 'nstarts': return !s.startsWith(r.v); case 'ends': return s.endsWith(r.v); case 'nends': return !s.endsWith(r.v);
+    case 'set': return s.length > 0; case 'unset': return s.length === 0;
+    default: {
+      const n = parseFloat(raw), cmp = isFinite(n) && isFinite(r.n) ? n - r.n : s.localeCompare(r.v, undefined, { numeric: true });
+      return r.op === 'gt' ? cmp > 0 : r.op === 'ge' ? cmp >= 0 : r.op === 'lt' ? cmp < 0 : cmp <= 0;
+    }
+  }
+}
+function filterHas(c, i) {
+  if (c.cats.size && !c.cats.has(fact(i, CATEGORY).toLowerCase())) return false;
+  if (!c.rules.length) return true;
+  return c.any ? c.rules.some(r => ruleHolds(r, i)) : c.rules.every(r => ruleHolds(r, i));
+}
+/** The elements a filter takes in (those on show, or all). */
+function filterMembers(f, onlyShown) { const c = compiled(f), out = []; each(i => { if ((!onlyShown || shown(i)) && filterHas(c, i)) out.push(i); }); return out; }
+const filterById = id => (clash.filters || []).find(f => f.id === id);
+function filterSummary(f) {
+  const cats = f.cats.length ? (f.cats.length > 3 ? f.cats.slice(0, 3).join(', ') + ' +' + (f.cats.length - 3) : f.cats.join(', ')) : 'Every category';
+  const rules = (f.rules || []).filter(r => r.field).map(r => (FIELDS.find(x => x[0] === r.field) || ['', r.field])[1] + ' ' + (OPS.find(x => x[0] === r.op) || ['', r.op])[1] + (r.op === 'set' || r.op === 'unset' ? '' : ' "' + r.value + '"'));
+  return cats + (rules.length ? ' · ' + rules.join(f.match === 'any' ? ' or ' : ' and ') : '');
+}
+function showFilters() {
+  const list = clash.filters || [], words = $('filterFind').value.trim().toLowerCase();
+  const fits = f => !words || (f.name + ' ' + (f.note || '') + ' ' + filterSummary(f)).toLowerCase().includes(words);
+  $('filterList').replaceChildren(...list.filter(fits).map(filterCard));
+  if (!list.length) $('filterList').append(make('div', 'small', 'No filters yet: New filter, or Library, Import from Excel.'));
+  $('filterCount').textContent = list.length ? '(' + list.length + ')' : '';
+}
+function filterCard(f) {
+  const card = make('div', 'ctest cfilter' + (f.open ? ' open' : '')), save = () => { clashSave(); sum.textContent = filterSummary(f); counted(); };
+  const count = make('span', 'fcount'), counted = () => { count.textContent = total ? say(filterMembers(f).length) : ''; count.title = 'Elements in the models open now that the filter takes in'; };
+  const title = make('b', 'title', f.name, 'Click to open the filter'), fold = make('button', 'plain fold', f.open ? '\u25BE' : '\u25B8', f.open ? 'Fold it' : 'Open it to change');
+  const flip = () => { f.open = !f.open; clashSave(); showFilters(); };
+  fold.onclick = flip; title.onclick = flip;
+  const look = make('button', 'plain look', '\u25CE', 'Isolate what it takes in, in the view'); look.onclick = e => { e.stopPropagation(); const l = filterMembers(f); if (!l.length) { hint('The filter ' + f.name + ' takes in nothing here.'); return; } chosen.clear(); solo = new Set(l); isolate(false); pick(-1); hint(f.name + ': ' + say(l.length) + ' elements isolated.'); redraw(); };
+  const del = make('button', 'plain', '\u2715', 'Delete this filter'); del.onclick = e => { e.stopPropagation(); if (!confirm('Delete the filter ' + f.name + '? Tests using it lose it.')) return; clash.filters = clash.filters.filter(x => x !== f); for (const s of clash.sets) for (const t of s.tests) for (const k of ['a', 'b']) if (t[k].filters) t[k].filters = t[k].filters.filter(id => id !== f.id); clashSave(); showFilters(); showRulesets(); };
+  const name = make('input', ''); name.type = 'text'; name.value = f.name; name.spellcheck = false; name.onchange = () => { f.name = name.value.trim() || 'Filter'; save(); };
+  name.onkeydown = e => e.stopPropagation();
+  const top = make('div', 'top'); top.append(f.open ? name : title, count, look, fold, del);
+  const sum = make('div', 'sum', filterSummary(f));
+  counted();
+  if (!f.open) { card.append(top, sum); if (f.note) card.append(make('div', 'desc', f.note)); card.onclick = e => { if (e.target === card || e.target === sum || e.target.classList.contains('desc')) flip(); }; return card; }
+  const note = make('textarea', 'note'); note.rows = 2; note.placeholder = 'Description: what this filter picks out'; note.value = f.note || '';
+  note.onchange = () => { f.note = note.value.trim(); save(); }; note.onkeydown = e => e.stopPropagation();
+  // Categories, as Revit's filter has them first.
+  const choices = clashChoices(), cats = make('select', ''); cats.multiple = true; cats.title = 'Categories (Ctrl + click for several). None chosen: every category';
+  for (const c of [...new Set([...choices.cats, ...MECH, ...ELEC, ...STRUCT, ...f.cats])].sort()) { const o = make('option', '', c); o.value = c; o.selected = f.cats.includes(c); cats.append(o); }
+  cats.onchange = () => { f.cats = [...cats.selectedOptions].map(o => o.value); save(); };
+  const narrow = make('input', 'catFind'); narrow.type = 'search'; narrow.placeholder = 'Search categories'; narrow.spellcheck = false;
+  narrow.oninput = () => { const w = narrow.value.trim().toLowerCase(); for (const o of cats.options) o.hidden = !!w && !o.value.toLowerCase().includes(w) && !o.selected; };
+  narrow.onkeydown = e => e.stopPropagation();
+  const match = make('select', ''); for (const [v, text] of [['all', 'All rules are true (and)'], ['any', 'Any rule is true (or)']]) { const o = make('option', '', text); o.value = v; match.append(o); }
+  match.value = f.match || 'all'; match.onchange = () => { f.match = match.value; save(); };
+  const rules = make('div', 'rules');
+  const ruleRow = r => {
+    const row = make('div', 'rule'), field = make('select', ''), op = make('select', ''), value = make('input', ''), x = make('button', 'plain', '\u2715', 'Take this rule out');
+    for (const [k, text] of FIELDS) { const o = make('option', '', text); o.value = k; field.append(o); }
+    for (const [k, text] of OPS) { const o = make('option', '', text); o.value = k; op.append(o); }
+    field.value = r.field; op.value = r.op; value.type = 'text'; value.value = r.value ?? ''; value.spellcheck = false; value.placeholder = 'Value';
+    // The values the models hold for the field, to choose from.
+    const known = make('datalist', ''); known.id = 'fv' + uid(); value.setAttribute('list', known.id);
+    const fillKnown = () => { const get = (FIELDS.find(q => q[0] === r.field) || [])[2], c = compiled({ cats: f.cats, rules: [] }), seen = new Set(); if (get) each(i => { if (seen.size < 300 && filterHas(c, i)) { const v = get(i); if (v) seen.add(v); } }); known.replaceChildren(...[...seen].sort().map(v => { const o = make('option', ''); o.value = v; return o; })); };
+    value.onfocus = fillKnown;
+    const shownValue = () => { value.hidden = r.op === 'set' || r.op === 'unset'; };
+    field.onchange = () => { r.field = field.value; save(); }; op.onchange = () => { r.op = op.value; shownValue(); save(); };
+    value.onchange = () => { r.value = value.value.trim(); save(); }; value.onkeydown = e => e.stopPropagation();
+    x.onclick = () => { f.rules = f.rules.filter(q => q !== r); save(); showFilters(); };
+    shownValue();
+    row.append(field, op, value, known, x);
+    return row;
+  };
+  rules.append(...(f.rules || []).map(ruleRow));
+  const addRule = make('button', 'plain addrule', '+ Add a rule', 'A rule on what the elements carry: System Type contains Cold, Level equals Level 01 and the like');
+  addRule.onclick = () => { (f.rules = f.rules || []).push({ field: 'systype', op: 'has', value: '' }); save(); showFilters(); };
+  const catBox = make('div', 'set'); catBox.append(make('b', '', 'CATEGORIES'), narrow, cats);
+  const ruleBox = make('div', 'set'); ruleBox.append(make('b', '', 'RULES'), match, rules, addRule);
+  card.append(top, note, catBox, ruleBox);
+  return card;
+}
+/** The elements a set takes in: those in any of its filters (if it has some), then of its categories, model and words. */
 function setMembers(one, onlyShown) {
   const cats = new Set(one.cats), words = one.text ? one.text.toLowerCase().split(',').map(w => w.trim()).filter(Boolean) : [];
+  const fs = (one.filters || []).map(filterById).filter(Boolean).map(compiled);
+  // Filters named but none of them in the library any more: nothing, rather than everything.
+  if ((one.filters || []).length && !fs.length) return [];
   const out = [];
   each(i => {
     if (onlyShown && !shown(i)) return;
+    if (fs.length && !fs.some(c => filterHas(c, i))) return;
     if (cats.size && !cats.has(cell(i, CATEGORY))) return;
     if (one.models.length && !one.models.includes(home[i].group ? 'Live model' : home[i].name)) return;
     if (words.length) { const t = (cell(i, FAMILY) + ' ' + cell(i, TYPE) + ' ' + cell(i, NAME)).toLowerCase(); if (!words.some(w => t.includes(w))) return; }
     out.push(i);
   });
   return out;
+}
+
+// ------------------------------------------------------------ the library in bulk: Excel (.xlsx, or .csv) and a library file (.json)
+
+const FILTER_HEAD = ['Filter', 'Description', 'Categories', 'Match', 'Field', 'Operator', 'Value'];
+const RULESET_HEAD = ['Ruleset', 'Ruleset description', 'Master', 'Test', 'Test description', 'Run', 'Type', 'Tolerance mm', 'Clearance mm', 'Set A filters', 'Set A categories', 'Set A model', 'Set A words', 'Set B filters', 'Set B categories', 'Set B model', 'Set B words', 'Leave out'];
+const LIST_SEP = '; ', splitList = text => String(text || '').split(/[;\n|]/).map(s => s.trim()).filter(Boolean);
+const yes = text => /^(yes|y|true|1|x|on|\u2713)$/i.test(String(text || '').trim());
+function libraryRows() {
+  const fRows = [FILTER_HEAD];
+  for (const f of clash.filters || []) {
+    const base = [f.name, f.note || '', (f.cats || []).join(LIST_SEP), f.match === 'any' ? 'Any' : 'All'];
+    const rules = (f.rules || []).filter(r => r.field);
+    if (!rules.length) fRows.push([...base, '', '', '']);
+    for (const r of rules) fRows.push([...base, (FIELDS.find(x => x[0] === r.field) || ['', r.field])[1], (OPS.find(x => x[0] === r.op) || ['', r.op])[1], r.value ?? '']);
+  }
+  const names = ids => (ids || []).map(id => (filterById(id) || {}).name).filter(Boolean).join(LIST_SEP);
+  const ignored = t => IGNORES.filter(([k]) => (t.ignore || []).includes(k)).map(x => x[1]).join(LIST_SEP);
+  const rRows = [RULESET_HEAD];
+  for (const s of clash.sets) for (const t of s.tests.length ? s.tests : [null]) {
+    if (!t) { rRows.push([s.name, s.note || '', s.master ? 'Yes' : '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']); continue; }
+    rRows.push([s.name, s.note || '', s.master ? 'Yes' : '', t.name, t.note || '', t.on ? 'Yes' : 'No', t.kind === 'hard' ? 'Hard' : 'Clearance', t.tolerance, t.clearance,
+      names(t.a.filters), t.a.cats.join(LIST_SEP), t.a.models[0] || '', t.a.text || '', names(t.b.filters), t.b.cats.join(LIST_SEP), t.b.models[0] || '', t.b.text || '', ignored(t)]);
+  }
+  const lists = [['Fields', 'Operators', 'Leave out', 'Categories in the models open']];
+  const cats = clashChoices().cats, n = Math.max(FIELDS.length, OPS.length, cats.length);
+  for (let k = 0; k < n; k++) lists.push([(FIELDS[k] || [])[1] || '', (OPS[k] || [])[1] || '', (IGNORES[k] || [])[1] || '', cats[k] || '']);
+  return { Filters: fRows, Rulesets: rRows, Lists: lists };
+}
+function download(name, blob) { const a = make('a', ''); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+function exportLibraryExcel() {
+  download('Clash library ' + new Date().toISOString().slice(0, 10) + '.xlsx', xlsxOf(libraryRows()));
+  hint('The filters and rulesets are in an Excel workbook in Downloads: a sheet of filters (a row for each rule) and one of rulesets (a row for each test). Change or add rows and Import it back, here or in another project.', true);
+}
+function exportLibraryJson() {
+  download('Clash library ' + new Date().toISOString().slice(0, 10) + '.clashlibrary.json', new Blob([JSON.stringify({ revobimClashLibrary: 1, filters: clash.filters || [], sets: clash.sets }, null, 2)], { type: 'application/json' }));
+  hint('The library (every filter and ruleset) is saved in Downloads: Open a library file in another project brings it all in.', true);
+}
+/** Filters from rows (a header row, then a row for each rule; rows of one filter together). Those named as one already here are replaced. */
+function importFilterRows(rows) {
+  const head = rows[0].map(h => String(h).trim().toLowerCase()), col = name => head.indexOf(name.toLowerCase());
+  const at = (row, name) => { const k = col(name); return k < 0 ? '' : String(row[k] ?? '').trim(); };
+  const made = new Map(), bad = [];
+  for (const row of rows.slice(1)) {
+    const name = at(row, 'Filter');
+    if (!name) continue;
+    let f = made.get(name.toLowerCase());
+    if (!f) { f = newFilter(name, splitList(at(row, 'Categories')), [], { note: at(row, 'Description'), match: /^(any|or)$/i.test(at(row, 'Match')) ? 'any' : 'all' }); made.set(name.toLowerCase(), f); }
+    else { for (const c of splitList(at(row, 'Categories'))) if (!f.cats.includes(c)) f.cats.push(c); if (!f.note) f.note = at(row, 'Description'); }
+    const fieldWord = at(row, 'Field');
+    if (!fieldWord) continue;
+    const field = fieldOf(fieldWord), op = opOf(at(row, 'Operator') || 'equals');
+    if (!field || !op) { bad.push(name + ': ' + fieldWord + ' ' + at(row, 'Operator')); continue; }
+    f.rules.push({ field, op, value: at(row, 'Value') });
+  }
+  let added = 0, replaced = 0;
+  for (const f of made.values()) {
+    const old = (clash.filters || []).find(x => x.name.toLowerCase() === f.name.toLowerCase());
+    if (old) { Object.assign(old, { ...f, id: old.id, open: false }); replaced++; } else { clash.filters.push(f); added++; }
+  }
+  return { added, replaced, bad };
+}
+/** Rulesets from rows (a header row, then a row for each test). Filters are named; those not in the library are left out, and said. */
+function importRulesetRows(rows) {
+  const head = rows[0].map(h => String(h).trim().toLowerCase()), col = name => head.indexOf(name.toLowerCase());
+  const at = (row, name) => { const k = col(name); return k < 0 ? '' : String(row[k] ?? '').trim(); };
+  const made = new Map(), missing = new Set();
+  const ids = text => splitList(text).map(n => { const f = (clash.filters || []).find(x => x.name.toLowerCase() === n.toLowerCase()); if (!f) missing.add(n); return f && f.id; }).filter(Boolean);
+  const num = (text, d) => { const n = parseFloat(text); return isFinite(n) ? Math.max(0, n) : d; };
+  for (const row of rows.slice(1)) {
+    const name = at(row, 'Ruleset');
+    if (!name) continue;
+    let s = made.get(name.toLowerCase());
+    if (!s) { s = { id: uid(), name, note: at(row, 'Ruleset description'), master: yes(at(row, 'Master')), tests: [] }; made.set(name.toLowerCase(), s); }
+    else if (yes(at(row, 'Master'))) s.master = true;
+    const test = at(row, 'Test');
+    if (!test) continue;
+    const side = k => ({ filters: ids(at(row, 'Set ' + k + ' filters')), cats: splitList(at(row, 'Set ' + k + ' categories')), models: at(row, 'Set ' + k + ' model') ? [at(row, 'Set ' + k + ' model')] : [], text: at(row, 'Set ' + k + ' words') });
+    const leave = splitList(at(row, 'Leave out')).map(w => (IGNORES.find(x => x[1].toLowerCase() === w.toLowerCase() || x[0] === w.toLowerCase()) || [])[0]).filter(Boolean);
+    s.tests.push({ ...newTest(test, [], []), note: at(row, 'Test description'), on: at(row, 'Run') ? yes(at(row, 'Run')) : true, kind: /^clear/i.test(at(row, 'Type')) ? 'clearance' : 'hard',
+      tolerance: num(at(row, 'Tolerance mm'), 10), clearance: num(at(row, 'Clearance mm'), 50), a: side('A'), b: side('B'), ignore: col('Leave out') < 0 ? ['fam'] : leave });
+  }
+  let added = 0, replaced = 0;
+  for (const s of made.values()) {
+    const old = clash.sets.find(x => x.name.toLowerCase() === s.name.toLowerCase());
+    if (old) { Object.assign(old, { ...s, id: old.id }); replaced++; } else { clash.sets.push(s); added++; }
+  }
+  const masters = [...made.values()].filter(s => s.master);
+  if (masters.length) { const m = masters.at(-1); for (const s of clash.sets) s.master = s.name === m.name; }
+  return { added, replaced, missing: [...missing] };
+}
+/** An Excel workbook, a CSV file or a library file brought in: filters first, then the rulesets that name them. */
+async function importLibrary(file) {
+  const name = file.name.toLowerCase(), said = [];
+  if (name.endsWith('.json')) {
+    const got = JSON.parse(await file.text());
+    if (!got || !Array.isArray(got.filters) && !Array.isArray(got.sets)) throw new Error('it is not a clash library');
+    let fa = 0, sa = 0;
+    for (const f of got.filters || []) {
+      const old = clash.filters.find(x => x.name.toLowerCase() === String(f.name).toLowerCase()), n = { ...newFilter(f.name), ...f, open: false };
+      if (old) { const keep = old.id; Object.assign(old, n, { id: keep }); for (const s of got.sets || []) for (const t of s.tests || []) for (const k of ['a', 'b']) if (t[k] && t[k].filters) t[k].filters = t[k].filters.map(id => id === f.id ? keep : id); }
+      else clash.filters.push(n);
+      fa++;
+    }
+    for (const s of got.sets || []) {
+      const n = { ...s, id: uid(), master: false, tests: (s.tests || []).map(t => ({ ...newTest('Test', [], []), ...t, id: uid(), a: { ...anySet(), ...(t.a || {}) }, b: { ...anySet(), ...(t.b || {}) } })) };
+      const old = clash.sets.find(x => x.name.toLowerCase() === String(s.name).toLowerCase());
+      if (old) Object.assign(old, n, { id: old.id, master: old.master }); else clash.sets.push(n);
+      sa++;
+    }
+    said.push(fa + ' filters', sa + ' rulesets');
+  } else {
+    const sheets = name.endsWith('.csv') || name.endsWith('.txt') ? { csv: csvRows(await file.text()) } : await xlsxRead(await file.arrayBuffer());
+    const kindOf = rows => { const h = (rows[0] || []).map(x => String(x).trim().toLowerCase()); return h.includes('filter') && h.includes('field') ? 'filters' : h.includes('ruleset') && h.includes('test') ? 'rulesets' : ''; };
+    const all = Object.values(sheets).filter(r => r.length);
+    let found = false;
+    for (const rows of all.filter(r => kindOf(r) === 'filters')) { const r = importFilterRows(rows); found = true; said.push(r.added + ' filters added', r.replaced + ' replaced'); if (r.bad.length) said.push('rules not understood: ' + r.bad.slice(0, 5).join(', ')); }
+    for (const rows of all.filter(r => kindOf(r) === 'rulesets')) { const r = importRulesetRows(rows); found = true; said.push(r.added + ' rulesets added', r.replaced + ' replaced'); if (r.missing.length) said.push('filters named but not in the library, left out: ' + r.missing.slice(0, 6).join(', ')); }
+    if (!found) throw new Error('no sheet has the headings of filters (Filter, Field) or rulesets (Ruleset, Test): Export to Excel gives the layout');
+  }
+  clashSave(); showFilters(); showRulesets();
+  hint('Brought in from ' + file.name + ': ' + said.join(', ') + '.', true);
+  note('clash library from ' + file.name + ': ' + said.join(', '));
+  return said;
+}
+function libraryMenu() {
+  const r = $('libMenu').getBoundingClientRect();
+  menu(r.left - 140, r.bottom + 4, ['Library: filters and rulesets',
+    { text: 'Import from Excel or CSV...', icon: 'clash', does: () => { $('libFile').accept = '.xlsx,.xlsm,.csv,.txt'; $('libFile').click(); } },
+    { text: 'Export to Excel', icon: 'clash', does: exportLibraryExcel },
+    { text: 'Open a library file...', icon: 'clash', does: () => { $('libFile').accept = '.json'; $('libFile').click(); } },
+    { text: 'Save the library to a file', icon: 'clash', does: exportLibraryJson },
+    { text: 'Add the starter filters', icon: 'clash', does: () => { let n = 0; for (const f of STARTERS()) if (!clash.filters.some(x => x.name === f.name)) { clash.filters.push(f); n++; } clashSave(); showFilters(); showRulesets(); hint(n ? n + ' starter filters added.' : 'The starter filters are there already.'); } },
+  ]);
+}
+$('libFile').onchange = async () => {
+  const f = $('libFile').files[0];
+  $('libFile').value = '';
+  if (!f) return;
+  try { await importLibrary(f); } catch (error) { hint('That file could not be brought in: ' + error.message + '.', true); note('clash library import failed: ' + error.message); }
+};
+
+// ------------------------------------------------------------ Excel workbooks without Excel: written as a plain zip, read with the browser's inflate
+
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = bytes => { let c = 0xFFFFFFFF; for (let k = 0; k < bytes.length; k++) c = CRC[(c ^ bytes[k]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zipOf(files) {
+  const enc = new TextEncoder(), parts = [], dir = [];
+  let at = 0;
+  for (const [name, text] of files) {
+    const n = enc.encode(name), d = enc.encode(text), c = crc32(d), h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint32(14, c, true); h.setUint32(18, d.length, true); h.setUint32(22, d.length, true); h.setUint16(26, n.length, true);
+    const e = new DataView(new ArrayBuffer(46));
+    e.setUint32(0, 0x02014b50, true); e.setUint16(4, 20, true); e.setUint16(6, 20, true); e.setUint16(8, 0x0800, true); e.setUint32(16, c, true); e.setUint32(20, d.length, true); e.setUint32(24, d.length, true); e.setUint16(28, n.length, true); e.setUint32(42, at, true);
+    parts.push(h.buffer, n, d); dir.push(e.buffer, n);
+    at += 30 + n.length + d.length;
+  }
+  const size = dir.reduce((s, p) => s + (p.byteLength ?? p.length), 0), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, size, true); end.setUint32(16, at, true);
+  return new Blob([...parts, ...dir, end.buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+const xmlText = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+const colName = k => { let s = ''; for (k++; k > 0; k = Math.floor((k - 1) / 26)) s = String.fromCharCode(65 + (k - 1) % 26) + s; return s; };
+function xlsxOf(sheets) {
+  const names = Object.keys(sheets), files = [];
+  files.push(['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+    + names.map((_, k) => `<Override PartName="/xl/worksheets/sheet${k + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') + '</Types>']);
+  files.push(['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>']);
+  files.push(['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+    + names.map((n, k) => `<sheet name="${xmlText(n)}" sheetId="${k + 1}" r:id="rId${k + 1}"/>`).join('') + '</sheets></workbook>']);
+  files.push(['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + names.map((_, k) => `<Relationship Id="rId${k + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${k + 1}.xml"/>`).join('')
+    + `<Relationship Id="rId${names.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`]);
+  files.push(['xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8590C"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/></cellXfs></styleSheet>']);
+  names.forEach((n, k) => {
+    const rows = sheets[n], wide = Math.max(1, ...rows.map(r => r.length));
+    const widths = Array.from({ length: wide }, (_, c) => Math.min(60, Math.max(10, ...rows.slice(0, 200).map(r => String(r[c] ?? '').length + 2))));
+    const body = rows.map((r, y) => `<row r="${y + 1}">` + r.map((v, c) => {
+      const ref = colName(c) + (y + 1), s = y === 0 ? ' s="1"' : '';
+      return typeof v === 'number' && isFinite(v) ? `<c r="${ref}"${s}><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"${s}><is><t xml:space="preserve">${xmlText(v)}</t></is></c>`;
+    }).join('') + '</row>').join('');
+    files.push([`xl/worksheets/sheet${k + 1}.xml`, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'
+      + widths.map((w, c) => `<col min="${c + 1}" max="${c + 1}" width="${w}" customWidth="1"/>`).join('') + `</cols><sheetData>${body}</sheetData>` + (rows.length > 1 ? `<autoFilter ref="A1:${colName(wide - 1)}${rows.length}"/>` : '') + '</worksheet>']);
+  });
+  return zipOf(files);
+}
+/** An Excel workbook's sheets, each as rows of cell texts. */
+async function xlsxRead(buffer) {
+  const v = new DataView(buffer), bytes = new Uint8Array(buffer), dec = new TextDecoder();
+  let end = -1;
+  for (let k = bytes.length - 22; k >= Math.max(0, bytes.length - 70000); k--) if (v.getUint32(k, true) === 0x06054b50) { end = k; break; }
+  if (end < 0) throw new Error('it is not an Excel workbook (.xlsx)');
+  const entries = new Map();
+  let p = v.getUint32(end + 16, true);
+  for (let n = v.getUint16(end + 10, true); n > 0; n--) {
+    const method = v.getUint16(p + 10, true), packed = v.getUint32(p + 20, true), nameLen = v.getUint16(p + 28, true), extra = v.getUint16(p + 30, true), comment = v.getUint16(p + 32, true), local = v.getUint32(p + 42, true);
+    entries.set(dec.decode(bytes.subarray(p + 46, p + 46 + nameLen)), { method, packed, local });
+    p += 46 + nameLen + extra + comment;
+  }
+  const read = async name => {
+    const e = entries.get(name);
+    if (!e) return null;
+    const start = e.local + 30 + v.getUint16(e.local + 26, true) + v.getUint16(e.local + 28, true), data = bytes.subarray(start, start + e.packed);
+    if (e.method === 0) return dec.decode(data);
+    const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return dec.decode(await new Response(stream).arrayBuffer());
+  };
+  const xml = text => new DOMParser().parseFromString(text, 'application/xml');
+  const shared = [];
+  const sst = await read('xl/sharedStrings.xml');
+  if (sst) for (const si of xml(sst).getElementsByTagName('si')) shared.push([...si.getElementsByTagName('t')].map(t => t.textContent).join(''));
+  const wb = xml(await read('xl/workbook.xml') || '<x/>'), rels = xml(await read('xl/_rels/workbook.xml.rels') || '<x/>'), targets = new Map();
+  for (const r of rels.getElementsByTagName('Relationship')) targets.set(r.getAttribute('Id'), r.getAttribute('Target'));
+  const out = {};
+  for (const s of wb.getElementsByTagName('sheet')) {
+    const rid = s.getAttribute('r:id') || s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+    let target = targets.get(rid) || '';
+    target = target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '');
+    const text = await read(target);
+    if (!text) continue;
+    const rows = [];
+    for (const row of xml(text).getElementsByTagName('row')) {
+      const y = (+row.getAttribute('r') || rows.length + 1) - 1, line = rows[y] = rows[y] || [];
+      for (const c of row.getElementsByTagName('c')) {
+        const letters = (c.getAttribute('r') || '').replace(/\d+/g, '');
+        let x = 0; for (const ch of letters) x = x * 26 + ch.charCodeAt(0) - 64; x--;
+        const t = c.getAttribute('t'), val = c.getElementsByTagName('v')[0];
+        line[x < 0 ? line.length : x] = t === 's' ? shared[+(val && val.textContent)] ?? '' : t === 'inlineStr' ? [...c.getElementsByTagName('t')].map(q => q.textContent).join('') : t === 'b' ? (val && val.textContent === '1' ? 'Yes' : 'No') : val ? val.textContent : '';
+      }
+    }
+    out[s.getAttribute('name')] = Array.from(rows, r => Array.from(r || [], q => q ?? '')).filter(r => r.some(q => String(q).trim()));
+  }
+  return out;
+}
+/** Rows of a CSV file as Excel writes it: commas or semicolons, quoted cells. */
+function csvRows(text) {
+  text = text.replace(/^\ufeff/, '');
+  const firstLine = text.split(/\r?\n/)[0] || '', sep = (firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ';' : firstLine.includes('\t') && !firstLine.includes(',') ? '\t' : ',';
+  const rows = [];
+  let row = [], cellText = '', quoted = false;
+  for (let k = 0; k < text.length; k++) {
+    const ch = text[k];
+    if (quoted) { if (ch === '"') { if (text[k + 1] === '"') { cellText += '"'; k++; } else quoted = false; } else cellText += ch; continue; }
+    if (ch === '"') quoted = true;
+    else if (ch === sep) { row.push(cellText); cellText = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[k + 1] === '\n') k++; row.push(cellText); rows.push(row); row = []; cellText = ''; }
+    else cellText += ch;
+  }
+  if (cellText || row.length) { row.push(cellText); rows.push(row); }
+  return rows.filter(r => r.some(q => q.trim()));
 }
 function runClash(s) {
   if (!s) return;
@@ -3729,6 +4109,10 @@ $('clashMaster').onclick = () => { const m = clash.sets.find(s => s.master); if 
 $('clashFind').oninput = $('clashShow').onchange = () => { showClashes(); redraw(); };
 $('clashPins').onchange = redraw;
 $('clashCsv').onclick = clashCsv;
+$('libMenu').onclick = libraryMenu;
+$('filterAdd').onclick = () => { clash.filters.push(newFilter('Filter ' + (clash.filters.length + 1), [], [], { open: true })); clashSave(); showFilters(); $('filterList').scrollTop = 1e6; };
+$('filterFind').oninput = showFilters;
+$('filterFind').onkeydown = e => e.stopPropagation();
 clashLoad();
 if (host) host.addEventListener('message', e => { if (e.data && e.data.type !== 'load') note('heard ' + e.data.type); hear(e.data); });
 // For the app's own checks.
@@ -3738,7 +4122,7 @@ window.viewer = {
   get box() { return box; }, get whole() { return whole; }, get rows() { return rows; }, code: i => dots[i * 4 + 3], size: i => [...boxes.slice(i * 6, i * 6 + 6)], cell,
   stop() { if (glide) glide.at = -1e6; },
   get rbox() { return rbox; }, get auto() { return auto; }, pullBox, letGoBox, setTool, edit, letGoGizmo, issue, probe, sel, get can() { return can; }, get speed() { return set.speed; }, rboxOn(on) { rboxOn = on; redraw(); }, get fov() { return eye.fov; },
-  get measures() { return measures; }, setMeasureKind, clearMeasures, partTris, nearest, get recolour() { return recolour; }, get recolourCount() { return recolourCount; }, colourOnes, colourKind, resetColours, openClash, runClash, get clash() { return clash; }, get clashFound() { return clashFound; }, focusClash, clashTabTo, showRulesets, editParam, get propLines() { return propLines; }, stopMeasure, aimLaser, get mLive() { return mLive; }, rateClash, stepClash, placeSpheres, get clashOn() { return clashOn; }, undoRedo, showProps, fillProps,
+  get measures() { return measures; }, setMeasureKind, clearMeasures, partTris, nearest, get recolour() { return recolour; }, get recolourCount() { return recolourCount; }, colourOnes, colourKind, resetColours, openClash, runClash, get clash() { return clash; }, get clashFound() { return clashFound; }, focusClash, clashTabTo, showRulesets, editParam, get propLines() { return propLines; }, stopMeasure, aimLaser, get mLive() { return mLive; }, filterMembers, setMembers, importLibrary, clashSave, libraryRows, xlsxOf, xlsxRead, csvRows, showFilters, newFilter, fact, rateClash, stepClash, placeSpheres, get clashOn() { return clashOn; }, undoRedo, showProps, fillProps,
   alongAxis, sampleLux, runTool, get fams() { return fams; }, get famsAsked() { return famsAsked; }, startPlacing, stopPlacing, aimAt, placeHere, get placing() { return placing; }, contacts, turnSelected, fromRevit, get insertAt() { return insertAt; }, get frontPaused() { return frontPaused; }, get luxPoints() { return luxPoints; }, get luxMarks() { return luxMarks; }, buildLuxMarks, planAxes, get luxSpacing() { return luxSpacing; }, get mode() { return mode; }, get pending() { return pending; },
   get lamps() { return { all: allLamps().length, webs: lampWebs, used: light.uniforms.lampCount.value }; },
   get state() { const n = [0, 0, 0, 0]; each(i => n[dots[i * 4 + 3] & 3]++); return { models: models.size, total, rows: rows.length, gone: n[0], ghost: n[1], solid: n[2] + n[3], spared: count(i => dots[i * 4 + 3] & 4), cuts: cuts.length, boxed: !!box, style }; },

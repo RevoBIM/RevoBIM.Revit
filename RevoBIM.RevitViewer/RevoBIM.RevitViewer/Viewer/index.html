@@ -195,7 +195,7 @@
 <aside id="clashPanel" hidden>
   <div id="clashGrip" title="Drag to make Clash Analysis wider or narrower"></div>
   <div class="head"><span class="title">Clash Analysis</span><button id="clashClose" class="plain" title="Close Clash Analysis">&#10005;</button></div>
-  <div class="ctabs" role="tablist"><button data-ctab="rules" class="on" role="tab">Rules</button><button data-ctab="results" role="tab">Results <span id="clashCount" class="small"></span></button></div>
+  <div class="ctabs" role="tablist"><button data-ctab="rules" class="on" role="tab">Rules</button><button data-ctab="results" role="tab">Results <span id="clashCount" class="small"></span></button><button data-ctab="filters" role="tab">Filters <span id="filterCount" class="small"></span></button><button id="libMenu" class="plain" title="The library of filters and rulesets: import from Excel or CSV, export to Excel, or save and open a library file for other projects">Library &#9662;</button></div>
   <div id="clashRules">
     <div class="small">A ruleset is a set of clash tests, kept by name to run again whenever the models change. The master ruleset is the one Run master runs.</div>
     <div class="line rsline"><select id="ruleSet" title="The ruleset shown"></select><button id="ruleMenu" title="New, rename, duplicate, delete, make master, save to a file or open one">Ruleset &#9662;</button></div>
@@ -214,6 +214,12 @@
     <div id="clashList"></div>
     <div class="line foot"><label title="A numbered pin at each clash in the view"><input id="clashPins" type="checkbox" checked> Pins in the view</label><button id="clashCsv" title="Save the clashes as a CSV file, for Excel">Export CSV</button></div>
   </div>
+  <div id="clashFilters" hidden>
+    <div class="small">Filters, as Revit has them: categories, then rules on what the elements carry (System Type, Workset, Level and the like). Choose them as set A and set B of a test. Kept on this computer for every project; Library brings them in from Excel in bulk.</div>
+    <div class="line"><input id="filterFind" type="search" placeholder="Search the filters" spellcheck="false"><button id="filterAdd" title="A new filter">+ New filter</button></div>
+    <div id="filterList"></div>
+  </div>
+  <input id="libFile" type="file" hidden>
   <input id="ruleFile" type="file" accept=".json,application/json" hidden>
 </aside>
 <aside id="sheets" hidden>

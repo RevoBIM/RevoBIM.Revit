@@ -621,3 +621,25 @@ body:has(#placePrompt:not([hidden])) #hint { top:auto; bottom:150px; }
 #palette .line .chip { width:44px; height:24px; border-radius:6px; margin-left:auto; border:1px solid var(--edge); }
 #palette .foot { display:flex; justify-content:space-between; align-items:center; gap:8px; border-top:1px solid var(--edge); padding-top:8px; }
 #palette button.apply { background:var(--orange); border-color:var(--orange); color:#fff; font-weight:700; padding:6px 22px; }
+/* CoordScape 1.11: filters */
+#clashPanel .ctabs { align-items:center; }
+#clashPanel .ctabs #libMenu { margin-left:auto; border:1px solid var(--edge); border-radius:6px; padding:3px 10px; font-size:12px; }
+#clashFilters { display:flex; flex-direction:column; gap:8px; min-height:0; flex:1; }
+#clashFilters[hidden] { display:none; }
+#filterFind { flex:1; min-width:0; }
+#filterList { flex:1; overflow:auto; min-height:0; display:flex; flex-direction:column; gap:6px; }
+.cfilter .fcount { font-size:11px; color:var(--muted); background:var(--field); border-radius:9px; padding:1px 7px; white-space:nowrap; }
+.cfilter .look { width:22px; padding:0; color:var(--muted); }
+.cfilter .look:hover { color:var(--orange); }
+.cfilter .set { display:flex; flex-direction:column; gap:4px; border:1px solid var(--edge); border-radius:6px; padding:6px; }
+.cfilter .set b { font-size:11px; color:var(--muted); }
+.cfilter .rule { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1.2fr) minmax(0,1fr) 20px; gap:4px; align-items:center; }
+.cfilter .rule select, .cfilter .rule input { min-width:0; font-size:11.5px; }
+.cfilter .addrule { align-self:flex-start; color:var(--blue); }
+.ctest select.filtersPick { height:64px; font-size:11.5px; }
+.ctest .sets { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+.ctest .sets .set, .cfilter .set { align-items:stretch; min-width:0; }
+.ctest .sets .set > *, .cfilter .set > * { min-width:0; max-width:100%; box-sizing:border-box; }
+.ctest .sets .set > .small { font-size:10.5px; color:var(--muted); }
+.cfilter .set > b, .ctest .sets .set > b { text-align:left; }
+.ctest .sets .set input.catFind, .cfilter .set input.catFind { width:100%; }

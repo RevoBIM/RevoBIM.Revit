@@ -159,7 +159,30 @@ namespace RevoBIM.Tools.IfcToRevit
                 if (!levels.TryGetValue(level, out string found)) levels[level] = found = doc.GetElement(level)?.Name ?? "";
                 part.Level = found;
             }
+            try { Facts(doc, element, part); } catch (Exception) { /* only the facts above, then */ }
             return part;
+        }
+
+        /// <summary>The facts Revit's filters are most often made on: the system (type, name, classification; a cable tray's service type), the
+        /// workset, Mark and Comments.</summary>
+        private static void Facts(Document doc, Element element, I2rPart part)
+        {
+            string Shown(BuiltInParameter which)
+            {
+                Parameter p = element.get_Parameter(which);
+                if (p == null || !p.HasValue) return "";
+                string text = p.StorageType == StorageType.String ? p.AsString() : p.AsValueString();
+                return (text ?? "").Trim();
+            }
+            part.SystemType = Shown(BuiltInParameter.RBS_PIPING_SYSTEM_TYPE_PARAM);
+            if (part.SystemType.Length == 0) part.SystemType = Shown(BuiltInParameter.RBS_DUCT_SYSTEM_TYPE_PARAM);
+            if (part.SystemType.Length == 0) part.SystemType = Shown(BuiltInParameter.RBS_CTC_SERVICE_TYPE);
+            part.SystemName = Shown(BuiltInParameter.RBS_SYSTEM_NAME_PARAM);
+            part.SystemClass = Shown(BuiltInParameter.RBS_SYSTEM_CLASSIFICATION_PARAM);
+            part.Mark = Shown(BuiltInParameter.ALL_MODEL_MARK);
+            part.Comments = Shown(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS);
+            if (doc.IsWorkshared && element.WorksetId != WorksetId.InvalidWorksetId)
+                part.Workset = doc.GetWorksetTable().GetWorkset(element.WorksetId)?.Name ?? "";
         }
 
         private static string Text(Parameter parameter)

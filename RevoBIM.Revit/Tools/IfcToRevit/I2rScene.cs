@@ -13,13 +13,17 @@ namespace RevoBIM.Tools.IfcToRevit
         public string Id = "", Category = "", Family = "", Type = "", Name = "", Class = "", Level = "", Guid = "";
         /// <summary>The colour the view gives it over its material (CoordScape: view filters and overrides), "#rrggbb", or "".</summary>
         public string Tint = "";
+        /// <summary>What Revit's filters are made on, for the viewer's (CoordScape 1.11: Clash Analysis filters): the MEP system's type, its name and
+        /// classification (or a cable tray's service type), the workset, Mark and Comments. "" where the element has none.</summary>
+        public string SystemType = "", SystemName = "", SystemClass = "", Workset = "", Mark = "", Comments = "";
 
-        internal string[] Fields() { return new[] { Id, Category, Family, Type, Name, Class, Level, Guid, Tint }; }
+        internal string[] Fields() { return new[] { Id, Category, Family, Type, Name, Class, Level, Guid, Tint, SystemType, SystemName, SystemClass, Workset, Mark, Comments }; }
 
         internal static I2rPart From(string[] fields)
         {
             string At(int index) { return index < fields.Length ? fields[index] : ""; }
-            return new I2rPart { Id = At(0), Category = At(1), Family = At(2), Type = At(3), Name = At(4), Class = At(5), Level = At(6), Guid = At(7), Tint = At(8) };
+            return new I2rPart { Id = At(0), Category = At(1), Family = At(2), Type = At(3), Name = At(4), Class = At(5), Level = At(6), Guid = At(7), Tint = At(8),
+                SystemType = At(9), SystemName = At(10), SystemClass = At(11), Workset = At(12), Mark = At(13), Comments = At(14) };
         }
     }
 

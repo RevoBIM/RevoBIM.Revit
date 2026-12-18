@@ -172,6 +172,22 @@
       v.runClash(ruleset);
       for (let n = 0; n < 400 && !$('clashProgress').hidden; n++) await wait(50);
       check('run again, the same clashes are Active: ' + v.clashFound.length, v.clashFound.length === found.length && v.clashFound.every(c => c.status === 'Active'));
+      const fPipes = v.newFilter('Check pipes with a type', ['Pipes'], [{ field: 'type', op: 'set', value: '' }]);
+      const fWF = v.newFilter('Check fittings or ducts', [], [{ field: 'cat', op: 'eq', value: 'pipe fittings' }, { field: 'cat', op: 'eq', value: 'Ducts' }], { match: 'any' });
+      const nP = v.filterMembers(fPipes).length, wantP = of('Pipes').filter(i => v.cell(i, 3)).length, nWF = v.filterMembers(fWF).length;
+      check('filters take in what their rules say: ' + nP + ' pipes with a type (of ' + wantP + '), ' + nWF + ' pipe fittings or ducts', nP === wantP && nP > 0 && nWF > 0 && nWF === of('Pipe Fittings').length + of('Ducts').length);
+      v.clash.filters.push(fPipes, fWF);
+      // The same test written with filters and with categories finds the same clashes.
+      const fAny = v.newFilter('Check pipes walls floors models', [], ['Pipes', 'Walls', 'Floors', 'Generic Models'].map(value => ({ field: 'cat', op: 'eq', value })), { match: 'any' });
+      v.clash.filters.push(fAny);
+      const sideOf = more => ({ models: [], cats: [], text: '', filters: [], ...more });
+      const runOne = async (id, a, b) => { v.runClash({ id, name: id, tests: [{ id: id + 't', name: id, on: true, kind: 'clearance', tolerance: 0, clearance: 2000, a, b, ignore: [] }] }); for (let n = 0; n < 400 && !$('clashProgress').hidden; n++) await wait(50); localStorage.removeItem('clashStatus.' + id); return v.clashFound.map(c => Math.min(c.a, c.b) + ',' + Math.max(c.a, c.b)).sort().join(' '); };
+      const byCats = await runOne('checkc', sideOf({ cats: ['Pipes'] }), sideOf({ cats: ['Pipes', 'Walls', 'Floors', 'Generic Models'] }));
+      const byFilters = await runOne('checkf', sideOf({ filters: [fPipes.id] }), sideOf({ filters: [fAny.id] }));
+      const nFound = byFilters ? byFilters.split(' ').length : 0;
+      check('a test of one filter against another finds what the same test by categories does: ' + nFound + ' clashes', nFound > 0 && byFilters === byCats);
+      v.runClash(ruleset);
+      for (let n = 0; n < 400 && !$('clashProgress').hidden; n++) await wait(50);
       localStorage.removeItem('clashStatus.check');
       if (found.length) {
         await stand(); v.paintNow(); v.focusClash(0); await stand(); v.paintNow(); check('a clash is looked at: its two selected, its pin drawn', v.sel.size === 2 && document.querySelectorAll('#lines .cpin').length >= 1);
@@ -183,8 +199,26 @@
         localStorage.removeItem('clashRate.check');
       }
       v.clashTabTo('rules'); v.showRulesets();
-      const folded = document.querySelectorAll('.ctest:not(.open)').length, cards = document.querySelectorAll('.ctest').length;
-      check('the tests are short cards, folded (' + folded + ' of ' + cards + ')', cards > 0 && folded === cards && document.querySelectorAll('.ctest .sum').length === cards);
+      const folded = document.querySelectorAll('#clashRules .ctest:not(.open)').length, cards = document.querySelectorAll('#clashRules .ctest').length;
+      check('the tests are short cards, folded (' + folded + ' of ' + cards + ')', cards > 0 && folded === cards && document.querySelectorAll('#clashRules .ctest .sum').length === cards);
+
+      // 1.11: filters as Revit has them, as sets of a test, and the library to Excel and back.
+      v.clashTabTo('filters'); v.showFilters();
+      check('the Filters tab lists them: ' + document.querySelectorAll('.cfilter').length, document.querySelectorAll('.cfilter').length >= 2 && !$('clashFilters').hidden);
+     const rows = v.libraryRows(), back = await v.xlsxRead(await v.xlsxOf(rows).arrayBuffer());
+      check('the library goes to Excel and back: sheets ' + Object.keys(back).join(', ') + ', ' + back.Filters.length + ' filter rows, ' + back.Rulesets.length + ' ruleset rows',
+        back.Filters.length === rows.Filters.length && back.Rulesets.length === rows.Rulesets.length && JSON.stringify(back.Filters.at(-1)) === JSON.stringify(rows.Filters.at(-1).map(String)));
+      const z = await new Response(new Blob([new TextEncoder().encode('deflated '.repeat(50))]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();
+      const unz = new TextDecoder().decode(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+      check('a workbook Excel saves (its parts deflated) can be read', unz === 'deflated '.repeat(50));
+      await v.importLibrary(new File(['\ufeffFilter,Description,Categories,Match,Field,Operator,Value\r\n"Check imported",From Excel,"Pipes; Ducts",All,Type,has a value,\r\n'], 'filters.csv'));
+      const imp = v.clash.filters.find(x => x.name === 'Check imported');
+      const wb = v.xlsxOf({ Rulesets: [['Ruleset', 'Test', 'Type', 'Clearance mm', 'Set A filters', 'Set B categories', 'Leave out'], ['Check imported rules', 'Pipes near walls', 'Clearance', 500, 'Check imported', 'Walls', 'Same model']] });
+      await v.importLibrary(new File([await wb.arrayBuffer()], 'rules.xlsx'));
+      const rs = v.clash.sets.find(s => s.name === 'Check imported rules'), t0 = rs && rs.tests[0];
+      check('filters from a CSV and rulesets from an Excel workbook are brought in: ' + (imp ? imp.name + ' (' + imp.cats.join('+') + ', ' + v.filterMembers(imp).length + ' elements)' : 'no filter') + ', ' + (t0 ? rs.name + ': ' + t0.name + ' ' + t0.kind + ' ' + t0.clearance + ' mm, ' + t0.a.filters.length + ' filter, ' + t0.ignore.join(',') : 'no ruleset'),
+        !!imp && imp.cats.length === 2 && imp.rules.length === 1 && imp.rules[0].op === 'set' && !!t0 && t0.kind === 'clearance' && t0.clearance === 500 && t0.a.filters[0] === imp.id && t0.b.cats[0] === 'Walls' && t0.ignore.join() === 'model');
+      v.clash.filters = v.clash.filters.filter(x => !x.name.startsWith('Check ')); v.clash.sets = v.clash.sets.filter(s => !s.name.startsWith('Check ')); v.clashSave();
       v.openClash(false); v.unIsolate(); v.pick(-1);
     }
     // The wall's own picture, and the light.
