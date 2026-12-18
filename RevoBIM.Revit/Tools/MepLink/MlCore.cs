@@ -20,8 +20,8 @@ namespace RevoBIM.Tools.MepLink
     /// </summary>
     public static class MlSettings
     {
-        /// <summary>The tool's version: pyRevit 2.4.0, ported.</summary>
-        public const string Version = "2.5.0";
+        /// <summary>The tool's version: pyRevit 2.4.0, ported. 2.5.1: joints that hold when the run is moved.</summary>
+        public const string Version = "2.5.1";
 
         public static readonly Dictionary<string, string> Defaults = new Dictionary<string, string>
         {
@@ -426,21 +426,58 @@ namespace RevoBIM.Tools.MepLink
 
         private static Connector ConnectorAt(Element element, XYZ point) { return ConnectorAt(element, point, TolConn); }
 
+        /// <summary>
+        /// The connectors of other elements this one is physically joined to. A pipe or duct end also reads as "connected" through
+        /// the logical link to its own system, which joins nothing: that link is left out, so an end held only by it counts as open.
+        /// </summary>
+        private static List<Connector> Partners(Connector conn)
+        {
+            var list = new List<Connector>();
+            try
+            {
+                if (conn == null || !conn.IsConnected) return list;
+                ElementId own = conn.Owner.Id;
+                foreach (Connector r in conn.AllRefs)
+                {
+                    try
+                    {
+                        if (r.Owner == null || r.Owner.Id == own || r.Owner is MEPSystem) continue;
+                        if (r.ConnectorType == ConnectorType.Logical) continue;
+                        list.Add(r);
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return list;
+        }
+
         private static void FreeConnectorAt(Element element, XYZ point)
         {
             Connector conn = ConnectorAt(element, point, TolConn);
-            if (conn == null || !conn.IsConnected) return;
-            var refs = new List<Connector>();
-            foreach (Connector r in conn.AllRefs) refs.Add(r);
-            foreach (Connector r in refs)
+            if (conn == null) return;
+            foreach (Connector r in Partners(conn))
             {
-                try { if (r.Owner.Id != element.Id) conn.DisconnectFrom(r); } catch (Exception) { }
+                try { conn.DisconnectFrom(r); } catch (Exception) { }
             }
         }
 
+        /// <summary>An end with nothing physically joined to it.</summary>
         private static bool IsOpen(Connector conn)
         {
-            try { return !conn.IsConnected; } catch (Exception) { return false; }
+            try
+            {
+                if (conn.ConnectorType != ConnectorType.End) return false;
+                return Partners(conn).Count == 0;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         /// <summary>Fresh, currently-open connectors: always read again, since a Regenerate makes held handles stale.</summary>
@@ -603,17 +640,150 @@ namespace RevoBIM.Tools.MepLink
         {
             foreach (Connector conn in GetConnectors(element))
             {
-                try
+                foreach (Connector r in Partners(conn))
                 {
-                    if (!conn.IsConnected) continue;
-                    foreach (Connector r in conn.AllRefs)
-                        if (r.Owner != null && r.Owner.Id == other.Id) return true;
-                }
-                catch (Exception)
-                {
+                    try { if (r.Owner.Id == other.Id) return true; } catch (Exception) { }
                 }
             }
             return false;
+        }
+
+        /// <summary>
+        /// Re-draw a straight between the end it keeps and its new end, in the direction it already runs. Drawn the other way round
+        /// its two end connectors swap places, and whatever was joined at the kept end is left holding the wrong end of it.
+        /// </summary>
+        private static void SetEnds(Element element, XYZ keep, XYZ moved)
+        {
+            Line line = GetLine(element);
+            bool keepIsStart = line == null || line.GetEndPoint(0).DistanceTo(keep) <= line.GetEndPoint(1).DistanceTo(keep);
+            ((LocationCurve)element.Location).Curve = keepIsStart ? Line.CreateBound(keep, moved) : Line.CreateBound(moved, keep);
+        }
+
+        /// <summary>What is physically joined at one end of an element: (owner, where its connector is), to check or re-make later.</summary>
+        private static List<Tuple<ElementId, XYZ>> JoinedAt(Element element, XYZ point)
+        {
+            var list = new List<Tuple<ElementId, XYZ>>();
+            foreach (Connector r in Partners(ConnectorAt(element, point, TolConn)))
+            {
+                try { list.Add(Tuple.Create(r.Owner.Id, r.Origin)); } catch (Exception) { }
+            }
+            return list;
+        }
+
+        /// <summary>The kept end of a picked run must still hold what it held before; a joint that came apart is made again. Returns how many are lost.</summary>
+        private int KeepFarJoints(Element element, XYZ point, List<Tuple<ElementId, XYZ>> before)
+        {
+            int lost = 0;
+            foreach (Tuple<ElementId, XYZ> was in before)
+            {
+                Element other = doc.GetElement(was.Item1);
+                if (other == null) continue;
+                if (ConnectedTo(element, other)) continue;
+                Connector mine = ConnectorAt(element, point, TolConn), theirs = ConnectorAt(other, was.Item2, TolConn);
+                bool made = false;
+                if (mine != null && theirs != null && IsOpen(mine))
+                {
+                    try
+                    {
+                        mine.ConnectTo(theirs);
+                        made = true;
+                    }
+                    catch (Exception err)
+                    {
+                        Debug("could not re-make the joint to " + was.Item1.Value + ": " + err.Message);
+                    }
+                }
+                Debug("far end of " + element.Id.Value + " had let go of " + was.Item1.Value + (made ? ": joined again" : ": NOT joined again"));
+                if (!made) lost++;
+            }
+            return lost;
+        }
+
+        /// <summary>
+        /// A joint Revit calls connected while the two connectors sit apart behaves like loose parts when the run is moved. Where a
+        /// straight stops short of (or runs past) the fitting it is joined to, along its own axis, it is let go, set on the
+        /// fitting's face and joined again.
+        /// </summary>
+        private int TightenJoints(List<Element> straights, List<Element> fittings)
+        {
+            var straightIds = new HashSet<ElementId>(straights.Select(s => s.Id));
+            var loose = new List<Tuple<Element, XYZ, ElementId, XYZ>>();    // fitting, its face, the straight, the straight's end
+            foreach (Element fitting in fittings)
+            {
+                if (fitting == null) continue;
+                foreach (Connector conn in GetConnectors(fitting))
+                {
+                    foreach (Connector r in Partners(conn))
+                    {
+                        try
+                        {
+                            if (!straightIds.Contains(r.Owner.Id)) continue;
+                            double gap = conn.Origin.DistanceTo(r.Origin);
+                            if (gap > Mm(0.2) && gap <= TolSnap) loose.Add(Tuple.Create(fitting, conn.Origin, r.Owner.Id, r.Origin));
+                        }
+                        catch (Exception)
+                        {
+                        }
+                    }
+                }
+            }
+            int tightened = 0;
+            foreach (Tuple<Element, XYZ, ElementId, XYZ> one in loose)
+            {
+                Element straight = doc.GetElement(one.Item3);
+                Line line = GetLine(straight);
+                if (line == null) continue;
+                // only along the straight's own axis: a sideways gap would skew it
+                XYZ along = line.Direction.Normalize(), off = one.Item2 - line.GetEndPoint(0);
+                if ((off - along.Multiply(off.DotProduct(along))).GetLength() > Mm(0.2)) continue;
+                Connector f = ConnectorAt(one.Item1, one.Item2, Mm(0.5)), s = ConnectorAt(straight, one.Item4, Mm(0.5));
+                if (f == null || s == null) continue;
+                try
+                {
+                    f.DisconnectFrom(s);
+                    bool moved = SnapEnd(straight, one.Item4, one.Item2);
+                    doc.Regenerate();
+                    f = ConnectorAt(one.Item1, one.Item2, Mm(0.5));
+                    s = ConnectorAt(straight, moved ? one.Item2 : one.Item4, Mm(0.5));
+                    if (f != null && s != null && !f.IsConnectedTo(s)) f.ConnectTo(s);
+                    doc.Regenerate();
+                    if (moved) tightened++;
+                }
+                catch (Exception err)
+                {
+                    Debug("could not tighten a joint: " + err.Message);
+                }
+            }
+            return tightened;
+        }
+
+        /// <summary>One debug line per fitting: what each of its ends is joined to and how far apart the two connectors sit.</summary>
+        private void JointReport(List<Element> fittings)
+        {
+            foreach (Element fitting in fittings)
+            {
+                if (fitting == null) continue;
+                var parts = new List<string>();
+                foreach (Connector conn in GetConnectors(fitting))
+                {
+                    try
+                    {
+                        List<Connector> joined = Partners(conn);
+                        if (joined.Count == 0) parts.Add("OPEN");
+                        foreach (Connector r in joined)
+                        {
+                            XYZ z1 = conn.CoordinateSystem.BasisZ, z2 = r.CoordinateSystem.BasisZ;
+                            parts.Add(ElementKind(r.Owner) + " " + r.Owner.Id.Value + " gap " + FtToMm(conn.Origin.DistanceTo(r.Origin)).ToString("0.00", CultureInfo.InvariantCulture) +
+                                      "mm facing " + z1.DotProduct(z2).ToString("0.000", CultureInfo.InvariantCulture));
+                        }
+                    }
+                    catch (Exception err)
+                    {
+                        parts.Add("unreadable (" + err.Message + ")");
+                    }
+                }
+                Debug("joint: fitting " + fitting.Id.Value + " \"" + fitting.Name + "\" -> " + string.Join(" | ", parts));
+            }
         }
 
         /// <summary>Every fitting joined on every side, and to at least two real neighbours (tested from both ends).</summary>
@@ -903,10 +1073,12 @@ namespace RevoBIM.Tools.MepLink
                 Transaction trans = engine.QuietTransaction(name);
                 try
                 {
+                    // what the kept ends are joined to now, so the rest of each run still moves with it afterwards
+                    List<Tuple<ElementId, XYZ>> far1 = JoinedAt(el1, end1), far2 = JoinedAt(el2, end2);
                     FreeConnectorAt(el1, NearestEnd(el1, first));
                     FreeConnectorAt(el2, NearestEnd(el2, last));
-                    ((LocationCurve)el1.Location).Curve = Line.CreateBound(end1, first);
-                    ((LocationCurve)el2.Location).Curve = Line.CreateBound(end2, target2);
+                    SetEnds(el1, end1, first);
+                    SetEnds(el2, end2, target2);
                     doc.Regenerate();
 
                     var straights = new List<Element> { el1, el2 };
@@ -938,16 +1110,31 @@ namespace RevoBIM.Tools.MepLink
 
                     int joined = engine.CloseJoints(straights, fittings);
                     doc.Regenerate();
+                    int tightened = engine.TightenJoints(straights, fittings);
+                    joined += engine.CloseJoints(straights, fittings);      // anything a tightening let go of and could not take back
+                    doc.Regenerate();
+                    int lost = engine.KeepFarJoints(el1, end1, far1) + engine.KeepFarJoints(el2, end2, far2);
 
-                    if (!FullyConnected(straights, fittings))
+                    if (lost > 0 || !FullyConnected(straights, fittings))
                     {
+                        engine.JointReport(fittings);
                         RollBack(trans);
                         missing = fittings.Count(f => f == null);
-                        engine.Debug("route " + name + ": " + points.Count + " bend(s), " + missing + " fitting(s) missing, " + joined + " joint(s) closed, not fully connected - rolled back");
+                        engine.Debug("route " + name + ": " + points.Count + " bend(s), " + missing + " fitting(s) missing, " + joined + " joint(s) closed, " +
+                                     (lost > 0 ? lost + " joint(s) to the rest of the run lost" : "not fully connected") + " - rolled back");
                         return false;
                     }
-                    trans.Commit();
-                    engine.Debug("route " + name + ": " + points.Count + " bend(s), " + joined + " joint(s) closed, committed");
+                    engine.JointReport(fittings);
+                    TransactionStatus status = trans.Commit();
+                    if (status != TransactionStatus.Committed)
+                    {
+                        RollBack(trans);
+                        engine.Debug("route " + name + ": Revit did not keep it (" + status + ")");
+                        missing = -1;
+                        return false;
+                    }
+                    engine.Debug("route " + name + ": " + points.Count + " bend(s), " + joined + " joint(s) closed, " + tightened + " tightened, " +
+                                 (far1.Count + far2.Count) + " joint(s) to the rest of the run kept, committed");
                     return true;
                 }
                 catch (Exception err)
