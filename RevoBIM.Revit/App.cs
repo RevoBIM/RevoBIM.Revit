@@ -1098,17 +1098,21 @@ namespace RevoBIM
             // Transfer Single: its own large button on the Management panel, straight after BIM Tools
             management.AddItem(transferSingle);
             management.AddItem(excelForRevit);
-            // Schedule Exporter (new, after DiRoots SheetLink, built on Excel for Revit): beside Excel for Revit.
+            // Data Link (new, after Ideate BIMLink and DiRoots SheetLink, built on Excel for Revit; Schedule Exporter before 2.0.0):
+            // beside Excel for Revit.
             management.AddItem(new PushButtonData(
-                "RevoBIM_ScheduleExporter", "Schedule\nExporter", dll, typeof(Commands.ScheduleExporterCommand).FullName)
+                "RevoBIM_DataLink", "Data\nLink", dll, typeof(Commands.DataLinkCommand).FullName)
             {
-                ToolTip = "Push schedules, or the elements of any categories with the parameters you pick, to one Excel workbook " +
-                          "(one sheet each), and pull the edited workbook back. Instance values are blue, type values orange, read-only " +
-                          "cells red, parameters an element does not have grey; calculated (formula) columns carry the value Revit " +
-                          "works out. Rows are matched on Revit ID. Import shows every change first and writes them in one transaction.",
+                ToolTip = "Link the model's data to Excel and back. Push schedules, the elements of any categories with the parameters " +
+                          "you pick, or project data (project information, sheets, views, levels, rooms, materials, revisions, MEP " +
+                          "systems...) to one workbook, and pull the edited workbook back. A schedule or category exports as an " +
+                          "instance sheet (one row per element), a type sheet (one row per type, type parameters only) or both; click " +
+                          "a schedule to preview either. Instance values are blue, type values orange, read-only cells red, parameters " +
+                          "an element does not have grey. Rows are matched on Revit ID. Import shows every change first and writes " +
+                          "them in one transaction.",
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
-                LargeImage = Icon("ScheduleExporter", 32),
-                Image = Icon("ScheduleExporter", 16),
+                LargeImage = Icon("DataLink", 32),
+                Image = Icon("DataLink", 16),
             });
             management.AddItem(legendCreator);
             var familyFindReplace = new PushButtonData(

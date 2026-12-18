@@ -14,7 +14,7 @@ namespace RevoBIM.Helpers
     /// the schedule is itemized with no grouping, sorting, headers or totals, each element's Comments
     /// is stamped with its own id, and a Comments column is shown. Each body row is then read: the
     /// stamp says which element it is, and the calculated cells give the value Revit worked out.
-    /// Nothing of this is kept. Used by Excel for Revit and Schedule Exporter.
+    /// Nothing of this is kept. Used by Excel for Revit and Data Link.
     /// </summary>
     public static class ScheduleCalcValues
     {

@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.167.0</Version>
+    <Version>0.168.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -322,11 +322,11 @@
     <None Remove="UI\CircuitManager\Layouts\**" />
     <EmbeddedResource Include="UI\CircuitManager\Layouts\*.xaml" LogicalName="RevoBIM.UI.CircuitManager.Layouts.%(Filename)%(Extension)" />
   </ItemGroup>
-  <!-- Schedule Exporter layouts (house chrome, Helpers\RevoChrome.cs). Embedded as RevoBIM.UI.ScheduleExporter.Layouts.<file>. -->
+  <!-- Data Link layouts (house chrome, Helpers\RevoChrome.cs). Embedded as RevoBIM.UI.DataLink.Layouts.<file>. -->
   <ItemGroup>
-    <Page Remove="UI\ScheduleExporter\Layouts\**" />
-    <None Remove="UI\ScheduleExporter\Layouts\**" />
-    <EmbeddedResource Include="UI\ScheduleExporter\Layouts\*.xaml" LogicalName="RevoBIM.UI.ScheduleExporter.Layouts.%(Filename)%(Extension)" />
+    <Page Remove="UI\DataLink\Layouts\**" />
+    <None Remove="UI\DataLink\Layouts\**" />
+    <EmbeddedResource Include="UI\DataLink\Layouts\*.xaml" LogicalName="RevoBIM.UI.DataLink.Layouts.%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- Containment System Creator layouts: the pyRevit XAML verbatim (handlers lifted out and wired in code by Helpers\XamlLoader.cs).
        Embedded as RevoBIM.UI.ContainmentSystemCreator.Layouts.<file>. -->

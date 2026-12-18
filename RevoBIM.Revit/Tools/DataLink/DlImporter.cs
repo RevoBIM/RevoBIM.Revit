@@ -5,7 +5,7 @@ using System.Linq;
 using Autodesk.Revit.DB;
 using RevoBIM.Tools.ExcelForRevit;
 
-namespace RevoBIM.Tools.ScheduleExporter
+namespace RevoBIM.Tools.DataLink
 {
     /// <summary>
     /// What a workbook would change, worked out against the model before anything is written. Rows are matched on
@@ -13,16 +13,16 @@ namespace RevoBIM.Tools.ScheduleExporter
     /// now and the parameter can be written. A type value is one change per type: rows of one type that disagree are
     /// reported and the first value is kept.
     /// </summary>
-    public static class SxImporter
+    public static class DlImporter
     {
-        public static SxImport Compare(Document doc, string path)
+        public static DlImport Compare(Document doc, string path)
         {
-            var res = new SxImport();
-            List<SxExcel.SheetIn> sheets;
+            var res = new DlImport();
+            List<DlExcel.SheetIn> sheets;
             try
             {
-                SxExcel.ForgetCache();
-                sheets = SxExcel.Read(path, res.Notes);
+                DlExcel.ForgetCache();
+                sheets = DlExcel.Read(path, res.Notes);
             }
             catch (Exception ex)
             {
@@ -31,16 +31,16 @@ namespace RevoBIM.Tools.ScheduleExporter
             }
             if (sheets.Count == 0)
             {
-                res.Errors.Add("No sheet in this workbook has a \"" + SxCore.KeyHeader + "\" column. Export from Schedule Exporter " +
+                res.Errors.Add("No sheet in this workbook has a \"" + DlCore.KeyHeader + "\" column. Export from Data Link " +
                                "(or Excel for Revit's round trip) and edit that file.");
                 return res;
             }
 
             var cache = new Dictionary<long, Dictionary<long, Parameter>>();
             // (owner id, param id) -> the change already taken, so a type is written once
-            var taken = new Dictionary<string, SxChange>();
+            var taken = new Dictionary<string, DlChange>();
             var conflicts = new List<string>();
-            foreach (SxExcel.SheetIn s in sheets)
+            foreach (DlExcel.SheetIn s in sheets)
             {
                 res.Sheets++;
                 var unmatchedCols = new HashSet<string>();
@@ -67,11 +67,11 @@ namespace RevoBIM.Tools.ScheduleExporter
                         if (c == s.KeyCol) continue;
                         string heading = s.Header[c] ?? "";
                         string norm = ExcelBridge.NormHeader(heading);
-                        if (norm.Length == 0 || norm == ExcelBridge.NormHeader(SxCore.RowHeader)) continue;
+                        if (norm.Length == 0 || norm == ExcelBridge.NormHeader(DlCore.RowHeader)) continue;
                         string key;
                         if (!s.Keys.TryGetValue(c, out key))
                         {
-                            key = SxRevit.KeyByName(doc, e, heading);
+                            key = DlRevit.KeyByName(doc, e, heading);
                             if (key == null)
                             {
                                 unmatchedCols.Add(heading);
@@ -80,7 +80,7 @@ namespace RevoBIM.Tools.ScheduleExporter
                         }
                         if (key.StartsWith("X:", StringComparison.Ordinal)) continue;
                         Element owner;
-                        Parameter p = SxRevit.Find(doc, e, key, cache, out owner);
+                        Parameter p = DlRevit.Find(doc, e, key, cache, out owner);
                         if (p == null) continue;
                         string now = Efr.ReadParam(doc, p);
                         string wanted = row[c] ?? "";
@@ -89,22 +89,22 @@ namespace RevoBIM.Tools.ScheduleExporter
                             res.Unchanged++;
                             continue;
                         }
-                        if (!SxRevit.Writable(p))
+                        if (!DlRevit.Writable(p))
                         {
                             res.ReadOnlyIgnored++;
                             continue;
                         }
                         string tkey = owner.Id.Value.ToString(CultureInfo.InvariantCulture) + "|" + p.Id.Value.ToString(CultureInfo.InvariantCulture);
-                        SxChange first;
+                        DlChange first;
                         if (taken.TryGetValue(tkey, out first))
                         {
                             if (first.New != wanted)
-                                conflicts.Add(SxRevit.Label(owner) + ", " + heading + ": \"" + first.New + "\" kept, \"" + wanted + "\" (sheet " + s.Name + ") ignored");
+                                conflicts.Add(DlRevit.Label(owner) + ", " + heading + ": \"" + first.New + "\" kept, \"" + wanted + "\" (sheet " + s.Name + ") ignored");
                             continue;
                         }
-                        var ch = new SxChange
+                        var ch = new DlChange
                         {
-                            Sheet = s.Name, Id = owner.Id.Value, Element = SxRevit.Label(owner), Column = heading,
+                            Sheet = s.Name, Id = owner.Id.Value, Element = DlRevit.Label(owner), Column = heading,
                             // Id is the owner (the type for a type value), so Apply finds the parameter on it directly
                             Key = "I:" + p.Id.Value.ToString(CultureInfo.InvariantCulture),
                             Old = now, New = wanted,

@@ -5,17 +5,18 @@ using System.IO;
 using System.Linq;
 using System.Text;
 
-namespace RevoBIM.Tools.ScheduleExporter
+namespace RevoBIM.Tools.DataLink
 {
     /// <summary>
-    /// Schedule Exporter (new RevoBIM tool, no pyRevit original; after DiRoots SheetLink, built on Excel for Revit):
-    /// push schedules, or any categories' elements with the parameters picked, to one Excel workbook, and pull the edited
-    /// workbook back. Version, settings and the debug log. No Revit in this file.
+    /// Data Link (new RevoBIM tool, no pyRevit original; after Ideate BIMLink and DiRoots SheetLink, built on Excel for
+    /// Revit; called Schedule Exporter before 2.0.0): push schedules (per element, per type or both), any categories'
+    /// elements with the parameters picked, or project data (sheets, views, levels, materials, revisions...) to one Excel
+    /// workbook, and pull the edited workbook back. Version, settings and the debug log. No Revit in this file.
     /// </summary>
-    public static class SxCore
+    public static class DlCore
     {
-        public const string Version = "1.0.0";
-        public const string ToolName = "Schedule Exporter";
+        public const string Version = "2.0.0";
+        public const string ToolName = "Data Link";
         public const string MapSheet = "_RevoBIM map";
         public const string InfoSheet = "RevoBIM";
         public const string KeyHeader = "Revit ID";
@@ -26,8 +27,8 @@ namespace RevoBIM.Tools.ScheduleExporter
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevoBIM");
         }
 
-        public static string SettingsPath() { return Path.Combine(Dir(), "schedule_exporter_settings.txt"); }
-        public static string LogPath() { return Path.Combine(Dir(), "logs", "schedule_exporter.txt"); }
+        public static string SettingsPath() { return Path.Combine(Dir(), "data_link_settings.txt"); }
+        public static string LogPath() { return Path.Combine(Dir(), "logs", "data_link.txt"); }
 
         private static Dictionary<string, string> settings;
 
@@ -38,7 +39,11 @@ namespace RevoBIM.Tools.ScheduleExporter
                 { "theme", "follow" },
                 { "tab", "schedules" },
                 { "scope", "model" },
-                { "by_type", "0" },
+                { "out_instance", "1" },
+                { "out_type", "0" },
+                { "preview", "instance" },
+                { "ro_cols", "0" },
+                { "kinds", "" },
                 { "open_after", "1" },
                 { "debug", "1" },
                 { "schedules", "" },
@@ -68,12 +73,22 @@ namespace RevoBIM.Tools.ScheduleExporter
             settings = Defaults();
             try
             {
-                if (!File.Exists(SettingsPath())) return;
-                foreach (string raw in File.ReadAllLines(SettingsPath(), Encoding.UTF8))
+                // settings kept by Schedule Exporter (the tool's name before 2.0.0) are carried over once
+                string path = SettingsPath();
+                if (!File.Exists(path)) path = Path.Combine(Dir(), "schedule_exporter_settings.txt");
+                if (!File.Exists(path)) return;
+                foreach (string raw in File.ReadAllLines(path, Encoding.UTF8))
                 {
                     int eq = raw.IndexOf('=');
                     if (eq <= 0 || raw.TrimStart().StartsWith("#", StringComparison.Ordinal)) continue;
                     settings[raw.Substring(0, eq).Trim()] = raw.Substring(eq + 1).Trim();
+                }
+                string old;
+                if (settings.TryGetValue("by_type", out old))
+                {
+                    // "One row per type" became the Instance sheet / Type sheet pair
+                    if (old == "1") { settings["out_instance"] = "0"; settings["out_type"] = "1"; }
+                    settings.Remove("by_type");
                 }
             }
             catch (Exception)
@@ -112,14 +127,14 @@ namespace RevoBIM.Tools.ScheduleExporter
         {
             try
             {
-                var asm = typeof(SxCore).Assembly;
+                var asm = typeof(DlCore).Assembly;
                 string path = asm.Location;
-                return "Schedule Exporter v" + Version + ", add-in " + asm.GetName().Version + ", DLL " + path + " (" +
+                return "Data Link v" + Version + ", add-in " + asm.GetName().Version + ", DLL " + path + " (" +
                        File.GetLastWriteTime(path).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + ")";
             }
             catch (Exception)
             {
-                return "Schedule Exporter v" + Version;
+                return "Data Link v" + Version;
             }
         }
 
@@ -153,17 +168,31 @@ namespace RevoBIM.Tools.ScheduleExporter
 
     /// <summary>One column of an exported table. Key says where the value lives: "I:&lt;param id&gt;" on the element,
     /// "T:&lt;param id&gt;" on its type, "X:&lt;name&gt;" for information columns that are never imported.</summary>
-    public sealed class SxColumn
+    public sealed class DlColumn
     {
         public string Heading = "";
         public string Key = "";
         public bool IsType;
         public bool Editable;
         public bool Calculated;
+
+        /// <summary>True for an information column ("X:" key): shown, never imported.</summary>
+        public bool Info { get { return Key.StartsWith("X:", StringComparison.Ordinal); } }
+
+        /// <summary>What the column is, as the row above the headings and the preview say it.</summary>
+        public string Tag
+        {
+            get
+            {
+                if (Calculated) return "Calculated";
+                if (Info) return "Info";
+                return (IsType ? "Type" : "Instance") + (Editable ? "" : " (read only)");
+            }
+        }
     }
 
     /// <summary>One row: an element (or a type, in one-row-per-type tables).</summary>
-    public sealed class SxRow
+    public sealed class DlRow
     {
         public long Id;
         public readonly List<string> Values = new List<string>();
@@ -173,18 +202,22 @@ namespace RevoBIM.Tools.ScheduleExporter
     }
 
     /// <summary>One sheet of the workbook: a schedule, or a category's elements.</summary>
-    public sealed class SxTable
+    public sealed class DlTable
     {
         public string Name = "";
-        /// <summary>"schedule" or "category".</summary>
+        /// <summary>"schedule", "category" or "project".</summary>
         public string Source = "";
+        /// <summary>True for a one-row-per-type table (type parameters only).</summary>
+        public bool ByType;
+        /// <summary>Rows the source holds, when the table was cut short for the preview (0 = all are here).</summary>
+        public int TotalRows;
         public string Note = "";
-        public readonly List<SxColumn> Columns = new List<SxColumn>();
-        public readonly List<SxRow> Rows = new List<SxRow>();
+        public readonly List<DlColumn> Columns = new List<DlColumn>();
+        public readonly List<DlRow> Rows = new List<DlRow>();
     }
 
     /// <summary>One change an import would make.</summary>
-    public sealed class SxChange
+    public sealed class DlChange
     {
         // properties, not fields: the preview grid binds to them
         public string Sheet { get; set; } = "";
@@ -199,9 +232,9 @@ namespace RevoBIM.Tools.ScheduleExporter
     }
 
     /// <summary>What reading a workbook found, before anything is written.</summary>
-    public sealed class SxImport
+    public sealed class DlImport
     {
-        public readonly List<SxChange> Changes = new List<SxChange>();
+        public readonly List<DlChange> Changes = new List<DlChange>();
         public readonly List<string> Notes = new List<string>();
         public readonly List<string> Errors = new List<string>();
         public int Sheets, Rows, Unchanged, ReadOnlyIgnored, UnmatchedRows;
