@@ -23,12 +23,18 @@ namespace RevoBIM.NightShift
         private readonly Suggest worksetNames;
         private readonly StackPanel models = new StackPanel(), routines = new StackPanel();
         private readonly TextBlock problem = Ui.Text("", 12.5, false, "OrangeBrush");
-        private readonly FrameworkElement dateRow, daysRow, monthRow, worksetRow, commentRow, countdownRow;
+        private readonly FrameworkElement dateRow, daysRow, monthRow, worksetRow, commentRow, countdownRow, timing, afterRow, care;
+        // A wake-up's own: its button, and whether it also wakes up by itself.
+        private readonly ComboBox accent;
+        private readonly CheckBox scheduled;
+        private readonly ContentControl badge = new ContentControl();
+        private readonly TextBlock routinesSaid = Ui.Muted("");
+        private string picture;
 
         internal ShiftWindow(NsShift shift, bool fresh)
         {
             Shift = shift;
-            Title = fresh ? "New shift" : "Edit shift";
+            Title = (fresh ? "New " : "Edit ") + (shift.Tile ? "wake-up" : "shift");
             Width = 760;
             Height = 800;
             MinWidth = 620;
@@ -53,7 +59,24 @@ namespace RevoBIM.NightShift
             dateRow = Ui.Field("Date", date);
             daysRow = Ui.Field("Days", week);
             monthRow = Ui.Field("Day of the month", monthDay);
-            Border when = Section("When", Ui.Field("Name", name), Ui.Field("Repeat", repeat), dateRow, daysRow, monthRow, Ui.Field("Start at", Ui.Row(time, Ui.Spaced(Ui.Muted("24 hour, such as 22:00"), 8, 0, 0, 0))), Wrap(wake, catchUp));
+            scheduled = Ui.Tick("Wake up by itself at a set time too", shift.On, "Off: only when you press its button. On: Windows Task Scheduler also starts it at this time.");
+            timing = Ui.Column(Ui.Field("Repeat", repeat), dateRow, daysRow, monthRow, Ui.Field("Start at", Ui.Row(time, Ui.Spaced(Ui.Muted("24 hour, such as 07:30"), 8, 0, 0, 0))), Wrap(wake, catchUp));
+            Border when = shift.Tile ? Section("When", Ui.Muted("It always wakes up when you press its button on the main page."), scheduled, timing)
+                                     : Section("When", Ui.Field("Name", name), timing);
+
+            // A wake-up's button
+            picture = shift.Picture;
+            accent = Ui.Combo(NsShift.Accents.Select(one => Ui.Choice(one.Key, one.Value)), shift.Accent, 200);
+            accent.SelectionChanged += (s, e) => ShowBadge();
+            name.TextChanged += (s, e) => ShowBadge();
+            var look = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+            badge.Margin = new Thickness(0, 0, 16, 0);
+            DockPanel.SetDock(badge, Dock.Left);
+            look.Children.Add(badge);
+            look.Children.Add(Ui.Column(
+                Ui.Field("Picture", Ui.Row(Ui.Button("Choose a picture", ChoosePicture, "BaseButton", "A PNG, JPG, BMP or ICO. A square one looks best."), Ui.Button("Use the letters", () => { picture = ""; ShowBadge(); }))),
+                Ui.Field("Colour", accent)));
+            Border button = Section("Button", Ui.Field("Name", name), look);
 
             // Revit and models
             List<RevitInstall> installs = RevitInstall.Find();
@@ -65,15 +88,17 @@ namespace RevoBIM.NightShift
             worksetNames = new Suggest(shift.WorksetNames, () => Cards().SelectMany(card => card.Worksets).Distinct().OrderBy(one => one, StringComparer.CurrentCultureIgnoreCase), true);
             worksetRow = Ui.Field("Worksets", worksetNames);
             Border which = Section("Revit and models", Ui.Field("Open with", revit), Ui.Spaced(models, 0, 10, 0, 0),
-                Ui.Spaced(Ui.Row(Ui.Button("Add files", AddFiles), Ui.Button("Add from Revit", AddFromRevit, "BaseButton", "Models the Night Shift button in Revit was pressed in. The only way for a model on Autodesk Docs.")), 0, 8, 0, 0),
+                Ui.Spaced(Ui.Row(Ui.Button("Add from Autodesk Docs", AddFromDocs, "BaseButton", "Models on ACC, Forma or BIM 360 that Revit has opened on this computer."), Ui.Button("Add files", AddFiles), Ui.Button("Add from Revit", AddFromRevit, "BaseButton", "Models the Night Shift button in Revit was pressed in.")), 0, 8, 0, 0),
                 Ui.Field("Open", worksets), worksetRow,
-                Ui.Spaced(Ui.Muted("A central model is opened as a new local file, which is deleted afterwards. Your own local files are not touched."), 0, 8, 0, 0));
+                Ui.Spaced(Ui.Muted(shift.Tile ? "A model on Autodesk Docs opens as it does from Revit's Home. A central model on the network opens through your own local file in Documents (model_username.rvt), made if it is not there, with the latest from central brought in." : "A central model is opened as a new local file, which is deleted afterwards. Your own local files are not touched."), 0, 8, 0, 0));
 
             // Routines
-            Border what = Section("Routines", Ui.Muted("Each model is opened once. All of these run in it one after another, from top to bottom, and only then is it synchronised and closed. If one fails, the rest still run."), Ui.Spaced(routines, 0, 4, 0, 0), Ui.Spaced(Ui.Row(Ui.Button("Add a routine", () => EditRoutine(-1))), 0, 8, 0, 0));
+            Border what = Section("Routines", routinesSaid, Ui.Spaced(routines, 0, 4, 0, 0), Ui.Spaced(Ui.Row(Ui.Button("Add a routine", () => EditRoutine(-1))), 0, 8, 0, 0));
 
             // Finish
-            finish = Ui.Combo(new[] { Ui.Choice(NsShift.Sync, "Synchronise with central and relinquish everything"), Ui.Choice(NsShift.Discard, "Close without saving") }, shift.Finish, 380);
+            var finishes = new List<KeyValuePair<string, string>> { Ui.Choice(NsShift.Sync, "Synchronise with central and relinquish everything"), Ui.Choice(NsShift.Discard, "Close without saving") };
+            if (shift.Tile) finishes.Insert(0, Ui.Choice(NsShift.Open, "Leave them open in Revit for me"));
+            finish = Ui.Combo(finishes, shift.Finish, 380);
             comment.Text = shift.Comment;
             compact = Ui.Tick("Compact the model", shift.Compact, "Makes the file smaller, and the synchronise slower.");
             commentRow = Ui.Field("Sync comment", comment);
@@ -84,20 +109,23 @@ namespace RevoBIM.NightShift
             after = Ui.Combo(new[] { Ui.Choice(NsShift.Offer, "Shut down, unless somebody says no"), Ui.Choice(NsShift.Ask, "Ask, and stay on without an answer"), Ui.Choice(NsShift.Sleep, "Go to sleep, unless somebody says no"), Ui.Choice(NsShift.Nothing, "Leave the computer on") }, shift.After, 320);
             countdown.Text = shift.Countdown.ToString();
             countdownRow = Ui.Field("Time to say no", Ui.Row(countdown, Ui.Spaced(Ui.Muted("minutes"), 8, 0, 0, 0)));
-            Border end = Section("When the routines are done", Ui.Field("The model", finish), commentRow, Ui.Field("The computer", after), countdownRow,
+            afterRow = Ui.Column(Ui.Field("The computer", after), countdownRow,
                 Ui.Spaced(Ui.Muted("It does not shut down while another Revit is open, while a program has unsaved work, or when another shift is due within two hours."), 0, 6, 0, 0));
-            Border care = Section("If something goes wrong", Ui.Field("Longest time", Ui.Row(limit, Ui.Spaced(Ui.Muted("hours for each model, then it is stopped and closed without saving"), 8, 0, 0, 0))), Ui.Field("If Revit fails", retries), Wrap(onlyChanged, compact, show));
+            Border end = Section(shift.Tile ? "When the models are open" : "When the routines are done", Ui.Field("The model", finish), commentRow, afterRow);
+            care = Section("If something goes wrong", Ui.Field("Longest time", Ui.Row(limit, Ui.Spaced(Ui.Muted("hours for each model, then it is stopped and closed without saving"), 8, 0, 0, 0))), Ui.Field("If Revit fails", retries), Wrap(onlyChanged, compact, show));
 
-            StackPanel buttons = Ui.Row(Ui.Button("Cancel", Close), Ui.Button("Save shift", Save, "GreenButton"));
+            StackPanel buttons = Ui.Row(Ui.Button("Cancel", Close), Ui.Button(shift.Tile ? "Save wake-up" : "Save shift", Save, "GreenButton"));
             var foot = new DockPanel { Margin = new Thickness(0, 10, -8, 0) };
             DockPanel.SetDock(buttons, Dock.Right);
             foot.Children.Add(buttons);
             foot.Children.Add(problem);
-            StackPanel all = Ui.Column(when, which, what, end, care);
+            StackPanel all = shift.Tile ? Ui.Column(button, which, when, what, end, care) : Ui.Column(when, which, what, end, care);
             all.Margin = new Thickness(0, 0, 8, 0);
             Content = Ui.Page(Ui.Scroll(all), foot);
             foreach (ComboBox combo in new[] { repeat, worksets, finish, after }) combo.SelectionChanged += (s, e) => Suit();
+            scheduled.Click += (s, e) => Suit();
             Suit();
+            ShowBadge();
             ShowModels();
             ShowRoutines();
             Shell.Dress(this, Title, false, true);
@@ -121,10 +149,50 @@ namespace RevoBIM.NightShift
             Ui.Shown(daysRow, how == NsShift.Weekly);
             Ui.Shown(monthRow, how == NsShift.Monthly);
             Ui.Shown(worksetRow, Ui.Chosen(worksets) == NsShift.Only);
-            bool sync = Ui.Chosen(finish) == NsShift.Sync;
+            bool sync = Ui.Chosen(finish) == NsShift.Sync, open = Ui.Chosen(finish) == NsShift.Open;
             Ui.Shown(commentRow, sync);
             Ui.Shown(compact, sync);
             Ui.Shown(countdownRow, Ui.Chosen(after) != NsShift.Nothing);
+            // Left open, Revit is the user's: nothing to shut down, stop or try again.
+            Ui.Shown(afterRow, !open);
+            Ui.Shown(care, !open);
+            Ui.Shown(timing, !Shift.Tile || scheduled.IsChecked == true);
+            routinesSaid.Text = open ? "None are needed. Any here run once the models are open, one after another, and the models are then left open for you."
+                                     : "Each model is opened once. All of these run in it one after another, from top to bottom, and only then is it synchronised and closed. If one fails, the rest still run.";
+        }
+
+        private void ShowBadge()
+        {
+            badge.Content = Tiles.Badge(new NsShift { Name = name.Text, Picture = picture, Accent = Ui.Chosen(accent) }, 64);
+        }
+
+        private void ChoosePicture()
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Title = "A picture for the wake-up's button", Filter = "Pictures (*.png;*.jpg;*.jpeg;*.bmp;*.ico)|*.png;*.jpg;*.jpeg;*.bmp;*.ico" };
+            if (dialog.ShowDialog(this) != true) return;
+            if (Tiles.Picture(dialog.FileName) == null) { problem.Text = "That picture could not be read."; return; }
+            picture = dialog.FileName;
+            ShowBadge();
+        }
+
+        /// <summary>The app keeps its own copy, so the button keeps its picture when the original is moved.</summary>
+        private string KeepPicture()
+        {
+            if (string.IsNullOrEmpty(picture) || picture.StartsWith(Path.Combine(Ns.Home, "pictures"), StringComparison.OrdinalIgnoreCase)) return picture ?? "";
+            try
+            {
+                string kept = Path.Combine(Ns.Home, "pictures", Shift.Id + "-" + DateTime.Now.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) + Path.GetExtension(picture).ToLowerInvariant());
+                Directory.CreateDirectory(Path.GetDirectoryName(kept));
+                File.Copy(picture, kept, true);
+                return kept;
+            }
+            catch (Exception) { return picture; }
+        }
+
+        private void AddFromDocs()
+        {
+            var window = new CloudPicker { Owner = this };
+            if (window.ShowDialog() == true && window.Chosen != null) Add(window.Chosen, window.ChosenYear);
         }
 
         /// <summary>What is known of the models in the shift.</summary>
@@ -253,6 +321,13 @@ namespace RevoBIM.NightShift
             Shift.DayOfMonth = int.Parse(Ui.Chosen(monthDay));
             // One that ran once and switched itself off is on again when it is given a new time.
             if (!Shift.On && Shift.Repeat == NsShift.Once && was != Shift.Repeat + Iso(Shift.Date) + Shift.Time) Shift.On = true;
+            if (Shift.Tile)
+            {
+                Shift.On = scheduled.IsChecked == true;
+                Shift.Accent = Ui.Chosen(accent);
+                Shift.Picture = KeepPicture();
+                picture = Shift.Picture;
+            }
             Shift.Wake = wake.IsChecked == true;
             Shift.CatchUp = catchUp.IsChecked == true;
             Shift.Year = Ui.Chosen(revit);

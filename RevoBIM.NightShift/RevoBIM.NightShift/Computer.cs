@@ -17,6 +17,11 @@ namespace RevoBIM.NightShift
         internal string Year = "", Exe = "";
         /// <summary>Why it cannot be used, or "".</summary>
         internal string Problem = "";
+        /// <summary>Of its RevoBIM add-in, or null when there is none to read.</summary>
+        internal Version Addin;
+
+        /// <summary>Why a wake-up cannot use it, or "".</summary>
+        internal string WakeProblem { get { return Problem.Length > 0 ? Problem : Addin != null && Addin < Ns.FirstWake ? "RevoBIM add-in " + Addin + " is too old for a wake-up: install " + Ns.FirstWake + " or later" : ""; } }
 
         public override string ToString() { return "Revit " + Year + (Problem.Length > 0 ? "  (" + Problem + ")" : ""); }
 
@@ -26,7 +31,7 @@ namespace RevoBIM.NightShift
             for (int number = 2023; number <= 2027; number++)
             {
                 string year = number.ToString(CultureInfo.InvariantCulture), exe = Where(year);
-                if (exe.Length > 0) found.Add(new RevitInstall { Year = year, Exe = exe, Problem = Addin(year) });
+                if (exe.Length > 0) found.Add(new RevitInstall { Year = year, Exe = exe, Problem = Check(year), Addin = AddinVersion(year) });
             }
             return found;
         }
@@ -47,7 +52,17 @@ namespace RevoBIM.NightShift
             return folders.Select(folder => Path.Combine(folder, "Revit.exe")).FirstOrDefault(File.Exists) ?? "";
         }
 
-        private static string Addin(string year)
+        private static Version AddinVersion(string year)
+        {
+            try
+            {
+                FileVersionInfo info = FileVersionInfo.GetVersionInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevoBIM", year, "RevoBIM.Revit.dll"));
+                return new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart);
+            }
+            catch (Exception) { return null; }
+        }
+
+        private static string Check(string year)
         {
             string data = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), dll = Path.Combine(data, "RevoBIM", year, "RevoBIM.Revit.dll");
             if (!File.Exists(dll) || !File.Exists(Path.Combine(data, "Autodesk", "Revit", "Addins", year, "RevoBIM.addin"))) return "RevoBIM add-in not installed";

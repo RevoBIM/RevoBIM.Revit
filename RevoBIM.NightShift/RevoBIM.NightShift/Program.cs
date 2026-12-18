@@ -47,6 +47,7 @@ namespace RevoBIM.NightShift
             NsShift shift = NsShift.Load(id);
             if (shift == null) { Scheduler.Remove(id); return 1; }
             if (!now && !shift.On) return 0;
+            if (shift.KeepsOpen) return WakeUp(shift, now);
             new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             if (now) shift.OnlyChanged = false;
             else
@@ -106,6 +107,39 @@ namespace RevoBIM.NightShift
                 }
             }
             return 0;
+        }
+
+        /// <summary>
+        /// A wake-up, pressed or at its time: no question first and no waiting for shifts, as it is for whoever is at the computer, and Revit
+        /// is left open at the end. Only one at a time for each wake-up, however often it is pressed.
+        /// </summary>
+        private static int WakeUp(NsShift shift, bool now)
+        {
+            new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            if (!now && shift.Repeat == NsShift.Once) { shift.On = false; shift.Store(); Scheduler.Put(shift); }
+            RevitInstall revit = RevitInstall.Find().FirstOrDefault(one => one.Year == shift.Year);
+            string wrong = shift.Problem();
+            if (wrong.Length == 0 && revit == null) wrong = "Revit " + shift.Year + " is not on this computer.";
+            if (wrong.Length == 0 && revit.WakeProblem.Length > 0) wrong = "Revit " + shift.Year + " cannot be used: " + revit.WakeProblem + ".";
+            if (wrong.Length > 0)
+            {
+                Refused(shift, wrong, Went.Failed);
+                Prompt.Make("\"" + shift.Name + "\" did not wake up.", wrong, "OK", null, () => { }).ShowDialog();
+                return 1;
+            }
+            using (new Mutex(true, @"Local\RevoBIM.NightShift.Wake." + shift.Id, out bool first))
+            {
+                if (!first) return 0; // already waking up
+                RunRecord.ClearOld();
+                var waker = new Waker(shift, revit.Exe, "");
+                var window = new WakeWindow(waker);
+                waker.Start();
+                window.Show();
+                var shown = new DispatcherFrame();
+                window.Closed += (s, e) => shown.Continue = false;
+                Dispatcher.PushFrame(shown);
+                return waker.Good ? 0 : 1;
+            }
         }
 
         private static void Refused(NsShift shift, string why, Went went = Went.Skipped)

@@ -21,6 +21,8 @@ namespace RevoBIM.NightShift
         private static int FakeRevit()
         {
             string folder = Environment.GetEnvironmentVariable(Ns.EnvironmentName) ?? "";
+            string waking = Environment.GetEnvironmentVariable(Ns.WakeName) ?? "";
+            if (waking.Length > 0) return FakeWake(waking);
             if (folder.Length == 0) return 1;
             NsJob job = NsJob.Read(folder);
             string name = job.Model.Name, work = Path.GetDirectoryName(Path.GetDirectoryName(folder)); // the test's own, which this process was not told
@@ -47,6 +49,34 @@ namespace RevoBIM.NightShift
             Say(NsStatus.Finishing, "Synchronising with central");
             status.Finish = new NsOutcome { Ok = true, Message = stopped ? "Closed without synchronising" : "Synchronised with central and relinquished" };
             Say(NsStatus.Done, "");
+            return 0;
+        }
+
+        // What the add-in does with a wake-up, as far as the app can see. It stays running afterwards, as Revit does.
+        private static int FakeWake(string folder)
+        {
+            NsJob job = NsJob.Read(folder);
+            var status = new NsStatus { Stage = "Waiting for the Autodesk sign-in" };
+            void Say(string state, string stage) { status.State = state; status.Stage = stage; status.Write(job); Thread.Sleep(60); }
+            Say(NsStatus.Starting, status.Stage);
+            var open = new List<string>();
+            foreach (NsModel model in job.Shift.Models)
+            {
+                Say(NsStatus.Opening, "Opening " + model.Name);
+                if (model.Name != "missing") open.Add(model.Name);
+            }
+            for (int index = 0; index < job.Shift.Routines.Count; index++)
+            {
+                status.Step = index;
+                Say(NsStatus.Working, job.Shift.Routines[index].KindName);
+                status.Outcomes[index] = new NsOutcome { Ok = true, Message = "done in " + string.Join(", ", open) };
+            }
+            if (open.Count == 0) status.Error = "The model is not there";
+            status.Finish = new NsOutcome { Ok = open.Count == job.Shift.Models.Count, Message = "Open in Revit for you: " + string.Join(", ", open) };
+            status.At = open.Count;
+            status.Total = job.Shift.Models.Count;
+            Say(NsStatus.Done, "");
+            Thread.Sleep(job.Shift.Models.Any(model => model.Name == "stays") ? 5000 : 300);
             return 0;
         }
 
@@ -86,6 +116,44 @@ namespace RevoBIM.NightShift
                 var card = new NsCard { Year = "2024", Model = new NsModel { Name = "M", Region = "EMEA", Project = "p", Model = "m" }, Worksets = { "A", "B" }, Fields = { ["Series"] = new List<string> { "x", "y=1" } } };
                 string cardPath = card.Store();
                 Check("a model from Revit comes back", NsCard.Read(cardPath)?.Fields["Series"][1] == "y=1" && NsCard.All()[0].Model.IsCloud && card.Store() == cardPath);
+
+                // Wake-ups
+                NsShift wakeUp = NsShift.NewWakeUp();
+                wakeUp.Name = "Hospital - phase 2";
+                wakeUp.Year = "2024";
+                wakeUp.Picture = @"C:\p=q\a.png";
+                wakeUp.Accent = "teal";
+                wakeUp.Models.Add(new NsModel { Name = "H2-M3", Region = "EMEA", Project = Guid.NewGuid().ToString(), Model = Guid.NewGuid().ToString() });
+                Check("a wake-up needs no routine, and is off until given a time", wakeUp.Problem() == "" && !wakeUp.On && wakeUp.KeepsOpen && wakeUp.Next(DateTime.Now) == null);
+                Check("a wake-up is kept", wakeUp.Store() && NsShift.Load(wakeUp.Id) is NsShift woke && woke.Tile && woke.Picture == wakeUp.Picture && woke.Accent == "teal" && woke.Finish == NsShift.Open);
+                Check("its letters", wakeUp.Initials() == "HP" && new NsShift { Name = "x" }.Initials() == "X" && new NsShift { Name = "_Level 03" }.Initials() == "L0" && new NsShift().Initials() == "?" && new NsShift { Name = "Bob" }.Initials() == "BO");
+                Check("a colour from a later version", NsShift.Read(new Dictionary<string, string> { ["accent"] = "gold" }).Accent == "blue");
+                Check("a shift that closes still needs a routine", new NsShift { Name = "n", Year = "2024", Models = { wakeUp.Models[0] } }.Problem() == "Add at least one routine.");
+                File.Delete(wakeUp.FilePath);
+
+                // Models on Autodesk Docs, from Revit's journals
+                string[] lines =
+                {
+                    "' 0:< ModelPath Created: Is server path = True, Region = \"EMEA\", Central server = \"\", Path = \"CLD:\\\\EMEA\\{5392edaa-36fc-4c9d-9ce9-193bac015c36}NLHPP\\{87c48d5f-60d3-4ceb-85e5-d9d31939bb59}NPE7-EXT-41AX-ZZZ-M3-XA-140001.rvt\" ",
+                    "' 0:< ModelPath Created: Is server path = True, Region = \"US\", Path = \"CLD:\\\\US\\{11111111-2222-3333-4444-555555555555}\\{66666666-7777-8888-9999-000000000000}.rvt\"",
+                    "' 0:< Path = \"CLD:\\\\GLOBAL\\{00000000-0000-0000-0000-000000000000}NLHPP\\{00000000-0000-0000-0000-000000000000}NPE7-DB3.rvt\"",
+                    "' 0:< Path = \"CLD:\\\\US\\{AAAAAAAA-2222-3333-4444-555555555555}Job,%20with \\{BBBBBBBB-7777-8888-9999-000000000000}Model.v2%20(1).rvt\" and more",
+                    "nothing here",
+                };
+                List<CloudModel> read = CloudModels.Read(lines, "2026", new DateTime(2026, 12, 1));
+                Check("cloud models in a journal", read.Count == 2 && read[0].Region == "EMEA" && read[0].Project == "5392edaa-36fc-4c9d-9ce9-193bac015c36" && read[0].ProjectName == "NLHPP" && read[0].Name == "NPE7-EXT-41AX-ZZZ-M3-XA-140001" &&
+                                                    read[1].Project == "aaaaaaaa-2222-3333-4444-555555555555" && read[1].ProjectName == "Job, with" && read[1].Name == "Model.v2 (1)", string.Join(" | ", read.Select(one => one.Region + " " + one.ProjectName + " " + one.Name)));
+                var again = CloudModels.Read(lines.Take(1), "2024", new DateTime(2026, 12, 9));
+                List<CloudModel> merged2 = CloudModels.Merge(read.Concat(again));
+                Check("the last time a model was opened", merged2.Count == 2 && merged2.First(one => one.ProjectName == "NLHPP").Year == "2024");
+                string journals = Path.Combine(temp, "Revit"), journalFolder = Path.Combine(journals, "Autodesk Revit 2025", "Journals");
+                Directory.CreateDirectory(journalFolder);
+                File.WriteAllLines(Path.Combine(journalFolder, "journal.0001.txt"), lines);
+                List<CloudModel> found = CloudModels.Find(journals);
+                Directory.Delete(journals, true);
+                List<CloudModel> kept2 = CloudModels.Find(journals);
+                Check("found in the journals, and kept after they are gone", found.Count == 3 && found.Count(one => one.Model.Length == 36) == 2 && kept2.Count == 3 && kept2.Any(one => one.Name == "NPE7-EXT-41AX-ZZZ-M3-XA-140001" && one.Year == "2025") && kept2.Any(one => one.Name == "M"), string.Join(" | ", kept2.Select(one => one.Year + " " + one.Name)));
+                Check("turned into a model to open", found[0].ToModel().IsCloud && found[0].ToModel().Name == found[0].Name);
 
                 // Rules
                 bool Rule(string way, string values, params string[] found) { return new NsRule { Field = "f", Way = way, Values = values }.Allows(found); }
@@ -186,6 +254,27 @@ namespace RevoBIM.NightShift
                 run = Go(Sample("slow", "good"), one => new Thread(() => { Thread.Sleep(1200); one.Stop(); }) { IsBackground = true }.Start());
                 Check("stopped by hand", run.Record.Went == Went.Stopped && run.Record.Models[0].Went == Went.Stopped && run.Record.Models[1].Went == Went.Stopped, Said(run));
 
+                // A wake-up at work
+                Waker Wake(params string[] models)
+                {
+                    NsShift one = NsShift.NewWakeUp();
+                    one.Name = "Morning";
+                    one.Year = "2024";
+                    one.Models = models.Select(name => new NsModel { Name = name, Path = Path.Combine(Ns.Work, name + ".rvt") }).ToList();
+                    var waker = new Waker(one, typeof(Program).Assembly.Location, "--fakerevit") { PollMilliseconds = 20, StartLimit = TimeSpan.FromSeconds(20) };
+                    waker.Record.Folder += "-" + Guid.NewGuid().ToString("N").Substring(0, 4);
+                    waker.Run();
+                    return waker;
+                }
+                Stopwatch woken = Stopwatch.StartNew();
+                Waker wakes = Wake("A", "stays");
+                Check("a wake-up: ready, without waiting for Revit to end", wakes.Good && wakes.Over && wakes.Record.Went == Went.Good && woken.Elapsed.TotalSeconds < 15 && wakes.Record.Summary == "Open in Revit for you: A, stays", wakes.Headline + " / " + wakes.Detail + " / " + wakes.Record.Summary);
+                Check("its log and report", File.Exists(Path.Combine(wakes.Record.Folder, "wake-up.txt")) && File.ReadAllText(wakes.Record.Report).Contains("Open in Revit for you"));
+                wakes = Wake("missing");
+                Check("a wake-up that opens nothing", !wakes.Good && wakes.Record.Went == Went.Failed && wakes.Detail == "The model is not there", wakes.Headline + " / " + wakes.Detail);
+                wakes = Wake("A", "missing");
+                Check("a wake-up that opens some", !wakes.Good && wakes.Record.Went == Went.Partly, wakes.Headline + " / " + wakes.Record.Went);
+
                 // Only when changed
                 NsShift careful = Sample("good");
                 careful.OnlyChanged = true;
@@ -240,11 +329,36 @@ namespace RevoBIM.NightShift
             month.After = NsShift.Nothing;
             month.Models.AddRange(new[] { card.Model, new NsModel { Name = "SMP-ZZ-XX-M3-E-0001", Region = "EMEA", Project = "p", Model = "m" } });
             month.Routines.RemoveAt(0);
+            var cloud = new NsModel { Name = "NPE7-EXT-41AX-ZZZ-M3-XA-140001", Region = "EMEA", Project = "5392edaa-36fc-4c9d-9ce9-193bac015c36", Model = "87c48d5f-60d3-4ceb-85e5-d9d31939bb59" };
+            NsShift morning = NsShift.NewWakeUp(), stand = NsShift.NewWakeUp(), audit = NsShift.NewWakeUp();
+            morning.Name = "NLHPP Mechanical";
+            morning.Year = "2026";
+            morning.On = true;
+            morning.Models.Add(cloud);
+            stand.Name = "Wrexham KOP Stand";
+            stand.Year = "2024";
+            stand.Accent = "green";
+            stand.Models.AddRange(new[] { card.Model, cloud });
+            audit.Name = "Monday model check";
+            audit.Year = "2026";
+            audit.Accent = "purple";
+            audit.Models.Add(cloud);
+            audit.Routines.Add(new NsRoutine { Kind = NsRoutine.Health });
+            audit.On = true;
+            audit.Days = 1 << 1;
+            audit.Time = 7 * 60;
+            string logo = Path.Combine(temp, "logo.png");
+            Directory.CreateDirectory(temp);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create((BitmapSource)Ui.Picture("icon")));
+            using (FileStream stream = File.Create(logo)) png.Save(stream);
+            audit.Picture = logo;
             if (!how.Contains("empty"))
             {
                 card.Store();
                 week.Store();
                 month.Store();
+                if (!how.Contains("notiles")) { morning.Store(); stand.Store(); audit.Store(); }
                 var past = new RunRecord { ShiftId = week.Id, ShiftName = week.Name, Started = DateTime.Today.AddDays(-5).AddHours(22), Folder = Path.Combine(Ns.Runs, "1") };
                 past.Models.Add(new ModelRun
                 {
@@ -271,6 +385,19 @@ namespace RevoBIM.NightShift
                 runner.Record.Models[0].Text = "Pro Sheets, PDF 12 of 48";
                 runner.Record.Models[0].Took = TimeSpan.FromMinutes(14);
                 window = new RunWindow(runner);
+            }
+            if (how.Contains("wakeedit")) window = new ShiftWindow(audit.Copy(), false) { Height = 1250 };
+            if (how.Contains("picker"))
+                window = new CloudPicker(CloudModels.Merge(new[]
+                {
+                    new CloudModel { Region = "EMEA", Project = cloud.Project, ProjectName = "NLHPP", Model = cloud.Model, Name = cloud.Name, Year = "2026", Seen = DateTime.Today.AddDays(-1) },
+                    new CloudModel { Region = "EMEA", Project = cloud.Project, ProjectName = "NLHPP", Model = "02f760af-5859-4692-abd8-70ad4d54bb4b", Name = "NPE7-EXT-41AM-ZZZ-M3-XA-200006", Year = "2026", Seen = DateTime.Today.AddDays(-3) },
+                    new CloudModel { Region = "US", Project = "11111111-2222-3333-4444-555555555555", ProjectName = "WRX - Wrexham AFC KOP Stand", Model = "66666666-7777-8888-9999-000000000000", Name = "WRX-POP-KOP-ZZZ-M3-AR-024000", Year = "2024", Seen = DateTime.Today.AddDays(-20) },
+                }));
+            if (how.Contains("waking"))
+            {
+                var waker = new Waker(morning, "", "") { Headline = "Opening NPE7-EXT-41AX-ZZZ-M3-XA-140001", Detail = "Revit 2026, all worksets open" };
+                window = new WakeWindow(waker);
             }
             if (how.Contains("shutdown")) window = Ui.CountdownWindow("Done. 1 of 1 model done, 96 files written", left => "The computer shuts down in " + left + ".", 300, new[] { "Shut down now", "Keep it on" }, out _);
             if (how.Contains("start")) window = Ui.CountdownWindow("\"Friday issue\" is about to start", left => "Revit 2024 will open 1 model and work in the background. It starts in " + left + ".\n\nIf you have one of them open, synchronise and close it first.", 60, new[] { "Start now", "In 30 minutes", "Not this time" }, out _);

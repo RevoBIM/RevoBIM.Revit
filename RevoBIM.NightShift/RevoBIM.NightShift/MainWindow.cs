@@ -17,6 +17,7 @@ namespace RevoBIM.NightShift
     {
         private const int RunsShown = 40;
         private readonly StackPanel shifts = new StackPanel(), runs = new StackPanel();
+        private readonly WrapPanel tiles = new WrapPanel();
         private readonly TextBlock warning = Ui.Text("", 12.5, false, "OrangeBrush");
         private FileSystemWatcher watcher;
 
@@ -32,11 +33,11 @@ namespace RevoBIM.NightShift
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
             var top = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-            Button add = Ui.Button("New shift", () => Edit(new NsShift(), true), "GreenButton");
-            DockPanel.SetDock(add, Dock.Right);
-            add.Margin = new Thickness(12, 0, 0, 0);
-            top.Children.Add(add);
-            top.Children.Add(Ui.Text("A shift opens Revit at a set time, runs its routines on each model, then synchronises and closes. The computer has to be on or asleep, not shut down, and you signed in to Windows; a locked screen is fine.", 12.5, false, "MutedBrush"));
+            StackPanel adds = Ui.Row(Ui.Button("New wake-up", () => Edit(NsShift.NewWakeUp(), true), "BaseButton", "A button that opens Revit with your models, ready to work in. It can also do it by itself each morning."), Ui.Button("New shift", () => Edit(new NsShift(), true), "GreenButton"));
+            DockPanel.SetDock(adds, Dock.Right);
+            adds.Margin = new Thickness(12, 0, -8, 0);
+            top.Children.Add(adds);
+            top.Children.Add(Ui.Text("A wake-up opens Revit with your models and leaves them open for you, at the press of its button or at a set time. A shift opens Revit at a set time, runs its routines on each model, then synchronises and closes. The computer has to be on or asleep, not shut down, and you signed in to Windows; a locked screen is fine.", 12.5, false, "MutedBrush"));
 
             var body = new Grid();
             body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
@@ -53,6 +54,15 @@ namespace RevoBIM.NightShift
             warning.Margin = new Thickness(0, 0, 0, 10);
             page.Children.Add(top);
             page.Children.Add(warning);
+            // Room for the shadow of the bottom row, and for two rows before it scrolls.
+            tiles.Margin = new Thickness(2, 4, 0, 0);
+            var wakeUps = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            TextBlock heading = Ui.Spaced(Ui.Text("Wake-ups", 13, true), 0, 0, 0, 4);
+            DockPanel.SetDock(heading, Dock.Top);
+            wakeUps.Children.Add(heading);
+            wakeUps.Children.Add(new ScrollViewer { Content = tiles, MaxHeight = 2 * (Tiles.Height + 14) + 10, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false });
+            DockPanel.SetDock(wakeUps, Dock.Top);
+            page.Children.Add(wakeUps);
             page.Children.Add(body);
             Content = page;
             Shell.Dress(this, Settings.Title, true, true);
@@ -103,6 +113,10 @@ namespace RevoBIM.NightShift
             List<NsShift> all = NsShift.All();
             List<RunRecord> past = RunRecord.All();
             Warn(all.Any(shift => shift.On && shift.Wake) && !Computer.MayWake() ? "Windows is set not to let a task wake this computer, so a shift is missed while it sleeps. Change it in Control Panel, Power Options, Change advanced power settings, Sleep, Allow wake timers: Enable." : "");
+            tiles.Children.Clear();
+            foreach (NsShift wake in all.Where(shift => shift.Tile)) tiles.Children.Add(Tile(wake));
+            if (!all.Any(shift => shift.Tile)) tiles.Children.Add(Ui.Spaced(Ui.Card(Ui.Text("No wake-ups yet", 14, true), Ui.Spaced(Ui.Text("Press New wake-up for a button that opens Revit with your models, worksets and all, ready to work in. Give it a name and a picture; it can wake up by itself each morning too.", 12.5, false, "MutedBrush"), 0, 4, 0, 0)), 0, 0, 14, 0));
+            all = all.Where(shift => !shift.Tile).ToList();
             shifts.Children.Clear();
             if (all.Count == 0) shifts.Children.Add(Ui.Card(Ui.Text("No shifts yet", 14, true), Ui.Spaced(Ui.Text("Press New shift. For sheet series, worksets and templates to choose from, open the model in Revit first and press Night Shift there (RevoBIM tab, Management, BIM Tools). A model on Autodesk Docs can only be added that way.", 12.5, false, "MutedBrush"), 0, 4, 0, 0)));
             foreach (NsShift shift in all.OrderBy(shift => shift.Next(DateTime.Now) ?? DateTime.MaxValue)) shifts.Children.Add(Card(shift, past.FirstOrDefault(run => run.ShiftId == shift.Id)));
@@ -135,6 +149,30 @@ namespace RevoBIM.NightShift
             run.IsEnabled = problem.Length == 0;
             lines.Add(Ui.Spaced(Ui.Row(run, Ui.Button("Edit", () => Edit(shift, false)), Ui.Button("Duplicate", () => Duplicate(shift)), Ui.Button("Delete", () => Delete(shift), "RedGhostButton")), 0, 8, 0, 0));
             return Ui.Card(lines.ToArray());
+        }
+
+        private Button Tile(NsShift wake)
+        {
+            DateTime? next = wake.Next(DateTime.Now);
+            string problem = wake.Problem();
+            var menu = new ContextMenu();
+            void Item(string text, Action act) { var item = new MenuItem { Header = text }; item.Click += (s, e) => act(); menu.Items.Add(item); }
+            Item("Wake up now", () => Wake(wake));
+            Item("Edit", () => Edit(wake, false));
+            Item("Duplicate", () => Duplicate(wake));
+            RunRecord last = RunRecord.All().FirstOrDefault(run => run.ShiftId == wake.Id);
+            if (last != null) Item("Last report", () => Computer.Open(last.Report));
+            Item("Delete", () => Delete(wake));
+            string when = next != null ? "Next: " + Near(next.Value) : "Press to wake up";
+            return Tiles.Tile(wake, when, problem, () => { if (problem.Length > 0) Edit(wake, false); else Wake(wake); }, () => Edit(wake, false), menu);
+        }
+
+        /// <summary>One press: its own process opens Revit and watches it, so this window carries on.</summary>
+        private void Wake(NsShift wake)
+        {
+            if (wake.Problem().Length > 0) { Edit(wake, false); return; }
+            if (!wake.KeepsOpen) { RunNow(wake); return; }
+            Process.Start(new ProcessStartInfo(typeof(MainWindow).Assembly.Location, "--run " + wake.Id + " --now") { UseShellExecute = false });
         }
 
         private static Border Past(RunRecord run)
@@ -180,7 +218,13 @@ namespace RevoBIM.NightShift
         {
             if (!Prompt.Ask(this, "Delete \"" + shift.Name + "\"?", "It will not run again. The reports of its past runs are kept.", "Delete", "Cancel")) return;
             string problem = Scheduler.Remove(shift.Id);
-            if (problem.Length == 0) File.Delete(shift.FilePath);
+            if (problem.Length == 0)
+            {
+                File.Delete(shift.FilePath);
+                // Its picture, if it was the only one to use it.
+                try { if (shift.Picture.StartsWith(Ns.Home, StringComparison.OrdinalIgnoreCase) && NsShift.All().All(other => other.Picture != shift.Picture)) File.Delete(shift.Picture); }
+                catch (Exception) { }
+            }
             Refresh();
             if (problem.Length > 0) Warn("The task could not be taken out of Windows Task Scheduler, so the shift was kept: " + problem);
         }

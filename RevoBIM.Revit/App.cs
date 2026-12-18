@@ -35,6 +35,13 @@ namespace RevoBIM
                 return Result.Succeeded;
             }
 
+            // A wake-up of the Night Shift app: an ordinary Revit with the ribbon, which also opens the wake-up's models once it has loaded.
+            if (Tools.NightShift.NsWake.IsWake())
+            {
+                try { Tools.NightShift.NsWake.Start(app); }
+                catch (Exception) { /* Revit still opens as usual */ }
+            }
+
             try { app.CreateRibbonTab(TabName); } catch (Exception) { /* tab already exists */ }
 
             // Addin Manager's dockable pane: Revit only accepts a registration while it is starting up.

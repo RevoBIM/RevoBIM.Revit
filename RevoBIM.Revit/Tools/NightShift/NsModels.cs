@@ -71,7 +71,7 @@ namespace RevoBIM.Tools.NightShift
             return app.OpenDocumentFile(local, options);
         }
 
-        private static WorksetConfiguration Worksets(ModelPath path, NsShift shift, Action<string> log)
+        internal static WorksetConfiguration Worksets(ModelPath path, NsShift shift, Action<string> log)
         {
             switch (shift.Worksets)
             {

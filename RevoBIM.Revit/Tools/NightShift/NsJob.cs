@@ -17,8 +17,12 @@ namespace RevoBIM.Tools.NightShift
     {
         /// <summary>Set only on the Revit the app starts: the job folder it was started for.</summary>
         public const string EnvironmentName = "REVOBIM_NIGHTSHIFT_JOB";
+        /// <summary>Set only on the Revit a wake-up starts: the job folder. That Revit is an ordinary one, ribbon and all, and stays open.</summary>
+        public const string WakeName = "REVOBIM_NIGHTSHIFT_WAKE";
         /// <summary>The first add-in that knows what to do with a job. An older one would just open as an ordinary Revit.</summary>
         public static readonly Version FirstAddin = new Version(0, 143, 0);
+        /// <summary>The first add-in that knows a wake-up.</summary>
+        public static readonly Version FirstWake = new Version(0, 161, 0);
 
         internal static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -224,7 +228,14 @@ namespace RevoBIM.Tools.NightShift
     {
         public const string Once = "once", Daily = "daily", Weekly = "weekly", Monthly = "monthly";
         public const string AllOpen = "all", AllClosed = "none", LastViewed = "last", Only = "only";
-        public const string Sync = "sync", Discard = "discard";
+        /// <summary>Open: a wake-up. The models are left open in Revit for whoever is at the computer.</summary>
+        public const string Sync = "sync", Discard = "discard", Open = "open";
+        /// <summary>The colours a wake-up's button can be, by the name of the brush in the theme.</summary>
+        public static readonly List<KeyValuePair<string, string>> Accents = new List<KeyValuePair<string, string>>
+        {
+            new KeyValuePair<string, string>("blue", "Blue"), new KeyValuePair<string, string>("green", "Green"), new KeyValuePair<string, string>("orange", "Orange"),
+            new KeyValuePair<string, string>("purple", "Purple"), new KeyValuePair<string, string>("red", "Red"), new KeyValuePair<string, string>("teal", "Teal"),
+        };
         public const string Offer = "offer", Ask = "ask", Sleep = "sleep", Nothing = "nothing";
 
         public string Id = Guid.NewGuid().ToString("N").Substring(0, 10);
@@ -261,7 +272,29 @@ namespace RevoBIM.Tools.NightShift
         public string After = Offer;
         public int Countdown = 5;
 
+        /// <summary>Shown as a button of its own at the top of the app: a wake-up.</summary>
+        public bool Tile;
+        /// <summary>The button's picture, a copy the app keeps in its own folder; "" for the name's first letters.</summary>
+        public string Picture = "";
+        public string Accent = "blue";
+
         public string FilePath { get { return System.IO.Path.Combine(Ns.Shifts, Id + ".txt"); } }
+        /// <summary>A wake-up that leaves Revit open with the models, rather than closing it at the end.</summary>
+        public bool KeepsOpen { get { return Finish == Open; } }
+
+        /// <summary>A new wake-up: weekday mornings, switched off until it is given a time, every workset open.</summary>
+        public static NsShift NewWakeUp()
+        {
+            return new NsShift { Tile = true, On = false, Finish = Open, After = Nothing, Time = 7 * 60 + 30, Repeat = Weekly, Days = 0x3E, Worksets = AllOpen, Comment = "RevoBIM Night Shift", Retries = 0 };
+        }
+
+        /// <summary>Up to two letters for a button with no picture: "Hospital Phase 2" is HP.</summary>
+        public string Initials()
+        {
+            List<string> words = (Name ?? "").Split(new[] { ' ', '-', '_', '.' }, StringSplitOptions.RemoveEmptyEntries).Where(word => char.IsLetterOrDigit(word[0])).ToList();
+            if (words.Count == 0) return "?";
+            return (words.Count == 1 ? words[0].Substring(0, Math.Min(2, words[0].Length)) : words[0].Substring(0, 1) + words[1].Substring(0, 1)).ToUpperInvariant();
+        }
 
         public Dictionary<string, string> Write()
         {
@@ -271,7 +304,7 @@ namespace RevoBIM.Tools.NightShift
                 ["date"] = Date.ToString("yyyy-MM-dd", Ns.Inv), ["days"] = Ns.Put(Days), ["day_of_month"] = Ns.Put(DayOfMonth), ["wake"] = Ns.Put(Wake), ["catch_up"] = Ns.Put(CatchUp),
                 ["worksets"] = Worksets, ["workset_names"] = WorksetNames, ["finish"] = Finish, ["comment"] = Comment, ["compact"] = Ns.Put(Compact), ["only_changed"] = Ns.Put(OnlyChanged),
                 ["limit"] = Ns.Put(LimitMinutes), ["retries"] = Ns.Put(Retries), ["show"] = Ns.Put(ShowRevit), ["after"] = After, ["countdown"] = Ns.Put(Countdown),
-                ["models"] = Ns.Put(Models.Count), ["routines"] = Ns.Put(Routines.Count),
+                ["models"] = Ns.Put(Models.Count), ["routines"] = Ns.Put(Routines.Count), ["tile"] = Ns.Put(Tile), ["picture"] = Picture, ["accent"] = Accent,
             };
             for (int index = 0; index < Models.Count; index++) Models[index].Write(values, "model." + Ns.Put(index) + ".");
             for (int index = 0; index < Routines.Count; index++) Routines[index].Write(values, "routine." + Ns.Put(index) + ".");
@@ -290,7 +323,9 @@ namespace RevoBIM.Tools.NightShift
                 Finish = Ns.Text(values, "finish", Discard), Comment = Ns.Text(values, "comment"), Compact = Ns.Flag(values, "compact"), OnlyChanged = Ns.Flag(values, "only_changed"),
                 LimitMinutes = Math.Max(5, Ns.Number(values, "limit", plain.LimitMinutes)), Retries = Math.Max(0, Math.Min(3, Ns.Number(values, "retries", 1))), ShowRevit = Ns.Flag(values, "show"),
                 After = Ns.Text(values, "after", Nothing), Countdown = Math.Max(1, Math.Min(60, Ns.Number(values, "countdown", 5))),
+                Tile = Ns.Flag(values, "tile"), Picture = Ns.Text(values, "picture"), Accent = Ns.Text(values, "accent", "blue"),
             };
+            if (Accents.All(accent => accent.Key != shift.Accent)) shift.Accent = "blue";
             if (DateTime.TryParseExact(Ns.Text(values, "date"), "yyyy-MM-dd", Ns.Inv, DateTimeStyles.None, out DateTime date)) shift.Date = date;
             for (int index = 0; index < Ns.Number(values, "models"); index++) shift.Models.Add(NsModel.Read(values, "model." + Ns.Put(index) + "."));
             for (int index = 0; index < Ns.Number(values, "routines"); index++)
@@ -321,12 +356,12 @@ namespace RevoBIM.Tools.NightShift
         /// <summary>What has to be put right before it can run, or "".</summary>
         public string Problem()
         {
-            if (Name.Trim().Length == 0) return "Give the shift a name.";
+            if (Name.Trim().Length == 0) return Tile ? "Give the wake-up a name." : "Give the shift a name.";
             if (Year.Length == 0) return "Choose the Revit to use.";
             if (Repeat == Weekly && Days == 0) return "Tick at least one day of the week.";
             if (Models.Count == 0) return "Add at least one model.";
             if (Worksets == Only && WorksetNames.Split(';').All(name => name.Trim().Length == 0)) return "Name the worksets to open.";
-            if (Routines.Count == 0) return "Add at least one routine.";
+            if (Routines.Count == 0 && !KeepsOpen) return "Add at least one routine.";
             NsRoutine bad = Routines.FirstOrDefault(routine => routine.Problem().Length > 0);
             return bad == null ? "" : bad.KindName + ": " + bad.Problem();
         }
