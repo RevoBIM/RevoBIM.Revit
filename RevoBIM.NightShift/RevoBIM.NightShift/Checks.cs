@@ -368,6 +368,10 @@ namespace RevoBIM.NightShift
                 Check("anything else while Revit loads: OK, never Cancel", asked.StartsWith("OK |"), asked);
                 asked = Asked("Some add-in", "Pick one.", true, true, "Cancel", "Delete");
                 Check("nothing harmless to press: left, and asked once", asked.StartsWith(" |") && asked.Contains("NOT ANSWERED") && asked.Split(new[] { "NOT ANSWERED" }, StringSplitOptions.None).Length == 2, asked);
+                asked = Asked("Open Model", "Opening model: Model.rvt... Host download completed. The host model failed to open.", true, true, "Close");
+                Check("Revit's Open Model window is left alone (its Close stops the open)", asked.StartsWith(" |") && !asked.Contains("pressed"), asked);
+                asked = Asked("Some add-in", "Working on it.", true, true, "Close");
+                Check("Close is pressed only on a plain Windows dialog, never on a window of its own", asked.StartsWith(" |") && !asked.Contains("pressed"), asked);
                 asked = Asked("Some add-in", "Hello.", false, true, "OK");
                 Check("once Revit has loaded, its questions are yours", asked.StartsWith(" |"), asked);
                 Check("nothing pressed when Revit asks nothing", Computer.AnswerQuestions(Process.GetCurrentProcess().Id, true, true).Count == 0);

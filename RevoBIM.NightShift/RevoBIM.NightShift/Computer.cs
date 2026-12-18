@@ -224,6 +224,10 @@ namespace RevoBIM.NightShift
         /// <summary>The buttons pressed on a question while Revit loads, best first. Never Cancel or anything that throws work away.</summary>
         private static readonly string[] Harmless = { "OK", "Close", "Continue", "Skip", "Ignore", "Not now", "Later", "Remind me later", "No thanks", "Dismiss", "Got it" };
         private static readonly HashSet<string> Unanswered = new HashSet<string>();
+        /// <summary>Titles of windows that show work going on, never answered.</summary>
+        private static readonly string[] Busy = { "Open Model", "Opening", "Loading", "Downloading", "Uploading", "Progress", "Synchroniz", "Saving", "Upgrad", "Reload" };
+        /// <summary>How each window looked on the last check, by process and window.</summary>
+        private static readonly Dictionary<string, string> Looked = new Dictionary<string, string>();
 
         /// <summary>
         /// Questions on the screen of a Revit that Night Shift started, answered from outside it: what Revit asks before the RevoBIM
@@ -248,11 +252,19 @@ namespace RevoBIM.NightShift
                     if (kind.ToString() == "#32770" || GetWindow(window, 4) != IntPtr.Zero) dialogs.Add(window); // 4: GW_OWNER
                     return true;
                 }, IntPtr.Zero);
+                var seen = new Dictionary<string, string>();
                 foreach (IntPtr handle in dialogs)
                 {
                     AutomationElement window = AutomationElement.FromHandle(handle);
                     string title = (window.Current.Name ?? "").Trim();
                     if (title.IndexOf("sign in", StringComparison.OrdinalIgnoreCase) >= 0 || title.IndexOf("Autodesk ID", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    // Revit's own progress windows (Open Model, Synchronize, Loading...) are never questions: their Close stops the work
+                    // and left Revit hung (18 Dec 2026, the Open Model window of a cloud model).
+                    if (Busy.Any(word => title.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0)) continue;
+                    if (window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ProgressBar)) != null) continue;
+                    var kind = new StringBuilder(256);
+                    GetClassName(handle, kind, kind.Capacity);
+                    bool plain = kind.ToString() == "#32770"; // a Windows dialog: a message box or a task dialog
                     // Not the window's own title-bar buttons: its X is Cancel.
                     List<AutomationElement> buttons = window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)).Cast<AutomationElement>()
                         .Where(button => TreeWalker.ControlViewWalker.GetParent(button)?.Current.ControlType != ControlType.TitleBar).ToList();
@@ -261,12 +273,18 @@ namespace RevoBIM.NightShift
                     string text = string.Join(" ", window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)).Cast<AutomationElement>()
                         .Select(one => (one.Current.Name ?? "").Replace("\r", " ").Replace("\n", " ").Trim()).Where(one => one.Length > 0).Distinct());
                     string what = (title.Length > 0 ? title : "a question") + (text.Length > 0 ? ": " + (text.Length > 300 ? text.Substring(0, 300) + "..." : text) : "");
+                    // A question waits: answered only once it has looked the same on two checks in a row. A window still at work changes.
+                    string key = process + " " + handle;
+                    string look = title + "|" + text + "|" + string.Join(",", buttons.Select(Name));
+                    seen[key] = look;
+                    if (!Looked.TryGetValue(key, out string before) || before != look) continue;
                     AutomationElement always = buttons.FirstOrDefault(button => Name(button).StartsWith("Always Load", StringComparison.OrdinalIgnoreCase));
                     AutomationElement chosen = null;
                     if (always != null) { if (alwaysLoad) chosen = always; }
                     else if (loading)
                         foreach (string wanted in Harmless)
                         {
+                            if (wanted == "Close" && !plain) continue; // Close on a window of its own may stop what it is doing
                             chosen = buttons.FirstOrDefault(button => Name(button).StartsWith(wanted, StringComparison.OrdinalIgnoreCase) && button.Current.IsEnabled);
                             if (chosen != null) break;
                         }
@@ -279,6 +297,8 @@ namespace RevoBIM.NightShift
                     else if (Unanswered.Add(process + " " + text))
                         said.Add("NOT ANSWERED (" + (always != null ? "loading new add-ins without asking is off in Settings" : loading ? "no harmless button: " + string.Join(", ", buttons.Select(Name)) : "Revit has loaded") + "): " + what);
                 }
+                foreach (string old in Looked.Keys.Where(one => one.StartsWith(process + " ")).ToList()) Looked.Remove(old);
+                foreach (var one in seen) Looked[one.Key] = one.Value;
             }
             catch (Exception) { }
             return said;
