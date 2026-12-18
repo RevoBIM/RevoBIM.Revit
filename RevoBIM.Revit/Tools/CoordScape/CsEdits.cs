@@ -457,6 +457,19 @@ namespace RevoBIM.Tools.CoordScape
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+
+        /// <summary>Ctrl and a key pressed and let go, for the window in front. Ctrl is not pressed again while it is still held down.</summary>
+        private static void PressKeys(byte key)
+        {
+            const byte Ctrl = 0x11; const uint Up = 0x0002;
+            bool held = (GetAsyncKeyState(Ctrl) & 0x8000) != 0;
+            if (!held) keybd_event(Ctrl, 0x1D, 0, UIntPtr.Zero);
+            keybd_event(key, 0, 0, UIntPtr.Zero);
+            keybd_event(key, 0, Up, UIntPtr.Zero);
+            if (!held) keybd_event(Ctrl, 0x1D, Up, UIntPtr.Zero);
+        }
         [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int how);
         [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
 
@@ -479,15 +492,17 @@ namespace RevoBIM.Tools.CoordScape
                 UIDocument open = uiapp.ActiveUIDocument;
                 if (open == null || !open.Document.Equals(doc)) throw new InvalidOperationException("the model is not the one open in Revit now");
                 bool back = ask.Verb == "undo";
-                RevitCommandId command = RevitCommandId.LookupCommandId(back ? "ID_EDIT_UNDO" : "ID_EDIT_REDO");
-                // Not asked first whether it can: while the viewer's ask is being done Revit always says no. Posted, it runs once this ends;
-                // with nothing to undo Revit does nothing (CoordScape 1.10.1).
-                if (command == null) throw new InvalidOperationException("Revit has no " + ask.Verb + " command");
-                uiapp.PostCommand(command);
+                // Revit lets no add-in post its Undo or Redo (they are not PostableCommands), so they are pressed as Ctrl + Z and Ctrl + Y are in
+                // Revit (CoordScape 1.10.2): Revit brought to the front, the keys sent, and Revit does them once this ask is done. The viewer comes
+                // back when Revit is idle again, as after a RevoBIM tool.
+                IntPtr main = uiapp.MainWindowHandle;
+                if (main == IntPtr.Zero) throw new InvalidOperationException("Revit's window was not found");
+                Front(main);
+                PressKeys(back ? (byte)0x5A : (byte)0x59);
                 answer.Ok = true;
                 answer.Can = "revit";
-                answer.Text = back ? "Undone in Revit: the last change. It comes back here." : "Redone in Revit. It comes back here.";
-                CsSession.Log(ask.Verb + " posted");
+                answer.Text = back ? "Undoing the last change in Revit: it comes back here." : "Redoing in Revit: it comes back here.";
+                CsSession.Log(ask.Verb + " pressed in Revit (Ctrl + " + (back ? "Z" : "Y") + ")");
             }
             catch (Exception error)
             {

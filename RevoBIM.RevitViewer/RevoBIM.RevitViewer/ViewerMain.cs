@@ -674,6 +674,11 @@ namespace RevoBIM.RevitViewer
                         ask.Numbers = n.Take(1).ToArray();
                         if (n.Length > 0 && n[0] > 0.5) { AllowSetForegroundWindow(-1); Topmost = false; }
                         break;
+                    case "undo": case "redo":
+                        // Revit's Undo and Redo are pressed in Revit (CoordScape 1.10.2): it comes to the front for a moment, and this window comes back
+                        // when Revit is idle again.
+                        AllowSetForegroundWindow(-1); Topmost = false;
+                        break;
                     case "show":
                         // Show in 3D view: Revit comes to the front, and this window no longer keeps itself over it.
                         AllowSetForegroundWindow(-1); Topmost = false;

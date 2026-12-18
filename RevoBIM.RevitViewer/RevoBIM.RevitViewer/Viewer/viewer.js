@@ -1929,6 +1929,8 @@ let undoAt = 0;
 function undoRedo(verb) {
   if (!liveOn) { hint('Undo and redo are for the live model from Revit.'); return; }
   undoAt = performance.now();
+  // Revit comes to the front for a moment to do it; this comes back when Revit is idle again.
+  frontPaused = true;
   askRevit(verb, { ids: [] });
   hint(verb === 'undo' ? 'Undoing the last change in Revit...' : 'Redoing in Revit...');
 }
@@ -2335,7 +2337,7 @@ function heardAnswer(m) {
   if (m.verb === 'place') { placed(m); return; }
   // A tool started from the ribbon is done in Revit: back here, Always in front as it was.
   if (m.verb === 'ran') { if (frontPaused) { frontPaused = false; showFront(); } hint(performance.now() - undoAt < 20000 ? 'Done in Revit: what changed comes here.' : 'Back from Revit: the tool is done. Its changes come here.'); return; }
-  if (m.verb === 'undo' || m.verb === 'redo') { hint(m.text, !m.ok); return; }
+  if (m.verb === 'undo' || m.verb === 'redo') { if (!m.ok && frontPaused) { frontPaused = false; showFront(); } hint(m.text, !m.ok); return; }
   // A parameter changed from the properties (CoordScape 1.9): they come back as they are now.
   if (m.verb === 'param') { if (m.number !== paramAsk) return; paramAsk = 0; if (m.lines && m.lines.length) showProps(m.lines); hint(m.text || (m.ok ? 'Changed in Revit.' : 'Revit did not change it.'), !m.ok); return; }
   if (m.verb === 'can') {
