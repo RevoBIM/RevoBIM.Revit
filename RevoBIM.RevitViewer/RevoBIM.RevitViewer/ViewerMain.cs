@@ -652,6 +652,19 @@ namespace RevoBIM.RevitViewer
                         if (point == null) throw new InvalidOperationException("the point clicked could not be found in Revit's terms");
                         ask.Numbers = point.Concat(new[] { (n.Length > 0 ? n[0] : 0) / 304.8 }).ToArray();
                         break;
+                    case "spheres":
+                    {
+                        // Clash spheres (CoordScape 1.10): whether the family may be loaded, then each clash's point on the page, each into Revit's terms.
+                        var all = new List<double> { n.Length > 0 ? n[0] : 0 };
+                        for (int k = 1; k + 2 < n.Length; k += 3)
+                        {
+                            double[] p = Unturn(new[] { n[k], n[k + 1], n[k + 2] });
+                            if (p == null) throw new InvalidOperationException("the clashes could not be found in Revit's terms");
+                            all.AddRange(p);
+                        }
+                        ask.Numbers = all.ToArray();
+                        break;
+                    }
                     case "issue":
                         if (point == null) throw new InvalidOperationException("the middle of the elements could not be found in Revit's terms");
                         ask.Numbers = point.Concat(new[] { n.Length > 0 ? n[0] : 0 }).ToArray();

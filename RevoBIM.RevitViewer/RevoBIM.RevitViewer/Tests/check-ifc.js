@@ -11,6 +11,7 @@
   check('it is where the map puts it, turned and in metres: ' + size.map(n => n.toFixed(2)).join(' '), size.every((n, i) => Math.abs(n - want[i]) < 0.01));
   const model = [...v.models.values()][1];
   check('its insertion point can be changed, and that of the first is no question: ' + model.how, model.how === 'Shared coordinates' && document.querySelectorAll('.model button[title^="Insertion point"]').length === 1);
-  check('glass is seen through', model.lumps.length === 3);
+  // Solid, pale and glass; the fourth, for colours given here that are see-through (CoordScape 1.10), is not drawn while there are none.
+  check('glass is seen through', model.lumps.filter(l => l.material.visible).length === 3 && model.lumps.length === 4);
   return out.join('\n');
 })();

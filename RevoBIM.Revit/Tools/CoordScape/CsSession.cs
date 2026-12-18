@@ -29,7 +29,7 @@ namespace RevoBIM.Tools.CoordScape
     /// </summary>
     internal sealed class CsSession
     {
-        internal const string Version = "1.9.0";
+        internal const string Version = "1.10.0";
         internal const string Title = "CoordScape";
         private const int PartSize = 2500;
 
@@ -574,9 +574,10 @@ namespace RevoBIM.Tools.CoordScape
                     {
                         // The answer goes first, so the viewer can say what happened while Revit sends the changed parts.
                         View3D shownHere = session.Doc.GetElement(session.LastView) as View3D;
-                        CsAnswer answer = edit.Verb == "run" ? CsEdits.Run(app, session.Doc, edit, shownHere) : edit.Verb == "show" ? CsEdits.Show(app, session.Doc, edit, shownHere) : CsEdits.Do(session.Doc, edit);
+                        CsAnswer answer = edit.Verb == "run" ? CsEdits.Run(app, session.Doc, edit, shownHere) : edit.Verb == "show" ? CsEdits.Show(app, session.Doc, edit, shownHere)
+                            : edit.Verb == "undo" || edit.Verb == "redo" ? CsEdits.Undo(app, session.Doc, edit) : CsEdits.Do(session.Doc, edit);
                         answer.Write(CsLive.DoneOf(session.live));
-                        if (edit.Verb == "run" && answer.Ok) { session.StartRun(app); return; }
+                        if ((edit.Verb == "run" || edit.Verb == "undo" || edit.Verb == "redo") && answer.Ok) { session.StartRun(app); return; }
                         // Asking only (what elements allow, the family list, their pictures) changes nothing to send.
                         if (edit.Verb != "can" && edit.Verb != "families" && edit.Verb != "previews" && edit.Verb != "show" && answer.Ok) update = true;
                     }

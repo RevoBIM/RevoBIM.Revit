@@ -29,6 +29,7 @@
 <div id="measureBar" hidden></div>
   <div id="palette" hidden></div>
   <div id="placePrompt" hidden></div>
+  <div id="undoBar" hidden><button id="undoButton" title="Undo (Ctrl + Z): Revit's last change, made here or in Revit"><svg viewBox="0 0 20 20"><path d="M7.5 4.5L3.5 8.5l4 4"/><path d="M3.5 8.5h8a5 5 0 0 1 0 10H9"/></svg></button><button id="redoButton" title="Redo (Ctrl + Y)"><svg viewBox="0 0 20 20"><path d="M12.5 4.5l4 4-4 4"/><path d="M16.5 8.5h-8a5 5 0 0 0 0 10H11"/></svg></button></div>
   <button id="recolourReset" hidden title="Take every colour given here off: elements and categories go back to the view's own colours">Reset colours</button>
 <div id="walking" hidden>WALKING <span>Space or Esc to stop</span></div>
   <div id="tags"></div>
@@ -93,7 +94,7 @@
       <button data-mode="pan" title="Pan. Left drag slides the view">Pan</button>
       <button data-mode="window" title="Zoom window. Drag a box round what you want to see">Zoom window</button>
       <button data-mode="walk" title="Walk, held to the floor at the eye height in Settings: W A S D or the arrows move, drag to look, number keys 1 to 9 the speed, Shift faster. Walls and floors hold you; doors let you through">Walk</button>
-      <button data-mode="measure" title="Measure, as Dalux has it: point to point, 3-axis laser, position marker or shortest distance. The measures stay, and their handles stretch, until Esc or Clear all">Measure</button>
+      <button data-mode="measure" title="Measure, as Dalux has it: point to point, 3-axis laser, position marker or shortest distance. The measures stay, and their handles stretch, until Done">Measure</button>
     </div>
     <div class="set">
       <button data-mode="cut" title="Cut. Click a floor for a horizontal cut, or a wall for a vertical one. Up to six at once">Cut</button>
@@ -192,19 +193,24 @@
   <div id="famNote" class="small">Click a type, then where it goes. Space turns it 90°, Esc stops.</div>
 </aside>
 <aside id="clashPanel" hidden>
+  <div id="clashGrip" title="Drag to make Clash Analysis wider or narrower"></div>
   <div class="head"><span class="title">Clash Analysis</span><button id="clashClose" class="plain" title="Close Clash Analysis">&#10005;</button></div>
   <div class="ctabs" role="tablist"><button data-ctab="rules" class="on" role="tab">Rules</button><button data-ctab="results" role="tab">Results <span id="clashCount" class="small"></span></button></div>
   <div id="clashRules">
     <div class="small">A ruleset is a set of clash tests, kept by name to run again whenever the models change. The master ruleset is the one Run master runs.</div>
     <div class="line rsline"><select id="ruleSet" title="The ruleset shown"></select><button id="ruleMenu" title="New, rename, duplicate, delete, make master, save to a file or open one">Ruleset &#9662;</button></div>
+    <input id="ruleNote" type="text" placeholder="Description of this ruleset" spellcheck="true" title="What this ruleset is for: kept with it">
+    <div class="line tline"><span class="small">Tests: click one to open it</span><button id="testsAll" class="plain" title="Untick every test">Untick all</button></div>
     <div id="ruleTests"></div>
     <button id="testAdd" title="A test of set A against set B">+ Add a test</button>
     <div class="line foot"><button id="clashRun" class="go" title="Run the ticked tests of this ruleset">Run tests</button><button id="clashMaster" title="Run the master ruleset, whichever is shown">&#9733; Run master</button></div>
   </div>
   <div id="clashResults" hidden>
     <div id="clashProgress" hidden><div class="bar"><div></div></div><span></span></div>
+    <div class="spheres"><button id="sphereAll" title="A clash sphere (the coordination issue family in Settings) at each clash listed, or each rated red: those of each test are made one group in Revit, named for the test and the time"><b>Place Clash Sphere at each clash</b></button><label title="Only the clashes rated red (3 while one is looked at)"><input id="sphereRed" type="checkbox"><span> only red</span></label></div>
     <div id="clashSummary" class="small"></div>
-    <div class="line"><input id="clashFind" type="search" placeholder="Search the clashes" spellcheck="false"><select id="clashShow" title="Which clashes are listed"><option value="open">Open</option><option value="all">All</option><option value="New">New</option><option value="Active">Active</option><option value="Reviewed">Reviewed</option><option value="Approved">Approved</option><option value="Resolved">Resolved</option></select></div>
+    <div class="small keys">&#8593; &#8595; previous and next clash &middot; 1 green, 2 amber, 3 red, 0 none</div>
+    <div class="line"><input id="clashFind" type="search" placeholder="Search the clashes" spellcheck="false"><select id="clashShow" title="Which clashes are listed"><option value="open">Open</option><option value="all">All</option><option value="New">New</option><option value="Active">Active</option><option value="Reviewed">Reviewed</option><option value="Approved">Approved</option><option value="Resolved">Resolved</option><option value="rate:r">Rated red</option><option value="rate:a">Rated amber</option><option value="rate:g">Rated green</option><option value="rate:">Not rated</option></select></div>
     <div id="clashList"></div>
     <div class="line foot"><label title="A numbered pin at each clash in the view"><input id="clashPins" type="checkbox" checked> Pins in the view</label><button id="clashCsv" title="Save the clashes as a CSV file, for Excel">Export CSV</button></div>
   </div>

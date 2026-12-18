@@ -35,6 +35,7 @@ namespace RevoBIM.Tools.CoordScape
                     case "rejoin": Rejoin(doc, ask, answer); break;
                     case "issue": Issue(doc, ask, answer); break;
                     case "param": SetParameter(doc, ask, answer); break;
+                    case "spheres": Spheres(doc, ask, answer); break;
                     default: answer.Text = "Revit does not know \"" + ask.Verb + "\". Install the same RevoBIM version for Revit and the viewer."; break;
                 }
             }
@@ -61,6 +62,7 @@ namespace RevoBIM.Tools.CoordScape
                 case "place": return "Placing it";
                 case "families": return "Listing the families";
                 case "param": return "Changing the parameter";
+                case "spheres": return "Placing the clash spheres";
                 default: return "It";
             }
         }
@@ -466,6 +468,108 @@ namespace RevoBIM.Tools.CoordScape
             SetForegroundWindow(window);
         }
 
+        // ============================================================ undo and redo (CoordScape 1.10)
+
+        /// <summary>Revit's own Undo or Redo pressed (ask.Verb "undo" or "redo"), as Ctrl + Z does in Revit: the last change, whoever made it.</summary>
+        internal static CsAnswer Undo(UIApplication uiapp, Document doc, CsAsk ask)
+        {
+            var answer = new CsAnswer { Verb = ask.Verb, Number = ask.Number };
+            try
+            {
+                UIDocument open = uiapp.ActiveUIDocument;
+                if (open == null || !open.Document.Equals(doc)) throw new InvalidOperationException("the model is not the one open in Revit now");
+                bool back = ask.Verb == "undo";
+                RevitCommandId command = RevitCommandId.LookupCommandId(back ? "ID_EDIT_UNDO" : "ID_EDIT_REDO");
+                if (command == null || !uiapp.CanPostCommand(command)) throw new InvalidOperationException("Revit has nothing to " + ask.Verb + " now");
+                uiapp.PostCommand(command);
+                answer.Ok = true;
+                answer.Can = "revit";
+                answer.Text = back ? "Undone in Revit: the last change. It comes back here." : "Redone in Revit. It comes back here.";
+                CsSession.Log(ask.Verb + " posted");
+            }
+            catch (Exception error)
+            {
+                answer.Ok = false;
+                answer.Text = (ask.Verb == "undo" ? "Undo" : "Redo") + " could not be done: " + error.Message + ".";
+                CsSession.Log(ask.Verb.ToUpperInvariant() + " FAILED: " + error.Message);
+            }
+            return answer;
+        }
+
+        // ============================================================ clash spheres (CoordScape 1.10)
+
+        /// <summary>
+        /// The coordination issue family at each clash Clash Analysis sends: Numbers, whether it may be loaded, then each point (feet, Revit's);
+        /// About, a line for each: the group it goes in (the clash test and the time), a tab, its comment. The spheres of each test are made one
+        /// group, named so; the family is loaded from the file in Text when the project does not have it.
+        /// </summary>
+        private static void Spheres(Document doc, CsAsk ask, CsAnswer answer)
+        {
+            if (doc.IsFamilyDocument) { answer.Text = "Clash spheres go in a project, not a family."; return; }
+            string[] lines = (ask.About ?? "").Split('\n');
+            int count = (ask.Numbers.Length - 1) / 3;
+            if (count < 1 || lines.Length < count) throw new ArgumentException("no clashes came with it");
+            string file = Environment.ExpandEnvironmentVariables((ask.Text ?? "").Trim().Trim('"'));
+            string name = file.Length > 0 ? Path.GetFileNameWithoutExtension(file) : IssueFamily;
+            bool mayLoad = ask.Numbers[0] > 0.5;
+            FamilySymbol symbol = Symbol(doc, name);
+            List<Level> levels = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>().OrderBy(one => one.ProjectElevation).ToList();
+            var groups = new Dictionary<string, List<ElementId>>();
+            using (var t = new Transaction(doc, "CoordScape clash spheres"))
+            {
+                t.Start();
+                Quiet(t);
+                if (symbol == null)
+                {
+                    if (!mayLoad || file.Length == 0 || !File.Exists(file)) { answer.Can = "nofamily"; answer.Text = "The family " + name + " is not loaded in " + doc.Title + (file.Length > 0 && !File.Exists(file) ? ", and " + file + " is not there" : "") + ". Choose it in the viewer's Settings."; return; }
+                    if (!doc.LoadFamily(file, out Family family) || family == null) { answer.Text = "Revit could not load " + file + "."; return; }
+                    symbol = family.GetFamilySymbolIds().Select(id => doc.GetElement(id) as FamilySymbol).FirstOrDefault(one => one != null);
+                    if (symbol == null) { answer.Text = name + " was loaded but has no type to place."; return; }
+                }
+                if (!symbol.IsActive) { symbol.Activate(); doc.Regenerate(); }
+                for (int k = 0; k < count; k++)
+                {
+                    var point = new XYZ(ask.Numbers[1 + k * 3], ask.Numbers[2 + k * 3], ask.Numbers[3 + k * 3]);
+                    Level level = levels.LastOrDefault(one => one.ProjectElevation <= point.Z + 1e-6) ?? levels.FirstOrDefault();
+                    FamilyInstance placed = null;
+                    try { placed = level != null ? doc.Create.NewFamilyInstance(point, symbol, level, StructuralType.NonStructural) : doc.Create.NewFamilyInstance(point, symbol, StructuralType.NonStructural); }
+                    catch (Exception) { try { placed = doc.Create.NewFamilyInstance(point, symbol, StructuralType.NonStructural); } catch (Exception error) { CsSession.Log("clash sphere " + (k + 1) + " not placed: " + error.Message); continue; } }
+                    doc.Regenerate();
+                    if (placed.Location is LocationPoint at && at.Point.DistanceTo(point) > 1e-3) ElementTransformUtils.MoveElement(doc, placed.Id, point - at.Point);
+                    string[] parts = lines[k].Split(new[] { '\t' }, 2);
+                    string comment = parts.Length > 1 ? parts[1] : "";
+                    Parameter comments = placed.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS);
+                    if (comments != null && !comments.IsReadOnly && comment.Length > 0) comments.Set(comment.Length > 250 ? comment.Substring(0, 247) + "..." : comment);
+                    string group = parts[0].Trim();
+                    if (!groups.TryGetValue(group, out List<ElementId> some)) groups[group] = some = new List<ElementId>();
+                    some.Add(placed.Id);
+                }
+                doc.Regenerate();
+                var made = new List<string>();
+                foreach (var pair in groups)
+                {
+                    if (pair.Value.Count == 0) continue;
+                    Group g = doc.Create.NewGroup(pair.Value);
+                    string wanted = GroupName(pair.Key), named = wanted;
+                    var taken = new HashSet<string>(new FilteredElementCollector(doc).OfClass(typeof(GroupType)).Select(one => one.Name), StringComparer.OrdinalIgnoreCase);
+                    for (int n = 2; taken.Contains(named); n++) named = wanted + " (" + n + ")";
+                    try { g.GroupType.Name = named; } catch (Exception error) { CsSession.Log("group not named " + named + ": " + error.Message); }
+                    made.Add(named + " (" + pair.Value.Count + ")");
+                }
+                Commit(t);
+                int placedAll = groups.Values.Sum(v => v.Count);
+                answer.Ok = placedAll > 0;
+                answer.Text = placedAll == 0 ? "No clash sphere could be placed." : Count(placedAll).Replace("element", "clash sphere") + " placed, grouped as " + string.Join(", ", made) + ".";
+            }
+        }
+
+        /// <summary>A group type name Revit takes: no characters it refuses.</summary>
+        private static string GroupName(string text)
+        {
+            string clean = new string((text ?? "").Select(c => "\\:{}[]|;<>?`~".IndexOf(c) >= 0 ? '-' : c).ToArray()).Trim();
+            return clean.Length > 0 ? clean : "Clash spheres";
+        }
+
         // ============================================================ coordination issue
 
         /// <summary>
@@ -601,7 +705,8 @@ namespace RevoBIM.Tools.CoordScape
                 foreach (Parameter one in Ordered(owner))
                 {
                     if (one == null || one.Definition == null) continue;
-                    lines.Add(Clean(GroupOf(one)) + "\t" + Clean(one.Definition.Name) + "\t" + Clean(ValueOf(one)) + "\t" + (type ? "1" : "0") + "\t" + (type ? "" : Editable(one)) + "\t" + one.Id.Value.ToString(CultureInfo.InvariantCulture));
+                    string edit = type ? "" : Editable(one);
+                    lines.Add(Clean(GroupOf(one)) + "\t" + Clean(one.Definition.Name) + "\t" + Clean(ValueOf(one)) + "\t" + (type ? "1" : "0") + "\t" + edit + "\t" + one.Id.Value.ToString(CultureInfo.InvariantCulture) + (edit == "w" ? "\t" + Worksets(doc) : ""));
                 }
             }
             if (all.Count == 1)
@@ -622,7 +727,7 @@ namespace RevoBIM.Tools.CoordScape
                 if (others.Any(o => ValueOf(o[key]) != value)) value = "<varies>";
                 string edit = Editable(one);
                 if (others.Any(o => Editable(o[key]) != edit)) edit = "";
-                lines.Add(Clean(GroupOf(one)) + "\t" + Clean(one.Definition.Name) + "\t" + Clean(value) + "\t0\t" + edit + "\t" + key.ToString(CultureInfo.InvariantCulture));
+                lines.Add(Clean(GroupOf(one)) + "\t" + Clean(one.Definition.Name) + "\t" + Clean(value) + "\t0\t" + edit + "\t" + key.ToString(CultureInfo.InvariantCulture) + (edit == "w" ? "\t" + Worksets(doc) : ""));
             }
             return lines;
         }
@@ -633,12 +738,29 @@ namespace RevoBIM.Tools.CoordScape
             catch (Exception) { return owner.Parameters.Cast<Parameter>().ToList(); }
         }
 
-        /// <summary>How the viewer may change it: s text, n number with units, i whole number, b yes/no; "" read-only or an element.</summary>
+        /// <summary>The model's own worksets, for the Workset parameter's list (CoordScape 1.10): "id=name" each, separated by "|".</summary>
+        private static string Worksets(Document doc)
+        {
+            try
+            {
+                return string.Join("|", new FilteredWorksetCollector(doc).OfKind(WorksetKind.UserWorkset).ToWorksets().OrderBy(w => w.Name)
+                    .Select(w => w.Id.IntegerValue.ToString(CultureInfo.InvariantCulture) + "=" + w.Name.Replace("|", "/").Replace("=", "-").Replace("\t", " ")));
+            }
+            catch (Exception) { return ""; }
+        }
+
+        private static bool IsWorkset(Parameter one)
+        {
+            return one.Definition is InternalDefinition own && own.BuiltInParameter == BuiltInParameter.ELEM_PARTITION_PARAM;
+        }
+
+        /// <summary>How the viewer may change it: s text, n number with units, i whole number, b yes/no, w a workset (a list); "" read-only or an element.</summary>
         private static string Editable(Parameter one)
         {
             try
             {
                 if (one.IsReadOnly) return "";
+                if (IsWorkset(one)) return one.Element != null && one.Element.Document.IsWorkshared ? "w" : "";
                 switch (one.StorageType)
                 {
                     case StorageType.String: return "s";
@@ -683,7 +805,12 @@ namespace RevoBIM.Tools.CoordScape
                             if (!ok && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double raw)) ok = one.Set(raw);
                             break;
                         case StorageType.Integer:
-                            if (one.Definition.GetDataType() == SpecTypeId.Boolean.YesNo)
+                            if (IsWorkset(one))
+                            {
+                                ok = int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int workset) && one.Set(workset);
+                                if (ok) text = new FilteredWorksetCollector(doc).OfKind(WorksetKind.UserWorkset).ToWorksets().FirstOrDefault(w => w.Id.IntegerValue == workset)?.Name ?? text;
+                            }
+                            else if (one.Definition.GetDataType() == SpecTypeId.Boolean.YesNo)
                             {
                                 string low = text.ToLowerInvariant();
                                 ok = one.Set(low == "1" || low == "yes" || low == "true" || low == "on" ? 1 : 0);

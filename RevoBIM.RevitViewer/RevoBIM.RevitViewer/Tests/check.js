@@ -107,6 +107,9 @@
       const m0 = v.measures[0];
       check('point to point measures, and keeps adding: ' + v.measures.length + ', ' + document.querySelectorAll('#lines .mh').length + ' handles, ' + document.querySelectorAll('.mtag').length + ' tags',
         v.measures.length === 2 && Math.abs(m0.a.distanceTo(m0.b) - pA.distanceTo(pB)) < 1e-6 && document.querySelectorAll('#lines .mh').length >= 2 && document.querySelectorAll('.mtag').length >= 1 && !$('measureBar').hidden);
+      // 1.10: as Dalux draws it, the straight line, across and up, a right angle and the angle at each end.
+      check('point to point is drawn as three lines with its angles: ' + ['direct', 'across', 'up'].map(k => document.querySelectorAll('#lines line.mline.' + k).length).join(' ') + ', ' + document.querySelectorAll('.mtag.angle').length + ' angles, ' + document.querySelectorAll('#lines .mx').length + ' crosses',
+        document.querySelectorAll('#lines line.mline.across').length >= 1 && document.querySelectorAll('#lines line.mline.up').length >= 1 && document.querySelectorAll('.mtag.angle').length >= 2 && document.querySelectorAll('#lines path.mright').length >= 1 && document.querySelectorAll('#lines .mx').length === 2);
       const m1 = v.measures[1], d1 = m1.b.clone().sub(m1.a);
       check('Shift keeps it straight along one axis', [d1.x, d1.y, d1.z].filter(n => Math.abs(n) > 1e-6).length <= 1);
       const handle = document.querySelector('[data-grip="m0.b"] .area');
@@ -124,7 +127,11 @@
       v.go('top', true); await stand();
       const ftop = middle(fl); ftop.y = v.size(fl)[4];
       const onTop = seen(ftop);
-      v.setMeasureKind('laser'); if (onTop) v.measure(onTop.place, onTop, false);
+      v.setMeasureKind('laser');
+      if (onTop) { const q = v.project(onTop.place); await wait(120); v.aimLaser(q[0], q[1]); }
+      const live = v.mLive;
+      check('the laser follows the pointer before it is placed: ' + (live && live.arms ? live.arms.length + ' arms' : 'none'), !!live && live.arms.length >= 1);
+      if (onTop) v.measure(onTop.place, onTop, false);
       const laser = v.measures.at(-1);
       check('the 3-axis laser runs to what is round it: ' + (laser && laser.arms ? laser.arms.map(a => 'XYZ'[a.k] + ' ' + a.d.toFixed(2)).join(', ') : 'none'), !!onTop && laser.kind === 'laser' && laser.arms.length >= 1);
       v.setMeasureKind('pos'); v.measure(pA, null, false); v.paintNow(); await stand();
@@ -132,8 +139,13 @@
       v.setMeasureKind('near'); v.measure(pA, { index: fl, place: pA }, false); v.measure(pB, { index: of('Pipes')[0], place: pB }, false);
       const near = v.measures.at(-1), lo = v.size(fl), hi = v.size(of('Pipes')[0]), gap = Math.hypot(...[0, 1, 2].map(k => Math.max(0, lo[k] - hi[k + 3], hi[k] - lo[k + 3])));
       check('the shortest distance between two elements: ' + (near.d * 1000).toFixed(0) + ' mm, boxes ' + (gap * 1000).toFixed(0) + ' mm apart', near.kind === 'near' && near.d >= gap - 1e-3 && isFinite(near.d));
+      const before = v.measures.length;
+      v.measure(pA, { index: fl, place: pA }, false); press('Escape');
+      const kept = v.measures.length;
       press('Escape');
-      check('Esc clears every measure', v.measures.length === 0);
+      const barShown = !$('measureBar').hidden;
+      document.querySelector('#measureBar button.done').click();
+      check('Esc stops the measure under way and keeps the others (' + kept + ' of ' + before + ', bar ' + barShown + '); Done takes them away', kept === before && before > 0 && barShown && v.measures.length === 0 && $('measureBar').hidden);
       v.setMode('orbit');
 
       v.colourOnes([wl], 0xff0000); v.colourKind('Floors', 0x00c000);
@@ -141,6 +153,10 @@
       v.go('top', true); await stand(); v.setStyle('category'); await stand();
       const green = mean(colours(ftop).map(c => [c[1] - c[0], 0, 0]));
       check('and drawn in them: ' + green.toFixed(0), green > 10);
+      // 1.10: a colour can be see-through.
+      v.colourKind('Floors', 0x00c000 + 9 * 16777216); await stand();
+      const pale = mean(colours(ftop).map(c => [c[1] - c[0], 0, 0]));
+      check('a colour 90% see-through: ' + pale.toFixed(0) + ' green against ' + green.toFixed(0), pale < green * 0.6);
       v.resetColours();
       check('Reset colours takes them off', v.recolourCount === 0 && $('recolourReset').hidden);
 
@@ -157,7 +173,18 @@
       for (let n = 0; n < 400 && !$('clashProgress').hidden; n++) await wait(50);
       check('run again, the same clashes are Active: ' + v.clashFound.length, v.clashFound.length === found.length && v.clashFound.every(c => c.status === 'Active'));
       localStorage.removeItem('clashStatus.check');
-      if (found.length) { await stand(); v.paintNow(); v.focusClash(0); await stand(); v.paintNow(); check('a clash is looked at: its two selected, its pin drawn', v.sel.size === 2 && document.querySelectorAll('#lines .cpin').length >= 1); }
+      if (found.length) {
+        await stand(); v.paintNow(); v.focusClash(0); await stand(); v.paintNow(); check('a clash is looked at: its two selected, its pin drawn', v.sel.size === 2 && document.querySelectorAll('#lines .cpin').length >= 1);
+        // 1.10: 3 rates it red, the down arrow goes to the next listed.
+        const firstOn = v.clashOn;
+        press('3', { code: 'Digit3' }); const rated = v.clashFound[firstOn].rate;
+        press('ArrowDown'); const nextOn = v.clashOn;
+        check('a clash rated red with 3 (' + rated + ', ' + document.querySelectorAll('#clashList .bulb.r').length + ' red bulb), the down arrow goes to the next (' + firstOn + ' to ' + nextOn + ')', rated === 'r' && document.querySelectorAll('#clashList .bulb.r').length === 1 && (v.clashFound.length < 2 || nextOn !== firstOn));
+        localStorage.removeItem('clashRate.check');
+      }
+      v.clashTabTo('rules'); v.showRulesets();
+      const folded = document.querySelectorAll('.ctest:not(.open)').length, cards = document.querySelectorAll('.ctest').length;
+      check('the tests are short cards, folded (' + folded + ' of ' + cards + ')', cards > 0 && folded === cards && document.querySelectorAll('.ctest .sum').length === cards);
       v.openClash(false); v.unIsolate(); v.pick(-1);
     }
     // The wall's own picture, and the light.

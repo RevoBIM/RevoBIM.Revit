@@ -600,10 +600,12 @@ namespace RevoBIM.RevitViewer
                         canOk = canOk && bar == "\"false false false move,copy,rotate:z,split\"";
                         // Revit's properties came with the answer: grouped as Revit's Properties palette, and a star makes one a favourite, shown first.
                         string groups = await window.Try("[...document.querySelectorAll('#infoProps .group > .name')].map(e => e.firstChild.textContent).join('|')");
+                        string favBefore = await window.Try("document.querySelectorAll('#infoProps .group.fav .param').length");
                         await window.Try("[...document.querySelectorAll('#infoProps .param')].find(p => p.children[1].textContent.startsWith('Mark')).firstChild.click()");
-                        string starred = await window.Try("[...document.querySelectorAll('#infoProps .group > .name')].map(e => e.firstChild.textContent).join('|')");
+                        string starred = await window.Try("[...document.querySelectorAll('#infoProps .group > .name')].map(e => e.firstChild.textContent).join('|') + ' ' + [...document.querySelectorAll('#infoProps .group.fav .param b')].map(b => b.textContent).join('+')");
                         await window.Try("viewer.settings({ favourites: [] })");
-                        bool propsOk = groups == "\"Constraints|Identity Data|Dimensions\"" && starred == "\"\u2605 Favourites|Constraints|Identity Data|Dimensions\"";
+                        // CoordScape 1.10: Favourites is always at the top (with how to add one while it is empty).
+                        bool propsOk = groups == "\"\u2605 Favourites|Constraints|Identity Data|Dimensions\"" && favBefore == "0" && starred == "\"\u2605 Favourites|Constraints|Identity Data|Dimensions Mark\"";
                         log.AppendLine((propsOk ? "PASS" : "FAIL") + " Revit's properties are shown by group (" + groups + "), and a starred one is a favourite at the top (" + starred + ")");
                         if (!propsOk) code = 1;
                         // CoordScape 1.9: an instance parameter changed from the properties: typed where it is shown, Enter sends it to Revit.
@@ -615,6 +617,27 @@ namespace RevoBIM.RevitViewer
                         bool paramOk = paramAsk != null && paramAsk.Text == "1001\tB-7" && paramAsk.Ids.Count == 1 && shownNow.Contains("Mark=B-7");
                         log.AppendLine((paramOk ? "PASS" : "FAIL") + " an instance parameter is changed from the properties: " + editable + " editable, Revit asked (" + (paramAsk == null ? "no ask" : paramAsk.Verb + " " + paramAsk.Text.Replace("\t", " = ")) + "), its answer shown (" + shownNow + ")");
                         if (!paramOk) code = 1;
+                        // CoordScape 1.10: the workset is chosen from a list of the model's worksets.
+                        CsAsk worksetAsk = await Asked("(() => { viewer.showProps(['Identity Data\\tWorkset\\tShared Levels\\t0\\tw\\t-1002\\t1=Shared Levels|7=Mechanical']); const p = [...document.querySelectorAll('#infoProps .param')].find(p => p.children[1].textContent === 'Workset'); p.children[2].click(); const s = p.querySelector('select'); s.value = '7'; s.dispatchEvent(new Event('change')); })()", "param");
+                        if (worksetAsk != null) new CsAnswer { Verb = "param", Number = worksetAsk.Number, Ok = true, Text = "Workset set to \"Mechanical\".", Lines = new List<string> { "Identity Data\tMark\tB-7\t0\ts\t1001" } }.Write(doneFile);
+                        bool worksetOk = worksetAsk != null && worksetAsk.Text == "-1002\t7";
+                        log.AppendLine((worksetOk ? "PASS" : "FAIL") + " a workset is chosen from the model's worksets (" + (worksetAsk == null ? "no ask" : worksetAsk.Text.Replace("\t", " = ")) + ")");
+                        if (!worksetOk) code = 1;
+                        await Task.Delay(300);
+                        // Undo (Ctrl + Z) asks Revit to undo.
+                        CsAsk undoAsk = await Asked("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true }))", "undo");
+                        if (undoAsk != null) new CsAnswer { Verb = "undo", Number = undoAsk.Number, Ok = true, Can = "revit", Text = "Undone in Revit: the last change. It comes back here." }.Write(doneFile);
+                        bool undoOk = undoAsk != null && undoAsk.Verb == "undo";
+                        log.AppendLine((undoOk ? "PASS" : "FAIL") + " Ctrl + Z asks Revit to undo (" + (undoAsk == null ? "no ask" : undoAsk.Verb) + ")");
+                        if (!undoOk) code = 1;
+                        await Task.Delay(300);
+                        // Clash spheres: each clash's point, in Revit's terms, and the group it goes in (the test and the time).
+                        CsAsk sphereAsk = await Asked("(() => { const i = [...viewer.models.values()][0].first; const at = viewer.size(i).slice(0, 3); viewer.placeSpheres(true, [{ n: 1, at, a: i, b: i + 1, d: 0, depth: 0.02, rate: 'r', testName: 'Ducts vs walls' }]); })()", "spheres");
+                        if (sphereAsk != null) new CsAnswer { Verb = "spheres", Number = sphereAsk.Number, Ok = true, Text = "1 clash sphere placed, grouped as Ducts vs walls-2026 (1)." }.Write(doneFile);
+                        bool sphereOk = sphereAsk != null && sphereAsk.Numbers.Length == 4 && sphereAsk.Numbers[0] == 1 && System.Text.RegularExpressions.Regex.IsMatch(sphereAsk.About ?? "", @"^Ducts vs walls-\d{4}\.\d{2}\.\d{2}\.\d{2}\.\d{2}\tClash #1 ");
+                        log.AppendLine((sphereOk ? "PASS" : "FAIL") + " a clash sphere is asked of Revit at the clash, grouped by test and time (" + (sphereAsk == null ? "no ask" : string.Join(" ", sphereAsk.Numbers.Select(n => n.ToString("0.###"))) + " | " + sphereAsk.About.Replace("\t", " >> ")) + ")");
+                        if (!sphereOk) code = 1;
+                        await Task.Delay(300);
                         log.AppendLine((canOk ? "PASS" : "FAIL") + " a selection asks Revit what it allows (" + (canAsk == null ? "no ask" : canAsk.Verb + " " + string.Join(",", canAsk.Ids)) + "), and the edit bar follows the answer (" + bar + ")");
                         if (!canOk) code = 1;
                         // Dragging an arrow: the point under the cursor stays on the arrow's line, near or far, in perspective.

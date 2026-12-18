@@ -36,7 +36,7 @@ const corner = `
 precision highp float; precision highp int; precision highp sampler2D;
 uniform mat4 modelMatrix, viewMatrix, projectionMatrix; uniform sampler2D states, tints;
 in vec3 position; in vec4 normal; in uint owner; in vec4 coat;
-out vec3 place, facing, turned, local, localTurn; flat out int made, shiny; out vec4 skin; out float deep; flat out vec3 paint; flat out int kind; flat out int spared; flat out uint who; flat out vec4 tint;
+out vec3 place, facing, turned, local, localTurn; flat out int made, shiny; out vec4 skin; out float deep; flat out vec3 paint; flat out int kind; flat out int spared; flat out uint who; flat out vec4 tint; flat out float clear;
 void main() {
   vec4 state = texelFetch(states, ivec2(int(owner) % ${WIDE}, int(owner) / ${WIDE}), 0);
   int code = int(state.a * 255.0 + 0.5);
@@ -44,6 +44,8 @@ void main() {
   if (!(WANTED)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec4 world = modelMatrix * vec4(position, 1.0), seen = viewMatrix * world;
   paint = state.rgb; skin = coat; who = owner; tint = texelFetch(tints, ivec2(int(owner) % ${WIDE}, int(owner) / ${WIDE}), 0); place = world.xyz; turned = mat3(modelMatrix) * normal.xyz; local = position; localTurn = normal.xyz;
+  // A colour given here (alpha 130 to 220, CoordScape 1.10) carries how see-through it is: 0 to 90 per cent.
+  float ta = tint.a * 255.0; clear = ta > 127.5 && ta < 229.5 ? floor((ta - 130.0) / 10.0 + 0.5) * 0.1 : 0.0;
   int number = int(round(normal.w * 127.0)); made = number < 0 ? 127 - number : number; // I2rScene.cs, Shape
   facing = mat3(viewMatrix) * turned; deep = -seen.z;
   gl_Position = projectionMatrix * seen;
@@ -51,7 +53,7 @@ void main() {
 const dot = (body, more = '') => `
 precision highp float; precision highp int;
 uniform vec4 planes[${MOST}]; uniform int planeCount; uniform bool boxed; uniform vec3 low, high; uniform float ghost;
-in vec3 place, facing, turned, local, localTurn; flat in int made, shiny; in vec4 skin; in float deep; flat in vec3 paint; flat in int kind; flat in int spared; flat in uint who; flat in vec4 tint;
+in vec3 place, facing, turned, local, localTurn; flat in int made, shiny; in vec4 skin; in float deep; flat in vec3 paint; flat in int kind; flat in int spared; flat in uint who; flat in vec4 tint; flat in float clear;
 out vec4 colour;
 ${more}
 void main() {
@@ -69,8 +71,8 @@ void main() {
 const material = (wanted, body, more, parts) => new T.RawShaderMaterial({ glslVersion: T.GLSL3, vertexShader: corner.replace('WANTED', wanted), fragmentShader: dot(body, parts), uniforms: shared, side: T.DoubleSide, ...more });
 const over = { depthWrite: false, premultipliedAlpha: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor };
 // Those that show a model's own materials are made anew for each model, with its table and its pictures.
-const textured = more => material('kind >= 2', 'if (kind == 2 && skin.a < 0.98) discard; vec3 c = (tint.a > 0.5 && tint.a < 0.9 ? tint.rgb : lookOf().paint) * light; colour = vec4(kind == 3 ? mix(c, marked, 0.75) : c, 1.0);', more, light.surface);
-const lit = more => material('kind >= 2', `if (kind == 2 && skin.a < 0.98) discard;
+const textured = more => material('kind >= 2', 'if (clear > 0.0) discard; if (kind == 2 && skin.a < 0.98) discard; vec3 c = (tint.a > 0.5 && tint.a < 0.9 ? tint.rgb : lookOf().paint) * light; colour = vec4(kind == 3 ? mix(c, marked, 0.75) : c, 1.0);', more, light.surface);
+const lit = more => material('kind >= 2', `if (clear > 0.0) discard; if (kind == 2 && skin.a < 0.98) discard;
   Look l = lookOf(); vec3 own, mirrored;
   if (tint.a > 0.5) l.paint = tint.rgb; // the view's filter or override colour, where it gives one
   if (filled) { colour = vec4(l.paint * 0.5, 1.0); return; }
@@ -88,10 +90,10 @@ const luxSpotLook = material('kind >= 2', luxBody('colour = filled ? vec4(0.0) :
 const luxFaceLook = material('kind >= 2', luxBody('colour = filled ? vec4(0.0) : vec4(N, 1.0);'), { blending: T.NoBlending }, light.surface + light.lighting);
 const looks = {
   lux: luxLook,
-  category: material('kind >= 2', 'vec3 p = tint.a > 0.5 && tint.a < 0.9 ? tint.rgb : paint; colour = vec4(kind == 3 ? mix(p * light, marked, 0.75) : p * light, 1.0);'),
+  category: material('kind >= 2', 'if (clear > 0.0) discard; vec3 p = tint.a > 0.5 && tint.a < 0.9 ? tint.rgb : paint; colour = vec4(kind == 3 ? mix(p * light, marked, 0.75) : p * light, 1.0);'),
   texture: textured(), real: lit(),
   // Shaded, as Revit has it: the materials' shading colours, or the colour the view's filters and overrides give (cable tray by system).
-  shade: material('kind >= 2', 'if (kind == 2 && skin.a < 0.98) discard; vec3 c = (tint.a > 0.5 ? tint.rgb : skin.rgb) * light; colour = vec4(kind == 3 ? mix(c, marked, 0.75) : c, 1.0);'),
+  shade: material('kind >= 2', 'if (clear > 0.0) discard; if (kind == 2 && skin.a < 0.98) discard; vec3 c = (tint.a > 0.5 ? tint.rgb : skin.rgb) * light; colour = vec4(kind == 3 ? mix(c, marked, 0.75) : c, 1.0);'),
   // Not a picture yet: whose it is, how far off, and which way it faces. The lines are found in that afterwards.
   line: material('kind >= 2', 'vec3 n = normalize(facing + vec3(0.0, 0.0, 1e-5)); if (n.z < 0.0) n = -n; colour = filled ? vec4(float(who) + 1.0, -1.0, 0.0, 0.0) : vec4(float(who) + 1.0, deep, n.xy);', { blending: T.NoBlending }),
 };
@@ -102,6 +104,9 @@ const glassLit = material('kind == 2 && coat.a < 0.98', `if (skin.a >= 0.98) dis
   float a = max(skin.a, 0.12); vec3 m = screen(mirrored);
   a = max(a, min(0.9, max(m.r, max(m.g, m.b)))); colour = vec4(min(screen(own) * max(skin.a, 0.12) + m, vec3(a)), a);`, over, light.surface + light.lighting);
 const ghostLook = material('kind == 1', 'colour = vec4(paint * light * ghost, ghost);', over);
+// Elements given a see-through colour here (CoordScape 1.10): left out of the solid pass, drawn after it, over what is behind them.
+const clearLook = material('kind >= 2', 'if (clear <= 0.0) discard; vec3 c = tint.rgb * light; float a = 1.0 - clear; colour = vec4((kind == 3 ? mix(c, marked, 0.6) : c) * a, a);', over);
+clearLook.visible = false;
 // What the sun sees: no colour, only how far off. What is cut away or see-through throws no shadow.
 const shadeLook = material('kind >= 2', 'if (skin.a < 0.98) discard; colour = vec4(1.0);', { colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 });
 // Hidden line with shadows: how much of the sun reaches each point (red), 1 where nothing was drawn.
@@ -302,19 +307,20 @@ function tintAll(tall) {
     shared.tints.value = tintTex;
   }
   tintDots.fill(0);
-  let some = 0, own = 0;
+  let some = 0, own = 0, clearOnes = 0;
   each(i => {
     const m = home[i], hex = m.columns && m.columns[8] ? m.columns[8][i - m.first] : '';
     // A colour given here (CoordScape 1.9) goes over the view's own: alpha 153, which every display shows, where the view's (255) shows in
     // Shaded and Realistic only. The element's own over its category's.
-    const mine = recolour.ones.get((m.group || m.key) + '|' + cell(i, ID)) || recolour.kinds.get(cell(i, CATEGORY));
-    if (mine) { tintDots.set([mine >> 16 & 255, mine >> 8 & 255, mine & 255, 153], i * 4); own++; return; }
+    // Alpha 130 to 220 (CoordScape 1.10): how see-through, in tenths. A colour is kept as 0xRRGGBB plus tenths * 2^24.
+    const one = recolour.ones.get((m.group || m.key) + '|' + cell(i, ID)), mine = one !== undefined ? one : recolour.kinds.get(cell(i, CATEGORY));
+    if (mine !== undefined) { const t = Math.floor(mine / 16777216); tintDots.set([mine >> 16 & 255, mine >> 8 & 255, mine & 255, 130 + t * 10], i * 4); own++; if (t) clearOnes++; return; }
     if (!hex || hex.length !== 7) return;
     const n = parseInt(hex.slice(1), 16);
     tintDots.set([n >> 16 & 255, n >> 8 & 255, n & 255, 255], i * 4);
     some++;
   });
-  tintCount = some; recolourCount = own;
+  tintCount = some; recolourCount = own; clearLook.visible = clearOnes > 0;
   tintTex.needsUpdate = true;
 }
 // Colours given here to elements or whole categories, kept by model and element id so they stay through each update from Revit.
@@ -356,11 +362,11 @@ function add(m, lump) {
   // for the shortest distance and Clash Analysis (CoordScape 1.9).
   for (const part of [g.attributes.normal, g.attributes.coat]) part.onUpload(function () { this.array = null; });
   const put = (group, look) => { const mesh = new T.Mesh(g, look); mesh.matrixAutoUpdate = false; mesh.visible = false; group.add(mesh); m.lumps.push(mesh); };
-  put(solids, lookFor(m)); put(ghosts, ghostLook);
+  put(solids, lookFor(m)); put(ghosts, ghostLook); put(glass, clearLook);
   if (lump.glass) put(glass, style === 'real' ? glassLit : glassLook);
 }
 const lookFor = m => m.looks && m.looks[style] || looks[style];
-const dress = m => { for (const mesh of m.lumps || []) if (mesh.parent === solids) mesh.material = lookFor(m); else if (mesh.parent === glass) mesh.material = style === 'real' ? glassLit : glassLook; };
+const dress = m => { for (const mesh of m.lumps || []) if (mesh.parent === solids) mesh.material = lookFor(m); else if (mesh.parent === glass && mesh.material !== clearLook) mesh.material = style === 'real' ? glassLit : glassLook; };
 /** Puts a model where the app says it lies: metres, up is Y, and a turn seen from above. */
 function place(m) {
   const matrix = new T.Matrix4().makeRotationY(m.at[3]).setPosition(m.at[0], m.at[1], m.at[2]);
@@ -860,6 +866,7 @@ canvas.addEventListener('pointerdown', e => {
 });
 canvas.addEventListener('pointermove', e => {
   if (grip) { if (grip.one.meas !== undefined) slideMeasure(e.offsetX, e.offsetY, e.shiftKey); else if (grip.one.gizmo !== undefined) slideGizmo(e.offsetX, e.offsetY, e.shiftKey); else slide(e.offsetX, e.offsetY); return; }
+  if (mode === 'measure' && mKind === 'laser' && (!drag || !drag.moved)) aimLaser(e.offsetX, e.offsetY);
   if (mode === 'measure' && first && (!drag || !drag.moved)) { const now = performance.now(); if (now - mDrag > 30) { mDrag = now; const h = under(e.offsetX, e.offsetY); mHover = h ? (e.shiftKey ? straightFrom(first, h.place) : h.place) : null; redraw(); } }
   if (placing && (!drag || !drag.moved)) { placing.mouse = { x: e.offsetX, y: e.offsetY }; redraw(); }
   if (pts && tool && (!drag || !drag.moved)) ptsAim(e.offsetX, e.offsetY, e.shiftKey);
@@ -908,6 +915,7 @@ canvas.addEventListener('pointerup', e => {
   }
   redraw();
 });
+canvas.addEventListener('pointerleave', () => { if (mLive || mHover) { mLive = null; mHover = null; redraw(); } });
 canvas.addEventListener('pointercancel', () => { drag = grip = null; $('band').style.display = 'none'; });
 canvas.addEventListener('dblclick', () => { if (picked >= 0 && mode === 'orbit') fit(); });
 let wheel = null;
@@ -954,8 +962,17 @@ addEventListener('keydown', e => {
   if (/^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range') return;
   if (!$('ask').hidden) { if (e.key === 'Escape') $('askNo').click(); else if (e.key === 'Enter') $('askYes').click(); return; }
   const key = e.key.toLowerCase();
+  // Reviewing clashes (CoordScape 1.10): the up and down arrows go through those listed, 1, 2 and 3 rate the one looked at green, amber
+  // or red, and 0 takes its rating off. Only while the results are shown.
+  if (!$('clashPanel').hidden && clashTab === 'results' && clashFound.length && !e.ctrlKey && !e.altKey) {
+    if (key === 'arrowdown' || key === 'arrowup') { e.preventDefault(); stepClash(key === 'arrowdown' ? 1 : -1); return; }
+    const digit = /^Digit[0-3]$/.test(e.code) ? e.code.slice(-1) : /^[0-3]$/.test(e.key) ? e.key : '';
+    if (digit && clashOn >= 0) { e.preventDefault(); rateClash(clashFound[clashOn], digit === '0' ? '' : RATE_KEYS[digit]); return; }
+  }
   // Moving about in every mode, as in Enscape: W A S D or the arrows, E up and Q down (not when walking: the floor holds you). Settings changes the keys.
   if ((Object.values(set.keys).includes(key) || /^arrow(up|down|left|right)$/.test(key)) && !e.ctrlKey) { keys.add(key); fitting = false; e.preventDefault(); glide = null; redraw(); return; }
+  // Undo and redo, as in Revit (CoordScape 1.10): Revit's own, on its last change.
+  if (e.ctrlKey && !e.altKey && (key === 'z' || key === 'y')) { e.preventDefault(); if (!e.repeat) undoRedo(key === 'y' || e.shiftKey ? 'redo' : 'undo'); return; }
   if (e.ctrlKey) return;
   if (!e.altKey && ptsKey(e)) { e.preventDefault(); return; }
   if (e.key === 'Shift' && pts && pts.mouse) { ptsAim(pts.mouse.x, pts.mouse.y, true); return; }
@@ -990,7 +1007,7 @@ addEventListener('keydown', e => {
   else if (key === 'escape') {
     if (tool) { setTool(null); redraw(); e.preventDefault(); return; }
     if (!$('menu').hidden || !$('styles').hidden || !$('settings').hidden) { closeMenus(); $('settings').hidden = true; }
-    else if (first || measures.length || mNear !== null) clearMeasures();
+    else if (mode === 'measure' && stopMeasure()) hint('Measure stopped. The others stay until Done.');
     else if (picked >= 0) pick(-1);
     else if (mode !== 'orbit') setMode('orbit');
     else if (chosen.size + solo.size) unIsolate();
@@ -1093,6 +1110,7 @@ function rowMenu(row) {
 }
 // ============================================================ colours given here (CoordScape 1.9)
 
+let colourClear = 0;
 const SWATCHES = ['#e5484d', '#f76b15', '#ffc53d', '#46a758', '#12a594', '#0090ff', '#3e63dd', '#8e4ec6', '#d6409f', '#ad7f58', '#8b8d98', '#1c2024'];
 /** A row of colours to click, and any colour at all; the colour goes on at once. */
 function colourPick(title, apply) {
@@ -1100,11 +1118,18 @@ function colourPick(title, apply) {
   const own = make('input', ''); own.type = 'color'; own.value = '#ff8000'; own.title = 'Any colour';
   const head = make('div', 'head', title), shut = make('button', 'plain', '\u2715', 'Close'); shut.onclick = () => { box.hidden = true; }; head.append(shut);
   const swatches = make('div', 'swatches');
-  for (const c of SWATCHES) { const b = make('button', 'sw', undefined, c); b.style.background = c; b.onclick = () => { apply(parseInt(c.slice(1), 16)); box.hidden = true; }; swatches.append(b); }
-  const line = make('div', 'line'), go = make('button', '', 'Use this colour'); go.onclick = () => { apply(parseInt(own.value.slice(1), 16)); box.hidden = true; };
+  // How see-through (CoordScape 1.10): in tenths, kept with the colour (0xRRGGBB + tenths * 2^24), and the last one used is offered again.
+  const clearRow = make('label', 'slide'), clearIn = make('input', ''), clearOut = make('output', '');
+  clearIn.type = 'range'; clearIn.min = 0; clearIn.max = 90; clearIn.step = 10; clearIn.value = colourClear * 10;
+  const shownClear = () => { clearOut.textContent = clearIn.value + '%'; }; shownClear();
+  clearIn.oninput = () => { colourClear = +clearIn.value / 10; shownClear(); };
+  clearRow.title = 'How see-through the colour makes them: 0% solid, 90% almost gone'; clearRow.append('Transparency ', clearIn, clearOut);
+  const packed = hex => hex + colourClear * 16777216;
+  for (const c of SWATCHES) { const b = make('button', 'sw', undefined, c); b.style.background = c; b.onclick = () => { apply(packed(parseInt(c.slice(1), 16))); box.hidden = true; }; swatches.append(b); }
+  const line = make('div', 'line'), go = make('button', '', 'Use this colour'); go.onclick = () => { apply(packed(parseInt(own.value.slice(1), 16))); box.hidden = true; };
   line.append(own, go);
   const off = make('button', 'plain', 'Take this colour off'); off.onclick = () => { apply(0, true); box.hidden = true; };
-  box.replaceChildren(head, swatches, line, off);
+  box.replaceChildren(head, swatches, clearRow, line, off);
   box.hidden = false;
 }
 function colourOnes(list, hex, off) {
@@ -1242,7 +1267,8 @@ $('lines').addEventListener('pointerdown', e => {
   glide = null;
   const id = on.dataset.grip;
   if (id[0] === 'r') { holdBox(+id.slice(1), e); return; }
-  if (id[0] === 'm') { if (id !== 'mf') holdMeasure(id, e); return; }
+  // A measure's own cross takes it away (CoordScape 1.10); the others are handles to stretch it.
+  if (id[0] === 'm') { if (id[1] === 'x') { measures.splice(+id.slice(2), 1); mLive = null; redraw(); showMeasureBar(); } else if (id !== 'mf') holdMeasure(id, e); return; }
   if (id[0] === 'c') { focusClash(+id.slice(1)); return; }
   hold(id[0] === 's' ? { side: +id.slice(1) } : cuts[+id.slice(1)], e);
 });
@@ -1252,7 +1278,9 @@ $('lines').addEventListener('pointerdown', e => {
 // Measuring, as Dalux has it (CoordScape 1.9): point to point, the 3-axis laser, the position marker and the shortest distance between two
 // elements. Each stays until cleared (Esc, or Clear all on the measure bar), and more are added with each click. Its points are bold
 // handles: drag one to stretch the measure, and it keeps measuring as it goes. Shift keeps point to point straight along X, Y or Z.
-let mKind = 'p2p', mNear = null, mDrag = 0, mHover = null;
+// CoordScape 1.10: point to point drawn as Dalux has it, three lines (straight, across and up) with the angles; the laser follows the
+// pointer and is placed with a click; Esc stops only the measure under way, and Done takes them all away.
+let mKind = 'p2p', mNear = null, mDrag = 0, mHover = null, mLive = null;
 const MKINDS = [['p2p', 'Point to point', 'mp2p', 'Click two points; each pair is a measure. Shift: straight along X, Y or Z'], ['laser', '3-axis laser', 'mlaser', 'Click a point: lines run along X, Y and Z to the first thing each way'],
   ['pos', 'Position marker', 'mpos', 'Click a point: its X, Y and Z in Revit\'s coordinates'], ['near', 'Shortest distance', 'mnear', 'Click two elements: the shortest distance between them']];
 const revitAxes = () => liveAxes ? [0, 1, 2].map(axisV) : [V(1, 0, 0), V(0, 0, -1), V(0, 1, 0)];
@@ -1268,7 +1296,7 @@ function straightFrom(a, b) {
 function measure(at, hit, shiftKey) {
   if (mKind === 'p2p') {
     if (first) { measures.push({ kind: 'p2p', a: first, b: shiftKey ? straightFrom(first, at) : at }); first = null; mHover = null; } else first = at;
-  } else if (mKind === 'laser') { const m = { kind: 'laser', at, n: hit && hit.face || null }; laserArms(m); measures.push(m); }
+  } else if (mKind === 'laser') { const m = mLive && mLive.at.distanceTo(at) < 1e-6 ? mLive : { kind: 'laser', at, n: hit && hit.face || null }; if (m !== mLive) laserArms(m); mLive = null; measures.push(m); }
   else if (mKind === 'pos') measures.push({ kind: 'pos', at });
   else if (mKind === 'near') {
     if (!hit) return;
@@ -1349,24 +1377,35 @@ function letGoMeasure() {
   if (m && m.kind === 'near' && m.over !== undefined) { const r = nearest(k === 'a' ? m.over : m.ia, k === 'a' ? m.ib : m.over); delete m.over; if (r) Object.assign(m, r); }
   if (m && m.kind === 'laser') laserArms(m);
 }
-function clearMeasures() { measures.length = 0; first = null; mNear = null; mHover = null; redraw(); showMeasureBar(); }
+function clearMeasures() { measures.length = 0; first = null; mNear = null; mHover = null; mLive = null; redraw(); showMeasureBar(); }
+/** Esc while measuring: the measure under way stops (its first point, or the laser following the pointer); those made stay. */
+function stopMeasure() { const was = !!(first || mNear !== null || mLive); first = null; mNear = null; mHover = null; mLive = null; redraw(); return was; }
+/** The laser following the pointer, before it is placed with a click. */
+function aimLaser(x, y) {
+  const now = performance.now();
+  if (now - mDrag < 70) return;
+  mDrag = now;
+  const h = under(x, y, true);
+  if (!h) { if (mLive) { mLive = null; redraw(); } return; }
+  mLive = { kind: 'laser', at: h.place, n: h.face || null }; laserArms(mLive); redraw();
+}
 function setMeasureKind(kind) {
-  mKind = kind; first = null; mNear = null; mHover = null;
+  mKind = kind; first = null; mNear = null; mHover = null; mLive = null;
   if (mode !== 'measure') setMode('measure');
   const k = MKINDS.find(one => one[0] === kind);
-  hint(k[1] + ': ' + k[3].charAt(0).toLowerCase() + k[3].slice(1) + '. Drag a handle to stretch it; Esc clears all.', true);
+  hint(k[1] + ': ' + k[3].charAt(0).toLowerCase() + k[3].slice(1) + '. Drag a handle to stretch it; Esc stops the one under way, Done takes them all away.', true);
   showMeasureBar(); redraw();
 }
 /** The measure bar, at the top while measuring: which measure, how many there are, and Clear all. */
 function showMeasureBar() {
+  // Shown while measuring, and while there are measures: they stay (Esc does not take them) until Done.
   const bar = $('measureBar');
-  bar.hidden = mode !== 'measure';
+  bar.hidden = mode !== 'measure' && !measures.length;
   if (bar.hidden) return;
-  bar.replaceChildren(...MKINDS.map(([kind, text, ic, tip]) => { const b = make('button', kind === mKind ? 'on' : '', undefined, tip); b.innerHTML = icon(ic) + '<span></span>'; b.lastElementChild.textContent = text; b.onclick = () => setMeasureKind(kind); return b; }),
+  bar.replaceChildren(...MKINDS.map(([kind, text, ic, tip]) => { const b = make('button', mode === 'measure' && kind === mKind ? 'on' : '', undefined, tip); b.innerHTML = icon(ic) + '<span></span>'; b.lastElementChild.textContent = text; b.onclick = () => setMeasureKind(kind); return b; }),
     make('span', 'count', measures.length === 1 ? '1 measure' : measures.length + ' measures'));
-  const clear = make('button', 'clear', 'Clear all', 'Take every measure away (Esc)'); clear.onclick = clearMeasures; clear.disabled = !measures.length && !first;
-  const done = make('button', 'done', 'Done', 'Stop measuring: the measures stay until cleared'); done.onclick = () => { setMode('orbit'); };
-  bar.append(clear, done);
+  const done = make('button', 'done', 'Done', 'Done: take every measure away and stop measuring. The cross on a measure takes that one away'); done.onclick = () => { clearMeasures(); if (mode === 'measure') setMode('orbit'); showMeasureBar(); };
+  bar.append(done);
 }
 /** The measures, drawn over the model: lines, bold handles and their numbers. */
 function drawMeasures() {
@@ -1374,25 +1413,54 @@ function drawMeasures() {
   const tags = [], handle = (id, p, cls = '') => { const s = project(p); return s ? `<g class="mh ${cls}" data-grip="m${id}"><circle class="area" cx="${s[0]}" cy="${s[1]}" r="18"/><circle class="ring" cx="${s[0]}" cy="${s[1]}" r="9"/><circle class="pin" cx="${s[0]}" cy="${s[1]}" r="3.5"/></g>` : ''; };
   const tag = (html, p, q, cls) => { const s = project(p), t = q ? project(q) : s; if (!s || !t) return; const d = make('div', 'mtag ' + (cls || '')); d.innerHTML = html; d.style.left = (s[0] + t[0]) / 2 + 'px'; d.style.top = (s[1] + t[1]) / 2 + 'px'; tags.push(d); };
   const line = (a, b, cls, colour) => { const p = project(a), q = project(b); return p && q ? `<line class="mline ${cls || ''}" x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"${colour ? ` style="stroke:${colour}"` : ''}/>` : ''; };
+  // The cross that takes one measure away, a little off the point it belongs to.
+  const cross = (i, p, dx = 0, dy = -24) => { const s = project(p); return s ? `<g class="mx" data-grip="mx${i}"><title>Take this measure away</title><circle cx="${s[0] + dx}" cy="${s[1] + dy}" r="9"/><path d="M${s[0] + dx - 3.5} ${s[1] + dy - 3.5}l7 7m0 -7l-7 7"/></g>` : ''; };
+  // Point to point as Dalux draws it: the straight line (green), across at the higher point's height (red) and up (blue), the right
+  // angle where they meet, and the angle the straight line makes at each end.
+  const triangle = (a, b, live) => {
+    const upA = revitAxes()[2], rise = b.clone().sub(a).dot(upA), top = rise >= 0 ? b : a, low = rise >= 0 ? a : b, h = Math.abs(rise);
+    const corner = low.clone().addScaledVector(upA, h), across = corner.distanceTo(top), d = a.distanceTo(b), cls = live ? ' rubber' : '';
+    let s = line(a, b, 'direct' + cls);
+    tag(`<b>${mm(d)}</b>`, a, b, 'direct' + cls);
+    if (across > 0.001 && h > 0.001) {
+      s += line(top, corner, 'across' + cls) + line(corner, low, 'up' + cls);
+      tag(`<b>${mm(across)}</b>`, top, corner, 'axis0' + cls); tag(`<b>${mm(h)}</b>`, corner, low, 'axis2' + cls);
+      const c = project(corner), t = project(top), l = project(low);
+      if (c && t && l) {
+        const u = [t[0] - c[0], t[1] - c[1]], v = [l[0] - c[0], l[1] - c[1]], lu = Math.hypot(...u) || 1, lv = Math.hypot(...v) || 1, k = Math.min(12, lu / 3, lv / 3);
+        const p1 = [c[0] + u[0] / lu * k, c[1] + u[1] / lu * k], p3 = [c[0] + v[0] / lv * k, c[1] + v[1] / lv * k];
+        s += `<path class="mright" d="M${p1[0]} ${p1[1]}L${p1[0] + v[0] / lv * k} ${p1[1] + v[1] / lv * k}L${p3[0]} ${p3[1]}"/>`;
+      }
+      const atTop = Math.atan2(h, across) * 180 / Math.PI;
+      tag(atTop.toFixed(2) + '°', top.clone().lerp(low, Math.min(0.18, 0.6 / Math.max(d, 0.01))), null, 'angle' + cls);
+      tag((90 - atTop).toFixed(2) + '°', low.clone().lerp(top, Math.min(0.18, 0.6 / Math.max(d, 0.01))), null, 'angle' + cls);
+    }
+    return s;
+  };
   measures.forEach((m, i) => {
-    if (m.kind === 'p2p' || m.kind === 'near') {
-      const d = m.a.distanceTo(m.b), across = Math.hypot(...[0, 1].map(k => m.b.clone().sub(m.a).dot(revitAxes()[k]))), upBy = Math.abs(m.b.clone().sub(m.a).dot(revitAxes()[2]));
-      const angle = Math.atan2(upBy, across) * 180 / Math.PI;
-      svg += line(m.a, m.b, m.kind) + handle(i + '.a', m.a) + handle(i + '.b', m.b);
-      tag(`<b>${mm(m.kind === 'near' ? m.d : d)}</b>` + (m.kind === 'near' ? '<small>shortest</small>' : d > 0.001 ? `<small>across ${mm(across)} · up ${mm(upBy)} · ${angle.toFixed(1)}°</small>` : ''), m.a, m.b, m.kind);
+    if (m.kind === 'p2p') {
+      svg += triangle(m.a, m.b) + handle(i + '.a', m.a) + handle(i + '.b', m.b) + cross(i, m.a.clone().lerp(m.b, 0.5));
+    } else if (m.kind === 'near') {
+      svg += line(m.a, m.b, 'near') + handle(i + '.a', m.a) + handle(i + '.b', m.b) + cross(i, m.a.clone().lerp(m.b, 0.5));
+      tag(`<b>${mm(m.d)}</b><small>shortest</small>`, m.a, m.b, 'near');
     } else if (m.kind === 'laser') {
       for (const arm of m.arms || []) { svg += line(m.at, arm.to, 'laser', AXIS_COLOURS[arm.k]) + `<circle class="mend" cx="${(project(arm.to) || [0])[0]}" cy="${(project(arm.to) || [0, 0])[1]}" r="3" style="fill:${AXIS_COLOURS[arm.k]}"/>`; tag(`<b>${mm(arm.d)}</b>`, m.at, arm.to, 'axis' + arm.k); }
-      svg += handle(i + '.at', m.at, 'laser');
+      svg += handle(i + '.at', m.at, 'laser') + cross(i, m.at, 22, -22);
     } else if (m.kind === 'pos') {
       const [x, y, z] = revitMm(m.at);
-      svg += handle(i + '.at', m.at, 'pos');
+      svg += handle(i + '.at', m.at, 'pos') + cross(i, m.at, -22, -22);
       const s = project(m.at);
       if (s) { const d = make('div', 'mtag pos'); d.innerHTML = `<span><i style="color:${AXIS_COLOURS[0]}">X</i> ${Math.round(x).toLocaleString('en-GB')}</span><span><i style="color:${AXIS_COLOURS[1]}">Y</i> ${Math.round(y).toLocaleString('en-GB')}</span><span><i style="color:${AXIS_COLOURS[2]}">Z</i> ${Math.round(z).toLocaleString('en-GB')}</span>`; d.style.left = s[0] + 'px'; d.style.top = s[1] + 'px'; tags.push(d); }
     }
   });
   if (first) {
     svg += handle('f', first, 'first');
-    if (mHover) { svg += line(first, mHover, 'rubber'); tag(`<b>${mm(first.distanceTo(mHover))}</b>`, first, mHover, 'rubber'); }
+    if (mHover) svg += triangle(first, mHover, true);
+  }
+  // The laser following the pointer: placed where it is with a click.
+  if (mLive && mode === 'measure' && mKind === 'laser') {
+    for (const arm of mLive.arms || []) { svg += line(mLive.at, arm.to, 'laser rubber', AXIS_COLOURS[arm.k]); tag(`<b>${mm(arm.d)}</b>`, mLive.at, arm.to, 'axis' + arm.k + ' rubber'); }
+    svg += handle('f', mLive.at, 'first laser');
   }
   return { svg, tags };
 }
@@ -1608,8 +1676,8 @@ function hear(message) {
       else if (!opening && follow && !same) aim(message);
       break;
     }
-    case 'liveOn': famsLive(true); $('sync').hidden = false; liveOn = true; $('front').hidden = $('debugTop').hidden = false; showFront(); break;
-    case 'liveOff': famsLive(false); liveOn = false; showFront(); $('sync').hidden = true; $('sectionBox').hidden = true; rbox = null; liveOn = false; liveShown = false; tool = null; camera_ = null; $('front').hidden = $('debugTop').hidden = true; editBar(); redraw(); break;
+    case 'liveOn': famsLive(true); $('sync').hidden = false; $('undoBar').hidden = false; liveOn = true; $('front').hidden = $('debugTop').hidden = false; showFront(); break;
+    case 'liveOff': famsLive(false); $('undoBar').hidden = true; liveOn = false; showFront(); $('sync').hidden = true; $('sectionBox').hidden = true; rbox = null; liveOn = false; liveShown = false; tool = null; camera_ = null; $('front').hidden = $('debugTop').hidden = true; editBar(); redraw(); break;
     case 'answer': heardAnswer(message); break;
     case 'family': settings({ family: message.path }); if (issueAfterBrowse) { issueAfterBrowse = false; issue(true); } break;
     case 'live': heardLive(message); break;
@@ -1843,6 +1911,16 @@ function askRevit(verb, more) {
   return asked;
 }
 /** Host elements selected, for Revit: none when one of them is linked. */
+/** Revit's Undo or Redo (CoordScape 1.10), from the buttons at the top right or Ctrl + Z and Ctrl + Y: what it puts back comes here. */
+let undoAt = 0;
+function undoRedo(verb) {
+  if (!liveOn) { hint('Undo and redo are for the live model from Revit.'); return; }
+  undoAt = performance.now();
+  askRevit(verb, { ids: [] });
+  hint(verb === 'undo' ? 'Undoing the last change in Revit...' : 'Redoing in Revit...');
+}
+$('undoButton').onclick = () => undoRedo('undo');
+$('redoButton').onclick = () => undoRedo('redo');
 function hostIds() { const ids = new Set(); for (const i of sel) { if (!isLive(i) || isLinked(i)) return null; ids.add(cell(i, ID)); } return [...ids]; }
 
 /** What is selected changed: the edit bar follows, and Revit is asked what the elements allow. */
@@ -2243,7 +2321,8 @@ function heardAnswer(m) {
   if (m.verb === 'previews') { gotPictures(m); return; }
   if (m.verb === 'place') { placed(m); return; }
   // A tool started from the ribbon is done in Revit: back here, Always in front as it was.
-  if (m.verb === 'ran') { if (frontPaused) { frontPaused = false; showFront(); } hint('Back from Revit: the tool is done. Its changes come here.'); return; }
+  if (m.verb === 'ran') { if (frontPaused) { frontPaused = false; showFront(); } hint(performance.now() - undoAt < 20000 ? 'Done in Revit: what changed comes here.' : 'Back from Revit: the tool is done. Its changes come here.'); return; }
+  if (m.verb === 'undo' || m.verb === 'redo') { hint(m.text, !m.ok); return; }
   // A parameter changed from the properties (CoordScape 1.9): they come back as they are now.
   if (m.verb === 'param') { if (m.number !== paramAsk) return; paramAsk = 0; if (m.lines && m.lines.length) showProps(m.lines); hint(m.text || (m.ok ? 'Changed in Revit.' : 'Revit did not change it.'), !m.ok); return; }
   if (m.verb === 'can') {
@@ -2260,6 +2339,18 @@ function heardAnswer(m) {
   const why = $('editWhy');
   why.textContent = m.text; why.dataset.kept = '1'; why.classList.toggle('alert', !m.ok);
   hint(m.text);
+  // Clash spheres (CoordScape 1.10): placed and grouped, or the family is to be loaded first.
+  if (m.verb === 'spheres') {
+    if (m.number !== sphereAsk) return;
+    sphereAsk = 0;
+    hint(m.text, !m.ok);
+    if (m.can === 'nofamily') {
+      const file = set.family, list = sphereWaiting && sphereWaiting.list;
+      if (file) askUser(m.text + ' Load it from ' + file + ' and place the clash spheres?', 'Load and place', () => placeSpheres(true, list));
+      else askUser(m.text + ' Choose the family file (.rfa) in Settings, Coordination issue family, then place them again.', 'Settings', () => { $('settings').hidden = false; });
+    }
+    return;
+  }
   if (m.verb === 'issue' && m.can === 'nofamily') {
     const file = set.family;
     if (file && !issueWaiting?.mayLoad) askUser(m.text + ' Load it into the project from ' + file + ' and place the coordination issue?', 'Load and place', () => issue(true));
@@ -2853,7 +2944,7 @@ function props(index) {
   $('infoProps').replaceChildren(...(live ? [make('div', 'wait', 'Reading the properties from Revit...')] : index >= 0 && isLive(index) && isLinked(index) ? [make('div', 'wait', 'The properties of a linked element are in its own model.')] : []));
 }
 function showProps(lines) {
-  propLines = lines.filter(line => line.includes('\t')).map(line => { const [group, name, value, type, edit, id] = line.split('\t'); return { group: group || 'Other', name: name || '', value: value || '', type: type === '1', edit: edit || '', id: id || '' }; });
+  propLines = lines.filter(line => line.includes('\t')).map(line => { const [group, name, value, type, edit, id, choices] = line.split('\t'); return { group: group || 'Other', name: name || '', value: value || '', type: type === '1', edit: edit || '', id: id || '', choices: choices ? choices.split('|').map(c => { const k = c.indexOf('='); return [c.slice(0, k), c.slice(k + 1)]; }) : null }; });
   propsOf = sel.size;
   fillProps();
 }
@@ -2861,19 +2952,23 @@ function fillProps() {
   if (!propLines) return;
   const words = $('propFind').value.trim().toLowerCase(), favs = new Set(set.favourites), groups = new Map();
   const fits_ = p => !words || (p.name + ' ' + p.value + ' ' + p.group).toLowerCase().includes(words);
-  const favourites = propLines.filter(p => favs.has(p.name) && fits_(p));
-  if (favourites.length) groups.set('★ Favourites', favourites);
+  // Favourites first, in the order they were starred, and always open; each stays in its own group too (CoordScape 1.10: always shown, with
+  // how to add one while there are none).
+  const order = new Map(set.favourites.map((name, k) => [name, k]));
+  const favourites = propLines.filter(p => favs.has(p.name) && fits_(p)).sort((x, y) => order.get(x.name) - order.get(y.name));
+  if (!words || favourites.length) groups.set('★ Favourites', favourites);
   for (const p of propLines) if (fits_(p)) { if (!groups.has(p.group)) groups.set(p.group, []); groups.get(p.group).push(p); }
   const out = [...groups].map(([name, some]) => {
-    const g = make('div', 'group' + (shutGroups.has(name) && !words ? ' shut' : '') + (name.startsWith('★') ? ' fav' : '')), head = make('div', 'name', name);
+    const fav = name.startsWith('★'), g = make('div', 'group' + (shutGroups.has(name) && !words && !fav ? ' shut' : '') + (fav ? ' fav' : '')), head = make('div', 'name', name);
+    if (fav && !some.length) g.append(make('div', 'favnone', 'Click the star beside a property to keep it here, at the top, for every element that has it.'));
     head.append(make('span', 'small', '(' + some.length + ')'));
-    head.onclick = () => { if (!shutGroups.delete(name)) shutGroups.add(name); try { localStorage.setItem('shutGroups', JSON.stringify([...shutGroups])); } catch { /* not remembered */ } g.classList.toggle('shut', shutGroups.has(name)); };
+    head.onclick = () => { if (fav) return; if (!shutGroups.delete(name)) shutGroups.add(name); try { localStorage.setItem('shutGroups', JSON.stringify([...shutGroups])); } catch { /* not remembered */ } g.classList.toggle('shut', shutGroups.has(name)); };
     g.append(head, ...some.map(p => {
       const row = make('div', 'param'), star = make('button', 'star' + (favs.has(p.name) ? ' on' : ''), favs.has(p.name) ? '★' : '☆', favs.has(p.name) ? 'Take it out of the favourites' : 'Add to the favourites: shown first, for every element that has it');
       star.onclick = e => { e.stopPropagation(); settings({ favourites: favs.has(p.name) ? set.favourites.filter(one => one !== p.name) : [...set.favourites, p.name] }); fillProps(); };
       const name_ = make('b', '', p.name, p.name);
       if (p.type) name_.append(make('i', '', 'type'));
-      const value = make('span', p.edit ? 'edit' : '', p.value, p.edit ? 'Click to change it in Revit' + (propsOf > 1 ? ' (on all ' + propsOf + ' selected)' : '') : '');
+      const value = make('span', p.edit ? 'edit' + (p.edit === 'w' ? ' list' : '') : '', p.value, p.edit === 'w' ? 'Click to choose another workset' + (propsOf > 1 ? ' (for all ' + propsOf + ' selected)' : '') : p.edit ? 'Click to change it in Revit' + (propsOf > 1 ? ' (on all ' + propsOf + ' selected)' : '') : '');
       if (p.edit) value.onclick = e => { e.stopPropagation(); editParam(p, value); };
       row.append(star, name_, value);
       return row;
@@ -2891,6 +2986,21 @@ function editParam(p, span) {
   if (!ids || !ids.length) return;
   const go = text => { paramAsk = askRevit('param', { ids, text: p.id + '\t' + text }); span.replaceChildren(make('i', 'small', 'Revit is changing it...')); };
   if (p.edit === 'b') { go(/^(yes|1|true)$/i.test(p.value) ? '0' : '1'); return; }
+  // A workset (CoordScape 1.10): chosen from the model's own worksets.
+  if (p.edit === 'w' && p.choices && p.choices.length) {
+    const pick_ = make('select', 'paramIn');
+    if (p.value === '<varies>') { const o = make('option', '', '<varies>'); o.value = ''; pick_.append(o); }
+    for (const [id, name] of p.choices) { const o = make('option', '', name); o.value = id; pick_.append(o); }
+    const now = p.choices.find(c => c[1] === p.value);
+    pick_.value = now ? now[0] : '';
+    span.replaceChildren(pick_);
+    pick_.focus();
+    pick_.onchange = () => { if (pick_.value && (!now || pick_.value !== now[0])) go(pick_.value); };
+    pick_.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); fillProps(); } };
+    pick_.onblur = () => { if (!paramAsk) setTimeout(fillProps, 150); };
+    pick_.onclick = e => e.stopPropagation();
+    return;
+  }
   const input = make('input', 'paramIn');
   input.value = p.value === '<varies>' ? '' : p.value;
   input.placeholder = p.value === '<varies>' ? 'varies: a value for all' : '';
@@ -3248,7 +3358,10 @@ const IGNORES = [['cat', 'Same category'], ['fam', 'Same family'], ['model', 'Sa
 const MECH = ['Ducts', 'Duct Fittings', 'Duct Accessories', 'Flex Ducts', 'Air Terminals', 'Mechanical Equipment', 'Pipes', 'Pipe Fittings', 'Pipe Accessories', 'Flex Pipes', 'Plumbing Fixtures', 'Sprinklers'];
 const ELEC = ['Cable Trays', 'Cable Tray Fittings', 'Conduits', 'Conduit Fittings', 'Electrical Equipment', 'Lighting Fixtures'];
 const STRUCT = ['Structural Framing', 'Structural Columns', 'Structural Foundations', 'Floors', 'Walls', 'Roofs', 'Ceilings', 'Stairs'];
-let clash = { sets: [], current: '' }, clashFound = [], clashOn = -1, clashWorker = null, clashTab = 'rules';
+let clash = { sets: [], current: '' }, clashFound = [], clashOn = -1, clashWorker = null, clashTab = 'rules', clashRan = null, clashView = null;
+// Each clash rated as it is reviewed (CoordScape 1.10): green, amber or red, with the number keys 1, 2 and 3 (0 takes it off).
+const RATES = { g: 'Green', a: 'Amber', r: 'Red' }, RATE_KEYS = { 1: 'g', 2: 'a', 3: 'r' };
+const ratesOf = id => { try { return JSON.parse(localStorage.getItem('clashRate.' + id) || '{}'); } catch { return {}; } };
 const uid = () => Math.random().toString(36).slice(2, 10);
 const anySet = () => ({ models: [], cats: [], text: '' });
 const newTest = (name, a, b, kind = 'hard', more = {}) => ({ id: uid(), name, on: true, kind, tolerance: 10, clearance: 50, a: { ...anySet(), cats: a || [] }, b: { ...anySet(), cats: b || [] }, ignore: ['fam'], ...more });
@@ -3269,9 +3382,21 @@ const keepStatuses = (id, map) => { try { localStorage.setItem('clashStatus.' + 
 const keyOfElement = i => home[i] ? (home[i].group || home[i].key) + '|' + cell(i, ID) : '';
 
 function openClash(open) {
+  const was = !$('clashPanel').hidden;
   $('clashPanel').hidden = !open;
   $('clashButton').classList.toggle('on', open);
-  if (open) { if (!clash.sets.length) clashLoad(); showRulesets(); showClashes(); }
+  if (open) {
+    if (!clash.sets.length) clashLoad();
+    if (!was) clashView = { p: eye.position.clone(), q: eye.quaternion.clone(), r: reach };
+    showRulesets(); showClashes();
+  } else if (was) {
+    // Closed (CoordScape 1.10): the view as it was before, the clashes' isolating and selection gone.
+    const looked = clashOn >= 0;
+    clashOn = -1;
+    if (looked) { solo.clear(); chosen.clear(); isolate(false); pick(-1); }
+    if (looked && clashView) glide = { at: performance.now(), p0: eye.position.clone(), q0: eye.quaternion.clone(), r0: reach, p1: clashView.p, q1: clashView.q, r1: clashView.r };
+    clashView = null;
+  }
   redraw();
 }
 function clashTabTo(tab) {
@@ -3292,13 +3417,32 @@ function showRulesets() {
   const choices = clashChoices();
   $('ruleTests').replaceChildren(...(s ? s.tests.map(t => testCard(s, t, choices)) : []));
   if (s && !s.tests.length) $('ruleTests').append(make('div', 'small', 'No tests yet: Add a test.'));
+  $('ruleNote').value = s && s.note || '';
+  const anyOn = !!s && s.tests.some(t => t.on);
+  $('testsAll').textContent = anyOn ? 'Untick all' : 'Tick all';
+  $('testsAll').title = anyOn ? 'Untick every test of this ruleset: tick the ones to run' : 'Tick every test of this ruleset';
+}
+/** What a test does, in one line, for its folded card. */
+function testSummary(t) {
+  const side = one => (one.cats.length ? (one.cats.length > 2 ? one.cats.slice(0, 2).join(', ') + ' +' + (one.cats.length - 2) : one.cats.join(', ')) : 'Everything') + (one.models.length ? ' in ' + one.models[0] : '') + (one.text ? ' "' + one.text + '"' : '');
+  return (t.kind === 'hard' ? 'Hard, ' + t.tolerance + ' mm' : 'Clearance ' + t.clearance + ' mm') + ' · ' + side(t.a) + ' vs ' + side(t.b);
 }
 function testCard(s, t, choices) {
-  const card = make('div', 'ctest' + (t.on ? '' : ' off')), changed = () => { clashSave(); card.classList.toggle('off', !t.on); };
+  // Folded (CoordScape 1.10): a short card with its name, what it does and its description; a click opens it to change.
+  const card = make('div', 'ctest' + (t.on ? '' : ' off') + (t.open ? ' open' : '')), changed = () => { clashSave(); card.classList.toggle('off', !t.on); sum.textContent = testSummary(t); $('testsAll').textContent = s.tests.some(x => x.on) ? 'Untick all' : 'Tick all'; };
   const on = make('input', ''); on.type = 'checkbox'; on.checked = t.on; on.title = 'Run this test'; on.onchange = () => { t.on = on.checked; changed(); };
-  const name = make('input', ''); name.type = 'text'; name.value = t.name; name.spellcheck = false; name.onchange = () => { t.name = name.value.trim() || 'Test'; changed(); };
-  const del = make('button', 'plain', '\u2715', 'Take this test out'); del.onclick = () => { s.tests = s.tests.filter(one => one !== t); clashSave(); showRulesets(); };
-  const top = make('div', 'top'); top.append(on, name, del);
+  const name = make('input', ''); name.type = 'text'; name.value = t.name; name.spellcheck = false; name.onchange = () => { t.name = name.value.trim() || 'Test'; changed(); title.textContent = t.name; };
+  const title = make('b', 'title', t.name, 'Click to open the test');
+  const fold = make('button', 'plain fold', t.open ? '\u25BE' : '\u25B8', t.open ? 'Fold it' : 'Open it to change');
+  const flip = () => { t.open = !t.open; clashSave(); showRulesets(); };
+  fold.onclick = flip; title.onclick = flip;
+  const del = make('button', 'plain', '\u2715', 'Take this test out'); del.onclick = () => { if (!confirm('Take the test ' + t.name + ' out of ' + s.name + '?')) return; s.tests = s.tests.filter(one => one !== t); clashSave(); showRulesets(); };
+  const top = make('div', 'top'); top.append(on, t.open ? name : title, fold, del);
+  const sum = make('div', 'sum', testSummary(t));
+  const note = make('textarea', 'note'); note.rows = 2; note.placeholder = 'Description: what this test is for'; note.value = t.note || ''; note.spellcheck = true;
+  note.onchange = () => { t.note = note.value.trim(); changed(); };
+  note.onkeydown = e => e.stopPropagation();
+  if (!t.open) { card.append(top, sum); if (t.note) card.append(make('div', 'desc', t.note)); card.onclick = e => { if (e.target === card || e.target === sum || e.target.classList.contains('desc')) flip(); }; return card; }
   const kind = make('select', ''); for (const [v, text] of [['hard', 'Hard'], ['clearance', 'Clearance']]) { const o = make('option', '', text); o.value = v; kind.append(o); }
   kind.value = t.kind; kind.title = 'Hard: they run into each other. Clearance: nearer than the clearance, or running into each other';
   const num = (key, tip) => { const n = make('input', ''); n.type = 'number'; n.min = 0; n.step = 1; n.value = t[key]; n.title = tip; n.onchange = () => { t[key] = Math.max(0, +n.value || 0); changed(); }; return n; };
@@ -3312,19 +3456,23 @@ function testCard(s, t, choices) {
     const cats = make('select', ''); cats.multiple = true; cats.title = 'Categories (Ctrl + click for several). None chosen: every category';
     for (const c of [...new Set([...choices.cats, ...one.cats])].sort()) { const o = make('option', '', c); o.value = c; o.selected = one.cats.includes(c); cats.append(o); }
     cats.onchange = () => { one.cats = [...cats.selectedOptions].map(o => o.value); changed(); };
+    // A search over the categories (CoordScape 1.10): only those with the words are listed; those chosen stay chosen.
+    const narrow = make('input', 'catFind'); narrow.type = 'search'; narrow.placeholder = 'Search categories'; narrow.spellcheck = false;
+    narrow.oninput = () => { const w = narrow.value.trim().toLowerCase(); for (const o of cats.options) o.hidden = !!w && !o.value.toLowerCase().includes(w) && !o.selected; };
+    narrow.onkeydown = e => e.stopPropagation();
     const mods = make('select', ''); mods.title = 'Which model';
     for (const m of ['', ...new Set([...choices.models, ...one.models])]) { const o = make('option', '', m || 'Every model'); o.value = m; mods.append(o); }
     mods.value = one.models[0] || ''; mods.onchange = () => { one.models = mods.value ? [mods.value] : []; changed(); };
     const text = make('input', ''); text.type = 'search'; text.placeholder = 'Family or type has...'; text.value = one.text; text.spellcheck = false;
     text.title = 'Only those whose family, type or name has these words (several: any of them, separated by commas)';
     text.onchange = () => { one.text = text.value.trim(); changed(); };
-    box.append(head, mods, cats, text);
+    box.append(head, mods, narrow, cats, text);
     return box;
   };
   const sets = make('div', 'sets'); sets.append(setBox('a', 'SET A'), setBox('b', 'SET B'));
   const ign = make('div', 'ign'); ign.append(make('span', '', 'Leave out:'));
   for (const [k, text] of IGNORES) { const l = make('label', ''), c = make('input', ''); c.type = 'checkbox'; c.checked = (t.ignore || []).includes(k); c.onchange = () => { t.ignore = IGNORES.map(x => x[0]).filter(x => x === k ? c.checked : (t.ignore || []).includes(x)); changed(); }; l.append(c, ' ' + text); ign.append(l); }
-  card.append(top, row, sets, ign);
+  card.append(top, note, row, sets, ign);
   return card;
 }
 /** The elements a set takes in. */
@@ -3373,13 +3521,14 @@ function runClash(s) {
   }, 30);
 }
 function clashDone(s, tests, found, took) {
-  const was = statusesOf(s.id), now = {}, names = new Map(tests.map(t => [t.id, t.name]));
+  clashRan = s;
+  const was = statusesOf(s.id), now = {}, names = new Map(tests.map(t => [t.id, t.name])), rates = ratesOf(s.id);
   clashFound = found.map(c => {
     const ka = keyOfElement(c.a), kb = keyOfElement(c.b), key = c.test + '|' + [ka, kb].sort().join('|');
     const before = was[key];
     const status = !before || before === 'Resolved' ? (before === 'Resolved' ? 'Active' : 'New') : before === 'New' ? 'Active' : before;
     now[key] = status;
-    return { ...c, key, status, test: c.test, testName: names.get(c.test) || '' };
+    return { ...c, key, status, rate: rates[key] || '', test: c.test, testName: names.get(c.test) || '' };
   });
   // Those of these tests found before and not now are resolved: counted, and Active again should they come back.
   const ran = new Set(tests.map(t => t.id));
@@ -3396,7 +3545,7 @@ function clashDone(s, tests, found, took) {
 const nameOf = i => home[i] ? (cell(i, FAMILY) || cell(i, CATEGORY)) + (cell(i, TYPE) ? ': ' + cell(i, TYPE) : '') : '?';
 function clashListed() {
   const words = $('clashFind').value.trim().toLowerCase(), show = $('clashShow').value;
-  return clashFound.filter(c => (show === 'all' || (show === 'open' ? c.status !== 'Resolved' && c.status !== 'Approved' : c.status === show)) && (!words || (c.testName + ' ' + nameOf(c.a) + ' ' + nameOf(c.b) + ' ' + cell(c.a, ID) + ' ' + cell(c.b, ID)).toLowerCase().includes(words)));
+  return clashFound.filter(c => (show === 'all' || (show.startsWith('rate:') ? c.rate === show.slice(5) : show === 'open' ? c.status !== 'Resolved' && c.status !== 'Approved' : c.status === show)) && (!words || (c.testName + ' ' + nameOf(c.a) + ' ' + nameOf(c.b) + ' ' + cell(c.a, ID) + ' ' + cell(c.b, ID)).toLowerCase().includes(words)));
 }
 function showClashes() {
   $('clashCount').textContent = clashFound.length ? '(' + clashFound.length + ')' : '';
@@ -3404,21 +3553,70 @@ function showClashes() {
   let group = null;
   for (const c of list.slice(0, 2000)) {
     if (c.testName !== group) { group = c.testName; out.push(make('div', 'cgroup', group)); }
-    const row = make('div', 'clash' + (c.n - 1 === clashOn ? ' on' : ''));
+    const row = make('div', 'clash' + (c.n - 1 === clashOn ? ' on' : '') + (c.rate ? ' rate-' + c.rate : ''));
+    row.dataset.n = c.n - 1;
     const who = make('div', 'who'); who.innerHTML = '<i class="a">A</i> <span></span> &nbsp;<i class="b">B</i> <span></span>';
     who.children[1].textContent = nameOf(c.a); who.children[3].textContent = nameOf(c.b);
     who.title = 'A: ' + nameOf(c.a) + ' (' + cell(c.a, ID) + ')\nB: ' + nameOf(c.b) + ' (' + cell(c.b, ID) + ')';
     const st = make('select', ''); for (const s of STATUSES) { const o = make('option', '', s); st.append(o); } st.value = c.status; st.title = 'Status';
     st.onclick = e => e.stopPropagation();
     st.onchange = () => { c.status = st.value; const s = ruleset(), map = statusesOf(s.id); map[c.key] = c.status; keepStatuses(s.id, map); showClashes(); redraw(); };
-    row.append(make('span', 'n', '#' + c.n), who, make('span', 'd', c.d > 0 ? mm(c.d) + ' apart' : 'into ' + mm(c.depth)), make('span', 'st'), st);
+    const bulb = make('button', 'bulb ' + (c.rate || 'none'), undefined, (c.rate ? RATES[c.rate] : 'Not rated') + ': click for the next colour, or 1 green, 2 amber, 3 red, 0 none');
+    bulb.innerHTML = '<svg viewBox="0 0 20 20"><path d="M7 13.3a5.5 5.5 0 1 1 6 0V15H7z"/><path d="M8 17.6h4"/></svg>';
+    bulb.onclick = e => { e.stopPropagation(); rateClash(c, { '': 'g', g: 'a', a: 'r', r: '' }[c.rate || '']); };
+    row.append(make('span', 'n', '#' + c.n), who, make('span', 'd', c.d > 0 ? mm(c.d) + ' apart' : 'into ' + mm(c.depth)), make('span', 'st'), st, bulb);
     row.children[3].append(make('span', 'cst ' + c.status, c.status));
     row.onclick = () => focusClash(c.n - 1);
     out.push(row);
   }
   if (!list.length) out.push(make('div', 'small', clashFound.length ? 'No clash fits.' : 'Run the tests to find clashes.'));
   $('clashList').replaceChildren(...out);
+  const on = $('clashList').querySelector('.clash.on');
+  if (on) on.scrollIntoView({ block: 'nearest' });
+  const reds = clashFound.filter(c => c.rate === 'r').length;
+  $('sphereRed').nextSibling.textContent = ' only red (' + reds + ')';
+  $('sphereAll').disabled = !clashListed().length;
 }
+/** A clash rated green, amber or red ('' none), kept with the ruleset it was found by. */
+function rateClash(c, rate) {
+  if (!c) return;
+  c.rate = rate;
+  const s = clashRan || ruleset(), map = ratesOf(s.id);
+  if (rate) map[c.key] = rate; else delete map[c.key];
+  try { localStorage.setItem('clashRate.' + s.id, JSON.stringify(map)); } catch { /* not kept */ }
+  hint('Clash #' + c.n + (rate ? ': ' + RATES[rate] + '.' : ': not rated.') + ' The down arrow goes to the next.');
+  showClashes(); redraw();
+}
+/** The next or the one before of the clashes listed (the arrow keys while the results are shown). */
+function stepClash(by) {
+  const list = clashListed();
+  if (!list.length) return;
+  const k = list.findIndex(c => c.n - 1 === clashOn);
+  const to = k < 0 ? (by > 0 ? 0 : list.length - 1) : Math.max(0, Math.min(list.length - 1, k + by));
+  focusClash(list[to].n - 1);
+}
+/** A clash sphere (the coordination issue family) at each clash listed, or only the red ones; those of each test one group in Revit, named for the test and the time. */
+function placeSpheres(mayLoad, list) {
+  if (!liveOn) { hint('Clash spheres go in the live model from Revit: open it with CoordScape.'); return; }
+  list = list || ($('sphereRed').checked ? clashFound.filter(c => c.rate === 'r') : clashListed());
+  if (!list.length) { hint($('sphereRed').checked ? 'No clash is rated red: 3 rates the one looked at red.' : 'No clash is listed.'); return; }
+  const now = new Date(), two = n => String(n).padStart(2, '0');
+  const stamp = now.getFullYear() + '.' + two(now.getMonth() + 1) + '.' + two(now.getDate()) + '.' + two(now.getHours()) + '.' + two(now.getMinutes());
+  const groups = [...new Set(list.map(c => (c.testName || 'Clash') + '-' + stamp))];
+  const go = () => {
+    sphereWaiting = { list };
+    const numbers = [mayLoad ? 1 : 0], about = [];
+    for (const c of list) {
+      numbers.push(...c.at);
+      about.push((c.testName || 'Clash') + '-' + stamp + '\t' + 'Clash #' + c.n + ' (' + c.testName + '): ' + cell(c.a, CATEGORY) + ' ' + cell(c.a, ID) + ' vs ' + cell(c.b, CATEGORY) + ' ' + cell(c.b, ID) + (c.d > 0 ? ', ' + Math.round(c.d * 1000) + ' mm apart' : ', ' + Math.round(c.depth * 1000) + ' mm into each other') + (c.rate ? ', ' + RATES[c.rate] : ''));
+    }
+    sphereAsk = askRevit('spheres', { ids: [], numbers, text: set.family, about: about.join('\n') });
+    hint('Placing ' + say(list.length) + ' clash spheres in Revit...', true);
+  };
+  if (mayLoad) go();
+  else askUser('Place a clash sphere at each of the ' + say(list.length) + ' clashes' + ($('sphereRed').checked ? ' rated red' : ' listed') + ', grouped in Revit as ' + groups.slice(0, 3).join(', ') + (groups.length > 3 ? ' and ' + (groups.length - 3) + ' more' : '') + '?', 'Place them', go);
+}
+let sphereAsk = 0, sphereWaiting = null;
 /** A clash looked at: the two selected, the rest pale, and the view round them. */
 function focusClash(n) {
   const c = clashFound[n];
@@ -3449,7 +3647,7 @@ function drawClash() {
     taken.set(key, pin); pins.push(pin);
   });
   for (const { n, c, s, more } of pins) {
-    svg += `<g class="cpin ${c.status}${n === clashOn ? ' on' : ''}" data-grip="c${n}"><title>Clash #${c.n}${more ? ' and ' + more + ' more here' : ''}</title><circle cx="${s[0]}" cy="${s[1]}" r="11"/><text x="${s[0]}" y="${s[1]}">${c.n}</text>`
+    svg += `<g class="cpin ${c.status}${c.rate ? ' rate-' + c.rate : ''}${n === clashOn ? ' on' : ''}" data-grip="c${n}"><title>Clash #${c.n}${more ? ' and ' + more + ' more here' : ''}</title><circle cx="${s[0]}" cy="${s[1]}" r="11"/><text x="${s[0]}" y="${s[1]}">${c.n}</text>`
       + (more ? `<circle class="more" cx="${s[0] + 11}" cy="${s[1] - 10}" r="7"/><text class="more" x="${s[0] + 11}" y="${s[1] - 10}">+${more > 99 ? 99 : more}</text>` : '') + '</g>';
   }
   return { svg, tags: [] };
@@ -3489,11 +3687,28 @@ $('ruleFile').onchange = async () => {
   } catch (error) { hint('That file could not be opened: ' + error.message + '.'); }
 };
 $('clashButton').onclick = () => openClash($('clashPanel').hidden);
+label($('clashButton'), 'Clash Analysis', 'clash');
+$('sphereAll').onclick = () => placeSpheres(false);
+$('sphereRed').onchange = showClashes;
+$('testsAll').onclick = () => { const s = ruleset(); if (!s) return; const to = !s.tests.some(t => t.on); for (const t of s.tests) t.on = to; clashSave(); showRulesets(); };
+$('ruleNote').onchange = () => { const s = ruleset(); if (!s) return; s.note = $('ruleNote').value.trim(); clashSave(); };
+$('ruleNote').onkeydown = e => e.stopPropagation();
+// The panel is as wide as you drag its left edge (CoordScape 1.10), and stays so.
+{
+  const grip_ = $('clashGrip'), panel = $('clashPanel');
+  try { const w = +localStorage.getItem('clashWidth'); if (w) panel.style.width = w + 'px'; } catch { /* as it is */ }
+  grip_.onpointerdown = e => {
+    e.preventDefault(); grip_.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = panel.getBoundingClientRect().width;
+    grip_.onpointermove = m => { panel.style.width = Math.max(280, Math.min(innerWidth - 360, w0 - (m.clientX - x0))) + 'px'; };
+    grip_.onpointerup = () => { grip_.onpointermove = grip_.onpointerup = null; try { localStorage.setItem('clashWidth', Math.round(panel.getBoundingClientRect().width)); } catch { /* not kept */ } };
+  };
+}
 $('clashClose').onclick = () => openClash(false);
 for (const b of document.querySelectorAll('[data-ctab]')) b.onclick = () => clashTabTo(b.dataset.ctab);
 $('ruleSet').onchange = () => { clash.current = $('ruleSet').value; clashSave(); showRulesets(); };
 $('ruleMenu').onclick = rulesetMenu;
-$('testAdd').onclick = () => { const s = ruleset(); if (!s) return; s.tests.push(newTest('Test ' + (s.tests.length + 1), [], [])); clashSave(); showRulesets(); $('ruleTests').scrollTop = 1e6; };
+$('testAdd').onclick = () => { const s = ruleset(); if (!s) return; s.tests.push(newTest('Test ' + (s.tests.length + 1), [], [])); s.tests.at(-1).open = true; clashSave(); showRulesets(); $('ruleTests').scrollTop = 1e6; };
 $('clashRun').onclick = () => runClash(ruleset());
 $('clashMaster').onclick = () => { const m = clash.sets.find(s => s.master); if (!m) { hint('No ruleset is the master yet: Ruleset, Make it the master ruleset.'); return; } clash.current = m.id; showRulesets(); runClash(m); };
 $('clashFind').oninput = $('clashShow').onchange = () => { showClashes(); redraw(); };
@@ -3508,7 +3723,7 @@ window.viewer = {
   get box() { return box; }, get whole() { return whole; }, get rows() { return rows; }, code: i => dots[i * 4 + 3], size: i => [...boxes.slice(i * 6, i * 6 + 6)], cell,
   stop() { if (glide) glide.at = -1e6; },
   get rbox() { return rbox; }, get auto() { return auto; }, pullBox, letGoBox, setTool, edit, letGoGizmo, issue, probe, sel, get can() { return can; }, get speed() { return set.speed; }, rboxOn(on) { rboxOn = on; redraw(); }, get fov() { return eye.fov; },
-  get measures() { return measures; }, setMeasureKind, clearMeasures, partTris, nearest, get recolour() { return recolour; }, get recolourCount() { return recolourCount; }, colourOnes, colourKind, resetColours, openClash, runClash, get clash() { return clash; }, get clashFound() { return clashFound; }, focusClash, clashTabTo, showRulesets, editParam, get propLines() { return propLines; },
+  get measures() { return measures; }, setMeasureKind, clearMeasures, partTris, nearest, get recolour() { return recolour; }, get recolourCount() { return recolourCount; }, colourOnes, colourKind, resetColours, openClash, runClash, get clash() { return clash; }, get clashFound() { return clashFound; }, focusClash, clashTabTo, showRulesets, editParam, get propLines() { return propLines; }, stopMeasure, aimLaser, get mLive() { return mLive; }, rateClash, stepClash, placeSpheres, get clashOn() { return clashOn; }, undoRedo, showProps, fillProps,
   alongAxis, sampleLux, runTool, get fams() { return fams; }, get famsAsked() { return famsAsked; }, startPlacing, stopPlacing, aimAt, placeHere, get placing() { return placing; }, contacts, turnSelected, fromRevit, get insertAt() { return insertAt; }, get frontPaused() { return frontPaused; }, get luxPoints() { return luxPoints; }, get luxMarks() { return luxMarks; }, buildLuxMarks, planAxes, get luxSpacing() { return luxSpacing; }, get mode() { return mode; }, get pending() { return pending; },
   get lamps() { return { all: allLamps().length, webs: lampWebs, used: light.uniforms.lampCount.value }; },
   get state() { const n = [0, 0, 0, 0]; each(i => n[dots[i * 4 + 3] & 3]++); return { models: models.size, total, rows: rows.length, gone: n[0], ghost: n[1], solid: n[2] + n[3], spared: count(i => dots[i * 4 + 3] & 4), cuts: cuts.length, boxed: !!box, style }; },
