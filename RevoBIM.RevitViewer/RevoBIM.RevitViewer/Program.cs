@@ -220,6 +220,28 @@ namespace RevoBIM.RevitViewer
                 live.Auto = true;
                 live.Box = new double[] { 5000000, 300, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, -20, -20, -5, 80, 80, 30 };
             }
+            // CoordScape 1.12: a DWG's linework under the model (a grid, red one way and black the other) and a point cloud over it (a
+            // level sheet of points, 40 ft up, coloured across), written once and listed with every update.
+            string lines = CsExtraWriter.NameOf("check", "d1", 1, false), cloud = CsExtraWriter.NameOf("check", "c2", 1, true);
+            if (update == 1)
+            {
+                using (var writer = new CsExtraWriter(Path.Combine(folder, lines)))
+                {
+                    for (int n = 0; n <= 12; n++)
+                    {
+                        writer.Add(5000000 + n * 5, 300, -2, 255, 0, 0); writer.Add(5000000 + n * 5, 360, -2, 255, 0, 0);
+                        writer.Add(5000000, 300 + n * 5, -2, 0, 0, 0); writer.Add(5000060, 300 + n * 5, -2, 0, 0, 0);
+                    }
+                    writer.Finish();
+                }
+                using (var writer = new CsExtraWriter(Path.Combine(folder, cloud)))
+                {
+                    for (int x = 0; x < 200; x++) for (int y = 0; y < 200; y++) writer.Add(5000000 + x * 0.3, 300 + y * 0.3, 40 + (x + y) * 0.005, (byte)(x * 255 / 199), (byte)(y * 255 / 199), 120);
+                    writer.Finish();
+                }
+            }
+            live.Extras.Add(new CsExtra { Kind = "lines", Key = "d1", File = lines, Name = "Survey.dwg", Count = 52 });
+            live.Extras.Add(new CsExtra { Kind = "cloud", Key = "c2", File = cloud, Name = "Scan one.rcp", Count = 40000 });
             live.Write(path);
         }
 
@@ -517,6 +539,21 @@ namespace RevoBIM.RevitViewer
                         log.AppendLine((fitOk ? "PASS" : "FAIL") + " opened for the first time, the whole live model fits the view (" + fits + ")");
                         if (!fitOk) code = 1;
                         log.AppendLine("update 1: " + before + " eye " + eye);
+                        // CoordScape 1.12: the DWG's lines and the point cloud are up; a click on the cloud selects it and opens its
+                        // colouring; By height colours its points again; Clash Analysis is a button of its own colour that takes a click.
+                        string ups = "";
+                        for (int wait = 0; wait < 100; wait++) { ups = await window.Try("viewer.extras.state.map(s => s.kind + ' ' + s.n + ' ' + s.up).join(', ')"); if (ups == "\"lines 52 true, cloud 40000 true\"") break; await Task.Delay(100); }
+                        await window.Try("viewer.paintNow()");
+                        string clicked = await window.Try("(() => { const p = viewer.project(viewer.extras.bounds('c2').getCenter(new viewer.T.Vector3())), r = viewer.canvas.getBoundingClientRect(); let sx = 0, sy = 0; const spy = e => { sx = 300 - e.offsetX; sy = 300 - e.offsetY; }; viewer.canvas.addEventListener('pointermove', spy); viewer.canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + 300, clientY: r.top + 300, pointerId: 1, bubbles: true })); viewer.canvas.removeEventListener('pointermove', spy); const o = { clientX: r.left + p[0] + sx, clientY: r.top + p[1] + sy, button: 0, pointerId: 1, bubbles: true }; viewer.canvas.dispatchEvent(new PointerEvent('pointerdown', o)); viewer.canvas.dispatchEvent(new PointerEvent('pointerup', o)); const c = viewer.extras.picked; return (c ? c.name : 'none') + ' ' + !document.getElementById('cloudPanel').hidden + ' ' + document.getElementById('cloudCount').textContent; })()");
+                        string toneBefore = await window.Try("(() => { viewer.extras.change('c2', { mode: 'scan' }); return Array.from(viewer.extras.picked.object.geometry.attributes.tone.array.slice(0, 3)).join(' '); })()");
+                        string toned = await window.Try("(() => { const m = document.getElementById('cloudMode'); m.value = 'height'; m.dispatchEvent(new Event('change')); const c = viewer.extras.picked; return c.set.mode + ' ' + Array.from(c.object.geometry.attributes.tone.array.slice(0, 3)).join(' ') + ' ' + !document.getElementById('cloudHeight').hidden; })()");
+                        bool extrasOk = ups == "\"lines 52 true, cloud 40000 true\"" && clicked == "\"Scan one.rcp true 40,000 points\"" && toneBefore == "\"0 0 120\"" && toned == "\"height 0 0 255 true\"";
+                        log.AppendLine((extrasOk ? "PASS" : "FAIL") + " a DWG's lines and a point cloud are shown (" + ups + "), a click on the cloud selects it with its colouring (" + clicked + "), By height colours it again (" + toneBefore + " then " + toned + ")");
+                        if (!extrasOk) code = 1;
+                        string clashLook = await window.Try("(() => { const b = document.getElementById('clashButton'), r = b.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2), s = getComputedStyle(b); const hit = top === b || b.contains(top); if (hit) top.click(); const open = !document.getElementById('clashPanel').hidden; if (open) b.click(); return hit + ' ' + open + ' ' + document.getElementById('clashPanel').hidden + ' ' + s.cursor + ' ' + (s.backgroundImage.startsWith('linear-gradient') && s.backgroundImage !== getComputedStyle(document.getElementById('fit')).backgroundImage); })()");
+                        bool clashOk = clashLook == "\"true true true pointer true\"";
+                        log.AppendLine((clashOk ? "PASS" : "FAIL") + " Clash Analysis is on top where it is drawn, a click there opens it and another closes it, and it has a colour of its own (" + clashLook + ")");
+                        if (!clashOk) code = 1;
                         Live(livePath, 2);
                         Stopwatch second = Stopwatch.StartNew();
                         string after = "";
@@ -534,6 +571,10 @@ namespace RevoBIM.RevitViewer
                         string totals = await window.Try("[...viewer.models.values()].map(m => m.count).join('+')");
                         // The first made-up model's eighth element has nothing to draw; in the second it is a duct, which has.
                         bool right = ok && totals == "\"29+25\"";
+                        string kept = await window.Try("viewer.extras.state.map(s => s.kind + ' ' + s.up + ' ' + s.mode).join(', ') + ' ' + (viewer.extras.picked ? viewer.extras.picked.key : 'none')");
+                        bool keptOk = kept == "\"lines true , cloud true height c2\"";
+                        log.AppendLine((keptOk ? "PASS" : "FAIL") + " after an update the lines and the cloud are still up, the cloud selected and coloured as it was (" + kept + ")");
+                        if (!keptOk) code = 1;
                         log.AppendLine((right ? "PASS" : "FAIL") + " the live model: one line, the changed part loaded again, the one gone taken away, the view left where it was though Revit's camera moved (" + totals + ")");
                         if (!right) code = 1;
                         // Auto Sync and the section box came with it; a face pulled out 10 feet goes to Revit when let go.

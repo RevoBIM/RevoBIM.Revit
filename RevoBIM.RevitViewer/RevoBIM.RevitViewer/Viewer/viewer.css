@@ -643,3 +643,30 @@ body:has(#placePrompt:not([hidden])) #hint { top:auto; bottom:150px; }
 .ctest .sets .set > .small { font-size:10.5px; color:var(--muted); }
 .cfilter .set > b, .ctest .sets .set > b { text-align:left; }
 .ctest .sets .set input.catFind, .cfilter .set input.catFind { width:100%; }
+
+/* CoordScape 1.12: Clash Analysis stands out from the other tools, and looks like the button it is. */
+#clashButton { background:linear-gradient(180deg, #e8912d, #c8731a); border-color:#ffb35c; color:#fff; font-weight:600; cursor:pointer; padding:5px 12px; box-shadow:0 1px 4px rgba(0,0,0,.35); position:relative; z-index:3; pointer-events:auto; }
+#clashButton:hover { background:linear-gradient(180deg, #f5a445, #d98020); }
+#clashButton:active { transform:translateY(1px); }
+#clashButton.on { background:linear-gradient(180deg, #c8731a, #a85c10); border-color:#fff; box-shadow:inset 0 0 0 1px #fff; }
+/* CoordScape 1.12: a point cloud's colouring, while it is selected. */
+#cloudPanel { position:absolute; right:12px; top:196px; z-index:2; width:236px; padding:10px; display:flex; flex-direction:column; gap:7px; background:color-mix(in srgb, var(--bar) 95%, transparent); border:1px solid var(--orange); border-radius:8px; box-shadow:0 3px 12px rgba(0,0,0,.25); font-size:12px; max-height:calc(100% - 330px); overflow-y:auto; }
+#cloudPanel[hidden], #cloudPanel [hidden] { display:none; }
+#cloudPanel > * { flex:none; }
+#cloudPanel .head { display:flex; justify-content:space-between; align-items:center; gap:6px; }
+#cloudPanel .head b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#cloudPanel .head button { border:none; background:none; padding:2px 6px; }
+#cloudPanel label { display:flex; align-items:center; gap:6px; white-space:nowrap; }
+#cloudPanel label.slide input[type=range], #cloudPanel label select { flex:1; min-width:0; }
+#cloudPanel label output { width:38px; text-align:right; font-variant-numeric:tabular-nums; }
+#cloudPanel input[type=number] { width:74px; margin-left:auto; }
+#cloudPanel input[type=color] { flex:1; height:24px; padding:0; border:1px solid var(--edge); background:none; }
+#cloudHeight, #cloudTone { display:flex; flex-direction:column; gap:7px; }
+#cloudPanel .line { display:flex; gap:6px; }
+#cloudPanel .line button { flex:1; padding:5px 4px; }
+#cloudScale { height:10px; border-radius:3px; border:1px solid var(--edge); }
+#cloudScale.rainbow { background:linear-gradient(90deg, #0000ff, #00c8ff, #00dc5a, #ffeb00, #ff7800, #e61414); }
+#cloudScale.heat { background:linear-gradient(90deg, #140a3c, #781482, #dc3c46, #fa961e, #fcf096); }
+#cloudScale.terrain { background:linear-gradient(90deg, #1e5a3c, #6ea046, #dcd282, #a06e46, #f5f5f5); }
+#cloudScale.blue { background:linear-gradient(90deg, #0a1946, #1e5ab4, #5ab4e6, #e1f5ff); }
+body:has(#luxPanel:not([hidden])) #cloudPanel { right:202px; }body:has(#info:not([hidden])) #cloudPanel { right:326px; }

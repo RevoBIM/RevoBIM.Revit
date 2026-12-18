@@ -29,7 +29,7 @@ namespace RevoBIM.Tools.CoordScape
     /// </summary>
     internal sealed class CsSession
     {
-        internal const string Version = "1.11.0";
+        internal const string Version = "1.12.0";
         internal const string Title = "CoordScape";
         private const int PartSize = 2500;
 
@@ -73,10 +73,14 @@ namespace RevoBIM.Tools.CoordScape
         private string note = "";
         private static bool idling;
 
+        /// <summary>The DWG linework and point clouds of the view (CoordScape 1.12).</summary>
+        private readonly CsExtras extras;
+
         private CsSession(Document doc)
         {
             Doc = doc;
             live = CsLive.FileOf(id);
+            extras = new CsExtras(doc, id, Log);
         }
 
         // ============================================================ the sessions
@@ -266,8 +270,15 @@ namespace RevoBIM.Tools.CoordScape
                 }
             }
 
+            // DWG linework and point clouds: read from the elements themselves, and only those that changed.
+            Directory.CreateDirectory(CsLive.Folder);
+            var extraFiles = new HashSet<string>(extras.Files, StringComparer.OrdinalIgnoreCase);
+            List<CsExtra> shown = extras.Update(view, update, changed);
+            foreach (string name in extras.Files) extraFiles.Add(name);
+            string more = extras.Said();
+
             // 4. The viewer is told.
-            string said = scan.Seen.Count.ToString("N0") + " elements in view" + (scan.Links > 0 ? " (" + scan.Links + " links)" : "") + ", " +
+            string said = scan.Seen.Count.ToString("N0") + " elements in view" + (scan.Links > 0 ? " (" + scan.Links + " links)" : "") + (more.Length > 0 ? ", " + more : "") + ", " +
                           (redraw.Count == 0 ? "nothing changed in the model, camera only" : drawn + " of " + parts.Count + " parts drawn again (" + elements.ToString("N0") + " elements)") +
                           ", " + (clock.ElapsedMilliseconds / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s";
             var file = new CsLive
@@ -275,10 +286,12 @@ namespace RevoBIM.Tools.CoordScape
                 Model = Doc.Title, View = view.Name, Revit = uiapp.Application.VersionNumber, Update = update, Said = Noted(said), Camera = Camera(uiapp, view), Box = Box(view), Auto = auto,
                 Parts = parts.Where(pair => pair.Value.Count > 0 && pair.Value.File.Length > 0).OrderBy(pair => pair.Value.Index)
                              .Select(pair => new CsPart { Key = "p" + pair.Value.Index, File = pair.Value.File, Count = pair.Value.Count }).ToList(),
+                Extras = shown,
             };
-            Directory.CreateDirectory(CsLive.Folder);
             file.Write(live);
             Clean(file);
+            // Their files of this update and the last stay, as the scenes' do.
+            foreach (string old in Directory.GetFiles(CsLive.Folder, "coordscape_" + id + "_x*").Where(path => !extraFiles.Contains(Path.GetFileName(path)) && !path.EndsWith(".new", StringComparison.OrdinalIgnoreCase))) Delete(old);
             last = file;
             lastLook = Look(file.Camera);
             changed.Clear();
@@ -564,7 +577,14 @@ namespace RevoBIM.Tools.CoordScape
                     // The watcher can tell twice for one ask: the first answer takes the file.
                     string ask = CsLive.AskOf(session.live), auto = CsLive.AutoOf(session.live), box = CsLive.BoxOf(session.live);
                     bool update = File.Exists(ask);
-                    string turn = Take(auto), move = Take(box);
+                    string turn = Take(auto), move = Take(box), dense = Take(CsLive.CloudOf(session.live));
+                    // The point clouds with more or fewer points: read again in the update that follows.
+                    if (dense != null && double.TryParse(dense.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double millions) && millions >= 0.25 && millions <= 16)
+                    {
+                        session.extras.Budget = (int)(millions * 1000000);
+                        Log("point clouds asked for with " + session.extras.Budget.ToString("N0") + " points");
+                        update = true;
+                    }
                     CsAsk edit = File.Exists(CsLive.DoOf(session.live)) ? CsAsk.Read(CsLive.DoOf(session.live)) : null;
                     if (edit != null) Delete(CsLive.DoOf(session.live));
                     if (update) Delete(ask);

@@ -550,10 +550,33 @@ namespace RevoBIM.RevitViewer
                 Put(one);
                 fresh++;
             }
+            Extras();
             aim = now.Camera;
             told = false;
             if (frame != null && models.Any(one => one.Part != null && one.Replaces == null)) Aim();
             Trace.WriteLine("live update " + now.Update + ": " + fresh + " parts to load of " + now.Parts.Count);
+            About();
+        }
+
+        /// <summary>The DWG linework and point clouds of the live view (CoordScape 1.12): the page reads those whose file is new.</summary>
+        private void Extras()
+        {
+            if (current == null || LiveFile.Length == 0) return;
+            string folder = Path.GetDirectoryName(LiveFile);
+            Send(new
+            {
+                type = "extras",
+                list = current.Extras.Where(one => File.Exists(Path.Combine(folder, one.File)))
+                    .Select(one => new { kind = one.Kind, key = one.Key, name = one.Name, count = one.Count, url = Address(Path.Combine(folder, one.File)) }).ToArray(),
+            });
+        }
+
+        /// <summary>The page's Points list: Revit is asked for the point clouds with so many million points.</summary>
+        private void AskCloud(double millions)
+        {
+            try { File.WriteAllText(CsLive.CloudOf(LiveFile), millions.ToString("R", System.Globalization.CultureInfo.InvariantCulture)); }
+            catch (IOException error) { Status("Revit could not be asked: " + error.Message); return; }
+            asked = true;
             About();
         }
 
@@ -855,6 +878,7 @@ namespace RevoBIM.RevitViewer
             // A page begun again is told the live state again once the live model is up.
             if (current != null) { aim = current.Camera; told = false; Send(new { type = "liveOn" }); }
             foreach (Entry one in models) Put(one);
+            Extras();
         }
 
         protected override void Hear(string type, Dictionary<string, object> message)
@@ -868,6 +892,7 @@ namespace RevoBIM.RevitViewer
             if (type == "browseFamily") { Later(() => BrowseFamily(message.TryGetValue("now", out object now) ? Convert.ToString(now) : "")); return; }
             if (LiveFile.Length > 0 && type == "edit") { AskEdit(message); return; }
             if (LiveFile.Length > 0 && type == "auto") { AskAuto(Equals(message["on"], true)); return; }
+            if (LiveFile.Length > 0 && type == "cloudDensity") { AskCloud(Convert.ToDouble(message["millions"])); return; }
             if (LiveFile.Length > 0 && type == "sectionbox" && message["by"] is IEnumerable by) { AskBox(by.Cast<object>().Select(Convert.ToDouble).ToArray()); return; }
             if (one != null && one.Part != null && type != "measured")
             {

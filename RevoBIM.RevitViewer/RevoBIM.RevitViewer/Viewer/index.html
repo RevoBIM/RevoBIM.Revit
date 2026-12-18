@@ -170,6 +170,28 @@
   <button id="luxAgainButton" hidden title="Take the lux values again from the view as it is now (they stay where they are until then)">Place again from this view</button>
   <div id="luxStats"></div>
 </div>
+<div id="cloudPanel" hidden>
+  <div class="head"><b id="cloudName"></b><button id="cloudClose" title="Close (Esc)">&#10005;</button></div>
+  <div id="cloudCount" class="small"></div>
+  <label class="slide" title="How the points are coloured">Colour <select id="cloudMode"><option value="scan">Scan colours</option><option value="height">By height</option><option value="grey">Greyscale</option><option value="plain">One colour</option></select></label>
+  <div id="cloudHeight">
+    <label class="slide">Ramp <select id="cloudRamp"><option value="rainbow">Rainbow</option><option value="heat">Heat</option><option value="terrain">Terrain</option><option value="blue">Blue</option></select></label>
+    <div id="cloudScale" class="ramp rainbow"></div>
+    <label class="slide" title="The height, as Revit has it, where the ramp begins">Low <input id="cloudLow" type="number" step="0.1"> m</label>
+    <label class="slide" title="The height where the ramp ends">High <input id="cloudHigh" type="number" step="0.1"> m</label>
+    <label class="slide" title="The ramp goes round again every so many metres of height: 0.05 shows how level a floor is. Empty: once, from Low to High">Repeat every <input id="cloudEvery" type="number" min="0" step="0.05" placeholder="off"> m</label>
+    <button id="cloudWhole" title="From the cloud's lowest point to its highest, once">Whole height</button>
+  </div>
+  <label id="cloudPlainRow" class="slide">Colour <input id="cloudPlain" type="color"></label>
+  <label class="slide">Point size <input id="cloudSize" type="range" min="1" max="10" step="0.5"><output></output></label>
+  <div id="cloudTone">
+    <label class="slide">Brightness <input id="cloudBright" type="range" min="-50" max="50" step="1"><output></output></label>
+    <label class="slide">Contrast <input id="cloudContrast" type="range" min="50" max="250" step="5"><output></output></label>
+  </div>
+  <label class="slide" title="How much of what is behind the points shows through">Opacity <input id="cloudOpacity" type="range" min="10" max="100" step="5"><output></output></label>
+  <label class="slide" title="How many points Revit sends of the point clouds in the view, all together. More is sharper, and slower to read and to draw">Points <select id="cloudDense"><option value="1">up to 1 million</option><option value="2">up to 2 million</option><option value="4">up to 4 million</option><option value="8">up to 8 million</option></select></label>
+  <div class="line"><button id="cloudFit" title="Zoom to the point cloud (F)">Zoom to</button><button id="cloudHide">Hide</button><button id="cloudUsual" title="Scan colours, and the usual size, brightness and contrast">Reset</button></div>
+</div>
 <div id="info" hidden>
     <div class="head"><span id="infoName"></span><button id="infoClose" title="Close">&#10005;</button></div>
     <div class="line buttons"><button id="infoIsolate">Isolate category</button><button id="infoHide">Hide category</button></div>

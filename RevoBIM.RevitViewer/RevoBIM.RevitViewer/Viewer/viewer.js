@@ -5,6 +5,7 @@ import * as T from './lib/three.module.js';
 import * as light from './light.js';
 import { sheets } from './sheets.js';
 import * as geom from './geom.js';
+import * as extra from './extras.js';
 
 const $ = id => document.getElementById(id);
 const host = window.chrome && window.chrome.webview;
@@ -178,6 +179,8 @@ for (const one of light.lampShades) gl.initRenderTarget(one.target);
 
 let dirty = true, still = 0; // when the view last moved: lines are drawn finer once it stands
 const redraw = () => { dirty = true; };
+// DWG linework and point clouds of the live view (CoordScape 1.12): drawn after the model, over it.
+const extras = extra.make(shared, redraw, () => showCloud());
 let width = 1, height = 1;
 function resize() {
   width = Math.max(1, stage.clientWidth); height = Math.max(1, stage.clientHeight);
@@ -790,7 +793,8 @@ function under(x, y, faces) {
 
 /** The two cameras follow the one place and direction. */
 function sync() {
-  const far = !whole.isEmpty() ? whole.distanceToPoint(eye.position) + whole.getSize(V()).length() * 1.6 + 10 : 1000;
+  const all = whole.clone().union(extras.bounds());
+  const far = !all.isEmpty() ? all.distanceToPoint(eye.position) + all.getSize(V()).length() * 1.6 + 10 : 1000;
   eye.aspect = width / height;
   eye.far = far * 1.5; eye.near = Math.max(0.03, Math.min(reach / 60, eye.far / 8000));
   eye.updateProjectionMatrix();
@@ -822,6 +826,7 @@ function look(box, from, jump) {
 }
 /** What is isolated or boxed in or, with neither, the model. A picked element comes first. */
 const wanted = () => {
+  if (extras.picked) { const b = extras.bounds(extras.picked.key); if (!b.isEmpty()) return b; }
   if (picked >= 0) return bounds([picked]);
   if (chosen.size + solo.size) { const some = []; each(i => { if (shown(i) && (solo.has(i) || chosen.has(rowOf[i].key))) some.push(i); }); if (some.length) return bounds(some); }
   return box && !box.isEmpty() ? box : whole;
@@ -909,7 +914,12 @@ canvas.addEventListener('pointerup', e => {
     else if (mode === 'cut') { if (was.hit) cutAt(was.hit); }
     else if (placing) { placing.mouse = { x: e.offsetX, y: e.offsetY }; placing.at = lockHeight(aimAt(e.offsetX, e.offsetY)); placing.done = placing.mouse; placeHere(); }
     else if (pts && tool) ptsClick(e.offsetX, e.offsetY, e.shiftKey);
-    else if (!clickTool(was)) pick(was.hit ? was.hit.index : -1, e.ctrlKey || e.shiftKey);
+    else if (!clickTool(was)) {
+      // A point cloud is selected by a click on one of its points, unless an element is nearer there (CoordScape 1.12).
+      const deep = p => p.clone().sub(eye.position).dot(ahead()), cloud = mode === 'orbit' ? extras.under(e.offsetX, e.offsetY, camera(), width, height) : null;
+      if (cloud && (!was.hit || deep(cloud.place) < deep(was.hit.place) - 0.02)) { pick(-1); extras.select(cloud.key); }
+      else { extras.select(null); pick(was.hit ? was.hit.index : -1, e.ctrlKey || e.shiftKey); }
+    }
   } else if (!was.moved && was.button === 2) {
     if (was.hit) { if (!sel.has(was.hit.index)) pick(was.hit.index); menu(e.clientX, e.clientY, elementMenu(was.hit)); } else menu(e.clientX, e.clientY, emptyMenu());
   }
@@ -917,7 +927,7 @@ canvas.addEventListener('pointerup', e => {
 });
 canvas.addEventListener('pointerleave', () => { if (mLive || mHover) { mLive = null; mHover = null; redraw(); } });
 canvas.addEventListener('pointercancel', () => { drag = grip = null; $('band').style.display = 'none'; });
-canvas.addEventListener('dblclick', () => { if (picked >= 0 && mode === 'orbit') fit(); });
+canvas.addEventListener('dblclick', () => { if ((picked >= 0 || extras.picked) && mode === 'orbit') fit(); });
 let wheel = null;
 stage.addEventListener('wheel', e => {
   if (e.target.closest('#info, #menu, #cutter, #settings')) return;
@@ -1008,6 +1018,7 @@ addEventListener('keydown', e => {
     if (tool) { setTool(null); redraw(); e.preventDefault(); return; }
     if (!$('menu').hidden || !$('styles').hidden || !$('settings').hidden) { closeMenus(); $('settings').hidden = true; }
     else if (mode === 'measure' && stopMeasure()) hint('Measure stopped. The others stay until Done.');
+    else if (extras.picked) extras.select(null);
     else if (picked >= 0) pick(-1);
     else if (mode !== 'orbit') setMode('orbit');
     else if (chosen.size + solo.size) unIsolate();
@@ -1162,7 +1173,7 @@ const anyGone = () => gone.includes(1) || [...models.values()].some(m => m.hidde
 const emptyMenu = () => [...(box ? [] : [{ text: 'Box cut round the whole model', icon: 'box', big: true, does: () => boxRound(null) }]), ...(cuts.length || box ? [{ text: 'Remove cuts', icon: 'uncut', does: uncut }] : []),
   ...(recolour.ones.size + recolour.kinds.size ? [{ text: 'Reset all colours', icon: 'uncolour', does: resetColours }] : []),
   ...(anyGone() ? [{ text: 'Show everything hidden', icon: 'show', does: showAll }] : []), ...(chosen.size + solo.size ? [{ text: 'Stop isolating', icon: 'show', does: unIsolate }] : []),
-  { text: 'Zoom to fit', icon: 'fit', does: fit }, { text: 'Home', icon: 'home', does: () => go('home') }];
+  ...extraMenu(), { text: 'Zoom to fit', icon: 'fit', does: fit }, { text: 'Home', icon: 'home', does: () => go('home') }];
 
 // ============================================================ cutting
 
@@ -1655,6 +1666,7 @@ function frame(now) {
   if (!total) { gl.clear(); $('lines').innerHTML = ''; $('tags').replaceChildren(); return; }
   sync();
   render(settling);
+  extras.render(gl, camera());
   // Lux values are taken once and kept; only their colours and sizes follow the settings.
   if (luxBake || set.luxSpots && !luxPoints.length && settling && (style === 'real' || style === 'lux')) sampleLux();
   else if (luxAgain) buildLuxMarks();
@@ -1690,10 +1702,11 @@ function hear(message) {
       break;
     }
     case 'liveOn': famsLive(true); $('sync').hidden = false; $('undoBar').hidden = false; liveOn = true; $('front').hidden = $('debugTop').hidden = false; showFront(); break;
-    case 'liveOff': famsLive(false); $('undoBar').hidden = true; liveOn = false; showFront(); $('sync').hidden = true; $('sectionBox').hidden = true; rbox = null; liveOn = false; liveShown = false; tool = null; camera_ = null; $('front').hidden = $('debugTop').hidden = true; editBar(); redraw(); break;
+    case 'liveOff': extras.clear(); famsLive(false); $('undoBar').hidden = true; liveOn = false; showFront(); $('sync').hidden = true; $('sectionBox').hidden = true; rbox = null; liveOn = false; liveShown = false; tool = null; camera_ = null; $('front').hidden = $('debugTop').hidden = true; editBar(); redraw(); break;
     case 'answer': heardAnswer(message); break;
     case 'family': settings({ family: message.path }); if (issueAfterBrowse) { issueAfterBrowse = false; issue(true); } break;
     case 'live': heardLive(message); break;
+    case 'extras': extras.list(message.list || []); break;
   }
 }
 
@@ -1759,6 +1772,7 @@ function heardLive(m) {
   auto = !!m.auto;
   if (m.axes) liveAxes = m.axes;
   if (m.zero) liveZero = m.zero;
+  extras.place(liveAxes, liveZero);
   $('sync').classList.toggle('on', auto); $('sync').classList.remove('wait');
   $('sync').lastElementChild.textContent = auto ? 'ON' : 'OFF';
   $('sync').title = auto ? 'Auto Sync is on: every change in Revit comes here by itself. Click to stop it.' : 'Auto Sync: every change in Revit comes here by itself, as soon as Revit is idle: the model, the view and its camera';
@@ -4114,10 +4128,72 @@ $('filterAdd').onclick = () => { clash.filters.push(newFilter('Filter ' + (clash
 $('filterFind').oninput = showFilters;
 $('filterFind').onkeydown = e => e.stopPropagation();
 clashLoad();
+
+// ============================================================ DWG linework and point clouds (CoordScape 1.12)
+
+// A click on a point of a cloud selects it, and its panel has its colouring: the scan's own colours, by height along a ramp (between two
+// heights, or round and round every so many metres, which shows how level a floor is), in greys, or one colour; the size of the points,
+// brightness, contrast and how see-through. Kept by the cloud's name. How many points Revit sends is asked of Revit.
+let cloudMillions = 4;
+try { cloudMillions = +localStorage.getItem('cloudMillions') || 4; } catch { /* the usual */ }
+/** Hide and show, in the menu of a right click on nothing. */
+function extraMenu() {
+  const out = [];
+  for (const [kind, words] of [['lines', 'DWG linework'], ['cloud', 'point clouds']]) {
+    const some = [...extras.items.values()].filter(one => one.kind === kind);
+    if (!some.length) continue;
+    const away = some.every(one => one.set.hidden);
+    out.push({ text: (away ? 'Show ' : 'Hide ') + words + ' (' + some.length + ')', icon: away ? 'show' : 'hide', does: () => { for (const one of some) extras.change(one.key, { hidden: !away }); } });
+  }
+  return out;
+}
+function showCloud() {
+  const one = extras.picked, panel = $('cloudPanel');
+  panel.hidden = !one || one.kind !== 'cloud';
+  if (panel.hidden) return;
+  const s = one.set, metres = v => (Math.round(v * 100) / 100).toString();
+  $('cloudName').textContent = one.name; $('cloudName').title = one.name;
+  $('cloudCount').textContent = say(one.n) + ' points' + (one.coloured ? '' : ', no colours in the scan') + (one.next ? ' (reading again...)' : '');
+  $('cloudMode').value = s.mode; $('cloudRamp').value = s.ramp;
+  $('cloudHeight').hidden = s.mode !== 'height'; $('cloudPlainRow').hidden = s.mode !== 'plain';
+  $('cloudTone').hidden = s.mode === 'plain';
+  if (document.activeElement !== $('cloudLow')) $('cloudLow').value = metres(s.low === null ? one.lowZ : s.low);
+  if (document.activeElement !== $('cloudHigh')) $('cloudHigh').value = metres(s.high === null ? one.highZ : s.high);
+  if (document.activeElement !== $('cloudEvery')) $('cloudEvery').value = s.every || '';
+  $('cloudScale').className = 'ramp ' + s.ramp;
+  $('cloudPlain').value = s.plain;
+  for (const [id, name, text] of [['cloudSize', 'size', v => v + ' px'], ['cloudBright', 'bright', v => (v > 0 ? '+' : '') + v], ['cloudContrast', 'contrast', v => v + '%'], ['cloudOpacity', 'opacity', v => v + '%']]) { $(id).value = s[name]; $(id).nextElementSibling.textContent = text(s[name]); }
+  $('cloudDense').value = String(cloudMillions);
+  $('cloudHide').textContent = s.hidden ? 'Show' : 'Hide';
+}
+{
+  const set_ = more => { const one = extras.picked; if (one) extras.change(one.key, more); };
+  const number = id => { const v = parseFloat($(id).value); return isFinite(v) ? v : null; };
+  $('cloudMode').onchange = () => set_({ mode: $('cloudMode').value });
+  $('cloudRamp').onchange = () => set_({ ramp: $('cloudRamp').value });
+  $('cloudLow').onchange = () => set_({ low: number('cloudLow') });
+  $('cloudHigh').onchange = () => set_({ high: number('cloudHigh') });
+  $('cloudEvery').onchange = () => set_({ every: Math.max(0, number('cloudEvery') || 0) });
+  $('cloudWhole').onclick = () => set_({ low: null, high: null, every: 0 });
+  $('cloudPlain').oninput = () => set_({ plain: $('cloudPlain').value });
+  for (const [id, name] of [['cloudSize', 'size'], ['cloudBright', 'bright'], ['cloudContrast', 'contrast'], ['cloudOpacity', 'opacity']]) $(id).oninput = () => set_({ [name]: +$(id).value });
+  $('cloudHide').onclick = () => { const one = extras.picked; if (one) { extras.change(one.key, { hidden: !one.set.hidden }); if (one.set.hidden) hint('Hidden. Right click on nothing: Show point clouds.'); } };
+  $('cloudFit').onclick = fit;
+  $('cloudUsual').onclick = () => set_({ mode: 'scan', ramp: 'rainbow', low: null, high: null, every: 0, size: 2, bright: 0, contrast: 100, opacity: 100 });
+  $('cloudClose').onclick = () => extras.select(null);
+  $('cloudDense').onchange = () => {
+    cloudMillions = +$('cloudDense').value || 4;
+    try { localStorage.setItem('cloudMillions', cloudMillions); } catch { /* not kept */ }
+    tell({ type: 'cloudDensity', millions: cloudMillions });
+    hint('Asked Revit for the point clouds with up to ' + cloudMillions + ' million points. They come when Revit has read them.');
+  };
+  // Typing in its boxes is not the view's keys.
+  for (const id of ['cloudLow', 'cloudHigh', 'cloudEvery']) $(id).onkeydown = e => e.stopPropagation();
+}
 if (host) host.addEventListener('message', e => { if (e.data && e.data.type !== 'load') note('heard ' + e.data.type); hear(e.data); });
 // For the app's own checks.
 window.viewer = {
-  light, drawings, settings, card, get set() { return set; }, get pace() { return { ease, easy, ratio: gl.getPixelRatio() }; }, pace_: pace, redraw, gl, keyOf: i => home[i].key, paintNow() { sync(); render(true); },
+  light, drawings, settings, card, get set() { return set; }, get pace() { return { ease, easy, ratio: gl.getPixelRatio() }; }, pace_: pace, redraw, gl, keyOf: i => home[i].key, paintNow() { sync(); render(true); extras.render(gl, camera()); }, extras,
   get tintCount() { return tintCount; }, T, hear, setMode, setStyle, go, fit, under, startPoints, ptsAim, ptsClick, ptsKey, get pts() { return pts; }, get editNow() { return edit; }, get tool() { return tool; }, axisV, gizmoMiddle, project, eye, pick, cutAt, boxRound, uncut, shift, straight, hideKind, isolateKind, vanish, showAll, unIsolate, spare, cuts, models, toggle, elementMenu, menu, measure, canvas,
   get box() { return box; }, get whole() { return whole; }, get rows() { return rows; }, code: i => dots[i * 4 + 3], size: i => [...boxes.slice(i * 6, i * 6 + 6)], cell,
   stop() { if (glide) glide.at = -1e6; },

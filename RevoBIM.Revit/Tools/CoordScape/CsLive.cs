@@ -18,6 +18,78 @@ namespace RevoBIM.Tools.CoordScape
     }
 
     /// <summary>
+    /// What is in the view beside the elements' shapes (CoordScape 1.12): the linework of a DWG ("lines") or the points of a point cloud
+    /// ("cloud"), each in a file of its own beside the live file (CsExtraWriter).
+    /// </summary>
+    public sealed class CsExtra
+    {
+        public string Kind = "", Key = "", File = "", Name = "";
+        /// <summary>Line ends (two a line) or points.</summary>
+        public int Count;
+    }
+
+    /// <summary>
+    /// Writes a DWG's linework or a point cloud's points for the viewer (Viewer\extras.js reads it): 8 letters, the version, how many, the point
+    /// they are measured from (three doubles: feet, Revit's internal coordinates), then each one as x, y, z (floats, feet from that point) and
+    /// red, green, blue and a spare byte. Lines are two ends after each other. Written to a new file, then moved in place.
+    /// </summary>
+    public sealed class CsExtraWriter : IDisposable
+    {
+        public const string Mark = "RVOBIMX1";
+        private readonly string path;
+        private BinaryWriter file;
+        private double[] origin;
+        private bool finished;
+        public int Count { get; private set; }
+
+        public CsExtraWriter(string path)
+        {
+            this.path = path;
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            file = new BinaryWriter(new BufferedStream(System.IO.File.Create(path + ".new"), 1 << 20));
+            file.Write(Encoding.ASCII.GetBytes(Mark));
+            file.Write(1);
+            file.Write(0);
+            for (int n = 0; n < 3; n++) file.Write(0.0);
+        }
+
+        public static string NameOf(string session, string key, int update, bool cloud)
+        {
+            return "coordscape_" + session + "_x" + key + "_u" + update.ToString(CultureInfo.InvariantCulture) + (cloud ? ".rpc" : ".rln");
+        }
+
+        public void Add(double x, double y, double z, byte red, byte green, byte blue)
+        {
+            if (origin == null) origin = new[] { x, y, z };
+            file.Write((float)(x - origin[0])); file.Write((float)(y - origin[1])); file.Write((float)(z - origin[2]));
+            file.Write(red); file.Write(green); file.Write(blue); file.Write((byte)255);
+            Count++;
+        }
+
+        public void Finish()
+        {
+            file.Flush();
+            file.Seek(12, SeekOrigin.Begin);
+            file.Write(Count);
+            foreach (double value in origin ?? new double[3]) file.Write(value);
+            file.Dispose();
+            file = null;
+            if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
+            System.IO.File.Move(path + ".new", path);
+            finished = true;
+        }
+
+        public void Dispose()
+        {
+            if (file != null) file.Dispose();
+            file = null;
+            if (finished) return;
+            try { System.IO.File.Delete(path + ".new"); }
+            catch (Exception) { }
+        }
+    }
+
+    /// <summary>
     /// CoordScape's live file: what the RevoBIM Revit Viewer is to show of the active 3D view in Revit. Revit writes it after each update
     /// (Tools\CoordScape\CsSession.cs), the viewer watches it (RevoBIM.RevitViewer\ViewerMain.cs) and loads only the parts whose file changed.
     /// Compiled into both the add-in and the viewer, so it must never reference the Revit API.
@@ -45,6 +117,8 @@ namespace RevoBIM.Tools.CoordScape
         /// <summary>Auto Sync: Revit sends every change by itself, as soon as it is idle.</summary>
         public bool Auto;
         public List<CsPart> Parts = new List<CsPart>();
+        /// <summary>DWG linework and point clouds in the view. Each is a line beginning with "+", which an older viewer passes over.</summary>
+        public List<CsExtra> Extras = new List<CsExtra>();
         /// <summary>What the last update came to, in a line.</summary>
         public string Said = "";
 
@@ -63,6 +137,9 @@ namespace RevoBIM.Tools.CoordScape
         /// <summary>The file the viewer writes to move the section box's faces: how far each of Min X, Y, Z and Max X, Y, Z goes, feet along the box's own axes.</summary>
         public static string BoxOf(string live) { return live + ".box"; }
 
+        /// <summary>The file the viewer writes to have the point clouds read again with more or fewer points: how many, in millions.</summary>
+        public static string CloudOf(string live) { return live + ".cloud"; }
+
         /// <summary>The name of a part's scene file for an update.</summary>
         public static string SceneName(string session, int part, int update) { return "coordscape_" + session + "_p" + part.ToString(Inv) + "_u" + update.ToString(Inv) + ".r3d"; }
 
@@ -79,6 +156,7 @@ namespace RevoBIM.Tools.CoordScape
                 Box == null ? "" : string.Join("\t", Box.Select(value => value.ToString("R", Inv))),
             };
             lines.AddRange(Parts.Select(part => string.Join("\t", Clean(part.Key), Clean(part.File), part.Count.ToString(Inv))));
+            lines.AddRange(Extras.Select(one => "+" + string.Join("|", Bar(one.Kind), Bar(one.Key), Bar(one.File), one.Count.ToString(Inv), Clean(one.Name))));
             string fresh = path + ".new";
             System.IO.File.WriteAllLines(fresh, lines, new UTF8Encoding(false));
             for (int attempt = 0; ; attempt++)
@@ -119,6 +197,8 @@ namespace RevoBIM.Tools.CoordScape
                 }
                 foreach (string[] cells in lines.Skip(4).Where(line => line.Length > 0).Select(line => line.Split('\t')).Where(cells => cells.Length >= 3))
                     live.Parts.Add(new CsPart { Key = cells[0], File = Path.GetFileName(cells[1]), Count = int.Parse(cells[2], Inv) });
+                foreach (string[] cells in lines.Skip(4).Where(line => line.StartsWith("+", StringComparison.Ordinal)).Select(line => line.Substring(1).Split(new[] { '|' }, 5)).Where(cells => cells.Length >= 5))
+                    live.Extras.Add(new CsExtra { Kind = cells[0], Key = cells[1], File = Path.GetFileName(cells[2]), Count = int.Parse(cells[3], Inv), Name = cells[4] });
                 return live;
             }
             catch (IOException) { return null; }
@@ -128,6 +208,7 @@ namespace RevoBIM.Tools.CoordScape
         }
 
         private static string Clean(string text) { return (text ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); }
+        private static string Bar(string text) { return Clean(text).Replace('|', ' '); }
 
         /// <summary>The file the viewer writes to ask Revit to change the model (CsAsk).</summary>
         public static string DoOf(string live) { return live + ".do"; }
