@@ -267,6 +267,8 @@ namespace RevoBIM.UI.DataLink
             Find<Button>("apply_edit_btn").Click += (s, a) => Guard("updating the schedule", ApplyEdit);
             Find<Button>("discard_btn").Click += (s, a) => DiscardEdit();
             previewGrid.PreviewMouseRightButtonUp += HeaderMenu;
+            // a heading dragged to another place: staged like the rest (the grid is rebuilt once the drag has ended)
+            previewGrid.ColumnReordered += (s, a) => Win.Dispatcher.BeginInvoke(new Action(() => Guard("reordering the columns", ColumnsDragged)));
             availList.MouseDoubleClick += (s, a) => AddPicked();
             pickedList.MouseDoubleClick += (s, a) => RemovePicked();
             foreach (TextBox box in new[] { schSearch, catSearch, kindSearch, availSearch }) box.TextChanged += (s, a) => Refilter();
@@ -843,7 +845,7 @@ namespace RevoBIM.UI.DataLink
                     bool gone = pc.Edit != null && pc.Edit.Removed;
                     bool present = i >= r.Present.Count || r.Present[i];
                     bool editable = i < r.Editable.Count && r.Editable[i];
-                    bool type = table.Columns[i].IsType;
+                    bool type = r.CellOnType(i, table.Columns[i].IsType);
                     cells[s + 1] = new DlPreviewCell
                     {
                         Text = i < r.Values.Count ? r.Values[i] : "",
@@ -936,6 +938,40 @@ namespace RevoBIM.UI.DataLink
             header.ContextMenu = menu;
         }
 
+        /// <summary>
+        /// Takes the order the preview's columns were dragged into as the schedule's staged order. The columns shown may
+        /// be only some of the schedule's (the type sheet shows its type fields): those keep the places they held between
+        /// them, in their new order, and the rest stay where they were.
+        /// </summary>
+        private void ColumnsDragged()
+        {
+            DlScheduleEdit edit = null;
+            if (tab == "schedules" && curInfo != null && curPair != null) edit = EditFor(curInfo, curPair);
+            if (edit != null)
+            {
+                List<DlEditCol> shown = previewGrid.Columns.OrderBy(c => c.DisplayIndex)
+                    .Select(c => { PvCol pc; return pvCols.TryGetValue(c, out pc) ? pc.Edit : null; })
+                    .Where(e => e != null).ToList();
+                List<int> places = shown.Select(e => edit.Cols.IndexOf(e)).Where(i => i >= 0).OrderBy(i => i).ToList();
+                if (places.Count == shown.Count)
+                {
+                    bool moved = false;
+                    for (int i = 0; i < shown.Count; i++)
+                    {
+                        if (!ReferenceEquals(edit.Cols[places[i]], shown[i])) moved = true;
+                    }
+                    if (moved)
+                    {
+                        DlEditCol[] was = edit.Cols.ToArray();
+                        for (int i = 0; i < shown.Count; i++) edit.Cols[places[i]] = shown[i];
+                        DlCore.Log("staged for " + curInfo.Name + ": order " + string.Join(", ", edit.Cols.Select(c => c.Name.Replace("\n", " "))));
+                    }
+                }
+            }
+            // rebuilt either way: the Revit ID and information columns go back to the front
+            UpdatePreview();
+        }
+
         /// <summary>Asks which parameters to add and stages them, in the order ticked in the list, after the column given
         /// (at the start when none).</summary>
         private void AddFields(DlScheduleEdit edit, DlEditCol after)
@@ -1004,7 +1040,7 @@ namespace RevoBIM.UI.DataLink
                 return;
             }
             DlScheduleInfo info = curInfo;
-            DlCore.Log("schedule " + info.Name + " updated: " + edit.Added + " added, " + edit.Removed + " removed" + (edit.FilterSort != null ? ", filters and sorting set" : ""));
+            DlCore.Log("schedule " + info.Name + " updated: " + edit.Added + " added, " + edit.Removed + " removed" + (edit.Reordered ? ", reordered" : "") + (edit.FilterSort != null ? ", filters and sorting set" : ""));
             edits.Remove(info.Id);
             pairCache.Remove(info.Id);
             pairErrors.Remove(info.Id);
@@ -1043,10 +1079,11 @@ namespace RevoBIM.UI.DataLink
                 var parts = new List<string>();
                 if (edit.Added > 0) parts.Add(edit.Added + " parameter" + (edit.Added == 1 ? "" : "s") + " to add");
                 if (edit.Removed > 0) parts.Add(edit.Removed + " to remove");
+                if (edit.Reordered) parts.Add("a new column order");
                 if (edit.FilterSort != null) parts.Add("new filters and sorting");
                 SetText("edit_text", "Staged for this schedule: " + string.Join(", ", parts) + ". Nothing is in Revit yet, and an export still gives the schedule as it is.");
             }
-            SetText("pv_hint", tab == "schedules" ? "Right-click a heading to add or remove parameters." : "The cells are coloured as they will be in Excel.");
+            SetText("pv_hint", tab == "schedules" ? "Right-click a heading to add or remove parameters; drag one to move it." : "The cells are coloured as they will be in Excel.");
         }
         /// <summary>A preview column: the heading with what the column is under it, and cells in the workbook's colours.</summary>
         private static DataGridColumn PreviewColumn(string heading, string tag, Brush chip, int cell, bool struck)

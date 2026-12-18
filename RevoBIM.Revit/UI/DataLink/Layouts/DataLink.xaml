@@ -190,7 +190,7 @@
             <DataGrid x:Name="preview_grid" Style="{DynamicResource CmGrid}" ColumnHeaderStyle="{DynamicResource CmHeader}"
                       CellStyle="{StaticResource PvCell}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                       IsReadOnly="True" HeadersVisibility="Column" SelectionUnit="FullRow" BorderThickness="1" RowHeight="22" GridLinesVisibility="None"
-                      CanUserReorderColumns="False" CanUserSortColumns="False" CanUserResizeRows="False"
+                      CanUserReorderColumns="True" CanUserSortColumns="False" CanUserResizeRows="False"
                       EnableRowVirtualization="True" EnableColumnVirtualization="True"
                       HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"/>
             <TextBlock x:Name="pv_empty" Text="Click a schedule to preview its columns and data." Foreground="{DynamicResource Hint}"

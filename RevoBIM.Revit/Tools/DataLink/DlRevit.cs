@@ -241,7 +241,11 @@ namespace RevoBIM.Tools.DataLink
             type.Columns.Add(new DlColumn { Heading = "Type", Key = "X:Type", IsType = true });
             type.Columns.Add(new DlColumn { Heading = "Count", Key = "X:Count", IsType = true });
             var typeFields = new List<int>();
-            bool[] isType = FieldsOnType(doc, model);
+            // where each cell's parameter sits, then each field as a whole
+            var onType = new List<bool[]>(model.Rows.Count);
+            var instancePids = new Dictionary<long, HashSet<long>>();
+            foreach (RowInfo r in model.Rows) onType.Add(CellsOnType(doc, model, r, instancePids));
+            bool[] isType = FieldsOnType(doc, model, onType);
             for (int i = 0; i < model.Fields.Count; i++)
             {
                 FieldInfo fi = model.Fields[i];
@@ -255,10 +259,12 @@ namespace RevoBIM.Tools.DataLink
             }
             var typeRows = new Dictionary<long, DlRow>();
             var counts = new Dictionary<long, int>();
-            foreach (RowInfo r in model.Rows)
+            for (int n = 0; n < model.Rows.Count; n++)
             {
+                RowInfo r = model.Rows[n];
+                bool[] cellType = onType[n];
                 var row = new DlRow { Id = Efr.EidValue(r.ElemId) };
-                for (int i = 0; i < model.Fields.Count; i++) AddCell(row, r.Cells[i]);
+                for (int i = 0; i < model.Fields.Count; i++) AddCell(row, r.Cells[i], cellType[i]);
                 inst.Rows.Add(row);
 
                 if (r.TypeId == null || !Efr.IsValidId(r.TypeId)) continue;
@@ -274,7 +280,18 @@ namespace RevoBIM.Tools.DataLink
                 AddInfo(trow, FamilyName(null, typeElem));
                 AddInfo(trow, typeElem != null ? Safe(() => typeElem.Name) : "");
                 AddInfo(trow, "");
-                foreach (int i in typeFields) AddCell(trow, r.Cells[i]);
+                foreach (int i in typeFields)
+                {
+                    // a family that carries the parameter on the element itself has nothing to give its type's row
+                    if (cellType[i] || !row.Present[i]) AddCell(trow, r.Cells[i], true);
+                    else
+                    {
+                        trow.Values.Add("");
+                        trow.Editable.Add(false);
+                        trow.Present.Add(false);
+                        trow.OnType.Add(true);
+                    }
+                }
                 typeRows[tid] = trow;
                 type.Rows.Add(trow);
             }
@@ -294,12 +311,49 @@ namespace RevoBIM.Tools.DataLink
         }
 
         /// <summary>
-        /// Which of the schedule's fields are type parameters. The schedule's own field type is no guide: Revit lists a
-        /// type parameter (Type Mark, a shared type parameter...) as an ordinary field, so each field is judged by where
-        /// its parameter was found, on the elements or on their types. With no element to go by (an empty schedule, a
-        /// parameter no row has) it is a project or shared parameter's binding that says.
+        /// For one row, whether each field's parameter sits on the element's type. Every element of a type carries the
+        /// same parameters, so one element per type is listed in full (instancePids keeps the answer) and the field is on
+        /// the type when that listing does not have it.
         /// </summary>
-        private static bool[] FieldsOnType(Document doc, ScheduleModel model)
+        private static bool[] CellsOnType(Document doc, ScheduleModel model, RowInfo r, Dictionary<long, HashSet<long>> instancePids)
+        {
+            var result = new bool[model.Fields.Count];
+            HashSet<long> own = null;
+            if (r.TypeId != null && Efr.IsValidId(r.TypeId))
+            {
+                long tid = Efr.EidValue(r.TypeId);
+                if (!instancePids.TryGetValue(tid, out own))
+                {
+                    try
+                    {
+                        Element e = doc.GetElement(r.ElemId);
+                        own = e != null && !(e is ElementType) ? new HashSet<long>(Efr.ParamMap(e).Keys) : null;
+                    }
+                    catch (Exception)
+                    {
+                        own = null;
+                    }
+                    instancePids[tid] = own;
+                }
+            }
+            for (int i = 0; i < model.Fields.Count; i++)
+            {
+                FieldInfo fi = model.Fields[i];
+                if (!fi.Supported) continue;
+                CellInfo ci = r.Cells[i];
+                if ((ci.Reason ?? "").StartsWith("parameter not present", StringComparison.Ordinal)) continue;
+                result[i] = own != null ? !own.Contains(Efr.EidValue(fi.ParamId)) : ci.IsType;
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// Which of the schedule's fields are type parameters. The schedule's own field type is no guide: Revit lists a
+        /// type parameter (Type Mark, a shared type parameter...) as an ordinary field. A project or shared parameter is
+        /// what the project binds it as (Manage, Project Parameters: Type or Instance). Any other field is judged by
+        /// where its parameter was found on most rows, on the elements or on their types.
+        /// </summary>
+        private static bool[] FieldsOnType(Document doc, ScheduleModel model, List<bool[]> onType)
         {
             var result = new bool[model.Fields.Count];
             var log = new List<string>();
@@ -311,31 +365,35 @@ namespace RevoBIM.Tools.DataLink
                     // combined and calculated fields belong to the row
                     continue;
                 }
-                int onType = 0, onInstance = 0;
-                foreach (RowInfo r in model.Rows)
+                int types = 0, elements = 0;
+                for (int n = 0; n < model.Rows.Count; n++)
                 {
-                    CellInfo ci = r.Cells[i];
+                    CellInfo ci = model.Rows[n].Cells[i];
                     if ((ci.Reason ?? "").StartsWith("parameter not present", StringComparison.Ordinal)) continue;
-                    if (ci.IsType) onType++; else onInstance++;
+                    if (onType[n][i]) types++; else elements++;
                 }
+                bool? bound = BoundToType(doc, fi.ParamId);
                 string how;
-                if (onType + onInstance > 0)
+                if (bound != null)
                 {
-                    result[i] = onType > onInstance;
-                    how = onType + " on types, " + onInstance + " on elements";
+                    result[i] = bound.Value;
+                    how = "project binding";
+                }
+                else if (types + elements > 0)
+                {
+                    result[i] = types > elements;
+                    how = "no project binding, by the rows";
                 }
                 else
                 {
-                    bool? bound = BoundToType(doc, fi.ParamId);
-                    result[i] = bound ?? fi.IsType;
-                    how = bound != null ? "by its binding" : "by the schedule's field type";
+                    result[i] = fi.IsType;
+                    how = "no project binding and no row, by the schedule's field type";
                 }
-                log.Add(fi.Name + " = " + (result[i] ? "type" : "instance") + " (" + how + ")");
+                log.Add((fi.Name ?? "").Replace("\r", " ").Replace("\n", " ") + " = " + (result[i] ? "type" : "instance") + " (" + how + "; " + types + " on types, " + elements + " on elements)");
             }
             DlCore.Log("type / instance: " + string.Join("; ", log));
             return result;
         }
-
         /// <summary>For a project or shared parameter: true when it is bound to types, false to instances; null when it
         /// is neither (a built-in parameter) or has no binding.</summary>
         private static bool? BoundToType(Document doc, ElementId paramId)
@@ -354,8 +412,9 @@ namespace RevoBIM.Tools.DataLink
             return null;
         }
 
-        private static void AddCell(DlRow row, CellInfo ci)
+        private static void AddCell(DlRow row, CellInfo ci, bool onType)
         {
+            row.OnType.Add(onType);
             row.Values.Add(ci.Original ?? "");
             row.Editable.Add(ci.Editable);
             row.Present.Add(ci.Editable || !(ci.Reason ?? "").StartsWith("parameter not present", StringComparison.Ordinal));
@@ -756,6 +815,20 @@ namespace RevoBIM.Tools.DataLink
             }
             Parameter p;
             if (map.TryGetValue(pid, out p)) return p;
+            // a type column whose parameter this element's family carries on the element itself
+            if (key[0] == 'T' && !(element is ElementType))
+            {
+                if (!cache.TryGetValue(element.Id.Value, out map))
+                {
+                    map = Efr.ParamMap(element);
+                    cache[element.Id.Value] = map;
+                }
+                if (map.TryGetValue(pid, out p))
+                {
+                    owner = element;
+                    return p;
+                }
+            }
             // an instance column whose parameter lives on the type for this element (as schedules show it)
             if (key[0] == 'I' && !(element is ElementType))
             {

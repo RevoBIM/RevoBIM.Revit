@@ -71,7 +71,22 @@ namespace RevoBIM.Tools.DataLink
 
         public int Added { get { return Cols.Count(c => c.New != null); } }
         public int Removed { get { return Cols.Count(c => c.New == null && c.Removed); } }
-        public bool Dirty { get { return Added > 0 || Removed > 0 || FilterSort != null; } }
+        /// <summary>True when the schedule's own columns are no longer in the order they have in Revit.</summary>
+        public bool Reordered
+        {
+            get
+            {
+                int last = -1;
+                foreach (DlEditCol c in Cols)
+                {
+                    if (c.New != null) continue;
+                    if (c.Field < last) return true;
+                    last = c.Field;
+                }
+                return false;
+            }
+        }
+        public bool Dirty { get { return Added > 0 || Removed > 0 || Reordered || FilterSort != null; } }
     }
 
     /// <summary>

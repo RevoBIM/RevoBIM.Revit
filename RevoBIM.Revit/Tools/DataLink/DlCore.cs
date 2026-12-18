@@ -15,7 +15,7 @@ namespace RevoBIM.Tools.DataLink
     /// </summary>
     public static class DlCore
     {
-        public const string Version = "2.2.1";
+        public const string Version = "2.3.0";
         public const string ToolName = "Data Link";
         public const string MapSheet = "_RevoBIM map";
         public const string InfoSheet = "RevoBIM";
@@ -201,6 +201,15 @@ namespace RevoBIM.Tools.DataLink
         public readonly List<bool> Editable = new List<bool>();
         /// <summary>False where the element has no such parameter (grey in Excel).</summary>
         public readonly List<bool> Present = new List<bool>();
+        /// <summary>For a schedule's row: whether each cell's parameter sits on the element's type. A column is type or
+        /// instance as a whole, but a family can carry the same shared parameter the other way. Empty: as the column.</summary>
+        public readonly List<bool> OnType = new List<bool>();
+
+        /// <summary>Whether cell i belongs to the type: the cell's own answer when it has one, else the column's.</summary>
+        public bool CellOnType(int i, bool column)
+        {
+            return i < OnType.Count && (i >= Present.Count || Present[i]) ? OnType[i] : column;
+        }
     }
 
     /// <summary>One sheet of the workbook: a schedule, or a category's elements.</summary>

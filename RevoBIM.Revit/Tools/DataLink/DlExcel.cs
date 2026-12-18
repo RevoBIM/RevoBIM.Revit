@@ -67,7 +67,7 @@ namespace RevoBIM.Tools.DataLink
                         string v = i < r.Values.Count ? r.Values[i] : "";
                         bool present = i >= r.Present.Count || r.Present[i];
                         bool editable = i < r.Editable.Count && r.Editable[i];
-                        int style = !present ? na : !editable ? ro : t.Columns[i].IsType ? type : inst;
+                        int style = !present ? na : !editable ? ro : r.CellOnType(i, t.Columns[i].IsType) ? type : inst;
                         cells.Add(new SheetCell(v, style, false));
                     }
                     sheet.AddRow(cells);
