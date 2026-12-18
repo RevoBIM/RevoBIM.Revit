@@ -57,6 +57,38 @@ namespace RevoBIM.Tools.NightShift
             return false;
         }
 
+        /// <summary>The same file name each time for the same model, whatever is in its path.</summary>
+        public static string FileKey(string key)
+        {
+            ulong hash = 14695981039346656037;
+            foreach (char c in (key ?? "").ToLowerInvariant()) hash = unchecked((hash ^ c) * 1099511628211);
+            return hash.ToString("x16", Inv);
+        }
+
+        /// <summary>Each model's worksets as last seen, by id and name, so they can be chosen before it opens without asking Autodesk Docs first.</summary>
+        public static string WorksetsFile(NsModel model) { return Path.Combine(Home, "worksets", FileKey(model.Key) + ".txt"); }
+
+        /// <summary>The worksets kept for a model, id and name, or null when none are.</summary>
+        public static List<KeyValuePair<int, string>> KeptWorksets(NsModel model)
+        {
+            Dictionary<string, string> values = I2rJob.ReadStore(WorksetsFile(model));
+            if (values == null || !values.ContainsKey("count")) return null;
+            var found = new List<KeyValuePair<int, string>>();
+            for (int index = 0; index < Number(values, "count"); index++) found.Add(new KeyValuePair<int, string>(Number(values, "id." + Put(index)), Text(values, "name." + Put(index))));
+            return found;
+        }
+
+        public static void KeepWorksets(NsModel model, List<KeyValuePair<int, string>> worksets)
+        {
+            var values = new Dictionary<string, string> { ["model"] = model.Name, ["seen"] = DateTime.Now.ToString("s", Inv), ["count"] = Put(worksets.Count) };
+            for (int index = 0; index < worksets.Count; index++)
+            {
+                values["id." + Put(index)] = Put(worksets[index].Key);
+                values["name." + Put(index)] = worksets[index].Value;
+            }
+            Save(WorksetsFile(model), values);
+        }
+
         internal static string Text(Dictionary<string, string> values, string key, string otherwise = "") { return values.TryGetValue(key, out string value) ? value : otherwise; }
         internal static bool Flag(Dictionary<string, string> values, string key, bool otherwise = false) { return values.TryGetValue(key, out string value) ? value == "1" : otherwise; }
         internal static int Number(Dictionary<string, string> values, string key, int otherwise = 0) { return values.TryGetValue(key, out string value) && int.TryParse(value, NumberStyles.Integer, Inv, out int number) ? number : otherwise; }
@@ -460,17 +492,10 @@ namespace RevoBIM.Tools.NightShift
                 values["field." + Ns.Put(index) + ".name"] = field.Key;
                 values["field." + Ns.Put(index++) + ".values"] = Ns.Join(field.Value);
             }
-            string path = Path.Combine(Ns.Cards, Name(Model.Key) + ".txt");
+            string path = Path.Combine(Ns.Cards, Ns.FileKey(Model.Key) + ".txt");
             return Ns.Save(path, values) ? path : "";
         }
 
-        // The same name each time for the same model, whatever is in its path.
-        private static string Name(string key)
-        {
-            ulong hash = 14695981039346656037;
-            foreach (char c in key.ToLowerInvariant()) hash = unchecked((hash ^ c) * 1099511628211);
-            return hash.ToString("x16", Ns.Inv);
-        }
 
         public static NsCard Read(string path)
         {

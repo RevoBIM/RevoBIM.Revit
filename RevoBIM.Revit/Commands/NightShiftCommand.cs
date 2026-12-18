@@ -63,6 +63,8 @@ namespace RevoBIM.Commands
                 card.Model = new NsModel { Name = Path.GetFileNameWithoutExtension(path), Path = path };
             }
             if (doc.IsWorkshared) card.Worksets = new FilteredWorksetCollector(doc).OfKind(WorksetKind.UserWorkset).Select(workset => workset.Name).OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            // With their ids, so a shift or wake-up can choose worksets by name before the model opens, without reading it from Autodesk Docs first.
+            NsModels.RememberWorksets(doc, card.Model, new NsShift(), line => { });
 
             List<PsModel.Row> sheets = PsModel.ReadRows(doc).Where(row => !row.IsPlaceholder).ToList();
             Dictionary<string, HashSet<long>> sets = PsModel.ReadSheetSets(doc);

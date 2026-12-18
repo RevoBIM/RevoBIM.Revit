@@ -142,6 +142,7 @@ namespace RevoBIM.Tools.NightShift
                 {
                     job.Log("opened in " + clock.Elapsed.TotalSeconds.ToString("0.0", Ns.Inv) + " s: " + doc.Title + ", workshared " + doc.IsWorkshared + ", read only " + doc.IsReadOnly + ", path " + doc.PathName);
                     if (doc.IsFamilyDocument) throw new InvalidOperationException("This is a family, not a model.");
+                    NsModels.RememberWorksets(doc, job.Model, shift, job.Log);
                     if (doc.IsWorkshared)
                     {
                         Say(NsStatus.Opening, "Checking what is already borrowed");

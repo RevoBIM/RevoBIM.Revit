@@ -21,7 +21,7 @@
     <ApplicationIcon>nightshift.ico</ApplicationIcon>
     <PlatformTarget>x64</PlatformTarget>
     <DebugType>embedded</DebugType>
-    <Version>0.4.0</Version>
+    <Version>0.4.1</Version>
     <Product>RevoBIM Night Shift</Product>
     <Company>RevoBIM LTD</Company>
   </PropertyGroup>

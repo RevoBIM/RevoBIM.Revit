@@ -56,7 +56,7 @@ namespace RevoBIM.Tools.NightShift
                 job = NsJob.Read(folder);
                 job.Log("wake-up: Revit " + app.ControlledApplication.VersionNumber + " build " + app.ControlledApplication.VersionBuild + " started, process " + Process.GetCurrentProcess().Id + ", " + Helpers.RevoBuild.Info());
                 foreach (NsModel model in job.Shift.Models) job.Log("to open: " + model.Name + " | " + (model.IsCloud ? model.Region + " " + model.Project + " " + model.Model : model.Path));
-                job.Log("worksets " + job.Shift.Worksets + " " + job.Shift.WorksetNames + ", " + Ns.Plural(job.Shift.Routines.Count, "routine"));
+                job.Log(job.Shift.WorksetsText() + ", " + Ns.Plural(job.Shift.Routines.Count, "routine"));
             }
             catch (Exception error)
             {
@@ -153,6 +153,7 @@ namespace RevoBIM.Tools.NightShift
                     {
                         Document doc = OpenOne(uiapp, model).Document;
                         opened.Add(doc);
+                        NsModels.RememberWorksets(doc, model, shift, job.Log);
                         job.Log("opened in " + clock.Elapsed.TotalSeconds.ToString("0.0", Ns.Inv) + " s: " + doc.Title + ", workshared " + doc.IsWorkshared + ", read only " + doc.IsReadOnly + ", path " + doc.PathName);
                     }
                     catch (Exception error)
@@ -203,7 +204,7 @@ namespace RevoBIM.Tools.NightShift
             {
                 if (!Autodesk.Revit.ApplicationServices.Application.IsLoggedIn) throw new InvalidOperationException("Revit is not signed in to Autodesk. Sign in and press the wake-up again.");
                 ModelPath cloud = ModelPathUtils.ConvertCloudGUIDsToCloudPath(model.Region, new Guid(model.Project), new Guid(model.Model));
-                options.SetOpenWorksetsConfiguration(NsModels.Worksets(cloud, shift, job.Log));
+                options.SetOpenWorksetsConfiguration(NsModels.Worksets(cloud, shift, model, job.Log, stage => Say(NsStatus.Opening, stage, false)));
                 return uiapp.OpenAndActivateDocument(cloud, options, false, new KeepMine());
             }
 
@@ -239,7 +240,7 @@ namespace RevoBIM.Tools.NightShift
                 local = ModelPathUtils.ConvertUserVisiblePathToModelPath(mine);
             }
             else job.Log("this is a local file, so it is opened as it is");
-            options.SetOpenWorksetsConfiguration(NsModels.Worksets(source, shift, job.Log));
+            options.SetOpenWorksetsConfiguration(NsModels.Worksets(source, shift, model, job.Log, stage => Say(NsStatus.Opening, stage, false)));
             UIDocument opened = uiapp.OpenAndActivateDocument(local, options, false);
             try
             {

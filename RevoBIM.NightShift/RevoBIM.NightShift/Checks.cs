@@ -142,6 +142,11 @@ namespace RevoBIM.NightShift
                 NsShift filteredBack = NsShift.Read(filtered.Write());
                 Check("the filter is kept, and needs a new add-in", filteredBack.Worksets == NsShift.Filter && filteredBack.WorksetFilter == "LINK" && filteredBack.WorksetWay == NsShift.Lacks && filtered.NeedsAddin == Ns.FirstFilter && Sample("good").NeedsAddin == Ns.FirstAddin && NsShift.NewWakeUp().NeedsAddin == Ns.FirstWake);
                 filtered.WorksetFilter = " ; ";
+                var keptModel = new NsModel { Name = "K", Region = "US", Project = "P", Model = "M" };
+                Check("no worksets kept yet", Ns.KeptWorksets(keptModel) == null);
+                Ns.KeepWorksets(keptModel, new List<KeyValuePair<int, string>> { new KeyValuePair<int, string>(0, "Shared Levels and Grids"), new KeyValuePair<int, string>(151, "Z-LINK = ARC") });
+                List<KeyValuePair<int, string>> keptBack = Ns.KeptWorksets(new NsModel { Region = "US", Project = "p", Model = "m" });
+                Check("worksets kept by id, for the same model however its ids are written", keptBack != null && keptBack.Count == 2 && keptBack[1].Key == 151 && keptBack[1].Value == "Z-LINK = ARC");
                 Check("a filter with no word", filtered.Problem() == "Say what the names of the worksets contain.");
                 Check("an old add-in is not used for it", new RevitInstall { Year = "2024", Addin = new Version(0, 161, 0) }.ProblemFor(filtered).Contains("too old for worksets by name") && new RevitInstall { Year = "2024", Addin = Ns.FirstFilter }.ProblemFor(filtered) == "");
 

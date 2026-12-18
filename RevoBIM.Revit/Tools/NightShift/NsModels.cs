@@ -30,7 +30,7 @@ namespace RevoBIM.Tools.NightShift
             {
                 if (!Autodesk.Revit.ApplicationServices.Application.IsLoggedIn) throw new InvalidOperationException("Revit is not signed in to Autodesk. Open Revit, sign in, and keep it signed in.");
                 ModelPath cloud = ModelPathUtils.ConvertCloudGUIDsToCloudPath(model.Region, new Guid(model.Project), new Guid(model.Model));
-                options.SetOpenWorksetsConfiguration(Worksets(cloud, job.Shift, job.Log));
+                options.SetOpenWorksetsConfiguration(Worksets(cloud, job.Shift, model, job.Log, say));
                 return app.OpenDocumentFile(cloud, options, new LeaveConflicts());
             }
 
@@ -67,34 +67,79 @@ namespace RevoBIM.Tools.NightShift
             WorksharingUtils.CreateNewLocal(source, local);
             say("Opening " + model.Name);
             options.DetachFromCentralOption = DetachFromCentralOption.DoNotDetach;
-            options.SetOpenWorksetsConfiguration(Worksets(source, job.Shift, job.Log));
+            options.SetOpenWorksetsConfiguration(Worksets(source, job.Shift, model, job.Log, say));
             return app.OpenDocumentFile(local, options);
         }
 
-        internal static WorksetConfiguration Worksets(ModelPath path, NsShift shift, Action<string> log)
+        /// <summary>
+        /// Which worksets to open. Choosing by name needs the model's worksets before it opens: they are kept from the last time it was open
+        /// (Ns.KeptWorksets), as asking Revit for them (GetUserWorksetInfo) downloads the model from Autodesk Docs first, with Revit frozen
+        /// and no progress bar while it does. Only the first time, with nothing kept, is Revit asked.
+        /// </summary>
+        internal static WorksetConfiguration Worksets(ModelPath path, NsShift shift, NsModel model, Action<string> log, Action<string> say)
         {
             switch (shift.Worksets)
             {
                 case NsShift.AllClosed: return new WorksetConfiguration(WorksetConfigurationOption.CloseAllWorksets);
                 case NsShift.LastViewed: return new WorksetConfiguration(WorksetConfigurationOption.OpenLastViewed);
                 case NsShift.Filter:
-                    List<WorksetPreview> every = WorksharingUtils.GetUserWorksetInfo(path).ToList();
-                    List<WorksetPreview> opened = every.Where(one => shift.Opens(one.Name)).ToList();
-                    log(shift.WorksetsText() + ": " + opened.Count + " of " + every.Count + " opened. Open: " + string.Join(", ", opened.Select(one => one.Name)) + ". Closed: " + string.Join(", ", every.Where(one => !shift.Opens(one.Name)).Select(one => one.Name)));
-                    if (opened.Count == 0 && every.Count > 0) log("NO WORKSET is opened by the filter, so every one is closed");
-                    var chosen = new WorksetConfiguration(WorksetConfigurationOption.CloseAllWorksets);
-                    if (opened.Count > 0) chosen.Open(opened.Select(one => one.Id).ToList());
-                    return chosen;
                 case NsShift.Only:
-                    var wanted = new HashSet<string>(shift.WorksetNames.Split(';').Select(name => name.Trim()).Where(name => name.Length > 0), StringComparer.OrdinalIgnoreCase);
-                    List<WorksetPreview> found = WorksharingUtils.GetUserWorksetInfo(path).Where(one => wanted.Contains(one.Name)).ToList();
-                    foreach (string name in wanted.Where(name => found.All(one => !string.Equals(one.Name, name, StringComparison.OrdinalIgnoreCase)))) log("NO WORKSET CALLED " + name);
-                    if (found.Count == 0) throw new InvalidOperationException("None of the chosen worksets is in this model: " + shift.WorksetNames);
-                    var some = new WorksetConfiguration(WorksetConfigurationOption.CloseAllWorksets);
-                    some.Open(found.Select(one => one.Id).ToList());
-                    return some;
+                    List<KeyValuePair<int, string>> every = Known(path, model, log, say);
+                    List<KeyValuePair<int, string>> opened;
+                    if (shift.Worksets == NsShift.Filter)
+                    {
+                        opened = every.Where(one => shift.Opens(one.Value)).ToList();
+                        log(shift.WorksetsText() + ": " + opened.Count + " of " + every.Count + " opened. Open: " + string.Join(", ", opened.Select(one => one.Value)) + ". Closed: " + string.Join(", ", every.Where(one => !shift.Opens(one.Value)).Select(one => one.Value)));
+                        if (opened.Count == 0 && every.Count > 0) log("NO WORKSET is opened by the filter, so every one is closed");
+                    }
+                    else
+                    {
+                        var wanted = new HashSet<string>(shift.WorksetNames.Split(';').Select(name => name.Trim()).Where(name => name.Length > 0), StringComparer.OrdinalIgnoreCase);
+                        opened = every.Where(one => wanted.Contains(one.Value)).ToList();
+                        foreach (string name in wanted.Where(name => opened.All(one => !string.Equals(one.Value, name, StringComparison.OrdinalIgnoreCase)))) log("NO WORKSET CALLED " + name);
+                        if (opened.Count == 0) throw new InvalidOperationException("None of the chosen worksets is in this model: " + shift.WorksetNames);
+                    }
+                    var chosen = new WorksetConfiguration(WorksetConfigurationOption.CloseAllWorksets);
+                    if (opened.Count > 0) chosen.Open(opened.Select(one => new WorksetId(one.Key)).ToList());
+                    return chosen;
                 default: return new WorksetConfiguration(WorksetConfigurationOption.OpenAllWorksets);
             }
+        }
+
+        private static List<KeyValuePair<int, string>> Known(ModelPath path, NsModel model, Action<string> log, Action<string> say)
+        {
+            List<KeyValuePair<int, string>> kept = Ns.KeptWorksets(model);
+            if (kept != null && kept.Count > 0)
+            {
+                log("worksets as kept from the last time it was open: " + kept.Count);
+                return kept;
+            }
+            say(model.IsCloud ? "Reading the worksets from Autodesk Docs. This first time Revit may look frozen (Not Responding) for a few minutes: leave it, it is working"
+                              : "Reading the model's worksets");
+            Stopwatch clock = Stopwatch.StartNew();
+            List<KeyValuePair<int, string>> read = WorksharingUtils.GetUserWorksetInfo(path).Select(one => new KeyValuePair<int, string>(one.Id.IntegerValue, one.Name)).ToList();
+            log("worksets read from the model in " + clock.Elapsed.TotalSeconds.ToString("0.0", Ns.Inv) + " s: " + read.Count);
+            Ns.KeepWorksets(model, read);
+            return read;
+        }
+
+        /// <summary>
+        /// Once it is open: its worksets now, for next time. One that is new since they were kept was closed this time, as it was not known;
+        /// the log says so, and next time it is opened or not by its name.
+        /// </summary>
+        internal static void RememberWorksets(Document doc, NsModel model, NsShift shift, Action<string> log)
+        {
+            try
+            {
+                if (!doc.IsWorkshared) return;
+                List<KeyValuePair<int, string>> now = new FilteredWorksetCollector(doc).OfKind(WorksetKind.UserWorkset).Select(one => new KeyValuePair<int, string>(one.Id.IntegerValue, one.Name)).ToList();
+                List<KeyValuePair<int, string>> kept = Ns.KeptWorksets(model) ?? new List<KeyValuePair<int, string>>();
+                List<string> fresh = now.Where(one => kept.All(old => old.Key != one.Key)).Select(one => one.Value).ToList();
+                if (kept.Count > 0 && fresh.Count > 0 && (shift.Worksets == NsShift.Filter || shift.Worksets == NsShift.Only))
+                    log("NEW WORKSETS since last time, closed this time and chosen by name from the next: " + string.Join(", ", fresh));
+                Ns.KeepWorksets(model, now);
+            }
+            catch (Exception error) { log("the worksets could not be kept for next time: " + error.Message); }
         }
 
         /// <summary>A cloud model with changes of its own on this computer that clash with the central: not for a program to decide.</summary>
