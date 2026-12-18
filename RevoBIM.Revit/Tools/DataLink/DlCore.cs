@@ -15,7 +15,7 @@ namespace RevoBIM.Tools.DataLink
     /// </summary>
     public static class DlCore
     {
-        public const string Version = "2.3.0";
+        public const string Version = "2.3.1";
         public const string ToolName = "Data Link";
         public const string MapSheet = "_RevoBIM map";
         public const string InfoSheet = "RevoBIM";
@@ -175,6 +175,9 @@ namespace RevoBIM.Tools.DataLink
         public bool IsType;
         public bool Editable;
         public bool Calculated;
+        /// <summary>A type column that some families hold on the element instead (a shared parameter each family sets its
+        /// own way): each cell is coloured by where its own value sits.</summary>
+        public bool Mixed;
         /// <summary>For a schedule's column: which of its visible fields it is (0 based); -1 for anything else.</summary>
         public int Field = -1;
 
@@ -188,7 +191,7 @@ namespace RevoBIM.Tools.DataLink
             {
                 if (Calculated) return "Calculated";
                 if (Info) return "Info";
-                return (IsType ? "Type" : "Instance") + (Editable ? "" : " (read only)");
+                return (Mixed ? "Type / Instance" : IsType ? "Type" : "Instance") + (Editable ? "" : " (read only)");
             }
         }
     }

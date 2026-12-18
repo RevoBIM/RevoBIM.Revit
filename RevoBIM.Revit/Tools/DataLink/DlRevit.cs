@@ -245,17 +245,18 @@ namespace RevoBIM.Tools.DataLink
             var onType = new List<bool[]>(model.Rows.Count);
             var instancePids = new Dictionary<long, HashSet<long>>();
             foreach (RowInfo r in model.Rows) onType.Add(CellsOnType(doc, model, r, instancePids));
-            bool[] isType = FieldsOnType(doc, model, onType);
+            bool[] mixed;
+            bool[] isType = FieldsOnType(doc, model, onType, out mixed);
             for (int i = 0; i < model.Fields.Count; i++)
             {
                 FieldInfo fi = model.Fields[i];
                 string key = fi.ParamId != null && Efr.IsValidId(fi.ParamId) && fi.Supported
                     ? (isType[i] ? "T:" : "I:") + Efr.EidValue(fi.ParamId).ToString(CultureInfo.InvariantCulture)
                     : "X:" + fi.Name;
-                inst.Columns.Add(new DlColumn { Heading = fi.Name, Key = key, IsType = isType[i], Editable = fi.Supported, Calculated = fi.Calculated, Field = i });
+                inst.Columns.Add(new DlColumn { Heading = fi.Name, Key = key, IsType = isType[i], Mixed = mixed[i], Editable = fi.Supported, Calculated = fi.Calculated, Field = i });
                 if (!isType[i] || fi.Calculated) continue;
                 typeFields.Add(i);
-                type.Columns.Add(new DlColumn { Heading = fi.Name, Key = key, IsType = true, Editable = fi.Supported, Field = i });
+                type.Columns.Add(new DlColumn { Heading = fi.Name, Key = key, IsType = true, Mixed = mixed[i], Editable = fi.Supported, Field = i });
             }
             var typeRows = new Dictionary<long, DlRow>();
             var counts = new Dictionary<long, int>();
@@ -348,14 +349,16 @@ namespace RevoBIM.Tools.DataLink
         }
 
         /// <summary>
-        /// Which of the schedule's fields are type parameters. The schedule's own field type is no guide: Revit lists a
-        /// type parameter (Type Mark, a shared type parameter...) as an ordinary field. A project or shared parameter is
-        /// what the project binds it as (Manage, Project Parameters: Type or Instance). Any other field is judged by
-        /// where its parameter was found on most rows, on the elements or on their types.
+        /// Which of the schedule's fields are type parameters. Neither the schedule's own field type nor the project's
+        /// binding is a guide: Revit lists a type parameter as an ordinary field, and a shared parameter is type or
+        /// instance as each family made it, whatever the project binds it as. So a field is what its rows show: on the
+        /// types, on the elements, or on both (mixed: a type column whose cells say where each value sits). The binding
+        /// decides only when no row has the parameter.
         /// </summary>
-        private static bool[] FieldsOnType(Document doc, ScheduleModel model, List<bool[]> onType)
+        private static bool[] FieldsOnType(Document doc, ScheduleModel model, List<bool[]> onType, out bool[] mixed)
         {
             var result = new bool[model.Fields.Count];
+            mixed = new bool[model.Fields.Count];
             var log = new List<string>();
             for (int i = 0; i < model.Fields.Count; i++)
             {
@@ -366,30 +369,38 @@ namespace RevoBIM.Tools.DataLink
                     continue;
                 }
                 int types = 0, elements = 0;
+                var typeFamilies = new SortedSet<string>(StringComparer.CurrentCultureIgnoreCase);
+                var elementFamilies = new SortedSet<string>(StringComparer.CurrentCultureIgnoreCase);
                 for (int n = 0; n < model.Rows.Count; n++)
                 {
-                    CellInfo ci = model.Rows[n].Cells[i];
+                    RowInfo r = model.Rows[n];
+                    CellInfo ci = r.Cells[i];
                     if ((ci.Reason ?? "").StartsWith("parameter not present", StringComparison.Ordinal)) continue;
                     if (onType[n][i]) types++; else elements++;
+                    SortedSet<string> names = onType[n][i] ? typeFamilies : elementFamilies;
+                    if (names.Count < 40 && r.TypeId != null && Efr.IsValidId(r.TypeId)) names.Add(FamilyName(null, doc.GetElement(r.TypeId)));
                 }
                 bool? bound = BoundToType(doc, fi.ParamId);
+                string binding = bound == null ? "no project binding" : bound.Value ? "project binds it as type" : "project binds it as instance";
                 string how;
-                if (bound != null)
+                if (types > 0 && elements > 0)
                 {
-                    result[i] = bound.Value;
-                    how = "project binding";
+                    result[i] = true;
+                    mixed[i] = true;
+                    how = "MIXED, " + types + " rows on types, " + elements + " on elements; on the type in: " + string.Join(", ", typeFamilies.Take(4)) +
+                          "; on the element in: " + string.Join(", ", elementFamilies.Take(4));
                 }
                 else if (types + elements > 0)
                 {
-                    result[i] = types > elements;
-                    how = "no project binding, by the rows";
+                    result[i] = types > 0;
+                    how = types + " rows on types, " + elements + " on elements";
                 }
                 else
                 {
-                    result[i] = fi.IsType;
-                    how = "no project binding and no row, by the schedule's field type";
+                    result[i] = bound ?? fi.IsType;
+                    how = "no row has it";
                 }
-                log.Add((fi.Name ?? "").Replace("\r", " ").Replace("\n", " ") + " = " + (result[i] ? "type" : "instance") + " (" + how + "; " + types + " on types, " + elements + " on elements)");
+                log.Add((fi.Name ?? "").Replace("\r", " ").Replace("\n", " ") + " = " + (mixed[i] ? "type / instance" : result[i] ? "type" : "instance") + " (" + how + "; " + binding + ")");
             }
             DlCore.Log("type / instance: " + string.Join("; ", log));
             return result;

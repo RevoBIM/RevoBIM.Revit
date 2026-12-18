@@ -860,11 +860,12 @@ namespace RevoBIM.UI.DataLink
 
             int total = table.TotalRows > 0 ? table.TotalRows : table.Rows.Count;
             int inst = table.Columns.Count(c => !c.Info && !c.Calculated && !c.IsType);
+            int both = table.Columns.Count(c => !c.Info && !c.Calculated && c.Mixed);
             int types = table.Columns.Count(c => !c.Info && !c.Calculated && c.IsType);
             int ro = table.Columns.Count(c => !c.Editable && !c.Info);
             SetText("pv_title", title);
             SetText("pv_info", total + " row" + (total == 1 ? "" : "s") + ", " + table.Columns.Count + " column" + (table.Columns.Count == 1 ? "" : "s") +
-                               (table.Source == "project" ? "" : ":  " + inst + " instance, " + types + " type") +
+                               (table.Source == "project" ? "" : ":  " + inst + " instance, " + types + " type" + (both > 0 ? " (" + both + " of them instance in some families)" : "")) +
                                (ro > 0 ? ",  " + ro + " read only" : "") +
                                (total > rows.Count ? "   Â·   the first " + rows.Count + " rows are shown; all " + total + " are exported" : ""));
         }
