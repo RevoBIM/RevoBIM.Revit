@@ -43,7 +43,7 @@ namespace RevoBIM.Tools.DataLink
             var names = new List<string>();
             foreach (DlTable t in tables)
             {
-                Sheet sheet = wb.Sheet(string.IsNullOrEmpty(t.Name) ? "Sheet" : t.Name);
+                Sheet sheet = wb.Sheet(SheetName(t));
                 names.Add(sheet.Name);
                 var tags = new List<SheetCell> { new SheetCell(t.ByType ? "per type" : "per element", tagKey), new SheetCell(t.ByType ? "Type ID" : "Element ID", tagKey) };
                 var header = new List<SheetCell> { new SheetCell(DlCore.RowHeader, headKey), new SheetCell(DlCore.KeyHeader, headKey) };
@@ -103,6 +103,18 @@ namespace RevoBIM.Tools.DataLink
                     });
             wb.Save(path);
             return names;
+        }
+
+        /// <summary>The sheet's name: the table's, ending in its " (instance)" / " (type)" suffix even when the name has
+        /// to be cut to Excel's 31 characters.</summary>
+        private static string SheetName(DlTable t)
+        {
+            string name = string.IsNullOrEmpty(t.Name) ? "Sheet" : t.Name;
+            string suffix = t.Suffix ?? "";
+            if (suffix.Length == 0) return name;
+            string safe = XlsxIo.SheetNameSafe(name);
+            int room = 31 - suffix.Length;
+            return (safe.Length > room ? safe.Substring(0, room).TrimEnd() : safe) + suffix;
         }
 
         private static void Legend(Workbook wb, Styles st, List<DlTable> tables, List<string> names, string model)

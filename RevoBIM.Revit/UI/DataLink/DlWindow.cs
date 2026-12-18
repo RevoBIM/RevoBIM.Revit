@@ -18,6 +18,8 @@ using RevoBIM.UI.ExcelForRevit;
 
 using Border = System.Windows.Controls.Border;
 using Button = System.Windows.Controls.Button;
+using ContextMenu = System.Windows.Controls.ContextMenu;
+using MenuItem = System.Windows.Controls.MenuItem;
 using CheckBox = System.Windows.Controls.CheckBox;
 using ListBox = System.Windows.Controls.ListBox;
 using Panel = System.Windows.Controls.Panel;
@@ -198,7 +200,20 @@ namespace RevoBIM.UI.DataLink
         private readonly Dictionary<long, DlSchedulePair> pairCache = new Dictionary<long, DlSchedulePair>();
         private readonly Dictionary<long, string> pairErrors = new Dictionary<long, string>();
         private readonly Dictionary<string, DlTable> kindCache = new Dictionary<string, DlTable>();
+        // staged schedule edits (fields, filters, sorting), by schedule id: nothing of them is in Revit until applied
+        private readonly Dictionary<long, DlScheduleEdit> edits = new Dictionary<long, DlScheduleEdit>();
+        private readonly Dictionary<DataGridColumn, PvCol> pvCols = new Dictionary<DataGridColumn, PvCol>();
+        private DlScheduleInfo curInfo;
+        private DlSchedulePair curPair;
         private List<Element> scopeElements = new List<Element>();
+
+        /// <summary>What a preview column shows: a column of the table (TableCol), and for a schedule the staged column it
+        /// stands for (Edit; a parameter to add has no table column yet).</summary>
+        private sealed class PvCol
+        {
+            public int TableCol = -1;
+            public DlEditCol Edit;
+        }
         private string tab;
         private string scope;
         private string previewMode;
@@ -248,6 +263,10 @@ namespace RevoBIM.UI.DataLink
             Find<Button>("import_btn").Click += (s, a) => Guard("importing", Import);
             Find<Button>("pv_inst_btn").Click += (s, a) => SetPreviewMode("instance");
             Find<Button>("pv_type_btn").Click += (s, a) => SetPreviewMode("type");
+            Find<Button>("fs_btn").Click += (s, a) => Guard("reading the filters and sorting", OpenFilterSort);
+            Find<Button>("apply_edit_btn").Click += (s, a) => Guard("updating the schedule", ApplyEdit);
+            Find<Button>("discard_btn").Click += (s, a) => DiscardEdit();
+            previewGrid.PreviewMouseRightButtonUp += HeaderMenu;
             availList.MouseDoubleClick += (s, a) => AddPicked();
             pickedList.MouseDoubleClick += (s, a) => RemovePicked();
             foreach (TextBox box in new[] { schSearch, catSearch, kindSearch, availSearch }) box.TextChanged += (s, a) => Refilter();
@@ -296,7 +315,18 @@ namespace RevoBIM.UI.DataLink
             loading = false;
             string last = DlCore.Get("tab");
             ShowTab(last == "categories" || last == "project" ? last : "schedules");
-            Win.Closing += (s, a) => Remember();
+            Win.Closing += (s, a) =>
+            {
+                int staged = edits.Values.Count(e => e.Dirty);
+                if (staged > 0 && DlUi.Ask(this, DlCore.ToolName, staged + " schedule" + (staged == 1 ? " has" : "s have") +
+                        " staged changes (parameters, filters or sorting) that were not applied.\n\nClose and lose them?",
+                        new[] { "Keep editing", null }, new[] { "Close", "OrangeBtn" }) != "Close")
+                {
+                    a.Cancel = true;
+                    return;
+                }
+                Remember();
+            };
         }
 
         /// <summary>A tick box kept in a setting ("1" / "0").</summary>
@@ -661,7 +691,14 @@ namespace RevoBIM.UI.DataLink
         private void UpdatePreview()
         {
             if (loading || tab == null || tab == "categories") return;
-            Guard("building the preview", () =>
+            curInfo = null;
+            curPair = null;
+            Guard("building the preview", ShowPreview);
+            UpdateEditBar();
+        }
+
+        private void ShowPreview()
+        {
             {
                 foreach (string mode in new[] { "inst", "type" })
                     Find<Button>("pv_" + mode + "_btn").SetResourceReference(FrameworkElement.StyleProperty,
@@ -713,51 +750,105 @@ namespace RevoBIM.UI.DataLink
                     NoPreview(info.Name, (error ?? "").Split('\n')[0]);
                     return;
                 }
+                curInfo = info;
+                curPair = pair;
                 bool type = previewMode == "type";
                 if (type && pair.TypeFields == 0)
                 {
                     NoPreview(info.Name + "  -  type sheet", "This schedule has no type parameters, so it has no type sheet. Its instance sheet is exported as usual.");
                     return;
                 }
-                FillPreview(info.Name + (type ? "  -  type sheet (one row per type)" : "  -  instance sheet (one row per element)"), type ? pair.Type : pair.Instance);
-            });
+                FillPreview(info.Name + (type ? "  -  type sheet (one row per type)" : "  -  instance sheet (one row per element)"),
+                            type ? pair.Type : pair.Instance, EditFor(info, pair));
+            }
         }
 
         private void NoPreview(string title, string message)
         {
             previewGrid.ItemsSource = null;
             previewGrid.Columns.Clear();
+            pvCols.Clear();
             SetText("pv_title", title);
             SetText("pv_info", "");
             SetText("pv_empty", message);
             Show("pv_empty", true);
         }
 
-        private void FillPreview(string title, DlTable table)
+        private static readonly Brush NewHead = Hex("#2E8546"), NewBg = Hex("#DDF3E1"), GoneHead = Hex("#6B6B73");
+
+        /// <summary>
+        /// Fills the preview from a table. For a schedule, edit holds what is staged: a column to be removed is greyed and
+        /// struck through, a parameter to be added stands where it will go, green and empty (its values come with Apply).
+        /// </summary>
+        private void FillPreview(string title, DlTable table, DlScheduleEdit edit = null)
         {
             previewGrid.ItemsSource = null;
             previewGrid.Columns.Clear();
-            previewGrid.Columns.Add(PreviewColumn(DlCore.KeyHeader, table.ByType ? "Type ID" : "Element ID", KeyHead, 0));
-            for (int i = 0; i < table.Columns.Count; i++)
+            pvCols.Clear();
+            var shown = new List<PvCol>();
+            if (edit == null)
             {
-                DlColumn c = table.Columns[i];
-                previewGrid.Columns.Add(PreviewColumn(c.Heading, c.Tag, !c.Editable ? RoHead : c.IsType ? TypeHead : InstHead, i + 1));
+                for (int i = 0; i < table.Columns.Count; i++) shown.Add(new PvCol { TableCol = i });
             }
+            else
+            {
+                // the information columns (Family, Type, Count of a type sheet), then the fields in their staged order
+                for (int i = 0; i < table.Columns.Count; i++)
+                    if (table.Columns[i].Field < 0) shown.Add(new PvCol { TableCol = i });
+                foreach (DlEditCol e in edit.Cols)
+                {
+                    if (e.New != null)
+                    {
+                        shown.Add(new PvCol { Edit = e });
+                        continue;
+                    }
+                    int at = table.Columns.FindIndex(c => c.Field == e.Field);
+                    if (at >= 0) shown.Add(new PvCol { TableCol = at, Edit = e });
+                }
+            }
+
+            DataGridColumn keyCol = PreviewColumn(DlCore.KeyHeader, table.ByType ? "Type ID" : "Element ID", KeyHead, 0, false);
+            previewGrid.Columns.Add(keyCol);
+            pvCols[keyCol] = new PvCol();
+            for (int s = 0; s < shown.Count; s++)
+            {
+                PvCol pc = shown[s];
+                DataGridColumn col;
+                if (pc.TableCol < 0)
+                    col = PreviewColumn(pc.Edit.Name, "New  Â·  " + pc.Edit.Kind, NewHead, s + 1, false);
+                else
+                {
+                    DlColumn c = table.Columns[pc.TableCol];
+                    bool gone = pc.Edit != null && pc.Edit.Removed;
+                    col = PreviewColumn(c.Heading, gone ? "To be removed" : c.Tag, gone ? GoneHead : !c.Editable ? RoHead : c.IsType ? TypeHead : InstHead, s + 1, gone);
+                }
+                previewGrid.Columns.Add(col);
+                pvCols[col] = pc;
+            }
+
             var rows = new List<DlPreviewRow>();
             foreach (DlRow r in table.Rows.Take(MaxPreview))
             {
-                var cells = new DlPreviewCell[table.Columns.Count + 1];
+                var cells = new DlPreviewCell[shown.Count + 1];
                 cells[0] = new DlPreviewCell { Text = r.Id.ToString(CultureInfo.InvariantCulture), Bg = KeyBg, Fg = KeyFg };
-                for (int i = 0; i < table.Columns.Count; i++)
+                for (int s = 0; s < shown.Count; s++)
                 {
+                    PvCol pc = shown[s];
+                    if (pc.TableCol < 0)
+                    {
+                        cells[s + 1] = new DlPreviewCell { Text = "", Bg = NewBg, Fg = NewHead };
+                        continue;
+                    }
+                    int i = pc.TableCol;
+                    bool gone = pc.Edit != null && pc.Edit.Removed;
                     bool present = i >= r.Present.Count || r.Present[i];
                     bool editable = i < r.Editable.Count && r.Editable[i];
                     bool type = table.Columns[i].IsType;
-                    cells[i + 1] = new DlPreviewCell
+                    cells[s + 1] = new DlPreviewCell
                     {
                         Text = i < r.Values.Count ? r.Values[i] : "",
-                        Bg = !present ? NaBg : !editable ? RoBg : type ? TypeBg : InstBg,
-                        Fg = !present ? NaFg : !editable ? RoFg : type ? TypeFg : InstFg,
+                        Bg = gone || !present ? NaBg : !editable ? RoBg : type ? TypeBg : InstBg,
+                        Fg = gone || !present ? NaFg : !editable ? RoFg : type ? TypeFg : InstFg,
                     };
                 }
                 rows.Add(new DlPreviewRow { Cells = cells });
@@ -773,14 +864,199 @@ namespace RevoBIM.UI.DataLink
             SetText("pv_info", total + " row" + (total == 1 ? "" : "s") + ", " + table.Columns.Count + " column" + (table.Columns.Count == 1 ? "" : "s") +
                                (table.Source == "project" ? "" : ":  " + inst + " instance, " + types + " type") +
                                (ro > 0 ? ",  " + ro + " read only" : "") +
-                               (total > rows.Count ? "   ·   the first " + rows.Count + " rows are shown; all " + total + " are exported" : ""));
+                               (total > rows.Count ? "   Â·   the first " + rows.Count + " rows are shown; all " + total + " are exported" : ""));
         }
 
+        // ================================================================== schedule editing (staged, then applied)
+
+        /// <summary>What is staged for a schedule (made on first use, with its columns as they are); null when its fields
+        /// cannot be edited here.</summary>
+        private DlScheduleEdit EditFor(DlScheduleInfo info, DlSchedulePair pair)
+        {
+            if (pair.FieldIds == null) return null;
+            DlScheduleEdit edit;
+            if (!edits.TryGetValue(info.Id, out edit))
+            {
+                edit = new DlScheduleEdit();
+                for (int i = 0; i < pair.Instance.Columns.Count; i++)
+                    edit.Cols.Add(new DlEditCol { Field = i, Name = pair.Instance.Columns[i].Heading });
+                edits[info.Id] = edit;
+            }
+            return edit;
+        }
+
+        private ViewSchedule CurrentSchedule()
+        {
+            return curInfo == null ? null : doc.GetElement(RevitCompat.Id(curInfo.Id)) as ViewSchedule;
+        }
+
+        /// <summary>A menu item's text: an underscore in a parameter's name is not an access key.</summary>
+        private static string MenuText(string text)
+        {
+            return (text ?? "").Replace("_", "__");
+        }
+
+        /// <summary>Right click on a preview heading: the menu to add parameters after it, or to remove (or restore) it.
+        /// The menu is put on the heading here and WPF opens it.</summary>
+        private void HeaderMenu(object sender, MouseButtonEventArgs e)
+        {
+            DependencyObject d = e.OriginalSource as DependencyObject;
+            while (d != null && !(d is System.Windows.Controls.Primitives.DataGridColumnHeader))
+                d = d is System.Windows.Media.Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+            var header = d as System.Windows.Controls.Primitives.DataGridColumnHeader;
+            PvCol col;
+            if (header == null || header.Column == null || !pvCols.TryGetValue(header.Column, out col)) return;
+            header.ContextMenu = null;
+            if (tab != "schedules" || curInfo == null || curPair == null) return;
+
+            var menu = new ContextMenu();
+            DlScheduleEdit edit = EditFor(curInfo, curPair);
+            if (edit == null)
+            {
+                menu.Items.Add(new MenuItem { Header = "This schedule's fields cannot be changed here", IsEnabled = false });
+            }
+            else
+            {
+                DlEditCol at = col.Edit;
+                var add = new MenuItem { Header = MenuText(at != null ? "Add parameter after \"" + at.Name + "\"..." : "Add parameter at the start...") };
+                add.Click += (s, a) => Guard("reading the available parameters", () => AddFields(edit, at));
+                menu.Items.Add(add);
+                if (at != null)
+                {
+                    var remove = new MenuItem { Header = MenuText(at.New != null ? "Remove \"" + at.Name + "\" (not added yet)" : at.Removed ? "Restore \"" + at.Name + "\"" : "Remove \"" + at.Name + "\"") };
+                    remove.Click += (s, a) =>
+                    {
+                        if (at.New != null) edit.Cols.Remove(at);
+                        else at.Removed = !at.Removed;
+                        UpdatePreview();
+                    };
+                    menu.Items.Add(remove);
+                }
+            }
+            header.ContextMenu = menu;
+        }
+
+        /// <summary>Asks which parameters to add and stages them, in the order ticked in the list, after the column given
+        /// (at the start when none).</summary>
+        private void AddFields(DlScheduleEdit edit, DlEditCol after)
+        {
+            ViewSchedule vs = CurrentSchedule();
+            if (vs == null) return;
+            var staged = new HashSet<string>(edit.Cols.Where(c => c.New != null).Select(c => c.Name + "|" + c.Kind));
+            List<DlFieldChoice> choices = DlSchedule.Choices(doc, vs).Where(c => !staged.Contains(c.Name + "|" + c.Kind)).ToList();
+            if (choices.Count == 0)
+            {
+                DlUi.Tell(this, "Add parameters", "This schedule already has every parameter Revit offers for it.");
+                return;
+            }
+            var window = new DlAddFieldsWindow(this, curInfo.Name, after != null ? "added after \"" + after.Name + "\"" : "added at the start", choices);
+            window.Win.ShowDialog();
+            if (window.Picked == null) return;
+            int at = after != null ? edit.Cols.IndexOf(after) + 1 : 0;
+            foreach (DlFieldChoice c in window.Picked)
+                edit.Cols.Insert(at++, new DlEditCol { New = c.Field, Name = c.Name, Kind = c.Kind });
+            DlCore.Log("staged for " + curInfo.Name + ": add " + string.Join(", ", window.Picked.Select(c => c.Name + " (" + c.Kind + ")")));
+            UpdatePreview();
+        }
+
+        /// <summary>Shows the schedule's filters and sorting (the staged ones, when there are any) and stages what OK keeps.</summary>
+        private void OpenFilterSort()
+        {
+            ViewSchedule vs = CurrentSchedule();
+            if (vs == null || curPair == null) return;
+            DlScheduleEdit edit = EditFor(curInfo, curPair);
+            if (edit == null) return;
+            DlFilterSort inRevit = DlSchedule.ReadFilterSort(doc, vs);
+            var window = new DlFilterSortWindow(this, curInfo.Name, DlSchedule.AllFields(vs), edit.FilterSort ?? inRevit);
+            window.Win.ShowDialog();
+            if (window.Result == null) return;
+            // set back to what Revit has: nothing to stage
+            edit.FilterSort = DlSchedule.Signature(window.Result) == DlSchedule.Signature(inRevit) ? null : window.Result;
+            UpdateEditBar();
+        }
+
+        private void DiscardEdit()
+        {
+            if (curInfo == null) return;
+            edits.Remove(curInfo.Id);
+            UpdatePreview();
+        }
+
+        /// <summary>Writes what is staged for the schedule shown to Revit, then reads the schedule again.</summary>
+        private void ApplyEdit()
+        {
+            ViewSchedule vs = CurrentSchedule();
+            DlScheduleEdit edit;
+            if (vs == null || curPair == null || !edits.TryGetValue(curInfo.Id, out edit) || !edit.Dirty) return;
+            string error;
+            Mouse.OverrideCursor = Cursors.Wait;
+            try
+            {
+                error = DlSchedule.Apply(doc, vs, curPair.FieldIds, edit);
+            }
+            finally
+            {
+                Mouse.OverrideCursor = null;
+            }
+            if (error != null)
+            {
+                DlUi.Tell(this, "Apply to schedule", "The schedule was not changed.\n\n" + error + "\n\nWhat you staged is still here.");
+                return;
+            }
+            DlScheduleInfo info = curInfo;
+            DlCore.Log("schedule " + info.Name + " updated: " + edit.Added + " added, " + edit.Removed + " removed" + (edit.FilterSort != null ? ", filters and sorting set" : ""));
+            edits.Remove(info.Id);
+            pairCache.Remove(info.Id);
+            pairErrors.Remove(info.Id);
+            // the list row's field count
+            var item = schList.SelectedItem as DlItem;
+            try
+            {
+                info.Fields = DlSchedule.VisibleFieldIds(vs).Count;
+                if (item != null)
+                {
+                    item.Side = info.Fields + " field" + (info.Fields == 1 ? "" : "s");
+                    bool was = loading;
+                    loading = true;
+                    try { CollectionViewSource.GetDefaultView(schList.ItemsSource).Refresh(); } finally { loading = was; }
+                    if (schList.SelectedItem == null) schList.SelectedItem = item;
+                }
+            }
+            catch (Exception)
+            {
+            }
+            SetStatus("Schedule \"" + info.Name + "\" updated in Revit.");
+            UpdatePreview();
+        }
+
+        /// <summary>The bar under the preview that says what is staged for the schedule shown, with Apply and Discard.</summary>
+        private void UpdateEditBar()
+        {
+            bool sched = tab == "schedules" && curInfo != null && curPair != null;
+            DlScheduleEdit edit = null;
+            if (sched) edits.TryGetValue(curInfo.Id, out edit);
+            Find<Button>("fs_btn").IsEnabled = sched && curPair.FieldIds != null;
+            bool dirty = edit != null && edit.Dirty;
+            Show("edit_bar", dirty);
+            if (dirty)
+            {
+                var parts = new List<string>();
+                if (edit.Added > 0) parts.Add(edit.Added + " parameter" + (edit.Added == 1 ? "" : "s") + " to add");
+                if (edit.Removed > 0) parts.Add(edit.Removed + " to remove");
+                if (edit.FilterSort != null) parts.Add("new filters and sorting");
+                SetText("edit_text", "Staged for this schedule: " + string.Join(", ", parts) + ". Nothing is in Revit yet, and an export still gives the schedule as it is.");
+            }
+            SetText("pv_hint", tab == "schedules" ? "Right-click a heading to add or remove parameters." : "The cells are coloured as they will be in Excel.");
+        }
         /// <summary>A preview column: the heading with what the column is under it, and cells in the workbook's colours.</summary>
-        private static DataGridColumn PreviewColumn(string heading, string tag, Brush chip, int cell)
+        private static DataGridColumn PreviewColumn(string heading, string tag, Brush chip, int cell, bool struck)
         {
             var head = new StackPanel { Margin = new Thickness(1, 0, 8, 0) };
-            head.Children.Add(new TextBlock { Text = heading, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            head.Children.Add(new TextBlock
+            {
+                Text = heading, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis,
+                TextDecorations = struck ? TextDecorations.Strikethrough : null, Opacity = struck ? 0.6 : 1.0,
+            });
             head.Children.Add(new Border
             {
                 Background = chip, CornerRadius = new CornerRadius(2), Padding = new Thickness(5, 0, 5, 1), Margin = new Thickness(0, 2, 0, 0),
@@ -821,6 +1097,8 @@ namespace RevoBIM.UI.DataLink
                 SetStatus("Tick Instance sheet, Type sheet or both (Export as, in the toolbar).");
                 return;
             }
+            // the workbook's name says what it holds, as its sheets do: "... - instance", "... - type" or both
+            string how = inst && type ? " - instance and type" : type ? " - type" : " - instance";
             Mouse.OverrideCursor = Cursors.Wait;
             try
             {
@@ -853,7 +1131,7 @@ namespace RevoBIM.UI.DataLink
                             tables.Add(t);
                             DlCore.Log("table " + t.Name + ": " + t.Rows.Count + " rows, " + t.Columns.Count + " columns");
                         }
-                    suggested = (cats.Count == 1 ? cats[0].Name : cats.Count + " categories") + " (editable)";
+                    suggested = (cats.Count == 1 ? cats[0].Name : cats.Count + " categories") + how + " (editable)";
                 }
                 else if (tab == "project")
                 {
@@ -896,7 +1174,9 @@ namespace RevoBIM.UI.DataLink
                         else if (type && inst) skipped.Add(s.Name + " has no type parameters (instance sheet only)");
                         else if (type) problems.Add(s.Name + ": no type parameters, so no type sheet");
                     }
-                    suggested = (sch.Count == 1 ? sch[0].Name : SafeTitle() + " schedules") + " (editable)";
+                    suggested = (sch.Count == 1 ? sch[0].Name : SafeTitle() + " schedules") + how + " (editable)";
+                    int staged = sch.Count(i => { DlScheduleEdit e; return edits.TryGetValue(((DlScheduleInfo)i.Tag).Id, out e) && e.Dirty; });
+                    if (staged > 0) skipped.Add(staged + " schedule" + (staged == 1 ? " has" : "s have") + " staged changes not applied: exported as in Revit");
                 }
             }
             finally
@@ -927,7 +1207,7 @@ namespace RevoBIM.UI.DataLink
             EfrUi.RememberFolder(path);
             int rowsOut = tables.Sum(t => t.Rows.Count);
             SetStatus("Exported " + tables.Count + " sheet" + (tables.Count == 1 ? "" : "s") + ", " + rowsOut + " rows, to " + System.IO.Path.GetFileName(path) + "." +
-                      (skipped.Count > 0 ? " " + skipped.Count + " type sheet" + (skipped.Count == 1 ? "" : "s") + " left out (no type parameters)." : ""));
+                      (skipped.Count > 0 ? " Note: " + string.Join("; ", skipped) + "." : ""));
             DlCore.Log("wrote " + path + ": sheets " + string.Join(", ", sheets));
 
             if (Find<CheckBox>("open_chk").IsChecked == true && problems.Count == 0)

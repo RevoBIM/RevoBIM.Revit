@@ -15,7 +15,7 @@ namespace RevoBIM.Tools.DataLink
     /// </summary>
     public static class DlCore
     {
-        public const string Version = "2.1.0";
+        public const string Version = "2.2.0";
         public const string ToolName = "Data Link";
         public const string MapSheet = "_RevoBIM map";
         public const string InfoSheet = "RevoBIM";
@@ -175,6 +175,8 @@ namespace RevoBIM.Tools.DataLink
         public bool IsType;
         public bool Editable;
         public bool Calculated;
+        /// <summary>For a schedule's column: which of its visible fields it is (0 based); -1 for anything else.</summary>
+        public int Field = -1;
 
         /// <summary>True for an information column ("X:" key): shown, never imported.</summary>
         public bool Info { get { return Key.StartsWith("X:", StringComparison.Ordinal); } }
@@ -205,6 +207,9 @@ namespace RevoBIM.Tools.DataLink
     public sealed class DlTable
     {
         public string Name = "";
+        /// <summary>" (instance)" or " (type)": ends the Excel sheet's name, so the two sheets of one schedule or category
+        /// can be told apart. Empty for project data.</summary>
+        public string Suffix = "";
         /// <summary>"schedule", "category" or "project".</summary>
         public string Source = "";
         /// <summary>"sheets", "rooms" or "spaces" when a row marked NEW in this table can create one; else empty.</summary>

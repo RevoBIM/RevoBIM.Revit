@@ -150,7 +150,10 @@
         <DockPanel Grid.Column="2">
           <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6" LastChildFill="True">
             <StackPanel x:Name="pv_mode_panel" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-              <TextBlock Text="Preview:" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="10,0,8,0"/>
+              <Button x:Name="fs_btn" Padding="12,4" ToolTip="The schedule's filters, sorting and grouping: see them, change them, and write them back with Apply to schedule">
+                <TextBlock Text="Filter and sorting..."/>
+              </Button>
+              <TextBlock Text="Preview:" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="14,0,8,0"/>
               <Button x:Name="pv_inst_btn" Padding="12,4" ToolTip="The instance sheet: one row per element, type parameters kept and marked"><TextBlock Text="Instance"/></Button>
               <Button x:Name="pv_type_btn" Padding="12,4" Margin="6,0,0,0" ToolTip="The type sheet: one row per type, type parameters only"><TextBlock Text="Type"/></Button>
             </StackPanel>
@@ -168,8 +171,21 @@
             <TextBlock Text="Read only" Foreground="{DynamicResource Muted}" Margin="5,0,12,0"/>
             <Border Width="12" Height="12" CornerRadius="2" Background="#E4E4E7" BorderBrush="#8A8A92" BorderThickness="1" VerticalAlignment="Center"/>
             <TextBlock Text="Not on this element" Foreground="{DynamicResource Muted}" Margin="5,0,12,0"/>
-            <TextBlock Text="The cells are coloured as they will be in Excel." Foreground="{DynamicResource Hint}" Margin="6,0,0,0"/>
+            <TextBlock x:Name="pv_hint" Text="The cells are coloured as they will be in Excel." Foreground="{DynamicResource Hint}" Margin="6,0,0,0"/>
           </StackPanel>
+          <!-- what is staged for the schedule shown: nothing reaches Revit until Apply to schedule -->
+          <Border x:Name="edit_bar" DockPanel.Dock="Bottom" Background="{DynamicResource StagedBg}" CornerRadius="4" Padding="10,6" Margin="0,6,0,0" Visibility="Collapsed">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="discard_btn" Margin="10,0,8,0" Padding="12,5" ToolTip="Forget everything staged for this schedule"><TextBlock Text="Discard"/></Button>
+                <Button x:Name="apply_edit_btn" Style="{DynamicResource GreenBtn}" Padding="16,5"
+                        ToolTip="Write the staged parameters, filters and sorting to the schedule in Revit, in one transaction (one Undo), then read it again">
+                  <TextBlock Text="Apply to schedule"/>
+                </Button>
+              </StackPanel>
+              <TextBlock x:Name="edit_text" Foreground="{DynamicResource StagedText}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            </DockPanel>
+          </Border>
           <Grid>
             <DataGrid x:Name="preview_grid" Style="{DynamicResource CmGrid}" ColumnHeaderStyle="{DynamicResource CmHeader}"
                       CellStyle="{StaticResource PvCell}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"

@@ -42,6 +42,8 @@ namespace RevoBIM.Tools.DataLink
         public DlTable Instance, Type;
         /// <summary>How many of the schedule's fields are type parameters (0 = no type table worth exporting).</summary>
         public int TypeFields;
+        /// <summary>The schedule's visible field ids, one per instance column; null when its fields cannot be edited here.</summary>
+        public List<ScheduleFieldId> FieldIds;
     }
 
     /// <summary>A parameter the picked categories carry.</summary>
@@ -233,8 +235,8 @@ namespace RevoBIM.Tools.DataLink
                 return null;
             }
             string note = (string.Join(" ", model.Notes) + " " + model.CalcNote).Trim();
-            var inst = new DlTable { Name = vs.Name, Source = "schedule", Note = note, Kind = ScheduleKind(vs) };
-            var type = new DlTable { Name = vs.Name + " (types)", Source = "schedule", Note = note, ByType = true };
+            var inst = new DlTable { Name = vs.Name, Suffix = " (instance)", Source = "schedule", Note = note, Kind = ScheduleKind(vs) };
+            var type = new DlTable { Name = vs.Name, Suffix = " (type)", Source = "schedule", Note = note, ByType = true };
             type.Columns.Add(new DlColumn { Heading = "Family", Key = "X:Family", IsType = true });
             type.Columns.Add(new DlColumn { Heading = "Type", Key = "X:Type", IsType = true });
             type.Columns.Add(new DlColumn { Heading = "Count", Key = "X:Count", IsType = true });
@@ -245,10 +247,10 @@ namespace RevoBIM.Tools.DataLink
                 string key = fi.ParamId != null && Efr.IsValidId(fi.ParamId) && fi.Supported
                     ? (fi.IsType ? "T:" : "I:") + Efr.EidValue(fi.ParamId).ToString(CultureInfo.InvariantCulture)
                     : "X:" + fi.Name;
-                inst.Columns.Add(new DlColumn { Heading = fi.Name, Key = key, IsType = fi.IsType, Editable = fi.Supported, Calculated = fi.Calculated });
+                inst.Columns.Add(new DlColumn { Heading = fi.Name, Key = key, IsType = fi.IsType, Editable = fi.Supported, Calculated = fi.Calculated, Field = i });
                 if (!fi.IsType || fi.Calculated) continue;
                 typeFields.Add(i);
-                type.Columns.Add(new DlColumn { Heading = fi.Name, Key = key, IsType = true, Editable = fi.Supported });
+                type.Columns.Add(new DlColumn { Heading = fi.Name, Key = key, IsType = true, Editable = fi.Supported, Field = i });
             }
             var typeRows = new Dictionary<long, DlRow>();
             var counts = new Dictionary<long, int>();
@@ -276,7 +278,18 @@ namespace RevoBIM.Tools.DataLink
                 type.Rows.Add(trow);
             }
             foreach (var pair in typeRows) pair.Value.Values[2] = counts[pair.Key].ToString(CultureInfo.InvariantCulture);
-            return new DlSchedulePair { Instance = inst, Type = type, TypeFields = typeFields.Count };
+            // the schedule's own field ids, one per column, for editing its fields from the preview
+            List<ScheduleFieldId> ids = null;
+            try
+            {
+                ids = DlSchedule.VisibleFieldIds(vs);
+                if (ids.Count != model.Fields.Count) ids = null;
+            }
+            catch (Exception)
+            {
+                ids = null;
+            }
+            return new DlSchedulePair { Instance = inst, Type = type, TypeFields = typeFields.Count, FieldIds = ids };
         }
 
         private static void AddCell(DlRow row, CellInfo ci)
@@ -586,7 +599,7 @@ namespace RevoBIM.Tools.DataLink
         /// </summary>
         public static DlTable CategoryTable(Document doc, DlCategoryInfo cat, List<Element> elements, List<DlParamInfo> picked, bool byType)
         {
-            var table = new DlTable { Name = cat.Name + (byType ? " (types)" : ""), Source = "category", ByType = byType, Kind = byType ? "" : CategoryKind(cat.Id) };
+            var table = new DlTable { Name = cat.Name, Suffix = byType ? " (type)" : " (instance)", Source = "category", ByType = byType, Kind = byType ? "" : CategoryKind(cat.Id) };
             table.Columns.Add(new DlColumn { Heading = "Family", Key = "X:Family" });
             table.Columns.Add(new DlColumn { Heading = "Type", Key = "X:Type" });
             List<DlParamInfo> cols = byType ? picked.Where(p => p.IsType).ToList() : picked;

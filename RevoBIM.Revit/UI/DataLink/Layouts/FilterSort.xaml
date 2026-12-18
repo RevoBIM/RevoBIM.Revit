@@ -1,0 +1,87 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Data Link - Filter and sorting" Width="860" Height="620" MinWidth="700" MinHeight="380"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" FontSize="12"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+  <Border x:Name="frame" CornerRadius="6" BorderThickness="2" BorderBrush="{DynamicResource FrameEdge}" Background="{DynamicResource BodyBg}">
+  <Grid x:Name="root_grid">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <Border x:Name="header_bar" Grid.Row="0" Background="{DynamicResource TitleBg}" CornerRadius="5,5,0,0" Padding="10,6,6,6">
+      <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock x:Name="version_text" Text="v0.0.0" Foreground="{DynamicResource Muted}" FontSize="11" VerticalAlignment="Center" Margin="2,0,8,0"/>
+          <Button x:Name="max_btn" Style="{DynamicResource ChromeBtn}" ToolTip="Full screen (F11)">
+            <Path Data="M 1.5,1.5 L 11.5,1.5 L 11.5,11.5 L 1.5,11.5 Z" StrokeThickness="1.4"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+          </Button>
+          <Button x:Name="close_btn" Style="{DynamicResource CloseBtn}" ToolTip="Close without changing anything">
+            <Path Data="M 1,1 L 11,11 M 11,1 L 1,11" StrokeThickness="1.6"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+          </Button>
+        </StackPanel>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="Filter and sorting" Foreground="{DynamicResource Orange}" FontSize="15" FontWeight="SemiBold"/>
+          <TextBlock x:Name="sub_text" Foreground="{DynamicResource Muted}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <ScrollViewer x:Name="body" Grid.Row="1" Margin="12,10,6,8" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="0,0,8,0">
+        <DockPanel Margin="0,0,0,6">
+          <Button x:Name="add_filter_btn" DockPanel.Dock="Right" ToolTip="Add a filter (a schedule takes up to eight)"><TextBlock Text="+  Add filter"/></Button>
+          <StackPanel>
+            <TextBlock Text="Filters" Foreground="{DynamicResource Orange}" FontWeight="SemiBold" FontSize="13"/>
+            <TextBlock Text="A row stays in the schedule only when it passes every filter." Foreground="{DynamicResource Muted}" FontSize="11"/>
+          </StackPanel>
+        </DockPanel>
+        <StackPanel x:Name="filters_panel"/>
+        <TextBlock x:Name="no_filters_text" Text="No filters: every element of the schedule's category is listed." Foreground="{DynamicResource Hint}" Margin="2,4,0,4"/>
+
+        <DockPanel Margin="0,18,0,6">
+          <Button x:Name="add_sort_btn" DockPanel.Dock="Right" ToolTip="Add a sorting level (a schedule takes up to four)"><TextBlock Text="+  Add sorting level"/></Button>
+          <StackPanel>
+            <TextBlock Text="Sorting and grouping" Foreground="{DynamicResource Orange}" FontWeight="SemiBold" FontSize="13"/>
+            <TextBlock Text="Sorted by the first level, then the next. Header, footer and blank line group the rows of a level." Foreground="{DynamicResource Muted}" FontSize="11"/>
+          </StackPanel>
+        </DockPanel>
+        <StackPanel x:Name="sorts_panel"/>
+        <TextBlock x:Name="no_sorts_text" Text="No sorting: the rows come in Revit's own order." Foreground="{DynamicResource Hint}" Margin="2,4,0,4"/>
+
+        <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+          <CheckBox x:Name="itemize_chk" Margin="0,0,22,0" ToolTip="One row per element. Unticked, elements that sort the same share a row">
+            <TextBlock Text="Itemize every instance"/>
+          </CheckBox>
+          <CheckBox x:Name="grand_chk" ToolTip="A grand totals row at the bottom of the schedule">
+            <TextBlock Text="Grand totals"/>
+          </CheckBox>
+        </StackPanel>
+        <TextBlock x:Name="note_text" Foreground="{DynamicResource Hint}" FontSize="11" TextWrapping="Wrap" Margin="0,14,0,0"
+                   Text="Hidden fields can be used too. A parameter you have added but not applied yet can be filtered or sorted on once it is in the schedule. A number is read in the project's units; for a level, phase or type, type its name."/>
+      </StackPanel>
+    </ScrollViewer>
+    <Border Grid.Row="2" Background="{DynamicResource TitleBg}" CornerRadius="0,0,5,5" Padding="10,8">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button x:Name="cancel_btn" Margin="0,0,8,0" Padding="14,6"><TextBlock Text="Cancel"/></Button>
+          <Button x:Name="ok_btn" Style="{DynamicResource GreenBtn}" Padding="18,6" IsDefault="True"
+                  ToolTip="Keep these settings for the schedule. They reach Revit when you press Apply to schedule under the preview">
+            <TextBlock Text="OK"/>
+          </Button>
+        </StackPanel>
+        <TextBlock Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextWrapping="Wrap"
+                   Text="Nothing changes in Revit here. OK keeps the settings; Apply to schedule, under the preview, writes them."/>
+      </DockPanel>
+    </Border>
+    <Grid x:Name="grips" Grid.RowSpan="3">
+      <Thumb x:Name="grip_s" Style="{DynamicResource Grip}" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Height="5" Cursor="SizeNS"/>
+      <Thumb x:Name="grip_e" Style="{DynamicResource Grip}" VerticalAlignment="Stretch" HorizontalAlignment="Right" Width="5" Cursor="SizeWE"/>
+      <Thumb x:Name="grip_se" Style="{DynamicResource Grip}" VerticalAlignment="Bottom" HorizontalAlignment="Right" Height="8" Width="8" Cursor="SizeNWSE"/>
+    </Grid>
+  </Grid>
+  </Border>
+</Window>
