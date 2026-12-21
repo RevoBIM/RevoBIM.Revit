@@ -215,6 +215,233 @@ namespace RevoBIM.Tools.HangerAutomation
             }
         }
 
+        // ------------------------------------------------ walls and structure a dimension runs to (this model or a link)
+        /// <summary>What the dimension placer can run a dimension to besides hangers.</summary>
+        public static readonly string[] DimStructureCats =
+            { "OST_Walls", "OST_Columns", "OST_StructuralColumns", "OST_StructuralFraming", "OST_StructuralFoundation" };
+
+        public static bool IsDimStructure(Element e)
+        {
+            try { return e != null && !(e is ElementType) && DimStructureCats.Any(c => CatIs(e, c)); }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>A wall, column or structure element picked as an end of a dimension; Link is its link instance, or null.</summary>
+        public class DimTarget
+        {
+            public Element El;
+            public RevitLinkInstance Link;
+            public bool Used;
+            public string Refused;
+
+            public string Label()
+            {
+                string cat;
+                try { cat = El.Category != null ? El.Category.Name : "element"; }
+                catch (Exception) { cat = "element"; }
+                return cat + " " + Inv(Eid(El.Id)) + (Link != null ? " in link " + ElName(Link) : "");
+            }
+        }
+
+        public static List<ElementId> ViewStructureIds(Document doc, View view)
+        {
+            try
+            {
+                var cats = DimStructureCats.Select(c => FhaRevit.Bic(c)).ToList();
+                return new FilteredElementCollector(doc, view.Id).WherePasses(new ElementMulticategoryFilter(cats))
+                    .WhereElementIsNotElementType().ToElementIds().ToList();
+            }
+            catch (Exception) { return new List<ElementId>(); }
+        }
+
+        public static List<ElementId> ViewLinkIds(Document doc, View view)
+        {
+            try { return new FilteredElementCollector(doc, view.Id).OfClass(typeof(RevitLinkInstance)).ToElementIds().ToList(); }
+            catch (Exception) { return new List<ElementId>(); }
+        }
+
+        /// <summary>The second pick of the dimension placer: walls, columns and structure inside linked models. Finish with nothing
+        /// picked (or Esc) means none.</summary>
+        private static List<DimTarget> PickLinkedDimTargets(UIDocument uidoc, FhaDebugLog log)
+        {
+            Document doc = uidoc.Document;
+            var o = new List<DimTarget>();
+            var req = new FinishRequest
+            {
+                Title = "Select linked walls or structure",
+                Detail = FhaFinish.Detail("Click the walls, columns or structure in linked models the dimension runs to (none: Finish straight away)"),
+            };
+            try { req.MainWindow = uidoc.Application.MainWindowHandle; }
+            catch (Exception) { }
+            FhaFinish.Arm(req);
+            string outcome = "error";
+            try
+            {
+                IList<Reference> refs = uidoc.Selection.PickObjects(Autodesk.Revit.UI.Selection.ObjectType.LinkedElement, new LinkedFilter(doc, IsDimStructure),
+                    "Click linked walls, columns or structure to dimension to, then Finish (Finish with nothing picked for none)");
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (Reference r in refs)
+                {
+                    try
+                    {
+                        RevitLinkInstance link = doc.GetElement(r.ElementId) as RevitLinkInstance;
+                        Document ld = link != null ? link.GetLinkDocument() : null;
+                        Element el = ld != null ? ld.GetElement(r.LinkedElementId) : null;
+                        if (el != null && seen.Add(Inv(Eid(link.Id)) + "/" + Inv(Eid(el.Id)))) o.Add(new DimTarget { El = el, Link = link });
+                    }
+                    catch (Exception) { }
+                }
+                outcome = "picked " + Inv(o.Count);
+            }
+            catch (Exception)
+            {
+                outcome = "cancelled";   // Esc: no linked element, the hangers are still dimensioned
+            }
+            finally
+            {
+                FhaFinish.Disarm(outcome);
+            }
+            log.Add("linked pick: " + outcome);
+            return o;
+        }
+
+        private static string StableOf(Document doc, Reference r)
+        {
+            try { return r.ConvertToStableRepresentation(doc); }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>The face of a picked wall / structure element a run's dimension reaches first: flat, square to the run (its
+        /// normal along <paramref name="d"/>), with the run's line passing through it (300 mm either side allowed), and the nearest
+        /// such face to the hangers (which span tMin..tMax along d). <paramref name="tFace"/> is its place along d;
+        /// <paramref name="variants"/> the references to try, best first. False, with why, when the element has no such face.</summary>
+        private static bool StructureFace(Document doc, View view, DimTarget tg, V3 d, V3 onRun, double tMin, double tMax, FhaDebugLog log,
+                                          out double tFace, out List<Reference> variants, out string why)
+        {
+            tFace = 0.0;
+            variants = new List<Reference>();
+            why = null;
+            Transform tf = null;
+            V3 dl = d;
+            try
+            {
+                if (tg.Link != null)
+                {
+                    tf = tg.Link.GetTotalTransform();
+                    XYZ v = tf.Inverse.OfVector(ToXyz(d));
+                    dl = new V3(v.X, v.Y, v.Z);
+                }
+            }
+            catch (Exception ex)
+            {
+                why = "the link's position could not be read (" + ex.Message + ")";
+                return false;
+            }
+            List<PlanarFace> faces = FhaRevit.FacesAcross(tg.El, dl, tf == null ? view : null);
+            if (faces.Count == 0)
+            {
+                why = "it has no flat face square to the run";
+                return false;
+            }
+            V3 lat = new V3(-d.Y, d.X, 0.0);
+            double l0 = FhaCore.VDot(onRun, lat);
+            double tol = 300.0 / MM;
+            PlanarFace best = null;
+            double bestGap = 0.0;
+            foreach (PlanarFace f in faces)
+            {
+                try
+                {
+                    BoundingBoxUV bb = f.GetBoundingBox();
+                    double lmin = double.MaxValue, lmax = double.MinValue, t = 0.0;
+                    foreach (UV uv in new[] { bb.Min, new UV(bb.Min.U, bb.Max.V), bb.Max, new UV(bb.Max.U, bb.Min.V) })
+                    {
+                        XYZ c = f.Evaluate(uv);
+                        if (tf != null) c = tf.OfPoint(c);
+                        V3 cv = Pt(c);
+                        double l = FhaCore.VDot(cv, lat);
+                        lmin = Math.Min(lmin, l);
+                        lmax = Math.Max(lmax, l);
+                        t = FhaCore.VDot(cv, d);
+                    }
+                    if (l0 < lmin - tol || l0 > lmax + tol) continue;   // the run passes this face by
+                    double gap = t > tMax ? t - tMax : (t < tMin ? tMin - t : 0.0);
+                    if (best == null || gap < bestGap)
+                    {
+                        best = f;
+                        bestGap = gap;
+                        tFace = t;
+                    }
+                }
+                catch (Exception) { }
+            }
+            if (best == null)
+            {
+                why = "the run does not point at any of its " + Inv(faces.Count) + " face(s) square to the run";
+                return false;
+            }
+            if (tf == null)
+            {
+                variants.Add(best.Reference);
+                return true;
+            }
+            // a face inside a link: the reference CreateLinkReference gives is often refused by NewDimension as it stands; the same
+            // reference rebuilt from its stable text with ":0:RVTLINK:" after the link's id is the form Revit takes. Both are tried.
+            try
+            {
+                Reference lr = best.Reference.CreateLinkReference(tg.Link);
+                try
+                {
+                    string[] p = lr.ConvertToStableRepresentation(doc).Split(':');
+                    if (p.Length >= 5)
+                    {
+                        Reference fixedRef = Reference.ParseFromStableRepresentation(doc, p[0] + ":0:RVTLINK:" + p[2] + ":" + p[3] + ":" + p[4]);
+                        if (fixedRef != null) variants.Add(fixedRef);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    log.Add("   " + tg.Label() + ": the link reference could not be rebuilt (" + ex.Message + ") - trying it as it is");
+                }
+                variants.Add(lr);
+            }
+            catch (Exception ex)
+            {
+                why = "no reference to its face through the link (" + ex.Message + ")";
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>Would Revit make a dimension between these two references in this view? Made, checked and rolled back.</summary>
+        private static bool DimProbe(Document doc, View view, Line line, Reference a, Reference b, out string err)
+        {
+            err = null;
+            SubTransaction st = new SubTransaction(doc);
+            try
+            {
+                st.Start();
+                ReferenceArray arr = new ReferenceArray();
+                arr.Append(a);
+                arr.Append(b);
+                Dimension dm = doc.Create.NewDimension(view, line, arr);
+                doc.Regenerate();
+                bool ok = dm != null && dm.IsValidObject && dm.References != null && dm.References.Size == 2;
+                if (!ok) err = "the dimension did not keep both references";
+                return ok;
+            }
+            catch (Exception ex)
+            {
+                err = ex.Message;
+                return false;
+            }
+            finally
+            {
+                try { if (st.HasStarted() && !st.HasEnded()) st.RollBack(); }
+                catch (Exception) { }
+            }
+        }
+
         /// <summary>The direction of the duct run at a hanger: square to its width axis (null when unreadable).</summary>
         public static V3? RunDirection(Element inst, FamConfig cfg)
         {
@@ -259,24 +486,42 @@ namespace RevoBIM.Tools.HangerAutomation
             ResetIsolate(doc, view, log);
             var isoIds = hangers.Select(h => h.Id).ToList();
             isoIds.AddRange(ViewDimensionIds(doc, view));
+            // walls, columns and structure stay on screen, to be clicked as the ends of a dimension: this model's own, and every
+            // linked model in the view (a link can only be kept as a whole: Revit isolates a link instance, not what is in it)
+            List<ElementId> structIds = ViewStructureIds(doc, view);
+            List<ElementId> linkIds = ViewLinkIds(doc, view);
+            var structAllowed = new HashSet<long>(structIds.Select(i => Eid(i)));
+            isoIds.AddRange(structIds);
+            isoIds.AddRange(linkIds);
+            log.Add("kept in the isolated view: " + Inv(structIds.Count) + " wall / column / structure element(s) of this model, " + Inv(linkIds.Count) + " linked model(s)");
             bool isolated = Isolate(doc, view, isoIds, log);
             try { uidoc.RefreshActiveView(); }
             catch (Exception) { }
             var picked = new List<Element>();
+            var targets = new List<DimTarget>();
             try
             {
                 try
                 {
-                    IList<Reference> refs = FhaFinish.PickObjects(uidoc, new HfamFilter(e => allowed.Contains(Eid(e.Id))),
-                                                                  "Select hangers to dimension (box or click), then Finish",
-                                                                  "Select the hangers", FhaFinish.Detail("Pick at least two hangers to dimension (box or click)"));
-                    picked = refs.Select(r => doc.GetElement(r.ElementId)).ToList();
+                    IList<Reference> refs = FhaFinish.PickObjects(uidoc, new HfamFilter(e => allowed.Contains(Eid(e.Id)) || structAllowed.Contains(Eid(e.Id))),
+                                                                  "Select hangers to dimension (box or click) and any wall, column or structure of this model to dimension to, then Finish",
+                                                                  "Select the hangers", FhaFinish.Detail("Pick at least two hangers to dimension (box or click), and any wall, column or structure of this model the dimension runs to"));
+                    foreach (Reference r in refs)
+                    {
+                        Element e = doc.GetElement(r.ElementId);
+                        if (e == null) continue;
+                        if (allowed.Contains(Eid(e.Id))) picked.Add(e);
+                        else targets.Add(new DimTarget { El = e, Link = null });
+                    }
                 }
                 catch (Exception)
                 {
                     picked = new List<Element>();
                 }
-                log.Add("picked " + Inv(picked.Count) + " hangers" + (isolated ? "" : " (view could not be isolated)"));
+                if (picked.Count >= 2 && linkIds.Count > 0)
+                    targets.AddRange(PickLinkedDimTargets(uidoc, log));
+                log.Add("picked " + Inv(picked.Count) + " hangers" + (isolated ? "" : " (view could not be isolated)")
+                        + (targets.Count > 0 ? " and " + Inv(targets.Count) + " wall / structure element(s): " + string.Join(", ", targets.Select(tg => tg.Label())) : ""));
                 if (picked.Count < 2)
                 {
                     res.Lines.Add("Pick at least two hangers.");
@@ -325,8 +570,47 @@ namespace RevoBIM.Tools.HangerAutomation
                             if (dr.Ref != null)
                                 refs.Add(new KeyValuePair<double, Reference>(FhaCore.VDot(pts[n], d), dr.Ref));
                         }
+                        int nStruct = 0;
+                        if (targets.Count > 0 && refs.Count > 0)
+                        {
+                            // the picked walls / structure: the first face of each the dimension reaches, when the run points at it
+                            double zr = pts[0].Z;
+                            V3 q0, q1, qn;
+                            FhaCore.DimLine(new V3(pts[0].X, pts[0].Y, zr), new V3(pts[pts.Count - 1].X, pts[pts.Count - 1].Y, zr), offset, out q0, out q1, out qn, 0.0);
+                            Line probeLine = Line.CreateBound(ToXyz(q0), ToXyz(q1));
+                            double tMin = pts.Min(p => FhaCore.VDot(p, d)), tMax = pts.Max(p => FhaCore.VDot(p, d));
+                            foreach (DimTarget tg in targets)
+                            {
+                                double tFace;
+                                List<Reference> variants;
+                                string why;
+                                if (!StructureFace(doc, view, tg, d, pts[0], tMin, tMax, log, out tFace, out variants, out why))
+                                {
+                                    log.Add("   " + tg.Label() + ": not used on this run - " + why);
+                                    continue;
+                                }
+                                Reference kept = null;
+                                string lastErr = null;
+                                for (int v = 0; v < variants.Count && kept == null; v++)
+                                {
+                                    string err;
+                                    if (DimProbe(doc, view, probeLine, refs[0].Value, variants[v], out err)) kept = variants[v];
+                                    else lastErr = err;
+                                    log.Add("   " + tg.Label() + ": face " + Fmm(tFace - tMin) + " mm from the first hanger, reference " + Inv(v + 1) + "/" + Inv(variants.Count)
+                                            + " " + (StableOf(doc, variants[v]) ?? "?") + ": " + (kept != null ? "accepted" : "refused - " + err));
+                                }
+                                if (kept == null)
+                                {
+                                    tg.Refused = lastErr ?? "refused";
+                                    continue;
+                                }
+                                refs.Add(new KeyValuePair<double, Reference>(tFace, kept));
+                                tg.Used = true;
+                                nStruct++;
+                            }
+                        }
                         refs = FhaCore.CollapseRefs(refs, 0.01);
-                        log.Add("run along (" + Fm(d.X, 3) + ", " + Fm(d.Y, 3) + "): hangers " + ReprIds(insts.Select(h => Eid(h.Id)))
+                        log.Add("run along (" + Fm(d.X, 3) + ", " + Fm(d.Y, 3) + "): " + (nStruct > 0 ? Inv(nStruct) + " wall / structure face(s), " : "") + "hangers " + ReprIds(insts.Select(h => Eid(h.Id)))
                                 + " | references " + "[" + string.Join(", ", kinds.Select(w => w == null ? "None" : (w == "face" ? ReprStr(w) : "'" + w + "'"))) + "]");   // the centre names are byte str in the Python (no u prefix), 'face' is unicode
                         if (refs.Count < 2)
                         {
@@ -367,6 +651,15 @@ namespace RevoBIM.Tools.HangerAutomation
                 }
                 res.Title = "Dimension placer";
                 res.Lines.Add(Inv(made) + " chained dimension" + (made == 1 ? "" : "s") + " on " + Inv(groups.Count) + " run" + (groups.Count == 1 ? "" : "s") + ".");
+                if (targets.Count > 0)
+                {
+                    int used = targets.Count(tg => tg.Used);
+                    res.Lines.Add(Inv(used) + " of " + Inv(targets.Count) + " picked wall / structure element(s) taken into the dimensions (first face the dimension reaches).");
+                    foreach (DimTarget tg in targets.Where(x => !x.Used))
+                        res.Lines.Add("Not dimensioned to " + tg.Label() + ": " + (tg.Refused != null
+                            ? "Revit refused its face as a dimension reference (" + tg.Refused + ")"
+                            : "no flat face square to a picked run and in line with it"));
+                }
                 if (lonely.Count > 0)
                 {
                     res.Skipped += lonely.Count;

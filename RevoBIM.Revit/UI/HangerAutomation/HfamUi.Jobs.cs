@@ -294,7 +294,8 @@ namespace RevoBIM.UI.HangerAutomation
                 O.Status("Open a floor plan first");
                 return;
             }
-            O.StartJob(HcircRevit.JobDims, JobExtra);   // changes nothing for rectangular families
+            // changes nothing for rectangular families; the window parks itself so the plan is clear for the picks
+            if (O.StartJob(HcircRevit.JobDims, JobExtra)) O.ParkForJob();
         }
     }
 }
