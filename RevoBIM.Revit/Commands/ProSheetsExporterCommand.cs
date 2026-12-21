@@ -47,7 +47,20 @@ namespace RevoBIM.Commands
                 // converted.
 
                 stage = "building the window";
-                PsWindow.Show(uiapp);
+                // Views selected (and no sheet): open on the Views list, filtered to them, as the
+                // right-click "Open in ProSheets" does.
+                bool asked = PsWindow.ProSheetsWindow.OpenInViewsRequest;
+                if (!asked && OnlyViewsSelected(uidoc))
+                    PsWindow.ProSheetsWindow.OpenInViewsRequest = true;
+                try
+                {
+                    PsWindow.Show(uiapp);
+                }
+                finally
+                {
+                    if (!asked)
+                        PsWindow.ProSheetsWindow.OpenInViewsRequest = false;
+                }
                 return Result.Succeeded;
             }
             catch (Exception err)
@@ -67,6 +80,29 @@ namespace RevoBIM.Commands
                 }
                 Fallback(stage, detail + "\n\nWritten to " + path);
                 return Result.Failed;
+            }
+        }
+
+        /// <summary>True when Revit's selection holds at least one view (not a template) and no sheet.</summary>
+        private static bool OnlyViewsSelected(UIDocument uidoc)
+        {
+            try
+            {
+                Document doc = uidoc.Document;
+                bool any = false;
+                foreach (ElementId id in uidoc.Selection.GetElementIds())
+                {
+                    Element element = doc.GetElement(id);
+                    if (element is ViewSheet)
+                        return false;
+                    if (element is View view && !view.IsTemplate)
+                        any = true;
+                }
+                return any;
+            }
+            catch (Exception)
+            {
+                return false;
             }
         }
 

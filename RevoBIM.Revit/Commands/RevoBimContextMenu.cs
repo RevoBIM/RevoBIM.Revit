@@ -40,6 +40,8 @@ namespace RevoBIM.Commands
         public const string ExpressText = "Express Export";
         public const string BulkRenameText = "Run Bulk Rename";
         public const string ViewRangeText = "Open in View Range Manager";
+        public const string DuplicateText = "Duplicate Selected Views";
+        public const string DuplicateDetailText = "Duplicate Selected Views with Detailing";
         public const string OpenCadText = "Open CAD Link";
         public const string OpenCadFolderText = "Open CAD File Folder";
         public const string UpdateCadText = "Update CAD Link";
@@ -71,6 +73,16 @@ namespace RevoBIM.Commands
                     range.SetToolTip("Open View Manager on its View Range tab, showing only the selected plan views " +
                                      "(for a sheet, the plan views placed on it), ticked and ready to edit.");
                     menu.AddItem(range);
+                }
+                if (scan.Views > 0)
+                {
+                    var dup = new CommandMenuItem(DuplicateText, typeof(DuplicateViewsCommand).FullName, assembly);
+                    dup.SetToolTip("Duplicate every selected view, View Manager's way: each copy is named \"Duplicate_\" and the " +
+                                   "view's name. The copies are left selected.");
+                    menu.AddItem(dup);
+                    var detail = new CommandMenuItem(DuplicateDetailText, typeof(DuplicateViewsDetailingCommand).FullName, assembly);
+                    detail.SetToolTip("As Duplicate Selected Views, keeping the detailing (tags, dimensions, text, detail items).");
+                    menu.AddItem(detail);
                 }
                 if (scan.CadLinks > 0)
                 {

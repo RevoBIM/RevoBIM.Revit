@@ -1080,6 +1080,19 @@ namespace RevoBIM.UI.ViewManager
             try { Window.Activate(); } catch (Exception) { }
         }
 
+        /// <summary>Views were added outside the window (right-click Duplicate Selected Views): an open window reads again.</summary>
+        public static void ModelChanged()
+        {
+            VmWindow win = Current;
+            if (win == null) return;
+            win.Guard("model changed", () =>
+            {
+                if (win.Busy) return;
+                win.InvalidateGridTabs(null);
+                win.Refresh();
+            });
+        }
+
         /// <summary>Opens the window, or brings the open one forward.</summary>
         public static void Open(UIApplication uiapp)
         {

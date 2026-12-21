@@ -44,6 +44,9 @@ namespace RevoBIM.UI.HangerAutomation
         /// <summary>A job or read is queued or running.</summary>
         bool Busy { get; }
 
+        /// <summary>A Place tool has started: shrink the window to its bar until the job ends.</summary>
+        void ParkForJob();
+
         /// <summary>Python owner._save(): gather every control and write the settings file.</summary>
         void Save();
 

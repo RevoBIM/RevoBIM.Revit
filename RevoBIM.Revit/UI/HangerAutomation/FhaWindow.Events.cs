@@ -99,7 +99,7 @@ namespace RevoBIM.UI.HangerAutomation
 
         private void PlaceClick(object sender, RoutedEventArgs e)
         {
-            Start("place");
+            if (StartJob((u, s, l) => FhaRevit.JobPlace(u, s, l), JobExtra)) ParkForJob();
         }
 
         /// <summary>The "Rod targets..." window: which categories rods can run up to besides floors, framing and roofs.</summary>

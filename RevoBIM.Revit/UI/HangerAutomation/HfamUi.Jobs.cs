@@ -177,13 +177,14 @@ namespace RevoBIM.UI.HangerAutomation
         /// Start a tool. A floor support family saved as Circular System Based runs its own job (HcircRevit);
         /// everything else runs the job given.
         /// </summary>
-        private void Run(FhaJob job, FhaJob circJob = null)
+        /// <returns>True when the job was started (or queued behind a read).</returns>
+        private bool Run(FhaJob job, FhaJob circJob = null)
         {
             FamTypeItem it = Current();
             if (it == null)
             {
                 O.Status("Choose a " + Noun + " family and type first");
-                return;
+                return false;
             }
             if (!HfamCore.Configured(Fams, it.Family) && !ignored.Contains(it.Family))
             {
@@ -191,9 +192,9 @@ namespace RevoBIM.UI.HangerAutomation
                 if (ans == "setup")
                 {
                     SettingsClick(null, null);
-                    return;
+                    return false;
                 }
-                if (ans != "ignore") return;
+                if (ans != "ignore") return false;
                 ignored.Add(it.Family);   // not asked again this session
             }
             FamConfig cfg = CfgFor(it);
@@ -203,25 +204,24 @@ namespace RevoBIM.UI.HangerAutomation
                 {
                     O.Status("Set the diameter" + (Floor ? " and support height" : "") + " parameter" + (Floor ? "s" : "") +
                              " in Family settings first");
-                    return;
+                    return false;
                 }
-                O.StartJob(circJob, JobExtra);
-                return;
+                return O.StartJob(circJob, JobExtra);
             }
             else
             {
                 if (!(cfg.Left.Length > 0 && cfg.Right.Length > 0))
                 {
                     O.Status("Set the two width parameters in Family settings first");
-                    return;
+                    return false;
                 }
                 if (Floor && !(cfg.FirstBar.Length > 0 && cfg.Height.Length > 0))
                 {
                     O.Status("Set the first bar and support height parameters in Family settings first");
-                    return;
+                    return false;
                 }
             }
-            O.StartJob(job, JobExtra);
+            return O.StartJob(job, JobExtra);
         }
 
         /// <summary>A family never set up: "setup" (open Family settings), "ignore" or null.</summary>
@@ -254,7 +254,7 @@ namespace RevoBIM.UI.HangerAutomation
 
         private void PlaceClick(object sender, RoutedEventArgs e)
         {
-            Run(HfamRevit.JobPlace, HcircRevit.JobPlace);
+            if (Run(HfamRevit.JobPlace, HcircRevit.JobPlace)) O.ParkForJob();   // out of the way of the pick; back when the job ends
         }
 
         private void RealignClick(object sender, RoutedEventArgs e)

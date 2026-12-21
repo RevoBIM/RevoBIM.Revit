@@ -140,6 +140,62 @@ namespace RevoBIM.UI.HangerAutomation
                 quietCb = null;
                 pending = null;
                 SetBusy(false, "Revit was busy and did not run it - click again");
+                UnparkAfterJob();
+            }
+        }
+
+        // ---- parked while a Place tool picks in the model
+        private bool parkedForJob;
+        private DispatcherTimer parkTimer;
+
+        /// <summary>
+        /// A Place tool has started: the window shrinks to its bar so the model is clear for the pick. It opens again when
+        /// the job ends (UnparkAfterJob), unless it was opened or parked by hand in the meantime.
+        /// </summary>
+        public void ParkForJob()
+        {
+            try
+            {
+                FhaDrawer dr = Drawer;
+                if (dr == null || dr.Shrunk || dr.Moving) return;
+                dr.Shrink();
+                parkedForJob = dr.Shrunk;
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        /// <summary>The job that parked the window has ended: open it again, waiting out a slide still under way.</summary>
+        private void UnparkAfterJob(int tries = 0)
+        {
+            try
+            {
+                if (parkTimer != null)
+                {
+                    parkTimer.Stop();
+                    parkTimer = null;
+                }
+                if (!parkedForJob) return;
+                FhaDrawer dr = Drawer;
+                if (dr == null)
+                {
+                    parkedForJob = false;
+                    return;
+                }
+                if (dr.Moving && tries < 40)
+                {
+                    parkTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+                    parkTimer.Tick += (s, e) => UnparkAfterJob(tries + 1);
+                    parkTimer.Start();
+                    return;
+                }
+                parkedForJob = false;
+                if (dr.Shrunk) dr.Expand();
+            }
+            catch (Exception)
+            {
+                parkedForJob = false;
             }
         }
 
@@ -147,6 +203,7 @@ namespace RevoBIM.UI.HangerAutomation
         public void Finished(object res, string err)
         {
             StopTimer();
+            if (quietCb == null) UnparkAfterJob();
             if (FhaFinish.Armed) FhaFinish.Disarm("job ended");   // belt and braces: the card never outlives its job
             if (quietCb != null)
             {

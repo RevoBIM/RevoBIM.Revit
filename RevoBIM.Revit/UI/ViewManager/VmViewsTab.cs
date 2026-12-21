@@ -51,6 +51,8 @@ namespace RevoBIM.UI.ViewManager
 
             Find<Button>("Batch").Click += (s, e) => Guard("batch", () => DropMenu(Find<Button>("Batch"),
                 Item("Set a value on the ticked views...", OpenSet),
+                Item("Duplicate the ticked views", () => Duplicate(false)),
+                Item("Duplicate the ticked views with detailing", () => Duplicate(true)),
                 Item("Untick every view", () => { Host.SetAllChecked(false); Host.Fill(); }),
                 Item("Clear the staged edits", Revert)));
             Find<Button>("Excel").Click += (s, e) => Guard("excel", () => DropMenu(Find<Button>("Excel"),
@@ -98,6 +100,45 @@ namespace RevoBIM.UI.ViewManager
         protected override void AfterState(bool busy)
         {
             btnRename.IsEnabled = Host.CheckedIds().Count > 0 && !busy;
+        }
+
+        // ---------------------------------------------------------------- duplicate the ticked views --
+
+        /// <summary>Copies of the ticked views, named "Duplicate_" + the view's name (VmDuplicate), then the list is read again.</summary>
+        private void Duplicate(bool detailing)
+        {
+            if (!Loaded || Owner.Busy) return;
+            List<long> ticked = Host.CheckedIds();
+            if (ticked.Count == 0)
+            {
+                Say("Tick the views to duplicate first.", true);
+                return;
+            }
+            if (Edits.Edits.Count > 0)
+            {
+                Say("Apply or clear the staged edits first - duplicating reads the list again.", true);
+                return;
+            }
+            Owner.LogEnvironment("View Manager tab - duplicate " + ticked.Count + " view(s)" + (detailing ? " with detailing" : ""));
+            Owner.Queue(app =>
+            {
+                var ids = ticked.Select(id => RevoBIM.Helpers.RevitCompat.Id(id)).ToList();
+                VmDuplicate.Outcome outcome = VmDuplicate.Run(Owner.Doc, ids, detailing, Owner.Log.Add);
+                Owner.BackOnUi(() =>
+                {
+                    try
+                    {
+                        Reload();
+                    }
+                    catch (Exception ex)
+                    {
+                        Owner.Log.Add("re-read failed: " + VmCore.Describe(ex));
+                    }
+                    Owner.InvalidateGridTabs(this);
+                    bool bad = outcome.Error.Length > 0 || outcome.Skipped.Count > 0;
+                    Owner.Finish(outcome.Summary(), bad, outcome.Error.Length > 0);
+                });
+            });
         }
 
         // ---------------------------------------------------------------- set a value on the ticked views --
