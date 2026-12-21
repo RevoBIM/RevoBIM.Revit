@@ -15,7 +15,7 @@ namespace RevoBIM.Tools.QuickFilter
     public static class QfCore
     {
         public const string ToolName = "Quick Filter";
-        public const string Version = "1.4.0";
+        public const string Version = "1.5.0";
 
         public const string LinkPrefix = "L_";
         public const string RuleFamily = "family";
@@ -663,13 +663,50 @@ namespace RevoBIM.Tools.QuickFilter
         public long CategoryId;
         public string Family = "";
         public string Type = "";
+        /// <summary>Inside a linked model.</summary>
+        public bool Linked;
+        /// <summary>Which element this is (link instance and element id), so the same one added twice counts once. "" when not known.</summary>
+        public string Ref = "";
     }
 
-    /// <summary>What was selected or picked: host elements, or elements inside links (then the filters are named L_...).</summary>
+    /// <summary>
+    /// What the filter is based on: the elements selected when the tool opened plus any added since, in this model, inside
+    /// links, or both. A view filter catches host and linked elements alike; only the name differs.
+    /// </summary>
     public sealed class QfSelection
     {
-        public bool IsLinked;
+        /// <summary>Every element is inside a link: the filters are named L_... With any host element they are named as host filters.</summary>
+        public bool IsLinked
+        {
+            get { return Items.Count > 0 && Items.All(i => i.Linked); }
+        }
+
+        public bool HasLinked
+        {
+            get { return Items.Any(i => i.Linked); }
+        }
+
         public List<QfItem> Items = new List<QfItem>();
+
+        /// <summary>Adds what was picked to what is here; an element already here is not counted again. Returns how many were new.</summary>
+        public int Add(QfSelection more)
+        {
+            if (more == null) return 0;
+            var have = new HashSet<string>(Items.Where(i => i.Ref.Length > 0).Select(i => i.Ref));
+            int added = 0;
+            foreach (QfItem item in more.Items)
+            {
+                if (item.Ref.Length > 0 && !have.Add(item.Ref)) continue;
+                Items.Add(item);
+                added++;
+            }
+            foreach (string link in more.Links)
+                if (!Links.Contains(link)) Links.Add(link);
+            foreach (KeyValuePair<long, HashSet<string>> pair in more.ParamsByCat)
+                if (!ParamsByCat.ContainsKey(pair.Key)) ParamsByCat[pair.Key] = pair.Value;
+            return added;
+        }
+
         /// <summary>The titles of the linked models the elements are in.</summary>
         public List<string> Links = new List<string>();
         /// <summary>Why elements were left out, and how many for each reason.</summary>

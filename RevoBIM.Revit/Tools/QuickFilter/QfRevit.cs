@@ -178,21 +178,32 @@ namespace RevoBIM.Tools.QuickFilter
             return new QfItem { Category = category.Name, CategoryId = category.Id.Value, Family = family, Type = type };
         }
 
-        /// <param name="elements">Each element with the title of the linked model it is in (null for the host).</param>
-        private static QfSelection Collect(Document doc, IEnumerable<KeyValuePair<Element, string>> elements, bool linked)
+        /// <summary>An element selected or picked: in this model, or inside the link instance named.</summary>
+        private sealed class Found
         {
-            var data = new QfSelection { IsLinked = linked };
+            public Element Element;
+            /// <summary>The linked model's title; null for an element of this model.</summary>
+            public string Link;
+            public long LinkId;
+        }
+
+        private static QfSelection Collect(Document doc, IEnumerable<Found> elements)
+        {
+            var data = new QfSelection();
             HashSet<long> filterable = FilterableCategories();
-            foreach (KeyValuePair<Element, string> pair in elements)
+            foreach (Found found in elements)
             {
+                bool linked = found.Link != null;
                 string why;
-                QfItem item = Describe(pair.Key, out why);
+                QfItem item = Describe(found.Element, out why);
                 if (item == null) data.Skip(why);
                 else if (!filterable.Contains(item.CategoryId)) data.Skip("category not filterable (" + item.Category + ")");
                 else if (linked && !QfCore.LinkedCategoryOk(item.CategoryId)) data.Skip("custom category in link (" + item.Category + ")");
                 else
                 {
-                    if (pair.Value != null && !data.Links.Contains(pair.Value)) data.Links.Add(pair.Value);
+                    item.Linked = linked;
+                    item.Ref = found.LinkId + ":" + found.Element.Id.Value;
+                    if (linked && !data.Links.Contains(found.Link)) data.Links.Add(found.Link);
                     data.Items.Add(item);
                 }
             }
@@ -223,9 +234,9 @@ namespace RevoBIM.Tools.QuickFilter
             return names;
         }
 
-        private static List<KeyValuePair<Element, string>> LinkedElements(Document doc, IEnumerable<Reference> references)
+        private static List<Found> LinkedElements(Document doc, IEnumerable<Reference> references)
         {
-            var found = new List<KeyValuePair<Element, string>>();
+            var found = new List<Found>();
             foreach (Reference reference in references)
             {
                 try
@@ -233,7 +244,8 @@ namespace RevoBIM.Tools.QuickFilter
                     if (reference.LinkedElementId == ElementId.InvalidElementId) continue;
                     var link = doc.GetElement(reference.ElementId) as RevitLinkInstance;
                     Document linked = link == null ? null : link.GetLinkDocument();
-                    if (linked != null) found.Add(new KeyValuePair<Element, string>(linked.GetElement(reference.LinkedElementId), linked.Title));
+                    if (linked == null) continue;
+                    found.Add(new Found { Element = linked.GetElement(reference.LinkedElementId), Link = linked.Title ?? "", LinkId = link.Id.Value });
                 }
                 catch (Exception ex)
                 {
@@ -243,14 +255,14 @@ namespace RevoBIM.Tools.QuickFilter
             return found;
         }
 
-        private static IEnumerable<KeyValuePair<Element, string>> HostElements(Document doc, IEnumerable<ElementId> ids)
+        private static IEnumerable<Found> HostElements(Document doc, IEnumerable<ElementId> ids)
         {
-            return ids.Select(id => new KeyValuePair<Element, string>(doc.GetElement(id), null));
+            return ids.Select(id => new Found { Element = doc.GetElement(id) });
         }
 
         /// <summary>
-        /// What is selected in Revit. Linked elements win: with any element inside a link selected (Tab into the link)
-        /// the tool is in linked mode, since the filter is for the link.
+        /// What is selected in Revit, host elements and elements inside links (Tab into the link) together: all of it is
+        /// the basis for the filter.
         /// </summary>
         public static QfSelection ReadSelection(UIDocument uidoc)
         {
@@ -265,18 +277,12 @@ namespace RevoBIM.Tools.QuickFilter
                 QfLog.Add("GetReferences failed: " + ex.Message);
                 references = new List<Reference>();
             }
-            ICollection<ElementId> ids = uidoc.Selection.GetElementIds();
-            List<KeyValuePair<Element, string>> linked = LinkedElements(doc, references);
-            if (linked.Count == 0)
-            {
-                QfLog.Add("selection: " + ids.Count + " host element(s)");
-                return Collect(doc, HostElements(doc, ids), false);
-            }
-            QfLog.Add("selection: " + linked.Count + " linked element(s)");
-            QfSelection data = Collect(doc, linked, true);
-            int host = ids.Count(id => !(doc.GetElement(id) is RevitLinkInstance));
-            if (host > 0) data.Skip("host element(s) left out - linked mode", host);
-            return data;
+            List<Found> linked = LinkedElements(doc, references);
+            // a link instance comes with the elements selected inside it: it is not a host element of the selection
+            var links = new HashSet<long>(linked.Select(f => f.LinkId));
+            List<ElementId> host = uidoc.Selection.GetElementIds().Where(id => !links.Contains(id.Value)).ToList();
+            QfLog.Add("selection: " + host.Count + " host, " + linked.Count + " linked element(s)");
+            return Collect(doc, HostElements(doc, host).Concat(linked));
         }
 
         // ------------------------------------------------------------------ the project and the view
@@ -824,7 +830,7 @@ namespace RevoBIM.Tools.QuickFilter
             return new QfResult { Ok = notes.Count == 0, Message = string.Join(" / ", notes) };
         }
 
-        /// <summary>Pick host or linked elements in Revit (Finish when done). Escape gives "Pick cancelled".</summary>
+        /// <summary>Pick host or linked elements in Revit (Finish when done), to add to the table. Escape gives "Pick cancelled".</summary>
         public static QfResult JobPick(UIApplication uiapp, QfSession session, bool linked)
         {
             string why;
@@ -843,8 +849,7 @@ namespace RevoBIM.Tools.QuickFilter
                 return QfResult.Fail("Pick cancelled");
             }
             QfResult result = QfResult.Done();
-            result.Data = linked ? Collect(doc, LinkedElements(doc, references), true)
-                                 : Collect(doc, HostElements(doc, references.Select(r => r.ElementId)), false);
+            result.Data = Collect(doc, linked ? LinkedElements(doc, references) : HostElements(doc, references.Select(r => r.ElementId)));
             return result;
         }
 

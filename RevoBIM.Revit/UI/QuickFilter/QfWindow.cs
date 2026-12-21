@@ -79,7 +79,7 @@ namespace RevoBIM.UI.QuickFilter
         private readonly Grid headGrid, allGrid;
         private readonly StackPanel rowsPanel, editorPanel;
         private readonly Popup editorPopup;
-        private readonly Button pickHostButton, pickLinkedButton, testButton, endTestButton, applyViewButton, applyTemplateButton;
+        private readonly Button pickHostButton, pickLinkedButton, clearButton, testButton, endTestButton, applyViewButton, applyTemplateButton;
         private readonly Path applyViewTick, applyTemplateTick;
 
         private QfSelection data = new QfSelection();
@@ -136,8 +136,9 @@ namespace RevoBIM.UI.QuickFilter
             HashSet<string> filterNames = QfRevit.FilterNamesLower(doc);
             if (reuse)
             {
-                // pressed again with the window open: a new selection replaces the table, an empty one just brings it back
-                if (selection.Items.Count > 0) open.LoadData(selection, activeView, filterNames, open.session.OwnNamesLower());
+                // pressed again with the window open: what is selected now is added to the table (Clear starts over),
+                // an empty selection just brings the window back
+                if (selection.Items.Count > 0) open.LoadData(selection, activeView, filterNames, open.session.OwnNamesLower(), true);
                 open.BringBack();
                 return;
             }
@@ -152,7 +153,7 @@ namespace RevoBIM.UI.QuickFilter
             RevoChrome.OwnToRevit(window.Win, uiapp);
             RevoChrome.ReturnToRevitOnClose(window.Win, uiapp);
             window.Win.Show();
-            QfLog.Add("window shown: " + selection.Items.Count + " element(s), " + (selection.IsLinked ? "linked" : "host") + ", " +
+            QfLog.Add("window shown: " + selection.Items.Count + " element(s), " + (selection.IsLinked ? "linked" : selection.HasLinked ? "host + linked" : "host") + ", " +
                       patterns.Lines.Count + " line / " + patterns.Fills.Count + " fill patterns, theme " + QfSettings.Get("theme_mode") +
                       " -> " + window.Resolved);
         }
@@ -194,6 +195,7 @@ namespace RevoBIM.UI.QuickFilter
             statusText = Find<TextBlock>("StatusText");
             pickHostButton = Find<Button>("PickHostButton");
             pickLinkedButton = Find<Button>("PickLinkedButton");
+            clearButton = Find<Button>("ClearButton");
             testButton = Find<Button>("TestButton");
             testLabel = Find<TextBlock>("TestLabel");
             endTestButton = Find<Button>("EndTestButton");
@@ -229,6 +231,7 @@ namespace RevoBIM.UI.QuickFilter
             segEach.Click += (s, a) => Guard("group", () => SetGroup(QfCore.GroupEach));
             pickHostButton.Click += (s, a) => Guard("pick host", () => Pick(false));
             pickLinkedButton.Click += (s, a) => Guard("pick linked", () => Pick(true));
+            clearButton.Click += (s, a) => Guard("clear", () => LoadData(new QfSelection(), null, null, null));
             testButton.Click += (s, a) => Guard("test", Test);
             endTestButton.Click += (s, a) => Guard("end test", EndTest);
             applyViewButton.Click += (s, a) => Guard("apply view", () => Apply(false));
@@ -273,44 +276,53 @@ namespace RevoBIM.UI.QuickFilter
 
         // ---------------------------------------------------------- data in
 
-        /// <summary>A new selection (on opening, pressed again, or picked). Null leaves what the window has.</summary>
-        private void LoadData(QfSelection newData, QfViewInfo newView, HashSet<string> newNames, HashSet<string> newOwn)
+        /// <summary>
+        /// A new selection (on opening, or the ribbon button pressed again), or with <paramref name="add"/> elements picked
+        /// to go with what is here: the rows already in the table keep their ticks, values, names and graphics. Null
+        /// leaves what the window has.
+        /// </summary>
+        private void LoadData(QfSelection newData, QfViewInfo newView, HashSet<string> newNames, HashSet<string> newOwn, bool add = false)
         {
-            data = newData ?? data;
+            add = add && data != null && newData != null;
+            bool nameIsAuto = nameBox.Text == autoName;
+            int added = 0;
+            if (add) added = data.Add(newData);
+            else data = newData ?? data;
             view = newView ?? view;
             names = newNames ?? names;
             own = newOwn ?? own;
+            bool linked = data.IsLinked;
             loading = true;
             try
             {
-                if (data.IsLinked)
+                if (linked) sourceText.Text = "Linked: " + string.Join(", ", data.Links);
+                else if (data.HasLinked) sourceText.Text = "Host + linked: " + string.Join(", ", data.Links);
+                else sourceText.Text = "Host model";
+                sourcePill.SetResourceReference(Border.BackgroundProperty, linked ? "OrangeBrush" : "BlueBrush");
+                sourcePill.ToolTip = linked ? "Every element is inside a link: the filter is named L_ + your name"
+                                   : data.HasLinked ? "Host and linked elements together: one filter catches both, named as a host filter" : null;
+                prefixTag.Visibility = linked ? Visibility.Visible : Visibility.Collapsed;
+                autoName = linked ? "" : HostDefaultName();
+                if (!add)
                 {
-                    sourceText.Text = "Linked: " + (data.Links.Count == 0 ? "link" : string.Join(", ", data.Links));
-                    sourcePill.SetResourceReference(Border.BackgroundProperty, "OrangeBrush");
-                    prefixTag.Visibility = Visibility.Visible;
-                    autoName = "";
+                    selected.Clear();
+                    rows.Clear();
                 }
-                else
-                {
-                    sourceText.Text = "Host model";
-                    sourcePill.SetResourceReference(Border.BackgroundProperty, "BlueBrush");
-                    prefixTag.Visibility = Visibility.Collapsed;
-                    autoName = HostDefaultName();
-                }
-                nameBox.Text = autoName;
-                selected.Clear();
-                rows.Clear();
+                // a name the user typed stays when elements are added
+                if (!add || nameIsAuto) nameBox.Text = autoName;
                 BuildRows();
             }
             finally
             {
                 loading = false;
             }
-            if (data.Items.Count == 0)
-                SetStatus("Nothing filterable selected - select elements (Tab into a link for linked elements) or use Pick host / Pick linked", "Orange");
-            else if (data.Skipped.Count > 0) SetStatus("Skipped: " + string.Join("; ", data.Skipped.Select(p => p.Value + " " + p.Key)));
-            else SetStatus("");
-            if (data.IsLinked) nameBox.Focus();
+            Dictionary<string, int> skipped = add ? newData.Skipped : data.Skipped;
+            string left = skipped.Count == 0 ? "" : "Skipped: " + string.Join("; ", skipped.Select(p => p.Value + " " + p.Key));
+            if (add) SetStatus((added == 0 ? "Nothing new added" : "Added " + added + " element(s) - Test in View to see them") + (left.Length > 0 ? " | " + left : ""), added == 0 ? "Orange" : "Blue");
+            else if (data.Items.Count == 0)
+                SetStatus("Nothing to filter yet - use Add host / Add linked, or select elements in Revit and press Quick Filter again", "Orange");
+            else SetStatus(left);
+            if (linked && !add) nameBox.Focus();
             Refresh();
         }
 
@@ -400,6 +412,7 @@ namespace RevoBIM.UI.QuickFilter
             applyTemplateButton.IsEnabled = canTemplate;
             pickHostButton.IsEnabled = !busy;
             pickLinkedButton.IsEnabled = !busy;
+            clearButton.IsEnabled = !busy && rows.Count > 0;
             int count = (applySpecs ?? trial.Specs).Count;
             string what = count > 1 ? count + " filters" : "the filter";
             applyViewButton.ToolTip = Hover(canView, viewReasons, "Add " + what + " to view \"" + view.Name + "\"");
@@ -707,12 +720,12 @@ namespace RevoBIM.UI.QuickFilter
             ShrinkThen(() =>
             {
                 if (!Submit("pick", app => QfRevit.JobPick(app, session, linked), AfterPick)) JobDone(false, "");
-            }, true, "Picking " + (linked ? "linked" : "host") + " elements - Finish in Revit when done");
+            }, true, "Adding " + (linked ? "linked" : "host") + " elements - Finish in Revit when done");
         }
 
         private void AfterPick(QfResult result)
         {
-            if (result.Ok && result.Data != null) LoadData(result.Data, null, null, null);
+            if (result.Ok && result.Data != null) LoadData(result.Data, null, null, null, true);
             else SetStatus(result.Message);
             JobDone(true, "");
         }

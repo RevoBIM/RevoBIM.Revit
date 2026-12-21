@@ -71,20 +71,24 @@
                 <!-- where the elements came from -->
                 <DockPanel Grid.Row="0" Margin="0,0,0,10">
                     <Button x:Name="PickLinkedButton" DockPanel.Dock="Right" Style="{DynamicResource BtnGhost}" Margin="8,0,0,0"
-                            ToolTip="Pick elements inside a linked model (Finish when done)">
+                            ToolTip="Add elements inside a linked model to the table (pick them, then Finish)">
                         <StackPanel Orientation="Horizontal">
                             <Path Data="M 5,8 L 8,5 M 3.5,6.5 L 2,8 A 2.2,2.2 0 0 0 5,11 L 6.5,9.5 M 6.5,3.5 L 8,2 A 2.2,2.2 0 0 1 11,5 L 9.5,6.5"
                                   Stroke="{DynamicResource OrangeBrush}" StrokeThickness="1.6" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                            <TextBlock Text="Pick linked"/>
+                            <TextBlock Text="Add linked"/>
                         </StackPanel>
                     </Button>
                     <Button x:Name="PickHostButton" DockPanel.Dock="Right" Style="{DynamicResource BtnGhost}"
-                            ToolTip="Pick elements in this model (Finish when done)">
+                            ToolTip="Add elements of this model to the table (pick them, then Finish)">
                         <StackPanel Orientation="Horizontal">
                             <Path Data="M 1,1 L 1,11 L 4,8 L 6.5,13 L 8.5,12 L 6,7 L 10,7 Z"
                                   Fill="{DynamicResource BlueBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                            <TextBlock Text="Pick host"/>
+                            <TextBlock Text="Add host"/>
                         </StackPanel>
+                    </Button>
+                    <Button x:Name="ClearButton" DockPanel.Dock="Right" Style="{DynamicResource BtnGhost}" Margin="0,0,8,0"
+                            ToolTip="Empty the table and start again">
+                        <TextBlock Text="Clear"/>
                     </Button>
                     <Border x:Name="SourcePill" CornerRadius="11" Padding="10,3" Background="{DynamicResource BlueBrush}"
                             HorizontalAlignment="Left" VerticalAlignment="Center">
@@ -158,7 +162,7 @@
                             </ScrollViewer>
                             <TextBlock x:Name="EmptyHint" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
                                        TextWrapping="Wrap" Margin="24" Visibility="Collapsed" Foreground="{DynamicResource MutedBrush}"
-                                       Text="Nothing to filter yet. Select elements in Revit (Tab into a link for linked elements) and press Quick Filter again, or use Pick host / Pick linked."/>
+                                       Text="Nothing to filter yet. Select elements in Revit (Tab into a link for linked elements) and press Quick Filter again, or use Add host / Add linked."/>
                         </Grid>
                     </DockPanel>
                 </Border>
