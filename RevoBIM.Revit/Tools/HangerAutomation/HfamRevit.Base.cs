@@ -141,7 +141,11 @@ namespace RevoBIM.Tools.HangerAutomation
             public UndersideResult Underside(double x, double y, double z)
             {
                 XYZ origin = new XYZ(x, y, z + 0.01);
-                if (Ri != null)
+                // straight from the element's geometry first: a view ray makes Revit prepare the 3D view again after every change
+                bool sure;
+                double? direct = FhaRevit.Soffit.VerticalHit(El, LinkTransform(), origin, true, out sure);
+                if (direct != null) return new UndersideResult { Z = direct, How = "geometry" };
+                if (Ri != null && !sure)
                 {
                     try
                     {
@@ -168,6 +172,13 @@ namespace RevoBIM.Tools.HangerAutomation
                 }
                 double? low = Lowest();
                 return low != null && low.Value > z ? new UndersideResult { Z = low, How = "lowest point" } : new UndersideResult { Z = null, How = "not above" };
+            }
+
+            /// <summary>The link's transform into this model, or null for an element of this model.</summary>
+            protected Transform LinkTransform()
+            {
+                try { return Link != null ? Link.GetTotalTransform() : null; }
+                catch (Exception) { return null; }
             }
 
             public void Close()
@@ -232,8 +243,12 @@ namespace RevoBIM.Tools.HangerAutomation
 
             public double? TopAt(double x, double y, double zFrom)
             {
-                if (Ri == null) return null;
                 XYZ origin = new XYZ(x, y, zFrom - 0.003);
+                // straight from the element's geometry first (see Underside); the view ray only when it gave nothing to read
+                bool sure;
+                double? direct = FhaRevit.Soffit.VerticalHit(El, LinkTransform(), origin, false, out sure);
+                if (sure) return direct;
+                if (Ri == null) return null;
                 XYZ down = new XYZ(0.0, 0.0, -1.0);
                 try
                 {

@@ -16,7 +16,7 @@ namespace RevoBIM.Tools.HangerAutomation
     public static partial class FhaCore
     {
         // Bump this on every change to the tool (the owner's rule): it shows top right of the window and in the debug file.
-        public const string Version = "1.22.0";
+        public const string Version = "1.23.0";
 
         /// <summary>Which build is running: the add-in version, build date, target framework and the DLL's own path and
         /// write time - the first thing to read in a pasted debug file.</summary>
@@ -74,6 +74,8 @@ namespace RevoBIM.Tools.HangerAutomation
                 // More categories a drop rod can run up to (comma-separated BuiltInCategory names), set in the
                 // "Rod target categories" window. Casework and MEP Ancillary Framing to begin with.
                 {"ext_extra", "OST_Casework,OST_MEPAncillaryFraming"},
+                // 1: the structure above a rod is read straight from the geometry (fast); 0: the old ray through the 3D view.
+                {"ray_direct", "1"},
                 {"extend_after", "1"}, {"extend_place", "1"}, {"match_size", "1"}, {"rehost_replace", "1"},
                 {"replace_free", "0"}, {"search_radius", "1500"}, {"dims", "1"}, {"dim_type", ""},
                 {"dim_offset", "800"}, {"scope", "run"}, {"active_tab", "fab"}, {"workset", ""},

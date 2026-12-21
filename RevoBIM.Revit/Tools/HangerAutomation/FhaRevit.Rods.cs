@@ -96,6 +96,8 @@ namespace RevoBIM.Tools.HangerAutomation
                     Reason = "no structure category ticked";
                     return;
                 }
+                Cats = cats;
+                direct = FhaCore.Get(settings, "ray_direct", "1") != "0";
                 // one clean 3D view kept in the model and reused job after job: making a fresh view each time made Revit
                 // prepare it again for the first ray (seconds in a big model)
                 View = KeptRayView(doc);
@@ -219,6 +221,31 @@ namespace RevoBIM.Tools.HangerAutomation
             /// taken nearest first and the first one not ignored is used.</summary>
             public double? Above(double x, double y, double z, ICollection<long> exclude = null)
             {
+                if (direct)
+                {
+                    var swd = System.Diagnostics.Stopwatch.StartNew();
+                    bool sure = false;
+                    int cand = 0;
+                    double? top = null;
+                    try
+                    {
+                        top = AboveDirect(new XYZ(x, y, z), exclude, out sure, out cand);
+                    }
+                    catch (Exception ex)
+                    {
+                        sure = false;
+                        Log.Add("   rod rays: reading the geometry above failed (" + ex.Message + ")");
+                    }
+                    if (!directSaid)
+                    {
+                        directSaid = true;
+                        Log.Add("   rod rays: first look straight at the geometry above: " + Inv(cand) + " element(s) over the point, "
+                                + Inv(Links().Count) + " loaded link(s), " + Inv(swd.ElapsedMilliseconds) + " ms"
+                                + (sure ? "" : " - not conclusive"));
+                    }
+                    if (sure) return top;
+                    Log.Add("   rod rays: an element above gave no geometry to read - casting the view ray instead");
+                }
                 try
                 {
                     XYZ origin = new XYZ(x, y, z);
@@ -256,6 +283,239 @@ namespace RevoBIM.Tools.HangerAutomation
                     Log.Add("ray: " + ex.Message);
                 }
                 return null;
+            }
+
+            // ------------------------------------------------------------ the direct look (no view)
+            // A ReferenceIntersector makes Revit prepare its whole 3D view again after every change to the model, and a job changes
+            // the model before every ray (the hanger just placed): seconds per hanger in a big model. The same answer is read
+            // straight from the geometry instead: the elements of the target categories whose bounding box is over the point (a
+            // quick filter, in this model and in every loaded link), and where a vertical line first crosses one of their faces.
+            // The view ray stays as the fallback for an element that gives no geometry to read. Setting ray_direct=0 turns this off.
+
+            /// <summary>The structure categories a rod can run up to.</summary>
+            public List<BuiltInCategory> Cats;
+            private bool direct;
+            private bool directSaid;
+
+            /// <summary>How far up a rod looks, feet.</summary>
+            private const double Reach = 500.0;
+
+            private sealed class LinkSrc
+            {
+                public Document Doc;
+                public Transform T, Inv;
+            }
+
+            private List<LinkSrc> links;
+
+            /// <summary>Every loaded link, links inside links included, with the transform into this model. Read once per job.</summary>
+            private List<LinkSrc> Links()
+            {
+                if (links != null) return links;
+                links = new List<LinkSrc>();
+                try { AddLinks(Doc, Transform.Identity, 0); }
+                catch (Exception ex) { Log.Add("   rod rays: links not read (" + ex.Message + ")"); }
+                return links;
+            }
+
+            private void AddLinks(Document d, Transform parent, int depth)
+            {
+                if (depth > 3) return;
+                foreach (Element e in new FilteredElementCollector(d).OfClass(typeof(RevitLinkInstance)))
+                {
+                    try
+                    {
+                        var li = (RevitLinkInstance)e;
+                        Document ld = li.GetLinkDocument();
+                        if (ld == null) continue;   // not loaded
+                        Transform t = parent.Multiply(li.GetTotalTransform());
+                        links.Add(new LinkSrc { Doc = ld, T = t, Inv = t.Inverse });
+                        AddLinks(ld, t, depth + 1);
+                    }
+                    catch (Exception) { }
+                }
+            }
+
+            private bool IsIgnoredElement(Element e, ICollection<long> exclude)
+            {
+                try
+                {
+                    long id = EidValue(e.Id);
+                    if (exclude != null && exclude.Contains(id)) return true;
+                    if (IgnoreIds.Contains(id)) return true;
+                    if (IgnoreElement != null && IgnoreElement(e)) return true;
+                }
+                catch (Exception) { }
+                return false;
+            }
+
+            /// <summary>Z of the first face of a target element straight above the point, read from the geometry; null when nothing is
+            /// above. <paramref name="sure"/> is false when an element over the point gave no faces at all: the answer may then be
+            /// missing that element, and the caller casts the view ray.</summary>
+            private double? AboveDirect(XYZ origin, ICollection<long> exclude, out bool sure, out int cand)
+            {
+                sure = true;
+                cand = 0;
+                var zs = new List<double>();
+                var filter = new ElementMulticategoryFilter(Cats);
+                ScanDoc(Doc, null, origin, exclude, filter, zs, ref cand, ref sure);
+                foreach (LinkSrc l in Links())
+                    ScanDoc(l.Doc, l, origin, exclude, filter, zs, ref cand, ref sure);
+                return NearestZ(zs, origin.Z, true);
+            }
+
+            private void ScanDoc(Document d, LinkSrc link, XYZ origin, ICollection<long> exclude, ElementFilter filter,
+                                 List<double> zs, ref int cand, ref bool sure)
+            {
+                XYZ a = origin, b = new XYZ(origin.X, origin.Y, origin.Z + Reach);
+                if (link != null)
+                {
+                    a = link.Inv.OfPoint(a);
+                    b = link.Inv.OfPoint(b);
+                }
+                const double pad = 0.02;
+                var outline = new Outline(new XYZ(Math.Min(a.X, b.X) - pad, Math.Min(a.Y, b.Y) - pad, Math.Min(a.Z, b.Z) - pad),
+                                          new XYZ(Math.Max(a.X, b.X) + pad, Math.Max(a.Y, b.Y) + pad, Math.Max(a.Z, b.Z) + pad));
+                Line ray = Line.CreateBound(a, b);
+                var opt = new Options { DetailLevel = ViewDetailLevel.Fine, ComputeReferences = false, IncludeNonVisibleObjects = false };
+                FilteredElementCollector col = new FilteredElementCollector(d).WherePasses(filter)
+                    .WherePasses(new BoundingBoxIntersectsFilter(outline)).WhereElementIsNotElementType();
+                foreach (Element e in col)
+                {
+                    if (link == null && IsIgnoredElement(e, exclude)) continue;   // a hit in a link is never ignored (an id there is not ours)
+                    try
+                    {
+                        DesignOption dop = e.DesignOption;
+                        if (dop != null && !dop.IsPrimary) continue;   // not shown, so the view ray never saw it either
+                    }
+                    catch (Exception) { }
+                    cand++;
+                    int shapes = 0;
+                    try
+                    {
+                        GeometryElement geo = e.get_Geometry(opt);
+                        if (geo != null) WalkHits(geo, ray, a, b, link == null ? null : link.T, zs, ref shapes, 0);
+                    }
+                    catch (Exception) { shapes = 0; }
+                    if (shapes == 0) sure = false;
+                }
+            }
+
+            private static void WalkHits(GeometryElement geo, Line ray, XYZ a, XYZ b, Transform toHost, List<double> zs, ref int shapes, int depth)
+            {
+                if (depth > 6) return;
+                foreach (GeometryObject g in geo)
+                {
+                    Solid s = g as Solid;
+                    if (s != null)
+                    {
+                        if (s.Faces.Size == 0) continue;
+                        shapes++;
+                        foreach (Face f in s.Faces)
+                        {
+                            try
+                            {
+                                IntersectionResultArray ira;
+                                if (f.Intersect(ray, out ira) != SetComparisonResult.Overlap || ira == null) continue;
+                                foreach (IntersectionResult ir in ira) TakeHit(ir.XYZPoint, toHost, zs);
+                            }
+                            catch (Exception) { }
+                        }
+                        continue;
+                    }
+                    Mesh m = g as Mesh;
+                    if (m != null)
+                    {
+                        if (m.NumTriangles == 0) continue;
+                        shapes++;
+                        MeshHits(m, a, b, toHost, zs);
+                        continue;
+                    }
+                    GeometryInstance gi = g as GeometryInstance;
+                    if (gi != null)
+                    {
+                        GeometryElement inner = gi.GetInstanceGeometry();
+                        if (inner != null) WalkHits(inner, ray, a, b, toHost, zs, ref shapes, depth + 1);
+                    }
+                }
+            }
+
+            /// <summary>The crossing nearest to z0: the lowest at or above it (up), or the highest at or below it.</summary>
+            private static double? NearestZ(List<double> zs, double z0, bool up)
+            {
+                double? best = null;
+                foreach (double z in zs)
+                {
+                    if (up ? z < z0 - 1e-6 : z > z0 + 1e-6) continue;
+                    if (best == null || (up ? z < best.Value : z > best.Value)) best = z;
+                }
+                return best;
+            }
+
+            /// <summary>Z where a vertical line from <paramref name="origin"/> (a point of this model), going up or down, first crosses
+            /// a face of one element, read from its geometry: no view, no ReferenceIntersector. <paramref name="toHost"/> is the link's
+            /// transform when the element is in a linked model, else null. Null when the line misses it; <paramref name="sure"/> is
+            /// false when the element gave no geometry to read (the caller then casts its view ray).</summary>
+            public static double? VerticalHit(Element el, Transform toHost, XYZ origin, bool up, out bool sure)
+            {
+                sure = false;
+                try
+                {
+                    XYZ a = origin, b = new XYZ(origin.X, origin.Y, origin.Z + (up ? Reach : -Reach));
+                    if (toHost != null)
+                    {
+                        Transform inv = toHost.Inverse;
+                        a = inv.OfPoint(a);
+                        b = inv.OfPoint(b);
+                    }
+                    var opt = new Options { DetailLevel = ViewDetailLevel.Fine, ComputeReferences = false, IncludeNonVisibleObjects = false };
+                    GeometryElement geo = el.get_Geometry(opt);
+                    if (geo == null) return null;
+                    var zs = new List<double>();
+                    int shapes = 0;
+                    WalkHits(geo, Line.CreateBound(a, b), a, b, toHost, zs, ref shapes, 0);
+                    sure = shapes > 0;
+                    return NearestZ(zs, origin.Z, up);
+                }
+                catch (Exception)
+                {
+                    sure = false;
+                    return null;
+                }
+            }
+
+            private static void TakeHit(XYZ p, Transform toHost, List<double> zs)
+            {
+                if (p == null) return;
+                zs.Add(toHost != null ? toHost.OfPoint(p).Z : p.Z);
+            }
+
+            /// <summary>Where the segment a-b crosses the triangles of a mesh (Moller-Trumbore).</summary>
+            private static void MeshHits(Mesh m, XYZ a, XYZ b, Transform toHost, List<double> zs)
+            {
+                XYZ dir = b - a;
+                for (int i = 0; i < m.NumTriangles; i++)
+                {
+                    try
+                    {
+                        MeshTriangle t = m.get_Triangle(i);
+                        XYZ v0 = t.get_Vertex(0), e1 = t.get_Vertex(1) - v0, e2 = t.get_Vertex(2) - v0;
+                        XYZ h = dir.CrossProduct(e2);
+                        double det = e1.DotProduct(h);
+                        if (Math.Abs(det) < 1e-12) continue;   // the line runs along the triangle
+                        double f = 1.0 / det;
+                        XYZ sv = a - v0;
+                        double u = f * sv.DotProduct(h);
+                        if (u < -1e-9 || u > 1.0 + 1e-9) continue;
+                        XYZ qv = sv.CrossProduct(e1);
+                        double v = f * dir.DotProduct(qv);
+                        if (v < -1e-9 || u + v > 1.0 + 1e-9) continue;
+                        double tt = f * e2.DotProduct(qv);   // 0 at a, 1 at b
+                        if (tt < 0.0 || tt > 1.0) continue;
+                        TakeHit(a + dir.Multiply(tt), toHost, zs);
+                    }
+                    catch (Exception) { }
+                }
             }
 
             public void Close()
