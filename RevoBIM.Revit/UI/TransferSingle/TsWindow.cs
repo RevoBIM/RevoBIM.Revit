@@ -622,6 +622,10 @@ namespace RevoBIM.UI.TransferSingle
             text.Append('\n').Append(replace
                 ? "Items the target already has will be REPLACED by the source's."
                 : "Items the target already has are left alone (tick \"Replace\" to overwrite them).");
+            if (sb != null && sb.Items.Any(i => i.Kind == TsKind.View))
+                text.Append(replace
+                    ? "\n\nViews and legends: a view the target already has takes the source's settings; a drafting view or legend comes in beside it as \"Name (1)\"."
+                    : "\n\nViews and legends: one whose name the target already has comes in beside it as \"Name (1)\".");
             if (pb != null) text.Append("\n\nPublish settings: you are asked about any name the target already has.");
             if (targets.Any(d => d.Doc.IsWorkshared)) text.Append("\n\nWorkshared targets: anything owned by somebody else cannot be changed and is listed as failed.");
 

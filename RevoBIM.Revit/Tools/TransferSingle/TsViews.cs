@@ -36,7 +36,7 @@ namespace RevoBIM.Tools.TransferSingle
         /// A new view in the target made from a source model view, named as the source's where the name is free. Throws
         /// with a plain reason when it cannot be made (no view type of that family, no matching level). Inside a transaction.
         /// </summary>
-        public static View Recreate(Document src, Document tgt, View s, Func<TsKind, ElementId, ElementId> map, List<string> notes)
+        public static View Recreate(Document src, Document tgt, View s, Func<TsKind, ElementId, ElementId> map, List<string> notes, string name = null)
         {
             ViewFamilyType vft = TargetViewType(src, tgt, s, notes);
             View made;
@@ -97,9 +97,82 @@ namespace RevoBIM.Tools.TransferSingle
                     throw new InvalidOperationException("Revit cannot copy a " + TsCore.ViewTypeLabel(s.ViewType).ToLowerInvariant() + " between models, and it cannot be made again here");
             }
 
-            Rename(tgt, made, s.Name, notes);
+            Rename(tgt, made, name ?? s.Name, notes);
             CopySettings(src, tgt, s, made, map, notes, true);
             return made;
+        }
+
+        /// <summary>
+        /// A drafting view or legend copied into the target with what is drawn in it, under the given name. Revit copies
+        /// the view itself empty; its lines, text, regions, detail and legend components are copied view to view after.
+        /// When Revit will not copy a legend, an empty one is made from a legend the target has and filled the same way.
+        /// Throws with a plain reason when no view can be had. Inside a transaction.
+        /// </summary>
+        public static View CopyWithContents(Document src, Document tgt, View s, CopyPasteOptions options, string name, List<string> notes)
+        {
+            View fresh = null;
+            string copyError = null;
+            try
+            {
+                ICollection<ElementId> made = ElementTransformUtils.CopyElements(src, new List<ElementId> { s.Id }, tgt, Transform.Identity, options);
+                List<View> views = made.Select(id => tgt.GetElement(id) as View).Where(v => v != null).ToList();
+                fresh = views.FirstOrDefault(v => v.ViewType == s.ViewType) ?? views.FirstOrDefault();
+            }
+            catch (Exception err)
+            {
+                copyError = err.Message;
+            }
+            if (fresh == null && s.ViewType == ViewType.Legend)
+            {
+                // Revit has no way to make a legend from nothing: one of the target's is duplicated without its contents
+                View seed = TsCore.Of<View>(tgt).FirstOrDefault(v => v.ViewType == ViewType.Legend && !v.IsTemplate);
+                if (seed == null)
+                    throw new InvalidOperationException("Revit would not copy the legend" + (copyError == null ? "" : " (" + copyError + ")") +
+                                                        ", and the target has no legend to make one from: make one legend there and run again");
+                bool plain = seed.CanViewBeDuplicated(ViewDuplicateOption.Duplicate);
+                fresh = tgt.GetElement(seed.Duplicate(plain ? ViewDuplicateOption.Duplicate : ViewDuplicateOption.WithDetailing)) as View;
+                if (fresh != null)
+                {
+                    if (!plain)
+                    {
+                        // it came with the seed's contents: emptied before the source's go in
+                        View emptied = fresh;
+                        Try(() =>
+                        {
+                            tgt.Regenerate();
+                            ICollection<ElementId> old = new FilteredElementCollector(tgt, emptied.Id)
+                                .WherePasses(new ElementCategoryFilter(ElementId.InvalidElementId, true)).ToElementIds();
+                            if (old.Count > 0) tgt.Delete(old);
+                        }, null, null);
+                    }
+                    Try(() => { if (fresh.Scale != s.Scale) fresh.Scale = s.Scale; }, null, null);
+                    TsLog.Write("view: legend '" + s.Name + "' made from the target's '" + seed.Name + "' (copy: " + (copyError ?? "nothing copied") + ")");
+                }
+            }
+            if (fresh == null) throw new InvalidOperationException(copyError ?? "Revit copied nothing");
+
+            Rename(tgt, fresh, name ?? s.Name, notes);
+
+            // what is drawn in the view; elements with no category (the view's own extents) come with the view
+            try
+            {
+                Try(() => tgt.Regenerate(), null, null);
+                var drawn = new ElementCategoryFilter(ElementId.InvalidElementId, true);
+                ICollection<ElementId> ids = new FilteredElementCollector(src, s.Id).WherePasses(drawn).ToElementIds();
+                int already = new FilteredElementCollector(tgt, fresh.Id).WherePasses(drawn).GetElementCount();
+                int copied = 0;
+                if (ids.Count > 0 && already == 0)
+                    copied = ElementTransformUtils.CopyElements(s, ids, fresh, Transform.Identity, options).Count;
+                TsLog.Write("view: '" + fresh.Name + "' (" + s.ViewType + "): " + ids.Count + " drawn in the source, " + already +
+                            " came with the view, " + copied + " copied in");
+                if (ids.Count > 0 && already == 0 && copied == 0) notes.Add("the view came over empty (Revit copied none of its " + ids.Count + " elements)");
+            }
+            catch (Exception err)
+            {
+                TsLog.Write("view: '" + fresh.Name + "' contents failed: " + err.Message);
+                notes.Add("the view came over empty (" + err.Message + ")");
+            }
+            return fresh;
         }
 
         /// <summary>
@@ -236,7 +309,7 @@ namespace RevoBIM.Tools.TransferSingle
 
         private static void Rename(Document tgt, View v, string name, List<string> notes)
         {
-            if (v.Name == name) return;
+            if (string.IsNullOrEmpty(name) || v.Name == name) return;
             try
             {
                 v.Name = name;

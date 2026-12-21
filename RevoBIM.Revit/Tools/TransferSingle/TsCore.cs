@@ -30,7 +30,7 @@ namespace RevoBIM.Tools.TransferSingle
         Family,
         /// <summary>A view or sheet inside a view/sheet set on the Publish Settings Transfer tab.</summary>
         PublishView,
-        /// <summary>A view under Views on the Transfer Settings tab: copied (drafting views, legends) or made again (model views).</summary>
+        /// <summary>A view under Views or Legends on the Transfer Settings tab: copied with what is drawn in it (drafting views, legends) or made again (model views).</summary>
         View,
     }
 
@@ -195,8 +195,10 @@ namespace RevoBIM.Tools.TransferSingle
     /// <summary>Reading the open models: the documents, the settings tree and the families tree.</summary>
     public static class TsCore
     {
-        public const string Version = "1.6.2";
+        public const string Version = "1.7.0";
         public const string ViewsHeading = "Views";
+        /// <summary>Legends have their own heading on the Transfer Settings tab, beside Views.</summary>
+        public const string LegendsHeading = "Legends";
 
         public const string PublishGroup = "Publish Settings";
         public const string DwgGroup = "DWG/DXF Export Setups";
@@ -259,7 +261,7 @@ namespace RevoBIM.Tools.TransferSingle
                 case TsKind.PrintSetting: return "Print Settings";
                 case TsKind.Family: return "Families";
                 case TsKind.PublishView: return "Views and Sheets";
-                case TsKind.View: return "Views";
+                case TsKind.View: return "Views and Legends";
                 default: return kind.ToString();
             }
         }
@@ -629,6 +631,12 @@ namespace RevoBIM.Tools.TransferSingle
                 }
                 foreach (TsEntry e in entries)
                 {
+                    if (kind == TsKind.View && e.El is View && ((View)e.El).ViewType == ViewType.Legend)
+                    {
+                        // Legends: one heading of their own
+                        group(LegendsHeading).Add(new TsItem { Name = e.Name, Extra = e.Extra ?? "", Kind = kind, SourceId = e.El.Id, Key = e.Key });
+                        continue;
+                    }
                     if (kind == TsKind.View)
                     {
                         // Views / <view type> / <view family type>

@@ -303,6 +303,17 @@ namespace RevoBIM.Tools.TransferSingle
                 return views.TryGetValue(key, out v) && v != null && v.IsValidObject ? v : null;
             }
 
+            /// <summary>"Name (1)", "Name (2)" ... : the first no view of that type in the target has.</summary>
+            public string FreeViewName(ViewType type, string name)
+            {
+                for (int n = 1; n < 1000; n++)
+                {
+                    string candidate = name + " (" + n + ")";
+                    if (FindView("view|" + type + "|" + candidate) == null) return candidate;
+                }
+                return name + " (" + DateTime.Now.ToString("yyMMdd-HHmmss") + ")";
+            }
+
             public void RememberView(string key, View v)
             {
                 if (views != null && v != null) views[key] = v;
@@ -1144,6 +1155,17 @@ namespace RevoBIM.Tools.TransferSingle
                 return Outcome.Of(TsStatus.Added, string.Join("; ", notes));
             }
 
+            if (src.ViewType == ViewType.DraftingView || src.ViewType == ViewType.Legend)
+            {
+                // with what is drawn in it, as on the Transfer Settings tab
+                var said = new List<string>();
+                View drawn = TsViews.CopyWithContents(ctx.Src, ctx.Tgt, src, ctx.CopyOptions(), src.Name, said);
+                ctx.ViewMap[src.Id] = drawn.Id;
+                ctx.RememberView(TsCore.ViewKey(drawn), drawn);
+                said.Insert(0, overwrite ? "overwritten with the source's" : "copied in");
+                return Outcome.Of(overwrite ? TsStatus.Updated : TsStatus.Added, string.Join("; ", said));
+            }
+
             ICollection<ElementId> made = ctx.Copy(new List<ElementId> { src.Id });
             View fresh = made.Select(id => ctx.Tgt.GetElement(id) as View).FirstOrDefault(v => v != null && v.GetType() == src.GetType())
                          ?? made.Select(id => ctx.Tgt.GetElement(id) as View).FirstOrDefault(v => v != null);
@@ -1164,10 +1186,11 @@ namespace RevoBIM.Tools.TransferSingle
         }
 
         /// <summary>
-        /// A view under Views on the Transfer Settings tab. Missing in the target: drafting views and legends are copied,
-        /// model views (3D, plans, sections) made again from the source's settings; elevations and callouts cannot be.
-        /// Already there: left alone, or with Replace its settings (template, visibility, filters, crop...) become the
-        /// source's; the view itself stays, so its place on sheets is kept.
+        /// A view under Views or Legends on the Transfer Settings tab. Drafting views and legends are copied with what is
+        /// drawn in them; model views (3D, plans, sections) are made again from the source's settings; elevations and
+        /// callouts cannot be. A name the target already has for that view type: the source's comes in beside it as
+        /// "Name (1)". With Replace a model view the target has takes the source's settings instead (template,
+        /// visibility, filters, crop...), the view itself staying so its place on sheets is kept.
         /// </summary>
         private static Outcome ApplyView(Ctx ctx, TsItem item)
         {
@@ -1175,29 +1198,32 @@ namespace RevoBIM.Tools.TransferSingle
             if (src == null) return Outcome.Of(TsStatus.Failed, "no longer in the source model");
             View twin = ctx.FindView(item.Key);
             var notes = new List<string>();
-            if (twin != null)
+            bool copyable = TsCore.CopyableView(src);
+            if (twin != null && ctx.Opt.Replace && !copyable)
             {
-                if (!ctx.Opt.Replace) return Outcome.Of(TsStatus.Skipped, "already in the target");
-                if (src.ViewType == ViewType.DraftingView || src.ViewType == ViewType.Legend)
-                    return Outcome.Of(TsStatus.Skipped, "already in the target (its contents are not replaced; delete it there to copy it again)");
                 TsViews.CopySettings(ctx.Src, ctx.Tgt, src, twin, ctx.MapOrCopy, notes, false);
                 notes.Insert(0, "settings taken from the source");
                 return Outcome.Of(TsStatus.Updated, string.Join("; ", notes));
             }
-            if (TsCore.CopyableView(src))
+            if (!copyable && !TsViews.CanRecreate(src))
+                return Outcome.Of(TsStatus.Skipped, (twin != null ? "already in the target" : "not in the target") + ", and Revit cannot copy or make again a " +
+                                                    TsCore.ViewKindLabel(src).ToLowerInvariant() + " between models (it hangs off a marker or a parent view)");
+
+            string name = twin == null ? src.Name : ctx.FreeViewName(src.ViewType, src.Name);
+            View made;
+            if (copyable)
             {
-                ICollection<ElementId> made = ctx.Copy(new List<ElementId> { src.Id });
-                View fresh = made.Select(id => ctx.Tgt.GetElement(id) as View).FirstOrDefault(v => v != null);
-                if (fresh == null) return Outcome.Of(TsStatus.Failed, "Revit copied nothing");
-                ctx.RememberView(TsCore.ViewKey(fresh), fresh);
-                return Outcome.Of(TsStatus.Added, "");
+                made = TsViews.CopyWithContents(ctx.Src, ctx.Tgt, src, ctx.CopyOptions(), name, notes);
             }
-            if (!TsViews.CanRecreate(src))
-                return Outcome.Of(TsStatus.Skipped, "not in the target, and Revit cannot copy or make again a " + TsCore.ViewKindLabel(src).ToLowerInvariant() +
-                                                    " between models (it hangs off a marker or a parent view)");
-            View recreated = TsViews.Recreate(ctx.Src, ctx.Tgt, src, ctx.MapOrCopy, notes);
-            ctx.RememberView(TsCore.ViewKey(recreated), recreated);
-            notes.Insert(0, "made again from the source's settings");
+            else
+            {
+                made = TsViews.Recreate(ctx.Src, ctx.Tgt, src, ctx.MapOrCopy, notes, name);
+                notes.Insert(0, "made again from the source's settings");
+            }
+            ctx.RememberView(TsCore.ViewKey(made), made);
+            if (twin != null && !notes.Any(n => n.StartsWith("named '", StringComparison.Ordinal)))
+                notes.Insert(0, "added as '" + made.Name + "' (the name was taken)");
+            TsLog.Write("view: '" + src.Name + "' (" + src.ViewType + ") -> '" + made.Name + "', twin " + (twin != null) + ", " + (copyable ? "copied" : "made again"));
             return Outcome.Of(TsStatus.Added, string.Join("; ", notes));
         }
 
