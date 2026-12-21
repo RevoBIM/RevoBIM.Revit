@@ -74,6 +74,7 @@ namespace RevoBIM.UI.HangerAutomation
                 var settings = new FhaSettings(Settings);
                 if (extra != null) extra(settings);
                 quietCb = null;
+                ShowLog(false);   // the last run's results would lie over the tool being used
                 return Queue(job, settings, false, "Working... pick in the model if asked (Esc cancels the pick)");
             }
             catch (Exception ex)
@@ -240,7 +241,7 @@ namespace RevoBIM.UI.HangerAutomation
             {
                 lines.Add("Something went wrong - press Copy debug and send it over.");
                 lines.Add(err);
-                status = "Failed - see the results box";
+                status = "Failed - see the results";
             }
             else if (jr != null)
             {
@@ -255,6 +256,7 @@ namespace RevoBIM.UI.HangerAutomation
             try
             {
                 C<TextBox>("LogBox").Text = string.Join("\n", lines);
+                ShowLog(lines.Count > 0);
                 SetBusy(false, status);
                 Win.Activate();
             }

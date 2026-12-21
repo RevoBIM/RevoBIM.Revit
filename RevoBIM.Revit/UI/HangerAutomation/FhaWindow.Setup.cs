@@ -141,6 +141,8 @@ namespace RevoBIM.UI.HangerAutomation
             ((ButtonBase)C("CloseBtn")).Click += CloseClick;
             ((ButtonBase)C("BtnClose")).Click += CloseClick;
             ((ButtonBase)C("BtnCopyDebug")).Click += CopyDebug;
+            ((ButtonBase)C("BtnResults")).Click += (s, e) => ShowLog(!logShown);
+            ((ButtonBase)C("BtnLogClose")).Click += (s, e) => ShowLog(false);
             ((ButtonBase)C("BtnInspectLock")).Click += InspectLockClick;
             ((ButtonBase)C("BtnRehost")).Click += RehostClick;
             ((ButtonBase)C("BtnExtend")).Click += ExtendClick;
@@ -181,17 +183,36 @@ namespace RevoBIM.UI.HangerAutomation
         /// <summary>Everything below the title bar, collapsed while shrunk.</summary>
         private IEnumerable<UIElement> BodyParts()
         {
-            var names = new List<string> { "TabsBar", "LogBox", "FinishCard", "FooterBar" };
+            var names = new List<string> { "TabsBar", "LogPanel", "FinishCard", "FooterBar" };
             names.AddRange(Tabs.Select(t => t[2]));
             return names.Select(n => (UIElement)C(n)).ToList();
         }
 
         private void ShowBody()
         {
-            foreach (string n in new[] { "TabsBar", "LogBox", "FooterBar" }) ((UIElement)C(n)).Visibility = Visibility.Visible;
+            foreach (string n in new[] { "TabsBar", "FooterBar" }) ((UIElement)C(n)).Visibility = Visibility.Visible;
+            ((UIElement)C("LogPanel")).Visibility = logShown ? Visibility.Visible : Visibility.Collapsed;
             ApplyTab();
             // the Finish Selection card: back only if the window's saved height already holds it (SyncFinish does the rest once landed)
             if (finishReq != null && finishGrew > 0.0) ((UIElement)C("FinishCard")).Visibility = Visibility.Visible;
+        }
+
+        /// <summary>The results of the last tool run lie over the foot of the tools (no room of their own): shown when a job ends
+        /// with something to say, hidden by their close button, the Results button, or the next job.</summary>
+        private bool logShown;
+
+        private void ShowLog(bool show)
+        {
+            try
+            {
+                logShown = show && C<TextBox>("LogBox").Text.Length > 0;
+                ((UIElement)C("BtnResults")).IsEnabled = C<TextBox>("LogBox").Text.Length > 0;
+                if (Drawer != null && Drawer.Shrunk && !Drawer.Moving) return;   // parked: ShowBody puts it back
+                ((UIElement)C("LogPanel")).Visibility = logShown ? Visibility.Visible : Visibility.Collapsed;
+            }
+            catch (Exception)
+            {
+            }
         }
 
         private void ShrinkClick(object sender, RoutedEventArgs e)

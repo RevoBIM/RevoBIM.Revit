@@ -346,38 +346,60 @@ namespace RevoBIM.Tools.HangerAutomation
             V3 lat = new V3(-d.Y, d.X, 0.0);
             double l0 = FhaCore.VDot(onRun, lat);
             double tol = 300.0 / MM;
+            // The element was picked on purpose, so a face square to the run is used even when the run's line passes it by (a wall
+            // that stops short of the run, say: a dimension reference is the face's whole plane). A face the line passes through
+            // is still preferred; among equals, the one the dimension reaches first (nearest to the hangers along the run).
             PlanarFace best = null;
-            double bestGap = 0.0;
+            double bestGap = 0.0, bestMiss = 0.0;
             foreach (PlanarFace f in faces)
             {
                 try
                 {
-                    BoundingBoxUV bb = f.GetBoundingBox();
-                    double lmin = double.MaxValue, lmax = double.MinValue, t = 0.0;
-                    foreach (UV uv in new[] { bb.Min, new UV(bb.Min.U, bb.Max.V), bb.Max, new UV(bb.Max.U, bb.Min.V) })
+                    XYZ o = f.Origin;
+                    if (tf != null) o = tf.OfPoint(o);
+                    double t = FhaCore.VDot(Pt(o), d);
+                    double miss = 0.0;
+                    string span = "?";
+                    try
                     {
-                        XYZ c = f.Evaluate(uv);
-                        if (tf != null) c = tf.OfPoint(c);
-                        V3 cv = Pt(c);
-                        double l = FhaCore.VDot(cv, lat);
-                        lmin = Math.Min(lmin, l);
-                        lmax = Math.Max(lmax, l);
-                        t = FhaCore.VDot(cv, d);
+                        double lmin = double.MaxValue, lmax = double.MinValue;
+                        foreach (EdgeArray loop in f.EdgeLoops)
+                            foreach (Edge e in loop)
+                                foreach (XYZ q in e.Tessellate())
+                                {
+                                    double l = FhaCore.VDot(Pt(tf != null ? tf.OfPoint(q) : q), lat);
+                                    lmin = Math.Min(lmin, l);
+                                    lmax = Math.Max(lmax, l);
+                                }
+                        if (lmin <= lmax)
+                        {
+                            miss = l0 < lmin - tol ? lmin - l0 : (l0 > lmax + tol ? l0 - lmax : 0.0);
+                            span = Fmm(lmin - l0) + " to " + Fmm(lmax - l0);
+                        }
                     }
-                    if (l0 < lmin - tol || l0 > lmax + tol) continue;   // the run passes this face by
+                    catch (Exception) { }
                     double gap = t > tMax ? t - tMax : (t < tMin ? tMin - t : 0.0);
-                    if (best == null || gap < bestGap)
+                    log.Add("   " + tg.Label() + ": face " + Fmm(t - tMin) + " mm along the run from the first hanger, " + span + " mm across it"
+                            + (miss > 0.0 ? " (the run passes it by " + Fmm(miss) + " mm)" : ""));
+                    bool better = best == null
+                                  || (miss <= 0.0 && bestMiss > 0.0)
+                                  || ((miss > 0.0) == (bestMiss > 0.0) && gap < bestGap - 1e-9);
+                    if (better)
                     {
                         best = f;
                         bestGap = gap;
+                        bestMiss = miss;
                         tFace = t;
                     }
                 }
-                catch (Exception) { }
+                catch (Exception ex)
+                {
+                    log.Add("   " + tg.Label() + ": a face could not be read (" + ex.Message + ")");
+                }
             }
             if (best == null)
             {
-                why = "the run does not point at any of its " + Inv(faces.Count) + " face(s) square to the run";
+                why = "none of its " + Inv(faces.Count) + " face(s) square to the run could be read";
                 return false;
             }
             if (tf == null)
@@ -390,18 +412,29 @@ namespace RevoBIM.Tools.HangerAutomation
             try
             {
                 Reference lr = best.Reference.CreateLinkReference(tg.Link);
-                try
+                string stable = null;
+                try { stable = lr.ConvertToStableRepresentation(doc); }
+                catch (Exception ex) { log.Add("   " + tg.Label() + ": the link reference has no stable text (" + ex.Message + ")"); }
+                log.Add("   " + tg.Label() + ": link reference as Revit gives it: " + (stable ?? "?"));
+                var texts = new List<string>();
+                if (stable != null)
                 {
-                    string[] p = lr.ConvertToStableRepresentation(doc).Split(':');
-                    if (p.Length >= 5)
+                    if (stable.IndexOf(":0:RVTLINK", StringComparison.Ordinal) < 0 && stable.IndexOf(":RVTLINK", StringComparison.Ordinal) >= 0)
+                        texts.Add(stable.Replace(":RVTLINK", ":0:RVTLINK"));
+                    string[] p = stable.Split(':');
+                    if (p.Length >= 5) texts.Add(p[0] + ":0:RVTLINK:" + p[2] + ":" + p[3] + ":" + p[4]);
+                }
+                foreach (string s in texts.Distinct())
+                {
+                    try
                     {
-                        Reference fixedRef = Reference.ParseFromStableRepresentation(doc, p[0] + ":0:RVTLINK:" + p[2] + ":" + p[3] + ":" + p[4]);
+                        Reference fixedRef = Reference.ParseFromStableRepresentation(doc, s);
                         if (fixedRef != null) variants.Add(fixedRef);
                     }
-                }
-                catch (Exception ex)
-                {
-                    log.Add("   " + tg.Label() + ": the link reference could not be rebuilt (" + ex.Message + ") - trying it as it is");
+                    catch (Exception ex)
+                    {
+                        log.Add("   " + tg.Label() + ": " + s + " is not a reference Revit reads (" + ex.Message + ")");
+                    }
                 }
                 variants.Add(lr);
             }

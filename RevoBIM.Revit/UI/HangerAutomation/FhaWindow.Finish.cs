@@ -88,7 +88,7 @@ namespace RevoBIM.UI.HangerAutomation
         {
             Window win = Win;
             if (Chrome.Full || win.ActualHeight <= 0) return;
-            double w = ((FrameworkElement)C("LogBox")).ActualWidth;   // the card has the log box's margins
+            double w = Math.Max(0.0, ((FrameworkElement)C("FooterBar")).ActualWidth - 28.0);   // the card has 14 px either side
             card.Measure(new Size(w + card.Margin.Left + card.Margin.Right, double.PositiveInfinity));
             double want = card.DesiredSize.Height;   // includes its margin
             Rect wa = Chrome.WorkArea();
