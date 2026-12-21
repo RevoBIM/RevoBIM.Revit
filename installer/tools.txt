@@ -41,6 +41,7 @@ FAB Automation|FabSpec|FAB Spec Setter|Size rules for the specification, materia
 Management|ExcelForRevit|Excel for Revit|Edit a schedule in a spreadsheet grid, then apply it in one transaction. Calculated (formula) columns show and export the value Revit works out.
 Management|DataLink|Data Link|Push schedules (per element, per type or both, with a live preview), any categories' elements, or project data such as sheets, views, levels, rooms, materials and revisions to one Excel workbook coloured by what can be edited, and pull it back with a preview of every change; a row marked NEW creates a sheet, room or space.
 Management|FilterManager|Filter Manager|Edit every view filter, see them all in a table, and push them between view templates.
+Management|QuickFilter|Quick Filter|Select elements, in this model or inside a link, and make a view filter on their categories by family or type name; test it in the view, then apply it to the view template or the view.
 Management|ModelCleanup|Model Cleanup|Save a detached copy and strip it ready to send.
 Management|WorksetManagement|Workset Management|Rename, merge, delete and create worksets in a table, see them coloured in 3D, tidy scope boxes, and assign elements onto worksets by category or by filter-style routines.
 Management|ViewManager|View Manager|Create plan views from view templates, levels and a scope box, make dependent views from scope boxes, and edit every view's name, title on sheet, detail number and template in one grid with an Excel round trip.

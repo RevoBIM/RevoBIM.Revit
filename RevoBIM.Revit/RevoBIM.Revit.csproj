@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.172.0</Version>
+    <Version>0.173.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -397,6 +397,11 @@
     <Page Remove="UI\RayCast\Layouts\**" />
     <None Remove="UI\RayCast\Layouts\**" />
     <EmbeddedResource Include="UI\RayCast\Layouts\*.xaml" LogicalName="RevoBIM.UI.RayCast.Layouts.%(Filename)%(Extension)" />
+  <!-- Quick Filter layouts: QuickFilter.xaml and Theme.xaml (the house palette plus the segment, table cell and swatch),
+       loaded at runtime by UI\QuickFilter\QfWindow.cs. Embedded as RevoBIM.UI.QuickFilter.Layouts.<file>. -->
+    <Page Remove="UI\QuickFilter\Layouts\**" />
+    <None Remove="UI\QuickFilter\Layouts\**" />
+    <EmbeddedResource Include="UI\QuickFilter\Layouts\*.xaml" LogicalName="RevoBIM.UI.QuickFilter.Layouts.%(Filename)%(Extension)" />
     <!-- IFC family rules editor, opened from Pro Sheets and Model Cleanup. It uses Transfer Single's Theme.xaml.
          Embedded as RevoBIM.UI.IfcExport.Layouts.<file>. -->
     <Page Remove="UI\IfcExport\Layouts\**" />

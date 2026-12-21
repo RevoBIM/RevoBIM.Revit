@@ -794,6 +794,18 @@ namespace RevoBIM
                 LargeImage = Icon("FilterManager", 32),
                 Image = Icon("FilterManager", 16),
             };
+            // Quick Filter: in the pyRevit tab it was the Filters panel's own button; here it sits beside Filter Manager.
+            var quickFilter = new PushButtonData(
+                "RevoBIM_QuickFilter", "Quick Filter", dll, typeof(Commands.QuickFilterCommand).FullName)
+            {
+                ToolTip = "Select elements, click Quick Filter. Makes a view filter for the selected categories with Family Name " +
+                          "contains each selected family (OR), or a filter per row, each with its own graphics. Elements selected " +
+                          "inside a link (Tab into it) make a filter named L_ + your name. Visibility off by default.\n\n" +
+                          "Test in View uses Temporary View Properties, then apply to the view template or the view. Modeless.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("QuickFilter", 32),
+                Image = Icon("QuickFilter", 16),
+            };
             var modelCleanup = new PushButtonData(
                 "RevoBIM_ModelCleanup", "Model\nCleanup", dll, typeof(Commands.ModelCleanupCommand).FullName)
             {
@@ -1035,11 +1047,11 @@ namespace RevoBIM
             };
 
             // BIM Tools (first on the panel), in six groups: View Manager, View Range, View Template Manager, Sheet Manager, Table Gen | Filter Manager,
-            // Style Manager, ParaManager | Workset Management, Level Manager, Space Creator, Space Name To Element, MEP System
+            // Quick Filter, Style Manager, ParaManager | Workset Management, Level Manager, Space Creator, Space Name To Element, MEP System
             // Manager, Duct Accessory Resize | Ray Cast | Model Cleanup. Transfer Single has its own button after it.
             var bimTools = new PulldownButtonData("RevoBIM_BIMTools", "BIM\nTools")
             {
-                ToolTip = "BIM management tools: Filter Manager, Model Cleanup, Workset Management, View Manager, View Range, View Template Manager, " +
+                ToolTip = "BIM management tools: Filter Manager, Quick Filter, Model Cleanup, Workset Management, View Manager, View Range, View Template Manager, " +
                           "Level Manager, Space Creator, Space Name To Element, Style Manager, ParaManager, " +
                           "MEP System Manager, Duct Accessory Resize, Ray Cast, Sheet Manager and Table Gen.",
                 LargeImage = Icon("BIMToolsFolder", 32),
@@ -1056,6 +1068,7 @@ namespace RevoBIM
                 bimToolsButton.AddPushButton(tableGen);
                 bimToolsButton.AddSeparator();
                 bimToolsButton.AddPushButton(filterManager);
+                bimToolsButton.AddPushButton(quickFilter);
                 bimToolsButton.AddPushButton(styleManager);
                 bimToolsButton.AddPushButton(paraManager);
                 bimToolsButton.AddSeparator();
