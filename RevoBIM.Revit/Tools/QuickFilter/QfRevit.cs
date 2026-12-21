@@ -5,6 +5,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
 using RevoBIM.Helpers;
+using RevoBIM.Tools.HangerAutomation;
 
 namespace RevoBIM.Tools.QuickFilter
 {
@@ -830,23 +831,64 @@ namespace RevoBIM.Tools.QuickFilter
             return new QfResult { Ok = notes.Count == 0, Message = string.Join(" / ", notes) };
         }
 
-        /// <summary>Pick host or linked elements in Revit (Finish when done), to add to the table. Escape gives "Pick cancelled".</summary>
-        public static QfResult JobPick(UIApplication uiapp, QfSession session, bool linked)
+        /// <summary>
+        /// Pick host or linked elements in Revit, to add to the table. The pick ends with Finish: Revit's own on the
+        /// Options Bar, or the window's floating button, which presses it (the Hanger tools' FhaFinish does the pressing).
+        /// Escape gives "Pick cancelled".
+        /// </summary>
+        /// <param name="started">Called as the pick begins, with the active view's rectangle on screen (left, top, right, bottom in pixels) or null.</param>
+        /// <param name="ended">Called when the pick is over, however it ended.</param>
+        public static QfResult JobPick(UIApplication uiapp, QfSession session, bool linked, Action<int[]> started, Action ended)
         {
             string why;
             Document doc = ActiveModel(uiapp, session, out why);
             if (doc == null) return QfResult.Fail(why);
-            IList<Reference> references;
+            UIDocument uidoc = uiapp.ActiveUIDocument;
+            int[] viewRect = null;
             try
             {
-                references = uiapp.ActiveUIDocument.Selection.PickObjects(
+                ElementId active = doc.ActiveView.Id;
+                UIView uiView = uidoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId == active);
+                if (uiView != null)
+                {
+                    Rectangle r = uiView.GetWindowRectangle();
+                    viewRect = new[] { r.Left, r.Top, r.Right, r.Bottom };
+                }
+            }
+            catch (Exception ex)
+            {
+                QfLog.Add("view rectangle not read: " + ex.Message);
+            }
+
+            IList<Reference> references;
+            string outcome = "error";
+            FhaFinish.LogSink = QfLog.Add;
+            FhaFinish.Arm(new FinishRequest { Title = "Quick Filter - add " + (linked ? "linked " : "") + "elements", MainWindow = uiapp.MainWindowHandle });
+            try
+            {
+                if (started != null) started(viewRect);
+                references = uidoc.Selection.PickObjects(
                     linked ? ObjectType.LinkedElement : ObjectType.Element,
-                    "Quick Filter - pick " + (linked ? "linked " : "") + "elements, Finish when done");
+                    "Quick Filter - pick " + (linked ? "linked " : "") + "elements, then Finish");
+                outcome = "picked " + references.Count;
             }
             catch (Exception ex)
             {
                 QfLog.Add("pick ended: " + ex.Message);
                 return QfResult.Fail("Pick cancelled");
+            }
+            finally
+            {
+                FhaFinish.Disarm(outcome);
+                FhaFinish.LogSink = null;
+                try
+                {
+                    if (ended != null) ended();
+                }
+                catch (Exception ex)
+                {
+                    QfLog.Add("pick end: " + ex.Message);
+                }
             }
             QfResult result = QfResult.Done();
             result.Data = Collect(doc, linked ? LinkedElements(doc, references) : HostElements(doc, references.Select(r => r.ElementId)));

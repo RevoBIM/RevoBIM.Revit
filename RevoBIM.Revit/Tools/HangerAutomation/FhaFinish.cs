@@ -61,6 +61,9 @@ namespace RevoBIM.Tools.HangerAutomation
         /// </summary>
         public static Action<FinishRequest> Listener;
 
+        /// <summary>Another tool that arms a pick of its own (Quick Filter) gets the debug lines here too. Called on the Revit thread.</summary>
+        public static Action<string> LogSink;
+
         private static volatile FinishRequest current;
         private static volatile bool pressed;
         private static IntPtr lastMain = IntPtr.Zero;
@@ -652,6 +655,8 @@ namespace RevoBIM.Tools.HangerAutomation
                     lines = Pending.ToArray();
                     Pending.Clear();
                 }
+                Action<string> sink = LogSink;
+                if (sink != null) foreach (string s in lines) sink(s);
                 FhaDebugLog log = armedLog ?? FhaRevit.CurrentLog;
                 if (log == null) return;
                 foreach (string s in lines) log.Add(s);

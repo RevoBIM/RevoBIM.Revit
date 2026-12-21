@@ -15,7 +15,7 @@ namespace RevoBIM.Tools.QuickFilter
     public static class QfCore
     {
         public const string ToolName = "Quick Filter";
-        public const string Version = "1.5.0";
+        public const string Version = "1.6.0";
 
         public const string LinkPrefix = "L_";
         public const string RuleFamily = "family";

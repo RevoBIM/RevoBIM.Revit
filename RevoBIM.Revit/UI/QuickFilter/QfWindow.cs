@@ -5,9 +5,12 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using RevoBIM.Helpers;
+using RevoBIM.Tools.HangerAutomation;
 using RevoBIM.Tools.QuickFilter;
 
 using UIApplication = Autodesk.Revit.UI.UIApplication;
@@ -104,6 +107,8 @@ namespace RevoBIM.UI.QuickFilter
         /// <summary>Bring the window back up when that request is done (a pick always; a test only if it fails).</summary>
         private bool reopenAfter;
         private string barText = "";
+        /// <summary>The floating Finish button, up while Revit waits on a pick.</summary>
+        private Window finishFloat;
         private string statusMessage = "", statusColour = "Muted";
         private string lastReasons;
 
@@ -717,10 +722,106 @@ namespace RevoBIM.UI.QuickFilter
             }
             SetStatus("Pick in Revit, then Finish (Escape cancels)", "Blue");
             QfLog.Add("pick " + (linked ? "linked" : "host"));
+            string what = "Adding " + (linked ? "linked" : "host") + " elements";
             ShrinkThen(() =>
             {
-                if (!Submit("pick", app => QfRevit.JobPick(app, session, linked), AfterPick)) JobDone(false, "");
-            }, true, "Adding " + (linked ? "linked" : "host") + " elements - Finish in Revit when done");
+                bool taken = Submit("pick", app => QfRevit.JobPick(app, session, linked,
+                                        rect => Guard("finish button", () => ShowFinish(what, rect)), () => Guard("finish button", HideFinish)), AfterPick);
+                if (!taken) JobDone(false, "");
+            }, true, what + " - pick, then Finish");
+        }
+
+        // The floating Finish button: up for the length of a pick, over the top of the view being picked in. It does what
+        // Finish on Revit's Options Bar does. JobPick shows and hides it from Revit's thread, which is the window's own.
+
+        private void ShowFinish(string what, int[] viewRect)
+        {
+            HideFinish();
+            var button = new Button { Content = "Finish selection", Focusable = false, MinWidth = 130, Margin = new Thickness(12, 0, 12, 0) };
+            button.SetResourceReference(FrameworkElement.StyleProperty, "BtnGreen");
+            button.ToolTip = "Finish picking and add the elements to the table (the same as Finish on the Options Bar)";
+            var label = new TextBlock { Text = what, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            label.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            var hint = new TextBlock { Text = "Esc cancels", FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+            hint.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            var line = new StackPanel { Orientation = Orientation.Horizontal };
+            line.Children.Add(label);
+            line.Children.Add(button);
+            line.Children.Add(hint);
+            var card = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(14, 9, 14, 9), Child = line, Cursor = Cursors.SizeAll };
+            card.SetResourceReference(Border.BackgroundProperty, "CardBrush");
+            card.SetResourceReference(Border.BorderBrushProperty, "WindowEdgeBrush");
+            card.ToolTip = "Drag to move";
+
+            var floating = new Window
+            {
+                WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ResizeMode = ResizeMode.NoResize,
+                ShowInTaskbar = false, ShowActivated = false, SizeToContent = SizeToContent.WidthAndHeight, Content = card,
+                WindowStartupLocation = WindowStartupLocation.Manual, Title = "Quick Filter - Finish selection",
+                FontFamily = Win.FontFamily, FontSize = Win.FontSize,
+            };
+            Dress(floating);
+            try
+            {
+                new WindowInteropHelper(floating).Owner = uiapp.MainWindowHandle;   // above Revit, not above everything
+            }
+            catch (Exception)
+            {
+                floating.Topmost = true;
+            }
+            card.MouseLeftButtonDown += (s, a) =>
+            {
+                try
+                {
+                    floating.DragMove();
+                }
+                catch (Exception)
+                {
+                }
+            };
+            button.Click += (s, a) => Guard("finish selection", () =>
+            {
+                button.IsEnabled = false;
+                // pressed once per pick; if it could not even be started the button comes back
+                if (!FhaFinish.Press() && FhaFinish.Armed && !FhaFinish.Pressed) button.IsEnabled = true;
+            });
+
+            // top centre of the view being picked in; above the parked bar when the view's place is not known
+            Rect area = FinishArea(viewRect);
+            floating.Left = area.Left + (area.Width - 380) / 2;
+            floating.Top = area.Top + 14;
+            floating.Loaded += (s, a) => floating.Left = area.Left + (area.Width - floating.ActualWidth) / 2;
+            finishFloat = floating;
+            floating.Show();
+        }
+
+        /// <summary>The view's rectangle in WPF units (pixels scaled by the screen's DPI), or a strip above this window.</summary>
+        private Rect FinishArea(int[] viewRect)
+        {
+            if (viewRect != null && viewRect.Length == 4 && viewRect[2] > viewRect[0])
+            {
+                Matrix fromDevice = Matrix.Identity;
+                PresentationSource source = PresentationSource.FromVisual(Win);
+                if (source != null && source.CompositionTarget != null) fromDevice = source.CompositionTarget.TransformFromDevice;
+                Point topLeft = fromDevice.Transform(new Point(viewRect[0], viewRect[1]));
+                Point bottomRight = fromDevice.Transform(new Point(viewRect[2], viewRect[3]));
+                return new Rect(topLeft, bottomRight);
+            }
+            return new Rect(Win.Left, Math.Max(0, Win.Top - 80), Math.Max(380, Win.ActualWidth), 60);
+        }
+
+        private void HideFinish()
+        {
+            Window floating = finishFloat;
+            finishFloat = null;
+            if (floating == null) return;
+            try
+            {
+                floating.Close();
+            }
+            catch (Exception)
+            {
+            }
         }
 
         private void AfterPick(QfResult result)
@@ -757,12 +858,22 @@ namespace RevoBIM.UI.QuickFilter
             Submit("end test", app => QfRevit.JobEndTest(app, session), ThenView);
         }
 
+        /// <summary>Apply to View / View Template. Once the filters are on, the job is done and the tool closes; a failure keeps it open and says why.</summary>
         private void Apply(bool toTemplate)
         {
             List<QfSpec> specs = applySpecs;
             if (specs == null) return;
             CloseEditor();
-            Submit(toTemplate ? "apply template" : "apply view", app => QfRevit.JobApply(app, specs, session, toTemplate), ThenView);
+            Submit(toTemplate ? "apply template" : "apply view", app => QfRevit.JobApply(app, specs, session, toTemplate), result =>
+            {
+                if (!result.Ok)
+                {
+                    ThenView(result);
+                    return;
+                }
+                QfLog.Add("applied - closing: " + result.Message);
+                Win.Close();
+            });
         }
 
         // ---------------------------------------------------------- closing
@@ -773,6 +884,7 @@ namespace RevoBIM.UI.QuickFilter
             try
             {
                 landing.Stop();
+                HideFinish();
                 // housekeeping that runs after the window has gone: end a live test, delete filters only ever tested
                 runner.DropOnWatchdog = false;
                 if (session.NeedsCleanup) runner.Submit("close", app => QfRevit.JobClose(session), null, always: true);
