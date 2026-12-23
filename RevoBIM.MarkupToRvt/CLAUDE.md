@@ -10,8 +10,9 @@ A new RevoBIM tool, no pyRevit original. Plans go from Revit to a Windows app, a
 - Default duct height 2700 above the view's level, to the **bottom of duct** (Drew, stage 0).
 - A **separate Windows app** called Markup to RVT, not a Revit window and not a mode in the Revit Viewer (Drew, stage 0, and again 23 December). Plans are pushed to it from Revit, all the modelling from 2D is done in it, and the result is pushed back. Stage 0's window in Revit is only a test.
 - The app has **all the project's content and systems**: every system type, MEP type with its routing preferences and sizes, and every placeable family and type with its picture, in every category. See The catalogue in `docs\Brief.md`. Next after stage 0: stage 1a, the app and the push.
-- **Two default duct types**, one for rectangular ducts and one for round (Drew, 23 December). A duct's size decides which it gets: `w` and `h`, or `d` alone. The system stays one choice.
-- Duct types, system, flex type and air terminal are chosen from the project in a window that shows each duct type's routing preferences. The last choice is the default (`%AppData%\RevoBIM\MarkupToRvt\defaults.json`).
+- **Two default duct types**, one for rectangular ducts and one for round (Drew, 23 December). A duct's size decides which it gets: `w` and `h`, or `d` alone.
+- **Systems are decided in the app, not in Revit** (Drew, 23 December): each colour of duct on the drawing is assigned a system, and its ducts take it. The build list already names a system per duct in the brief; stage 0's builder uses one chosen system for the whole test, so it must read the system per duct by stage 2. The PDF and DWG readers must therefore keep line colours and layers, which Family Recipes' readers drop.
+- In the stage 0 test only: duct types, system, flex type and air terminal are chosen from the project in a window that shows each duct type's routing preferences. The last choice is the default (`%AppData%\RevoBIM\MarkupToRvt\defaults.json`).
 - Air terminals, for now: the straight stops 500 mm short of the terminal and a flex joins the two (Drew, stage 0). The terminal's height is asked, never guessed.
 - Claude is Drew's own signed-in Claude Code, run by the app. The app never asks for, reads or stores a login.
 

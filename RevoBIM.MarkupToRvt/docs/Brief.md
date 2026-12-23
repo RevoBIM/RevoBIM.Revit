@@ -31,7 +31,7 @@ Nothing in the app is typed from memory or hard-coded. Every type, size, system 
 
 | From Revit | In the app |
 |---|---|
-| Duct and pipe **system types**, with classification, abbreviation and colour, and the systems already in the model | Choose the system for a run; runs are drawn in the project's own system colours |
+| Duct and pipe **system types**, with classification, abbreviation and colour, and the systems already in the model | Offered when a system is assigned to a colour on the drawing (step 5). A switch shows runs in the drawing's colours or the project's own system colours |
 | Duct, flex duct, pipe, cable tray and conduit **types**, with their routing preferences and allowed sizes | Choose the type; see which bend, takeoff and reducer it will use; sizes not in the project are flagged |
 | **All loaded families and types** that can be placed, by category, with picture, size, connectors and how each is hosted | Family browser with search, category filter and favourites, used by smart select and for placing by hand |
 | Insulation and lining types, materials | Profile defaults |
@@ -74,6 +74,16 @@ Ventilation, then supply / extract / fresh air / exhaust, and so on. This decide
 - Sizes are found in nearby text and leaders: `800x400`, `800 x 400`, `Ø315`, `315 dia`. A size carries along the run until a reducer or a new size.
 - The preview is a **double line at true width**. Drag points and edges, split, join, delete, redraw, change size, set height, mark set-ups and set-downs.
 - On double-line drawings the drawn width is compared with the size text. A mismatch is flagged.
+
+**Systems: by the colour on the drawing** (decided by Drew, 23 December: systems are set in the app, not in Revit)
+- The app lists every colour found on the ductwork, with a swatch and how many runs use it. Drew assigns a system to each colour once: blue is Supply Air, green is Extract Air.
+- Every duct of that colour gets that system, and so do the fittings, flex and air terminals joined to it. Changing the colour's system changes them all.
+- The systems offered are the project's own system types, from the catalogue.
+- The colour is read by code from the linework. Claude may suggest a system for a colour from the legend; Drew confirms it.
+- A colour with no system is a question, and its ducts are not pushed.
+- One run can be given another system by hand, and is then locked. Joined runs with different systems are flagged.
+- Drawings with no useful colours (black and white, or one colour): assign by layer, or by selecting runs.
+- The colour list is saved with the profile, so the next drawing from the same consultant starts filled in.
 
 **Air terminals, accessories and equipment: smart select**
 1. Click or box one symbol on the drawing.
