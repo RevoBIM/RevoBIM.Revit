@@ -5,6 +5,7 @@
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
       <DockPanel Margin="0,0,0,12" MinHeight="32"><Border Width="4" Height="20" CornerRadius="2" Background="{DynamicResource BlueFill}" Margin="0,0,9,0"/><TextBlock Text="Family" Style="{DynamicResource HeadingStyle}"/></DockPanel>
       <StackPanel Grid.Row="1">
+        <TextBox x:Name="RequestText" Style="{x:Null}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource MutedFill}" FontSize="12" TextWrapping="Wrap" Padding="0" Margin="0,0,0,10" Visibility="Collapsed"/>
         <TextBlock Text="Family name" Style="{DynamicResource LabelStyle}"/>
         <TextBox x:Name="NameBox" MaxLength="120" Tag="For example BGL_MEQ_VEN_MVHR Unit"/>
         <TextBlock Text="Description" Style="{DynamicResource LabelStyle}" Margin="0,12,0,5"/>

@@ -3,8 +3,8 @@
 WPF app for one user (Drew). Read `README.md` for what it does and `docs/Brief.md` for the full plan and the Revit build rules. This file says what is true now and what to do next.
 
 ## State
-- Version 0.3.1. `src/` is the app, `tests/` the bench. No NuGet packages; keep it that way unless Drew agrees. Two bundled files in `src/Native`: `pdfium.dll` (PDF) and `ACadSharp.dll` (DWG and DXF; MIT, version 3.8.95, compiled unmodified from github.com/DomCR/ACadSharp because NuGet was blocked). Swapping the second for the NuGet package is fine if Drew agrees.
-- Written in a cloud session on Linux. The C# was compiled with the .NET 8 compiler against the real WPF assemblies and the app was run under Wine: all 171 bench checks passed, one of them a line drawn with a real mouse. `catalogue-hook/` compiles but has not been put in the Catalogue.
+- Version 0.4.0. `src/` is the app, `tests/` the bench. No NuGet packages; keep it that way unless Drew agrees. Two bundled files in `src/Native`: `pdfium.dll` (PDF) and `ACadSharp.dll` (DWG and DXF; MIT, version 3.8.95, compiled unmodified from github.com/DomCR/ACadSharp because NuGet was blocked). Swapping the second for the NuGet package is fine if Drew agrees.
+- Written in a cloud session on Linux. The C# was compiled with the .NET 8 compiler against the real WPF assemblies and the app was run under Wine: all 171 bench checks passed, one of them a line drawn with a real mouse.
 - **Task 1, 23 December 2026, on Drew's PC:** built with the .NET 11 SDK with no fixes needed; `Build.cmd` works; the bench passes on real Windows (170 checks; the 171st, the real mouse one, only runs with `RFR_SHOTS` set and something to move the mouse, and was not run). `tools\publish.ps1` and the **Family Recipes** button (`Commands\FamilyRecipesCommand.cs`, add-in 0.181.0) are in. The button has not been pressed in Revit yet, and the checks by hand in task 1 are still Drew's to do.
 - **Never yet done:** run with the real Claude Code, or built anything in Revit.
 
@@ -103,17 +103,10 @@ Each drawn symbol in the recipe carries everything needed: `build` (what to make
 ### 5. Join them up
 Named pipe between app and add-in; launch the Revit version chosen in the footer; build approved recipes one at a time; set `JobStatus.Built`; add an output folder setting. Then remove the "stops at the recipe" wording from the Build prompt. `RevoBIM.NightShift` and `Tools\NightShift\` in `RevoBIM.Revit` already start Revit with a job and do the work in the add-in; reuse that way of working if it suits.
 
-### 6. Family request in the Family Catalogue
-The form and the hook are written. To wire them in:
-1. Copy the built `App` folder beside the Catalogue as `Request\`.
-2. Add `catalogue-hook/FamilyRequestHook.cs` to the Catalogue project (it works on .NET Framework 4.8 and later).
-3. In the request button: `var result = await new FamilyRequestHook { SendTo = "...", SharedFolder = "..." }.OpenAsync(this, userName, userEmail);`
-
-The form makes every part compulsory, writes the `.familyrequest` and opens an email draft. **Ask Drew which route he wants** before setting the two values:
-- `SharedFolder` set: the file goes to a shared folder (ACC through Desktop Connector) and the email only says so. No size limit. Suggested.
-- `SharedFolder` empty: the file is attached to the draft, up to 20 MB. Test in their Outlook; the new Outlook may open the draft as a received message instead.
-
-Test on a colleague's PC too: they need .NET 8 or later desktop runtime, but not Claude Code.
-
+### 6. Family request in the Family Catalogue (done 23 December 2026, not yet tried by Drew)
+- Drew chose the email route: the `.familyrequest` is attached to a draft, up to 20 MB, to the address in `FcRequest.To` (the Catalogue's `FcCore.cs`). `--folder` still works if a shared folder is wanted later.
+- The hook is now `RevoBIM.Revit\Tools\FamilyCatalogue\FcRequestForm.cs`, compiled into the add-in and the Catalogue app; `FcRequestUi.Start` in `FcExtras.cs` is the button. Without the deployed exe it falls back to the checklist email.
+- `Rules.RequestMissing` is the one list of what a request must have. `JobStore.CheckPackage` is the trial import before the email opens.
+- Still to do: colleagues need this app (and the .NET 8 or later desktop runtime, but not Claude Code) before they see the form, so it has to go in the installer when Drew says so. Test on a colleague's PC, and in the new Outlook, which may open the draft as a received message.
 ## First prompt for Drew to paste
 > Read RevoBIM.FamilyRecipes\CLAUDE.md and its docs\Brief.md. Do task 1 only: build it, run the bench, fix anything that fails, add the publish script and the Family Recipes ribbon button, then open the app so I can try it. Commit when it all builds, and tell me what you changed. Do not start task 2 until I say so.

@@ -37,6 +37,9 @@ namespace RevoBIM.FamilyRecipes.UI
             Root = Ui.Load<Grid>("EditorView.xaml");
             _name = Root.Get<TextBox>("NameBox"); _description = Root.Get<TextBox>("DescriptionBox"); _notes = Root.Get<TextBox>("SymbolNotesBox"); _chosen = Root.Get<TextBlock>("ChosenText");
             _name.Text = job.Name; _description.Text = job.Description; _notes.Text = job.SymbolNotes;
+            var asked = Root.Get<TextBox>("RequestText"); // read only, so the address and web page can be copied
+            asked.Text = job.RequestedBy.Length == 0 ? "" : "Requested by " + job.RequestedBy + (job.RequestEmail.Length > 0 ? ", " + job.RequestEmail : "") + (job.WebLink.Length > 0 ? "\n" + job.WebLink : "");
+            asked.Visibility = asked.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             _name.TextChanged += (s, e) => { job.Name = _name.Text.Trim(); Touch(); };
             _description.TextChanged += (s, e) => { job.Description = _description.Text; Touch(); };
             _notes.TextChanged += (s, e) => { job.SymbolNotes = _notes.Text; Touch(); };

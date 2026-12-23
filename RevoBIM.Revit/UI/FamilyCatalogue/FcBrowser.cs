@@ -236,12 +236,7 @@ namespace RevoBIM.UI.FamilyCatalogue
             if (!host.Manage) Win.Title = "RevoBIM Family Catalogue - Revit " + host.RevitYear;
             var request = Get<Button>("btnRequest");
             request.ToolTip = FcRequestUi.Tip;
-            request.Click += (a, b) =>
-            {
-                string trouble;
-                if (FcRequestUi.Open(out trouble)) Status("A new email is open in your mail program: fill in the checklist and send it.");
-                else Status(trouble, true);
-            };
+            request.Click += (a, b) => FcRequestUi.Start(settings.Theme, Status);
             var dock = Get<Button>("btnDock");
             dock.Visibility = host.OpenDock != null ? Visibility.Visible : Visibility.Collapsed;
             dock.Click += (a, b) => host.OpenDock?.Invoke();

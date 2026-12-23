@@ -26,7 +26,7 @@
     <DebugType>embedded</DebugType>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <!-- keep in step with FcCore.Version -->
-    <Version>1.9.2</Version>
+    <Version>1.10.0</Version>
     <Product>RevoBIM Family Catalogue</Product>
     <Company>RevoBIM LTD</Company>
   </PropertyGroup>
@@ -40,6 +40,7 @@
     <Compile Include="..\..\RevoBIM.Revit\Tools\FamilyHarvester\FhvModels.cs" Link="Shared\FhvModels.cs" />
     <Compile Include="..\..\RevoBIM.Revit\Tools\FamilyHarvester\FhvFiles.cs" Link="Shared\FhvFiles.cs" />
     <Compile Include="..\..\RevoBIM.Revit\Tools\FamilyCatalogue\FcCore.cs" Link="Shared\FcCore.cs" />
+    <Compile Include="..\..\RevoBIM.Revit\Tools\FamilyCatalogue\FcRequestForm.cs" Link="Shared\FcRequestForm.cs" />
     <Compile Include="..\..\RevoBIM.Revit\Tools\FamilyCatalogue\RfaFile.cs" Link="Shared\RfaFile.cs" />
     <Compile Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\FcTheme.cs" Link="Shared\FcTheme.cs" />
     <Compile Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\FcBrowser.cs" Link="Shared\FcBrowser.cs" />

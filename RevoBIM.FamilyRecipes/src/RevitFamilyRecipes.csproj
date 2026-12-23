@@ -9,7 +9,7 @@
     <LangVersion>12</LangVersion>
     <RootNamespace>RevoBIM.FamilyRecipes</RootNamespace>
     <AssemblyName>RevitFamilyRecipes</AssemblyName>
-    <Version>0.3.1</Version>
+    <Version>0.4.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Revit Family Recipes</Product>
     <ApplicationIcon>Assets\RevitFamilyRecipes.ico</ApplicationIcon>

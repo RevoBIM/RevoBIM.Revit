@@ -670,7 +670,7 @@
                     <TextBlock Text="RevoBIM" FontWeight="Bold" FontSize="15" Margin="9,0,0,0" VerticalAlignment="Center"/>
                     <TextBlock Text="Family Catalogue" Foreground="{DynamicResource bOrange}" FontWeight="SemiBold" FontSize="15" Margin="7,0,0,0" VerticalAlignment="Center"/>
                     <TextBlock x:Name="tbVersion" Foreground="{DynamicResource bMuted}" FontSize="11" Margin="9,3,0,0" VerticalAlignment="Center"/>
-                    <!-- ask for a family the library does not have: a new email, addressed and laid out -->
+                    <!-- ask for a family the library does not have: the request form, then an email with the request attached -->
                     <Button x:Name="btnRequest" Style="{StaticResource BtnPrimary}" Padding="11,5" Margin="16,0,0,0" VerticalAlignment="Center"
                             WindowChrome.IsHitTestVisibleInChrome="True">
                         <StackPanel Orientation="Horizontal">

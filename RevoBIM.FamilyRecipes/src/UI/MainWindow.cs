@@ -253,7 +253,9 @@ namespace RevoBIM.FamilyRecipes.UI
                 {
                     var job = _store.Import(f);
                     if (Rows.Any(r => string.Equals(r.Job.Name, job.Name, StringComparison.OrdinalIgnoreCase))) job.Name = FreeName(job.Name);
-                    job.Order = NextOrder(); job.Message = job.RequestedBy.Length > 0 ? "Requested by " + job.RequestedBy : "Imported request"; _store.Save(job);
+                    job.Order = NextOrder(); job.Message = job.RequestedBy.Length > 0 ? "Requested by " + job.RequestedBy : "Imported request";
+                    var need = Rules.RequestMissing(job); if (need.Count > 0) job.Message += ". Missing: " + string.Join(", ", need);
+                    _store.Save(job);
                     var row = AddRow(job); row.Ticked = Rules.Problem(job, new FamilyJob[0]) == null; count++;
                 }
                 catch (Exception ex) { Log.Error("import " + f, ex); trouble = Path.GetFileName(f) + ": " + ex.Message; }

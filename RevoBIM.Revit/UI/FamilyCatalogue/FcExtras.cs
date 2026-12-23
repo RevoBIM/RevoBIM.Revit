@@ -1029,7 +1029,49 @@ namespace RevoBIM.UI.FamilyCatalogue
     /// <summary>The Request content button.</summary>
     public static class FcRequestUi
     {
-        public const string Tip = "Ask for a family the library does not have: opens a new email to " + FcRequest.To + " with the checklist to fill in";
+        public const string Tip = "Ask for a family the library does not have. Fill in the form (what it is, its datasheet and its symbol) and an email to "
+                                  + FcRequest.To + " opens with the request attached, ready to send";
+
+        /// <summary>
+        /// Opens the request form. A PC without it (it comes with the Revit Family Recipes app) gets the checklist email instead.
+        /// </summary>
+        public static async void Start(string theme, Action<string, bool> status)
+        {
+            var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            Action<string, bool> say = (text, bad) => ui.BeginInvoke(new Action(() => status(text, bad)));
+            try
+            {
+                if (!FcRequestForm.Installed)
+                {
+                    Checklist(say);
+                    return;
+                }
+                if (FcRequestForm.IsOpen)
+                {
+                    say("The request form is already open.", false);
+                    return;
+                }
+                FcCore.Log("request content: form opened");
+                say("Fill in the request form. An email opens when it is complete.", false);
+                FcRequestResult result = await FcRequestForm.OpenAsync(FcRequest.To, theme);
+                FcCore.Log("request content: " + (result.Sent ? "made " + result.File + (result.EmailDraft.Length > 0 ? ", email opened" : ", no email") : "form closed, nothing sent"));
+                if (!result.Sent) say("No request made.", false);
+                else if (result.EmailDraft.Length > 0) say(result.Family + ": the request is in the email that opened. Press Send there to finish.", false);
+                else say(result.Family + ": no email opened. Send this file to " + FcRequest.To + ": " + result.File, true);
+            }
+            catch (Exception err)
+            {
+                FcCore.Log("request content: " + err);
+                Checklist(say);
+            }
+        }
+
+        private static void Checklist(Action<string, bool> say)
+        {
+            string trouble;
+            if (Open(out trouble)) say("The request form is not on this PC, so a new email is open instead: fill in the checklist, attach the datasheet and send it.", false);
+            else say(trouble, true);
+        }
 
         /// <summary>Opens a new email in the user's mail program. False, with why, when Windows has none to open.</summary>
         public static bool Open(out string problem)

@@ -18,7 +18,9 @@ namespace RevoBIM.FamilyRecipes.Core
         {
             var mark = "=_revobim_" + Guid.NewGuid().ToString("N"); var name = Path.GetFileName(package); var b = new StringBuilder();
             b.Append("X-Unsent: 1\r\nTo: ").Append(Line(to)).Append("\r\nSubject: ").Append(Word("Family request: " + job.Name)).Append("\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"").Append(mark).Append("\"\r\n\r\n");
-            var body = job.RequestedBy + " has requested a Revit family.\r\n\r\nFamily: " + job.Name + "\r\nCategory: " + job.Discipline + " / " + job.Category + "\r\nDescription: " + job.Description.Trim() + "\r\n\r\n" +
+            var body = job.RequestedBy + " has requested a Revit family.\r\n\r\nFamily: " + job.Name + "\r\nCategory: " + job.Discipline + " / " + job.Category + "\r\nDescription: " + job.Description.Trim() + "\r\n" +
+                (job.WebLink.Length > 0 ? "Web page: " + job.WebLink + "\r\n" : "") + "Family basis: " + Files(job.Basis) + "\r\nSymbols: " + Files(job.Symbols) + "\r\n" +
+                (job.SymbolNotes.Trim().Length > 0 ? "Symbol description: " + job.SymbolNotes.Trim() + "\r\n" : "") + "Contact: " + job.RequestedBy + ", " + job.RequestEmail + "\r\n\r\n" +
                 (attach ? "The request file is attached. Import it into Revit Family Recipes." : "The request file is saved here:\r\n" + package) + "\r\n";
             b.Append("--").Append(mark).Append("\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n").Append(Base64(Encoding.UTF8.GetBytes(body))).Append("\r\n");
             if (attach) b.Append("--").Append(mark).Append("\r\nContent-Type: application/octet-stream; name=\"").Append(Word(name)).Append("\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"").Append(Word(name)).Append("\"\r\n\r\n").Append(Base64(File.ReadAllBytes(package))).Append("\r\n");
@@ -27,6 +29,7 @@ namespace RevoBIM.FamilyRecipes.Core
             File.WriteAllText(path, b.ToString(), new UTF8Encoding(false)); return path;
         }
 
+        static string Files(System.Collections.Generic.List<Attachment> list) { return list.Count == 0 ? "none" : string.Join(", ", list.Select(a => a.Original ?? a.File)); }
         static string Base64(byte[] data) { return Convert.ToBase64String(data, Base64FormattingOptions.InsertLineBreaks); }
         /// <summary>A line break in a header would let typed text add headers of its own.</summary>
         static string Line(string s) { return new string((s ?? "").Where(c => c >= ' ' && c < 127).ToArray()).Trim(); }

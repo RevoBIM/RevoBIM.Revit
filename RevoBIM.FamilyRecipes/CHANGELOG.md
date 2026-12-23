@@ -2,6 +2,14 @@
 
 The version is `<Version>` in `src/RevitFamilyRecipes.csproj`. The window reads it from there.
 
+## 0.4.0 (23 December 2026)
+- The Family Catalogue's **Request content** button opens the request form (Family Catalogue 1.10.0, add-in 0.183.0).
+- The form lists everything still needed, all at once and as you type: name, email, family name, description, category, datasheet, symbol. New optional field: product web page.
+- Before the email opens, the request file is imported into a throwaway folder and every file in it is opened. If that fails, nothing is sent and the form says why.
+- The email lists every field and the attached files. If no mail program opens, the form says where the file is and who to send it to.
+- Your name and email are remembered for the next request.
+- An imported family shows who asked, their email and the web page, and its row says if anything is missing.
+
 ## 0.3.1 (23 December 2026)
 - First build with the .NET SDK on real Windows. The bench passes there and nothing in the tool had to be fixed, only one compiler warning.
 - `tools\publish.ps1`: bench, build, copy to `publish\`; `-Deploy` also copies to `%AppData%\RevoBIM\FamilyRecipesApp\`.

@@ -514,7 +514,13 @@ namespace RevoBIM.Catalogue
             string mail = FcRequest.Mailto();
             Check(mail.StartsWith("mailto:andrew.eaton@RevoBIM.com?subject=Revit%20Content%20Request%20-%20", StringComparison.Ordinal) && mail.Contains("&body=Content%20checklist")
                   && mail.Contains("Content%20name") && mail.Contains("Equipment%20datasheet%20or%20weblink") && mail.Contains("Further%20comments"),
-                  "Request content opens an email to the right address with the checklist");
+                  "without the request form, Request content opens an email to the right address with the checklist");
+            Check(FcRequestForm.Arguments("a@b.com", "dark", "C:\\Some folder\\r.json") == "--request --to \"a@b.com\" --theme \"dark\" --result \"C:\\Some folder\\r.json\""
+                  && FcRequestForm.Arguments("", "dark", "C:\\x\\") == "--request --theme \"dark\" --result \"C:\\x\\\\\"",
+                  "the request form is told who to write to and where to answer");
+            FcRequestResult made = FcRequestForm.Read("{ \"Sent\": true, \"File\": \"C:\\\\A b\\\\x.familyrequest\", \"EmailDraft\": \"\", \"Family\": \"Fan \\\"A\\\"\" }");
+            Check(made.Sent && made.File == "C:\\A b\\x.familyrequest" && made.EmailDraft == "" && made.Family == "Fan \"A\"" && !FcRequestForm.Read("{ \"Sent\": false }").Sent,
+                  "the request form's answer is read");
 
             // libraries: a repository under a name, in the user's order
             var prefs = new FcSettings { Transient = true, RepositoryPath = synced };

@@ -17,7 +17,7 @@ namespace RevoBIM.Tools.FamilyCatalogue
     /// </summary>
     public static class FcCore
     {
-        public const string Version = "1.9.2";
+        public const string Version = "1.10.0";
         public const string ToolName = "Family Catalogue";
         public const string Ungrouped = "Ungrouped";
         public const string NoDiscipline = "Unassigned";
@@ -543,7 +543,10 @@ namespace RevoBIM.Tools.FamilyCatalogue
         }
     }
 
-    /// <summary>The Request content button: a new email in the user's mail program, addressed and laid out, for them to fill in and send.</summary>
+    /// <summary>
+    /// The Request content button: who requests go to, and the email that opens on a PC without the request form
+    /// (FcRequestForm), addressed and laid out for them to fill in and send.
+    /// </summary>
     public static class FcRequest
     {
         public const string To = "andrew.eaton@RevoBIM.com";

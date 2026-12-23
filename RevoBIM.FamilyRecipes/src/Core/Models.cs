@@ -96,6 +96,8 @@ namespace RevoBIM.FamilyRecipes.Core
         /// <summary>Filled when the family arrived as a request from someone else.</summary>
         public string RequestedBy { get; set; } = "";
         public string RequestEmail { get; set; } = "";
+        /// <summary>The product's web page, for the person building the family. Claude is not allowed to open it.</summary>
+        public string WebLink { get; set; } = "";
         public DateTime Created { get; set; } = DateTime.UtcNow;
         public DateTime Modified { get; set; } = DateTime.UtcNow;
 

@@ -196,12 +196,7 @@ namespace RevoBIM.UI.FamilyCatalogue
             Get<Button>("btnRefresh").Click += (a, b) => { Reload(); Status(problem ?? "Library read again. " + Summary()); };
             var request = Get<Button>("btnRequest");
             request.ToolTip = FcRequestUi.Tip;
-            request.Click += (a, b) =>
-            {
-                string trouble;
-                if (FcRequestUi.Open(out trouble)) Status("A new email is open in your mail program: fill in the checklist and send it.");
-                else Status(trouble, true);
-            };
+            request.Click += (a, b) => FcRequestUi.Start(Theme, Status);
             SetBar(settings.DockBarOpen);
 
             // ---- the library ----

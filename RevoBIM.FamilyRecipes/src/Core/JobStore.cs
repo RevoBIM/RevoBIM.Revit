@@ -222,7 +222,7 @@ namespace RevoBIM.FamilyRecipes.Core
                 if (job == null || job.Schema != 1) throw new InvalidDataException("This request was made by a newer version of the tool.");
                 job.Id = Guid.NewGuid().ToString("N");
                 job.Status = JobStatus.Ready; job.Message = ""; job.CostUsd = null;
-                job.Name = job.Name ?? ""; job.Description = job.Description ?? ""; job.SymbolNotes = job.SymbolNotes ?? "";
+                job.Name = job.Name ?? ""; job.Description = job.Description ?? ""; job.SymbolNotes = job.SymbolNotes ?? ""; job.RequestedBy = job.RequestedBy ?? ""; job.RequestEmail = job.RequestEmail ?? ""; job.WebLink = Rules.IsWebLink(job.WebLink) ? job.WebLink.Trim() : "";
                 job.Basis = job.Basis ?? new List<Attachment>(); job.Symbols = job.Symbols ?? new List<Attachment>();
                 // Take the category from our own list, not the file.
                 var known = Disciplines.Find(job.Discipline);
@@ -256,6 +256,25 @@ namespace RevoBIM.FamilyRecipes.Core
                 catch { Delete(job); throw; }
             }
             return job;
+        }
+
+        /// <summary>
+        /// Imports a request into a throwaway folder and opens every file in it, so what goes in the email is known
+        /// to arrive whole. Throws with the reason when it would not.
+        /// </summary>
+        public static void CheckPackage(string path)
+        {
+            var temp = new JobStore(Path.Combine(Path.GetTempPath(), "RfrCheck_" + Guid.NewGuid().ToString("N")));
+            try
+            {
+                var job = temp.Import(path);
+                var wrong = Rules.RequestProblem(job); if (wrong != null) throw new InvalidDataException(wrong);
+                foreach (var slot in new[] { Slot.Basis, Slot.Symbols })
+                    foreach (var a in ListOf(job, slot))
+                        try { Previews.Render(temp.PathOf(job, slot, a), 0, 100); }
+                        catch (Exception ex) { throw new InvalidDataException((a.Original ?? a.File) + " could not be opened, so it would be no use to the person building the family. Attach another copy.\n\n" + ex.Message, ex); }
+            }
+            finally { TryDelete(temp.Root); }
         }
 
         static long CopyLimited(ZipArchiveEntry entry, string target, long limit)
@@ -293,17 +312,38 @@ namespace RevoBIM.FamilyRecipes.Core
             return null;
         }
 
-        /// <summary>A request from someone else must be complete, because there is nobody to ask when it is built.</summary>
-        public static string RequestProblem(FamilyJob job)
+        /// <summary>
+        /// Everything a request still needs, in the order of the form. Empty when it can go. A request must be
+        /// complete, because there is nobody to ask when it is built.
+        /// </summary>
+        public static List<string> RequestMissing(FamilyJob job)
         {
-            if (string.IsNullOrWhiteSpace(job.RequestedBy)) return "Enter your name.";
-            var at = (job.RequestEmail ?? "").Trim(); var sign = at.IndexOf('@');
-            if (sign < 1 || at.IndexOf('.', sign) < 0 || at.Any(char.IsWhiteSpace) || at.EndsWith(".")) return "Enter your email address.";
-            var usual = Problem(job, new FamilyJob[0]); if (usual != null) return usual;
-            if (string.IsNullOrWhiteSpace(job.Description)) return "Describe the family.";
-            if (job.Basis.Count == 0) return "Attach a datasheet, drawing or photo under Family Basis.";
-            if (job.Symbols.Count == 0 && string.IsNullOrWhiteSpace(job.SymbolNotes)) return "Attach or sketch a symbol, or say in the symbol description that none is needed.";
-            return null;
+            var need = new List<string>();
+            if (string.IsNullOrWhiteSpace(job.RequestedBy)) need.Add("your name");
+            if (!IsEmail(job.RequestEmail)) need.Add("your email address");
+            if (!string.IsNullOrWhiteSpace(job.WebLink) && !IsWebLink(job.WebLink)) need.Add("a web page that starts with https:// (or leave it empty)");
+            var name = (job.Name ?? "").Trim();
+            var bad = name.Where(c => BadNameChars.IndexOf(c) >= 0 || char.IsControl(c)).Distinct().ToArray();
+            if (name.Length == 0) need.Add("a family name"); else if (bad.Length > 0) need.Add("a family name without " + string.Join(" ", bad));
+            if (string.IsNullOrWhiteSpace(job.Description)) need.Add("a description");
+            if (string.IsNullOrEmpty(job.BuiltInCategory)) need.Add("a category");
+            if (job.Basis.Count == 0) need.Add("a datasheet or photo under Family Basis" + (IsWebLink(job.WebLink) ? " (save the web page as a PDF)" : ""));
+            if (job.Symbols.Count == 0 && string.IsNullOrWhiteSpace(job.SymbolNotes)) need.Add("a symbol or a symbol description (say so if none is needed)");
+            return need;
+        }
+
+        /// <summary>Null when the request can go, otherwise everything it still needs.</summary>
+        public static string RequestProblem(FamilyJob job) { var need = RequestMissing(job); return need.Count == 0 ? null : "Still needed: " + string.Join(", ", need) + "."; }
+
+        static bool IsEmail(string text)
+        {
+            var at = (text ?? "").Trim(); var sign = at.IndexOf('@');
+            return sign > 0 && sign == at.LastIndexOf('@') && at.IndexOf('.', sign) > sign + 1 && !at.Any(char.IsWhiteSpace) && !at.EndsWith(".");
+        }
+
+        public static bool IsWebLink(string text)
+        {
+            Uri u; return Uri.TryCreate((text ?? "").Trim(), UriKind.Absolute, out u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps) && u.Host.Contains(".");
         }
     }
 }

@@ -2,7 +2,7 @@
 
 Queue up Revit families with their datasheets and symbols, have Claude turn each into a recipe, check it, then build them in Revit.
 
-**Version 0.3.1 stops at the checked recipe. The Revit builder is the next stage.**
+**Version 0.4.0 stops at the checked recipe. The Revit builder is the next stage.**
 
 ## Build it
 1. Unzip somewhere outside OneDrive or Desktop Connector.
@@ -29,7 +29,9 @@ On the family page, press **Sketch symbol**. Where the green lines cross is the 
 - A **Label** shows a sample value here. Its "What it is for" note is what Claude reads to choose the parameter.
 
 ## Requests from the Family Catalogue
-`catalogue-hook/FamilyRequestHook.cs` opens the request form from the Catalogue. Import the `.familyrequest` file it makes with **Import request**.
+**Request content** in the Family Catalogue (the app, and the large and docked windows in Revit) opens the request form. It is this tool, started with `--request` from `%APPDATA%\RevoBIM\FamilyRecipesApp`; a PC without it gets the old checklist email. When the form is complete it writes a `.familyrequest` file and opens an email with it attached. Save the attachment, then drag it onto the list here or use **Import request**.
+
+Requests made on a PC are kept in its `%APPDATA%\RevoBIM\Family requests`.
 
 ## Where things are kept
 | What | Where |
