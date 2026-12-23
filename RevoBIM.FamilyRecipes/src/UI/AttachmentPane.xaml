@@ -1,0 +1,40 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" AllowDrop="True" Background="Transparent">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <DockPanel Margin="0,0,0,12" MinHeight="32">
+    <Border x:Name="Tick" Width="4" Height="20" CornerRadius="2" Background="{DynamicResource OrangeFill}" Margin="0,0,9,0"/>
+    <TextBlock x:Name="TitleText" Style="{DynamicResource HeadingStyle}"/>
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button x:Name="SketchButton" Visibility="Collapsed" Style="{DynamicResource BlueStyle}" Height="32" Content="Sketch symbol" Margin="0,0,4,0" ToolTip="Draw the symbol, or trace it over a PDF, picture or DWG"/>
+      <Button x:Name="PasteButton" Style="{DynamicResource QuietStyle}" Content="Paste snip" ToolTip="Paste a screenshot or copied files (Ctrl+V)"/>
+      <Button x:Name="AttachButton" Style="{DynamicResource ButtonStyle}" Content="Attach" Margin="4,0,0,0"/>
+    </StackPanel>
+  </DockPanel>
+  <ListBox x:Name="Files" Grid.Row="1" Style="{DynamicResource PlainListStyle}" ItemContainerStyle="{DynamicResource FileTileStyle}" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled" Margin="0,0,0,10">
+    <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+    <ListBox.ItemTemplate><DataTemplate>
+      <Grid Width="96" Height="88" ToolTip="{Binding Label}">
+        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="20"/></Grid.RowDefinitions>
+        <Border Background="{DynamicResource PaperFill}" CornerRadius="3,3,0,0"><Image Source="{Binding Thumb}" Margin="3" RenderOptions.BitmapScalingMode="HighQuality"/></Border>
+        <TextBlock Grid.Row="1" Text="{Binding Label}" Foreground="{DynamicResource TextFill}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="5,2,5,0"/>
+        <Button Tag="remove" Visibility="{Binding RemoveVisible}" Width="20" Height="20" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="3" Style="{DynamicResource ButtonStyle}" ToolTip="Remove from this family"><Path Data="M0,0 L7,7 M7,0 L0,7" Style="{DynamicResource GlyphStyle}"/></Button>
+      </Grid>
+    </DataTemplate></ListBox.ItemTemplate>
+  </ListBox>
+  <Border x:Name="PreviewFrame" Grid.Row="2" Background="{DynamicResource FieldFill}" CornerRadius="5" MinHeight="120">
+    <Grid>
+      <Rectangle x:Name="DropLine" Stroke="{DynamicResource MutedFill}" StrokeDashArray="5 4" StrokeThickness="1.2" RadiusX="5" RadiusY="5"/>
+      <ScrollViewer x:Name="PreviewScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Focusable="False" PanningMode="Both"><Image x:Name="PreviewImage" Stretch="Fill" Margin="6" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/></ScrollViewer>
+      <TextBlock x:Name="HintText" Foreground="{DynamicResource MutedFill}" FontSize="13" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" IsHitTestVisible="False"/>
+    </Grid>
+  </Border>
+  <DockPanel x:Name="Tools" Grid.Row="3" Margin="0,8,0,0" LastChildFill="False" Height="28">
+    <Button x:Name="PrevPage" Style="{DynamicResource QuietStyle}" Width="30" ToolTip="Previous page"><Path Data="M5,0 L0,5 L5,10" Style="{DynamicResource GlyphStyle}"/></Button>
+    <TextBlock x:Name="PageText" Foreground="{DynamicResource TextFill}" FontSize="12" VerticalAlignment="Center" Margin="4,0"/>
+    <Button x:Name="NextPage" Style="{DynamicResource QuietStyle}" Width="30" ToolTip="Next page"><Path Data="M0,0 L5,5 L0,10" Style="{DynamicResource GlyphStyle}"/></Button>
+    <Button x:Name="EditSketch" Visibility="Collapsed" Style="{DynamicResource ButtonStyle}" Height="28" Content="Edit sketch"/>
+    <Button x:Name="Expand" DockPanel.Dock="Right" Style="{DynamicResource QuietStyle}" Content="Enlarge" ToolTip="Fill the window with this preview"/>
+    <Button x:Name="ZoomIn" DockPanel.Dock="Right" Style="{DynamicResource QuietStyle}" Width="30" ToolTip="Zoom in (Ctrl + wheel)"><Path Data="M5,0 V10 M0,5 H10" Style="{DynamicResource GlyphStyle}"/></Button>
+    <Button x:Name="ZoomFit" DockPanel.Dock="Right" Style="{DynamicResource QuietStyle}" MinWidth="50" ToolTip="Back to fit"/>
+    <Button x:Name="ZoomOut" DockPanel.Dock="Right" Style="{DynamicResource QuietStyle}" Width="30" ToolTip="Zoom out (Ctrl + wheel)"><Path Data="M0,5 H10" Style="{DynamicResource GlyphStyle}"/></Button>
+  </DockPanel>
+</Grid>

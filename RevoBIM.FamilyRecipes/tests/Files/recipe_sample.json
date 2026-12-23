@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "family": {
+    "name": "BGL_MEQ_VEN_Example Unit",
+    "category": "OST_MechanicalEquipment",
+    "host": "none",
+    "template": "Metric Mechanical Equipment.rft"
+  },
+  "parameters": [
+    { "name": "BIM_Length", "kind": "length", "instance": false, "value": 1000,
+      "evidence": { "file": "datasheet.pdf", "page": 2, "text": "A = 1000", "basis": "read" } },
+    { "name": "BIM_Width", "kind": "length", "instance": false, "value": 650,
+      "evidence": { "file": "datasheet.pdf", "page": 2, "text": "B = 650", "basis": "read" } },
+    { "name": "BIM_Height", "kind": "length", "instance": false, "value": 270,
+      "evidence": { "file": "datasheet.pdf", "page": 2, "text": "H = 270", "basis": "read" } },
+    { "name": "BIM_Spigot Diameter", "kind": "length", "instance": false, "value": 200,
+      "evidence": { "file": "datasheet.pdf", "page": 2, "text": "dia. 200", "basis": "read" } },
+    { "name": "BIM_Spigot Length", "kind": "length", "instance": false, "value": null,
+      "evidence": null }
+  ],
+  "planes": [
+    { "id": "left",   "axis": "x", "centredPairWith": "right", "parameter": "BIM_Length" },
+    { "id": "front",  "axis": "y", "centredPairWith": "back",  "parameter": "BIM_Width" },
+    { "id": "top",    "axis": "z", "from": "level", "parameter": "BIM_Height" },
+    { "id": "midZ",   "axis": "z", "equalBetween": ["level", "top"] }
+  ],
+  "solids": [
+    { "id": "body", "type": "box", "x": ["left", "right"], "y": ["front", "back"],
+      "z": ["level", "top"], "subcategory": "Body", "detail": ["medium", "fine"] },
+    { "id": "spigot1", "type": "cylinder", "startFace": "right", "direction": "+x",
+      "centre": { "y": "centreFB", "z": "midZ" },
+      "diameter": "BIM_Spigot Diameter", "length": "BIM_Spigot Length" }
+  ],
+  "connectors": [
+    { "id": "supply", "domain": "duct", "shape": "round", "hostSolid": "spigot1", "face": "end",
+      "system": "Global", "flow": "Bidirectional", "diameter": "BIM_Spigot Diameter",
+      "description": "Supply Air" }
+  ],
+  "symbols": [],
+  "types": [ { "name": "Standard", "values": {} } ],
+  "questions": [
+    { "field": "BIM_Spigot Length", "ask": "Spigot length is not dimensioned on the sheet." }
+  ]
+}

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <RollForward>Major</RollForward>
+    <UseWPF>true</UseWPF>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <PlatformTarget>x64</PlatformTarget>
+    <StartupObject>Bench</StartupObject>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup><Reference Include="ACadSharp"><HintPath>..\src\Native\ACadSharp.dll</HintPath></Reference></ItemGroup>
+  <ItemGroup>
+    <!-- The tool's own source, compiled in, so the checks run against exactly what ships. -->
+    <Compile Include="..\src\**\*.cs" Exclude="..\src\bin\**;..\src\obj\**" LinkBase="src" />
+    <EmbeddedResource Include="..\src\UI\*.xaml" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\src\Data\*.*" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\src\Assets\icon.png" LogicalName="icon.png" />
+    <None Include="..\src\Data\disciplines.json" CopyToOutputDirectory="PreserveNewest" Link="disciplines.json" />
+    <None Include="..\src\Native\pdfium.dll" CopyToOutputDirectory="PreserveNewest" Link="pdfium.dll" />
+    <None Update="Files\*.*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

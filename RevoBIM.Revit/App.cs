@@ -1159,7 +1159,7 @@ namespace RevoBIM
             RibbonPanel familyTools = app.CreateRibbonPanel(TabName, "Family Tools");
             var familyThumbnail = new PulldownButtonData("RevoBIM_FamilyTools", "Family\nTools")
             {
-                ToolTip = "Family tools: Family Catalogue (Revit 2024 and later), Family Harvester, Family Viewer, Family Management Placer, and Family Thumbnail (Update Current in a family, " +
+                ToolTip = "Family tools: Family Catalogue (Revit 2024 and later), Family Harvester, Family Recipes, Family Viewer, Family Management Placer, and Family Thumbnail (Update Current in a family, " +
                           "Update Batch in a project, Settings).",
                 LargeImage = Icon("FamilyToolsFolder", 32),
                 Image = Icon("FamilyToolsFolder", 16),
@@ -1201,6 +1201,18 @@ namespace RevoBIM
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
                 LargeImage = Icon("FamilyHarvester", 32),
                 Image = Icon("FamilyHarvester", 16),
+            });
+            // Family Recipes: opens its own app (RevoBIM.FamilyRecipes, .NET 8), so it works with no model open.
+            familyThumbnailButton?.AddPushButton(new PushButtonData(
+                "RevoBIM_FamilyRecipes", "Family Recipes", dll, typeof(Commands.FamilyRecipesCommand).FullName)
+            {
+                ToolTip = "Family Recipes - opens the Revit Family Recipes app. Queue up families with their datasheets and symbols, sketch a " +
+                          "symbol or make its linework from a DWG, PDF or picture, and have Claude Code on this PC turn each into a recipe: every " +
+                          "size, with the page it was read from, for you to check and approve.\n\n" +
+                          "It stops at the approved recipe for now. Building the family in Revit comes later. The open model is not touched.",
+                AvailabilityClassName = typeof(Commands.AlwaysAvailable).FullName,
+                LargeImage = Icon("FamilyRecipes", 32),
+                Image = Icon("FamilyRecipes", 16),
             });
             // Family Viewer: moved here from BIM Tools (add-in 0.101.0), with the other family tools. Its button id is unchanged.
             familyThumbnailButton?.AddPushButton(familyViewer);
