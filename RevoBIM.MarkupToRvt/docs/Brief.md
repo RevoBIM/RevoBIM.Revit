@@ -1,6 +1,8 @@
 # Markup to RVT: build brief
 
-Version 3, 23 December 2026. First called PDF to RVT. Nothing is built yet.
+Version 4, 23 December 2026. The tool is called **Markup to RVT**, everywhere: app, window title, ribbon button, Start menu. (First called PDF to RVT; do not use that name.)
+
+**Decided by Drew:** it is a **separate Windows app**, not a Revit window and not a mode in the Revit Viewer. Plans are pushed to it from Revit, all the modelling work is done in it, and the result is pushed back. Revit's side is only a button, the link and the builder. What has been built so far is in this folder's `CLAUDE.md`.
 
 Version 3 is fitted to the RevoBIM.Revit repository after reading CoordScape's link code. Not everything named here has been read; where something is only taken from `CONVERSION.md` or project notes, it says so.
 
@@ -20,8 +22,25 @@ Drew selects plans in Revit and sends them to a Windows app. Each plan gets its 
 ### Step 1: Send plans from Revit
 - Select plans in the Project Browser, or tick them in a list, and press the ribbon button.
 - Per plan, a **snapshot**: view id, name, level, scale, crop and direction (so rotated plans work); grids and levels; the plan's background linework, linked models included.
-- Per project, a **catalogue**: system types, duct / pipe / tray / wall types and sizes, loaded families and types with pictures, worksets, phases.
+- Per project, the **catalogue**: everything the project has to model with (below).
+- The button opens the app if it is closed, or adds the plans to the job already open in it.
 - Floor and ceiling plans first. Sections and elevations later, as a source of heights.
+
+#### The catalogue: all the project's content and systems, in the app
+Nothing in the app is typed from memory or hard-coded. Every type, size, system and family offered comes from the open project.
+
+| From Revit | In the app |
+|---|---|
+| Duct and pipe **system types**, with classification, abbreviation and colour, and the systems already in the model | Choose the system for a run; runs are drawn in the project's own system colours |
+| Duct, flex duct, pipe, cable tray and conduit **types**, with their routing preferences and allowed sizes | Choose the type; see which bend, takeoff and reducer it will use; sizes not in the project are flagged |
+| **All loaded families and types** that can be placed, by category, with picture, size, connectors and how each is hosted | Family browser with search, category filter and favourites, used by smart select and for placing by hand |
+| Insulation and lining types, materials | Profile defaults |
+| Levels, grids, worksets, phases, rooms and spaces | Alignment, heights, where new elements go |
+
+- It covers **every category from the start**, not only ventilation, so later disciplines need no new link.
+- Read once per project, then only what has changed. Pictures come as they are needed, so a large project does not hold up the first push.
+- **Refresh** brings in a family or type loaded in Revit since. Kept with the job, so work can go on with Revit closed; the app then says how old the list is.
+- Checked again at the push: a type deleted since is a question, never swapped silently.
 
 ### Step 2: Link the drawings
 - The left panel lists the plans sent. Drop a PDF or DWG on each, or drop them all and let the app suggest matches from file names and title blocks. Drew confirms.
@@ -126,8 +145,8 @@ The app says which kind each file is as soon as it is dropped in. Use the DWG wh
 - It has no verb to create ducts, fittings or takeoffs.
 - It takes one ask at a time through one file. A push of a whole floor needs a build list file and one ask that names it.
 
-### Suggested shape
-**A separate app using the same link pattern**, not a mode in the Revit Viewer. The viewer is a 3D web page; this needs a precise 2D drawing canvas, snapping and PDF / DWG reading. To be confirmed with Drew in stage 0.
+### Shape
+**A separate Windows app using the same link pattern** (decided). The Revit Viewer is a 3D web page; this needs a precise 2D drawing canvas, snapping and PDF / DWG reading. It has its own exe, icon and Start menu shortcut, and opens without Revit to carry on with a saved job.
 
 | Part | Where |
 |---|---|
@@ -222,7 +241,8 @@ Each stage must work in Revit before the next starts.
 | Stage | Build | Pass |
 |---|---|---|
 | **0. Prove Revit** | Report on reuse. Then a hand-written build list: three ducts at 2700, a bend, a takeoff, a reducer, one air terminal | Joined in 2024, sizes and heights read back right, one undo removes it. Then 2023 and one of 2025-2027 |
-| **1. Send and align** | Snapshot, catalogue, PDF and DWG, all alignment tools, pull existing ducts to look at | Three real drawings within 10 mm at a grid not used for the fit |
+| **1a. The app and the push** | The Markup to RVT app itself: window, saved jobs, Revit link. Push several selected plans; each shows its Revit background, grids and existing ducts. The whole catalogue, with the family browser | Three plans pushed at once from a real project appear in the app. Every system type, duct type and placeable family in the project is listed, counts matching Revit's. A family loaded afterwards appears on Refresh |
+| **1b. Link and align** | PDF and DWG under each plan, all alignment tools | Three real drawings within 10 mm at a grid not used for the fit |
 | **2. Ducts by hand** | Double-line preview, editing, push, pull, conflict choice | One real floor traced and built without touching the JSON. A duct moved in Revit shows as changed after a pull |
 | **3. Ducts by scan** | Run tracing and size matching in code | On five real drawings, record how many runs and sizes are right before correction |
 | **4. Claude** | First and second pass, questions, project rules | Better than stage 3 on the same five, with no change to a locked item |
@@ -242,11 +262,10 @@ Stages 0 to 2 already give a useful tool. Stage 8 needs only stages 0 to 2 and t
 - How accurate the scan is. Promise no figure until stage 3 measures it.
 
 ## 12. Decisions for Drew
-1. The duct type, supply system type and air terminal family and type to test with.
-2. Is 2700 to the bottom or centre of duct, and the same for every system?
-3. Three to five real drawings: a marked-up PDF, a CAD-made PDF and a DWG.
-4. Separate app, or a mode in the Revit Viewer? Suggested: separate.
-5. For design review: is Drew the designer on these jobs, or modelling someone else's design?
+1. ~~Bottom or centre?~~ Decided: 2700 is to the bottom of duct. Is it the same for every system?
+2. ~~Separate app?~~ Decided: yes.
+3. Three to five real drawings: a marked-up PDF, a CAD-made PDF and a DWG. Needed for stage 1b.
+4. For design review: is Drew the designer on these jobs, or modelling someone else's design?
 
 ## 13. Design review (later)
 Works on what is **already modelled**, no markup needed. Pull a system or floor, let Claude review it, accept suggestions on the plan, push the changes to the **same Revit elements**.

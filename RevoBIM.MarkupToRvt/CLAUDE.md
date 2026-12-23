@@ -2,14 +2,16 @@
 
 A new RevoBIM tool, no pyRevit original. Plans go from Revit to a Windows app, a PDF or DWG is lined up under each, Claude and the app work out what is drawn, Drew corrects it, and the add-in builds it as Revit elements. It pushes and pulls like CoordScape, but on plans.
 
-**State: stage 0, step 3 is written (v0.1.0, add-in 0.182.0) and waits for Drew's test in Revit.** There is no app yet. This folder holds only this file and `docs\Brief.md`, which is the full plan. Read both before writing code. The repository's own `CLAUDE.md` (one folder up) applies in full: builds, versions, transactions, installer, commits.
+**State: stage 0, step 3 is written (v0.2.0, add-in 0.185.0) and waits for Drew's test in Revit.** There is no app yet. This folder holds only this file and `docs\Brief.md`, which is the full plan. Read both before writing code. The repository's own `CLAUDE.md` (one folder up) applies in full: builds, versions, transactions, installer, commits.
 
 ## Decided
 - Name: Markup to RVT. Ventilation first.
 - Branches are takeoffs on the uncut main, not tees.
 - Default duct height 2700 above the view's level, to the **bottom of duct** (Drew, stage 0).
-- A **separate app**, not a mode in the Revit Viewer (Drew, stage 0).
-- Duct type, system, flex type and air terminal are chosen from the project in a window that shows each duct type's routing preferences. The last choice is the default (`%AppData%\RevoBIM\MarkupToRvt\defaults.json`).
+- A **separate Windows app** called Markup to RVT, not a Revit window and not a mode in the Revit Viewer (Drew, stage 0, and again 23 December). Plans are pushed to it from Revit, all the modelling from 2D is done in it, and the result is pushed back. Stage 0's window in Revit is only a test.
+- The app has **all the project's content and systems**: every system type, MEP type with its routing preferences and sizes, and every placeable family and type with its picture, in every category. See The catalogue in `docs\Brief.md`. Next after stage 0: stage 1a, the app and the push.
+- **Two default duct types**, one for rectangular ducts and one for round (Drew, 23 December). A duct's size decides which it gets: `w` and `h`, or `d` alone. The system stays one choice.
+- Duct types, system, flex type and air terminal are chosen from the project in a window that shows each duct type's routing preferences. The last choice is the default (`%AppData%\RevoBIM\MarkupToRvt\defaults.json`).
 - Air terminals, for now: the straight stops 500 mm short of the terminal and a flex joins the two (Drew, stage 0). The terminal's height is asked, never guessed.
 - Claude is Drew's own signed-in Claude Code, run by the app. The app never asks for, reads or stores a login.
 

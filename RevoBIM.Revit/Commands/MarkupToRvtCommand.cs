@@ -53,10 +53,10 @@ namespace RevoBIM.Commands
 
             MrCatalogue types = MrCatalogue.Read(doc);
             MrDefaults chosen = MrDefaults.Load();
-            var window = new MrTestWindow(MrLog.Version, plan.Name, types.DuctTypes, types.Systems, types.FlexTypes, types.Terminals, chosen,
+            var window = new MrTestWindow(MrLog.Version, plan.Name, types.DuctTypes, types.RoundTypes, types.Systems, types.FlexTypes, types.Terminals, chosen,
                 () => Process.Start(new ProcessStartInfo("notepad.exe", "\"" + file + "\"") { UseShellExecute = true }), uiapp);
             if (window.ShowDialog() != true) return Result.Cancelled;
-            chosen.DuctType = window.Duct.Name; chosen.System = window.AirSystem.Name; chosen.FlexType = window.Flex.Name; chosen.Terminal = window.Terminal.Name;
+            chosen.DuctType = window.Duct.Name; chosen.RoundType = window.Round.Name; chosen.System = window.AirSystem.Name; chosen.FlexType = window.Flex.Name; chosen.Terminal = window.Terminal.Name;
             chosen.TerminalHeight = window.TerminalHeight;
             chosen.Save();
 
@@ -85,16 +85,17 @@ namespace RevoBIM.Commands
             var result = new MrResult
             {
                 Tool = MrLog.BuildInfo(), Revit = uiapp.Application.VersionName + " " + uiapp.Application.VersionBuild, Time = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
-                View = plan.Name, Level = plan.GenLevel.Name, OriginMm = origin, DuctType = window.Duct.Name, System = window.AirSystem.Name, FlexType = window.Flex.Name,
+                View = plan.Name, Level = plan.GenLevel.Name, OriginMm = origin, DuctType = window.Duct.Name, RoundType = window.Round.Name, System = window.AirSystem.Name, FlexType = window.Flex.Name,
                 Terminal = window.Terminal.Name, TerminalHeight = window.TerminalHeight.Value,
             };
             MrLog.Write("==== " + result.Tool);
             MrLog.Write(result.Revit + " | " + doc.Title + " | plan " + result.View + ", level " + result.Level + " at " + MrBuild.N(plan.GenLevel.ProjectElevation * 304.8) + " | from " + string.Join(", ", origin.Select(MrBuild.N)));
             MrLog.Write("duct type " + result.DuctType + " [" + window.Duct.Note.Replace("\n", " | ") + "]");
+            MrLog.Write("round duct type " + result.RoundType + " [" + window.Round.Note.Replace("\n", " | ") + "]");
             MrLog.Write("system " + result.System + " (" + window.AirSystem.Note + ") | flex " + result.FlexType + " | air terminal " + result.Terminal + " (" + window.Terminal.Note + ") at " + MrBuild.N(result.TerminalHeight));
 
             Stopwatch clock = Stopwatch.StartNew();
-            var build = new MrBuild(doc, plan.GenLevel, list, result, RevitCompat.Id(window.Duct.Id), RevitCompat.Id(window.AirSystem.Id), RevitCompat.Id(window.Flex.Id), RevitCompat.Id(window.Terminal.Id),
+            var build = new MrBuild(doc, plan.GenLevel, list, result, RevitCompat.Id(window.Duct.Id), RevitCompat.Id(window.Round.Id), RevitCompat.Id(window.AirSystem.Id), RevitCompat.Id(window.Flex.Id), RevitCompat.Id(window.Terminal.Id),
                 result.TerminalHeight, origin);
             build.Run();
             foreach (MrOutcome one in result.All)

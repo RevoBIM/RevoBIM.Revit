@@ -28,6 +28,7 @@ namespace RevoBIM.Tools.MarkupToRvt
     public sealed class MrDefaults
     {
         [DataMember(Name = "ductType")] public string DuctType;
+        [DataMember(Name = "roundType")] public string RoundType;
         [DataMember(Name = "system")] public string System;
         [DataMember(Name = "flexType")] public string FlexType;
         [DataMember(Name = "terminal")] public string Terminal;
@@ -48,17 +49,18 @@ namespace RevoBIM.Tools.MarkupToRvt
         }
     }
 
-    /// <summary>The project's types the picker offers: rectangular duct types with their routing preferences, systems, flex types, air terminals.</summary>
+    /// <summary>The project's types the picker offers: rectangular and round duct types with their routing preferences, systems, flex types, air terminals.</summary>
     internal sealed class MrCatalogue
     {
-        public List<MrOption> DuctTypes, Systems, FlexTypes, Terminals;
+        public List<MrOption> DuctTypes, RoundTypes, Systems, FlexTypes, Terminals;
 
         public static MrCatalogue Read(Document doc)
         {
+            List<DuctType> ducts = Of<DuctType>(doc);
             return new MrCatalogue
             {
-                DuctTypes = Of<DuctType>(doc).Where(type => type.Shape == ConnectorProfileType.Rectangular).Select(type => Routing(doc, type))
-                    .OrderBy(one => one.Lacking).ThenBy(one => one.Name, StringComparer.CurrentCultureIgnoreCase).ToList(),
+                DuctTypes = Shaped(doc, ducts, ConnectorProfileType.Rectangular),
+                RoundTypes = Shaped(doc, ducts, ConnectorProfileType.Round),
                 Systems = Of<MechanicalSystemType>(doc).OrderByDescending(type => type.SystemClassification == MEPSystemClassification.SupplyAir)
                     .ThenBy(type => type.Name, StringComparer.CurrentCultureIgnoreCase)
                     .Select(type => new MrOption { Id = type.Id.Value, Name = type.Name, Label = type.Name, Note = "Classification: " + type.SystemClassification }).ToList(),
@@ -70,6 +72,11 @@ namespace RevoBIM.Tools.MarkupToRvt
         }
 
         private static List<T> Of<T>(Document doc) where T : Element { return new FilteredElementCollector(doc).OfClass(typeof(T)).Cast<T>().ToList(); }
+
+        private static List<MrOption> Shaped(Document doc, List<DuctType> ducts, ConnectorProfileType shape)
+        {
+            return ducts.Where(type => type.Shape == shape).Select(type => Routing(doc, type)).OrderBy(one => one.Lacking).ThenBy(one => one.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
 
         private static MrOption Terminal(FamilySymbol symbol)
         {
@@ -102,7 +109,7 @@ namespace RevoBIM.Tools.MarkupToRvt
                 if (taps.Count == 0) missing.Add("tap");
                 one.Lacking = missing.Count > 0;
                 if (one.Lacking) one.Label += "  (no " + string.Join(", no ", missing) + ")";
-                one.Note = "Bend: " + Names(bends) + "\nReducer: " + Names(reducers) + "\nTap: " + Names(taps) + "\nRectangular to round (for the flex): " + Names(round) +
+                one.Note = "Bend: " + Names(bends) + "\nReducer: " + Names(reducers) + "\nTap: " + Names(taps) + "\nRectangular to round: " + Names(round) +
                            "\nPreferred junction: " + manager.PreferredJunctionType + (manager.PreferredJunctionType == PreferredJunctionType.Tap ? "" : ". The test still asks Revit for a takeoff, not a tee.");
             }
             catch (Exception error)

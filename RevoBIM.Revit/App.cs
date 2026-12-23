@@ -477,8 +477,8 @@ namespace RevoBIM
             coordination.AddItem(new PushButtonData(
                 "RevoBIM_MarkupToRvt", "Markup\nto RVT", dll, typeof(Commands.MarkupToRvtCommand).FullName)
             {
-                ToolTip = "Stage 0 test. Builds a short duct run in the active plan: four ducts, a reducer, a bend, a takeoff, and an air terminal " +
-                          "joined with flex.\n\nChoose the duct type, system, flex and air terminal, then click an empty spot. Every size, height, " +
+                ToolTip = "Stage 0 test. Builds a short duct run in the active plan: a main with a reducer and a bend, and a rectangular and a round branch, " +
+                          "each joined to an air terminal with flex.\n\nChoose the duct types (one for rectangular, one for round), system, flex and air terminal, then click an empty spot. Every size, height, " +
                           "system and joint is read back and checked. One undo removes all of it.",
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
                 LargeImage = Icon("MarkupToRvt", 32),

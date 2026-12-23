@@ -56,7 +56,7 @@ namespace RevoBIM.Tools.MarkupToRvt
                 if (string.IsNullOrWhiteSpace(item.Id)) wrong.Add("An item has no id.");
                 if (item.Kind == "duct")
                 {
-                    if (item.Size == null || !Good(item.Size.Width) || !Good(item.Size.Height)) wrong.Add(name + ": no size (w and h in mm).");
+                    if (item.Size == null || (item.Size.Round ? item.Size.Width.HasValue || item.Size.Height.HasValue || !Good(item.Size.Diameter) : !Good(item.Size.Width) || !Good(item.Size.Height))) wrong.Add(name + ": no size (w and h in mm for a rectangular duct, or d alone for a round one).");
                     if (item.Height == null || !Finite(item.Height.Mm)) wrong.Add(name + ": no height.");
                     else if (item.Height.Ref != "bottom" && item.Height.Ref != "centre" && item.Height.Ref != "top") wrong.Add(name + ": the height does not say bottom, centre or top.");
                     if (item.Points == null || item.Points.Length != 2 || item.Points.Any(p => p == null || p.Length != 2 || !p.All(v => Finite(v)))) wrong.Add(name + ": a duct needs two points, each x and y.");
@@ -86,7 +86,7 @@ namespace RevoBIM.Tools.MarkupToRvt
 
         /// <summary>
         /// The stage 0 test, written to build.json the first time. A main that reduces and turns, and a branch taken off the uncut main to an air
-        /// terminal. All ducts have their bottom at 2700, so the reducer has a flat bottom.
+        /// terminal, and a round branch to another. All ducts have their bottom at 2700, so the reducer has a flat bottom.
         /// </summary>
         public const string Sample = @"{
   ""schema"": 1,
@@ -97,13 +97,17 @@ namespace RevoBIM.Tools.MarkupToRvt
     { ""id"": ""D-002"", ""kind"": ""duct"", ""size"": { ""w"": 600, ""h"": 300 }, ""height"": { ""mm"": 2700, ""ref"": ""bottom"" }, ""points"": [[6000, 0], [11000, 0]] },
     { ""id"": ""D-003"", ""kind"": ""duct"", ""size"": { ""w"": 600, ""h"": 300 }, ""height"": { ""mm"": 2700, ""ref"": ""bottom"" }, ""points"": [[11000, 0], [11000, -4000]] },
     { ""id"": ""D-004"", ""kind"": ""duct"", ""size"": { ""w"": 300, ""h"": 200 }, ""height"": { ""mm"": 2700, ""ref"": ""bottom"" }, ""points"": [[2500, 0], [2500, 4000]] },
-    { ""id"": ""T-001"", ""kind"": ""airTerminal"", ""at"": [2500, 4000], ""rotation"": 0 }
+    { ""id"": ""D-005"", ""kind"": ""duct"", ""size"": { ""d"": 250 }, ""height"": { ""mm"": 2700, ""ref"": ""bottom"" }, ""points"": [[4000, 0], [4000, -4000]] },
+    { ""id"": ""T-001"", ""kind"": ""airTerminal"", ""at"": [2500, 4000], ""rotation"": 0 },
+    { ""id"": ""T-002"", ""kind"": ""airTerminal"", ""at"": [4000, -4000], ""rotation"": 0 }
   ],
   ""joins"": [
     { ""id"": ""J-001"", ""kind"": ""reducer"", ""a"": ""D-001"", ""b"": ""D-002"" },
     { ""id"": ""J-002"", ""kind"": ""bend"", ""a"": ""D-002"", ""b"": ""D-003"" },
     { ""id"": ""J-003"", ""kind"": ""takeoff"", ""a"": ""D-001"", ""b"": ""D-004"" },
-    { ""id"": ""J-004"", ""kind"": ""flex"", ""a"": ""D-004"", ""b"": ""T-001"", ""cutBack"": 500 }
+    { ""id"": ""J-004"", ""kind"": ""flex"", ""a"": ""D-004"", ""b"": ""T-001"", ""cutBack"": 500 },
+    { ""id"": ""J-005"", ""kind"": ""takeoff"", ""a"": ""D-001"", ""b"": ""D-005"" },
+    { ""id"": ""J-006"", ""kind"": ""flex"", ""a"": ""D-005"", ""b"": ""T-002"", ""cutBack"": 500 }
   ]
 }
 ";
@@ -123,11 +127,17 @@ namespace RevoBIM.Tools.MarkupToRvt
         [DataMember(Name = "rotation", Order = 6, EmitDefaultValue = false)] public double Rotation;
     }
 
+    /// <summary>A rectangular duct has w and h, a round one d alone. The shape decides which of the two default duct types it is built in.</summary>
     [DataContract]
     public sealed class MrSize
     {
-        [DataMember(Name = "w")] public double? Width;
-        [DataMember(Name = "h")] public double? Height;
+        [DataMember(Name = "w", EmitDefaultValue = false)] public double? Width;
+        [DataMember(Name = "h", EmitDefaultValue = false)] public double? Height;
+        [DataMember(Name = "d", EmitDefaultValue = false)] public double? Diameter;
+
+        public bool Round { get { return Diameter.HasValue; } }
+        public double Across { get { return Round ? Diameter.Value : Width.Value; } }
+        public double High { get { return Round ? Diameter.Value : Height.Value; } }
     }
 
     [DataContract]
@@ -157,7 +167,7 @@ namespace RevoBIM.Tools.MarkupToRvt
         /// <summary>The duct's centreline above the level.</summary>
         public static double Centre(MrItem duct)
         {
-            double half = duct.Size.Height.Value / 2, at = duct.Height.Mm.Value;
+            double half = duct.Size.High / 2, at = duct.Height.Mm.Value;
             return duct.Height.Ref == "bottom" ? at + half : duct.Height.Ref == "top" ? at - half : at;
         }
 
@@ -209,6 +219,7 @@ namespace RevoBIM.Tools.MarkupToRvt
         [DataMember(Name = "level", Order = 5)] public string Level;
         [DataMember(Name = "originMm", Order = 6)] public double[] OriginMm;
         [DataMember(Name = "ductType", Order = 7)] public string DuctType;
+        [DataMember(Name = "roundType", Order = 7)] public string RoundType;
         [DataMember(Name = "system", Order = 8)] public string System;
         [DataMember(Name = "flexType", Order = 9)] public string FlexType;
         [DataMember(Name = "terminal", Order = 10)] public string Terminal;

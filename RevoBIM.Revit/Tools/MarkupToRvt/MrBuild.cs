@@ -28,7 +28,7 @@ namespace RevoBIM.Tools.MarkupToRvt
         private readonly Document doc;
         private readonly Level level;
         private readonly MrBuildList list;
-        private readonly DuctType ductType;
+        private readonly DuctType ductType, roundType;
         private readonly MechanicalSystemType system;
         private readonly FlexDuctType flexType;
         private readonly FamilySymbol terminal;
@@ -42,10 +42,11 @@ namespace RevoBIM.Tools.MarkupToRvt
         /// <summary>Of the last try: what a join made beside the two it joins.</summary>
         private readonly List<ElementId> extra = new List<ElementId>();
 
-        internal MrBuild(Document doc, Level level, MrBuildList list, MrResult result, ElementId ductType, ElementId system, ElementId flexType, ElementId terminal, double terminalHeight, double[] origin)
+        internal MrBuild(Document doc, Level level, MrBuildList list, MrResult result, ElementId ductType, ElementId roundType, ElementId system, ElementId flexType, ElementId terminal, double terminalHeight, double[] origin)
         {
             this.doc = doc; this.level = level; this.list = list; this.result = result; this.terminalHeight = terminalHeight; this.origin = origin;
             this.ductType = (DuctType)doc.GetElement(ductType);
+            this.roundType = (DuctType)doc.GetElement(roundType);
             this.system = (MechanicalSystemType)doc.GetElement(system);
             this.flexType = (FlexDuctType)doc.GetElement(flexType);
             this.terminal = (FamilySymbol)doc.GetElement(terminal);
@@ -110,7 +111,7 @@ namespace RevoBIM.Tools.MarkupToRvt
 
         private void MakeDuct(MrItem item)
         {
-            var outcome = new MrOutcome { Id = item.Id, Kind = item.Kind, Asked = N(item.Size.Width.Value) + "x" + N(item.Size.Height.Value) + ", " + item.Height.Ref + " " + N(item.Height.Mm.Value) + ", " + system.Name };
+            var outcome = new MrOutcome { Id = item.Id, Kind = item.Kind, Asked = (item.Size.Round ? "round " + N(item.Size.Across) : N(item.Size.Across) + "x" + N(item.Size.High)) + ", " + item.Height.Ref + " " + N(item.Height.Mm.Value) + ", " + system.Name };
             result.Items.Add(outcome);
             double[][] run = item.Points;
             foreach (MrJoin flex in list.Joins.Where(one => one.Kind == "flex" && one.A == item.Id))
@@ -125,9 +126,13 @@ namespace RevoBIM.Tools.MarkupToRvt
             string trouble = Change("duct " + item.Id, () =>
             {
                 double height = MrGeom.Centre(item);
-                Duct duct = Duct.Create(doc, system.Id, ductType.Id, level.Id, Point(run[0], height), Point(run[1], height));
-                Set(duct, BuiltInParameter.RBS_CURVE_WIDTH_PARAM, item.Size.Width.Value, "width");
-                Set(duct, BuiltInParameter.RBS_CURVE_HEIGHT_PARAM, item.Size.Height.Value, "height");
+                Duct duct = Duct.Create(doc, system.Id, (item.Size.Round ? roundType : ductType).Id, level.Id, Point(run[0], height), Point(run[1], height));
+                if (item.Size.Round) Set(duct, BuiltInParameter.RBS_CURVE_DIAMETER_PARAM, item.Size.Across, "diameter");
+                else
+                {
+                    Set(duct, BuiltInParameter.RBS_CURVE_WIDTH_PARAM, item.Size.Across, "width");
+                    Set(duct, BuiltInParameter.RBS_CURVE_HEIGHT_PARAM, item.Size.High, "height");
+                }
                 id = duct.Id;
             }, warnings);
             if (trouble != null) { outcome.Messages.Add(trouble); return; }
@@ -229,7 +234,7 @@ namespace RevoBIM.Tools.MarkupToRvt
         }
 
         private Duct DuctOf(string id) { return (Duct)doc.GetElement(made[id]); }
-        private double Half(string id) { return list.Find(id).Size.Width.Value / 2; }
+        private double Half(string id) { return list.Find(id).Size.Across / 2; }
 
         /// <summary>The duct's open end connector near where the run is to end.</summary>
         private Connector End(string id, double[] at)
@@ -421,11 +426,12 @@ namespace RevoBIM.Tools.MarkupToRvt
                 if (off != null) one.Warn("It is " + off + ".");
                 if (element is Duct duct)
                 {
-                    double w = duct.Width * Mm, h = duct.Height * Mm, bottom = (((LocationCurve)duct.Location).Curve.GetEndPoint(0).Z - level.ProjectElevation) * Mm - h / 2;
+                    bool round = duct.DuctType.Shape == ConnectorProfileType.Round;
+                    double w = (round ? duct.Diameter : duct.Width) * Mm, h = (round ? duct.Diameter : duct.Height) * Mm, bottom = (((LocationCurve)duct.Location).Curve.GetEndPoint(0).Z - level.ProjectElevation) * Mm - h / 2;
                     ElementId type = duct.get_Parameter(BuiltInParameter.RBS_DUCT_SYSTEM_TYPE_PARAM)?.AsElementId();
                     int open = duct.ConnectorManager.Connectors.Cast<Connector>().Count(c => c.ConnectorType == ConnectorType.End && !c.IsConnected);
-                    one.Got = N(w) + "x" + N(h) + ", bottom " + N(bottom) + ", " + Name(type) + ", length " + N(((LocationCurve)duct.Location).Curve.Length * Mm) + ", open ends " + open;
-                    if (Math.Abs(w - item.Size.Width.Value) > Near || Math.Abs(h - item.Size.Height.Value) > Near) one.Warn("The size is not the one asked for.");
+                    one.Got = (round ? "round " + N(w) : N(w) + "x" + N(h)) + ", " + duct.DuctType.Name + ", bottom " + N(bottom) + ", " + Name(type) + ", length " + N(((LocationCurve)duct.Location).Curve.Length * Mm) + ", open ends " + open;
+                    if (round != item.Size.Round || Math.Abs(w - item.Size.Across) > Near || Math.Abs(h - item.Size.High) > Near) one.Warn("The size is not the one asked for.");
                     if (type != system.Id) one.Warn("The system is not the one chosen.");
                 }
                 else if (element is FamilyInstance placed)
