@@ -179,6 +179,8 @@ namespace RevoBIM.Tools.MarkupToRvt
         /// <summary>Straight walls, ducts and pipes whose lines were checked against where Revit says they are, and how many agreed.</summary>
         [DataMember(Name = "checked")] public int Checked;
         [DataMember(Name = "agreed")] public int Agreed;
+        /// <summary>The models whose lines are not where Revit says their elements are; null when all are.</summary>
+        [DataMember(Name = "astray", EmitDefaultValue = false)] public string Astray;
         /// <summary>What could not be read, for showing.</summary>
         [DataMember(Name = "notes")] public List<string> Notes = new List<string>();
 
@@ -193,7 +195,7 @@ namespace RevoBIM.Tools.MarkupToRvt
         }
 
         /// <summary>False when lines were checked and too many are not where they belong: then nothing may be aligned to this plan.</summary>
-        public bool Proven { get { return Checked == 0 || Agreed >= Checked * 0.9; } }
+        public bool Proven { get { return string.IsNullOrEmpty(Astray); } }
     }
 
     /// <summary>The lines of one category of a plan, from the model or one of its links: x1, y1, x2, y2 for each, from the drawing's origin.</summary>

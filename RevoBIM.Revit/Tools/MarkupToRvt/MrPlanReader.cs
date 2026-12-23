@@ -34,7 +34,12 @@ namespace RevoBIM.Tools.MarkupToRvt
         private Pen pen;
         private int penColour = -2;
         private double[] allowed; // where the element being drawn is, by its own box: x and y, low and high
-        private bool drew, astray;
+        private bool drew;
+        private double miss; // how far its lines go outside that box
+        private string element = "";
+
+        private sealed class Tally { internal int Checked; internal readonly List<KeyValuePair<double, string>> Out = new List<KeyValuePair<double, string>>(); }
+        private readonly Dictionary<string, Tally> tallies = new Dictionary<string, Tally>();
 
         internal int Checked, Agreed;
         private int elements, segments, polylines, curves, edges, faces, instances, linked, failures;
@@ -54,7 +59,25 @@ namespace RevoBIM.Tools.MarkupToRvt
             try { what(); }
             catch (Exception error) { if (failures++ == 0) firstFailure = error.ToString().Replace("\r", "").Replace("\n", " "); }
         }
-        internal readonly HashSet<string> Astray = new HashSet<string>();
+
+        /// <summary>
+        /// The models that are out of place. Judged one by one, by most of their elements: a link put in the wrong place has nearly all of its
+        /// elements out, while a few out are walls that Revit draws past their own box, at a join or a sweep.
+        /// </summary>
+        internal string Astray { get { string names = string.Join(", ", tallies.Where(one => one.Value.Checked >= 3 && one.Value.Out.Count * 2 > one.Value.Checked).Select(one => one.Key)); return names.Length == 0 ? null : names; } }
+
+        /// <summary>For the log: how many were out in each model, by how much, and the worst of them.</summary>
+        internal string Misses
+        {
+            get
+            {
+                return string.Join("; ", tallies.Where(one => one.Value.Out.Count > 0).Select(one =>
+                {
+                    var worst = one.Value.Out.OrderByDescending(miss => miss.Key).ToList();
+                    return one.Key + ": " + worst.Count + " of " + one.Value.Checked + " out, half by under " + worst[worst.Count / 2].Key.ToString("0") + " mm, worst " + string.Join(", ", worst.Take(6).Select(miss => miss.Value + " " + miss.Key.ToString("0") + " mm"));
+                }));
+            }
+        }
 
         internal MrPlanLines(Document host, Func<bool> stopped) { this.host = host; this.stopped = stopped; }
 
@@ -68,7 +91,7 @@ namespace RevoBIM.Tools.MarkupToRvt
         public RenderNodeAction OnElementBegin2D(ElementNode node)
         {
             elements++;
-            pen = null; penColour = -2; allowed = null; drew = astray = false;
+            pen = null; penColour = -2; allowed = null; drew = false; miss = 0;
             category = "Other"; from = "";
             Safely(() => Begin(node));
             return RenderNodeAction.Proceed;
@@ -81,14 +104,17 @@ namespace RevoBIM.Tools.MarkupToRvt
             Category own = element?.Category;
             category = own == null ? "Other" : element is ImportInstance ? "CAD: " + own.Name : own.Name;
             from = link == null ? "" : node.Document.Title;
-            if (own != null && Checked < MostChecked && Provable.Contains(own.BuiltInCategory)) allowed = Box(element, link, node.Document);
+            if (own != null && Checked < MostChecked && Provable.Contains(own.BuiltInCategory)) { allowed = Box(element, link, node.Document); this.element = category + " " + element.Id.Value; }
         }
 
         public void OnElementEnd2D(ElementNode node)
         {
             if (allowed == null || !drew) return;
             Checked++;
-            if (astray) Astray.Add(from.Length == 0 ? "the model" : from); else Agreed++;
+            string source = from.Length == 0 ? "this model" : from;
+            if (!tallies.TryGetValue(source, out Tally tally)) tallies[source] = tally = new Tally();
+            tally.Checked++;
+            if (miss > 0) tally.Out.Add(new KeyValuePair<double, string>(miss, element)); else Agreed++;
         }
 
         private RevitLinkInstance Link(ElementId id)
@@ -136,10 +162,10 @@ namespace RevoBIM.Tools.MarkupToRvt
             }
             pen.Xy.Add((float)(x1 - origin[0])); pen.Xy.Add((float)(y1 - origin[1])); pen.Xy.Add((float)(x2 - origin[0])); pen.Xy.Add((float)(y2 - origin[1]));
             drew = true;
-            if (allowed != null && !(In(x1, y1) && In(x2, y2))) astray = true;
+            if (allowed != null) miss = Math.Max(miss, Math.Max(Outside(x1, y1), Outside(x2, y2)));
         }
 
-        private bool In(double x, double y) { return x >= allowed[0] && y >= allowed[1] && x <= allowed[2] && y <= allowed[3]; }
+        private double Outside(double x, double y) { return Math.Max(0, Math.Max(Math.Max(allowed[0] - x, x - allowed[2]), Math.Max(allowed[1] - y, y - allowed[3]))); }
 
         public void OnLineSegment(LineSegment segment) { segments++; Safely(() => Add(segment.StartPoint, segment.EndPoint, segment.LineProperties)); }
 
@@ -217,8 +243,9 @@ namespace RevoBIM.Tools.MarkupToRvt
             }
             plan.Checked = context.Checked;
             plan.Agreed = context.Agreed;
+            plan.Astray = context.Astray;
             if (lines.Count == 0) plan.Notes.Add("Revit gave no lines for this plan. The log says what it did give: send it to RevoBIM.");
-            if (!plan.Proven) plan.Notes.Add((plan.Checked - plan.Agreed) + " of " + plan.Checked + " walls and services checked are not where Revit says they are (" + string.Join(", ", context.Astray) + "). Do not align a drawing to this plan; send the log to RevoBIM.");
+            if (!plan.Proven) plan.Notes.Add("Most of the walls and services checked in " + plan.Astray + " are not where Revit says they are. Do not align a drawing to this plan; send the log to RevoBIM.");
 
             Try(plan, "The crop region", () => plan.Crop = Crop(view));
             Try(plan, "The grids", () => Grids(doc, view, plan));
@@ -230,7 +257,7 @@ namespace RevoBIM.Tools.MarkupToRvt
             MrFile.Write(MrJob.PlanOf(folder, key), plan);
             foreach (string old in Directory.GetFiles(place, "lines_*.mrl").Where(file => Path.GetFileName(file) != plan.Lines)) MrFile.Delete(old);
             MrLog.Write("plan sent: " + plan.Name + " (" + plan.Kind + ", level " + plan.Level + " at " + plan.LevelMm + ", 1:" + plan.Scale + ") | " + lines.Count + " lines in " + lines.Layers.Count + " layers, " + plan.Grids.Count +
-                        " grids, " + plan.Rooms.Count + " rooms | position check " + plan.Agreed + " of " + plan.Checked + (context.Astray.Count > 0 ? ", astray in " + string.Join(", ", context.Astray) : "") + " | " + clock.ElapsedMilliseconds + " ms" +
+                        " grids, " + plan.Rooms.Count + " rooms | position check " + plan.Agreed + " of " + plan.Checked + (context.Misses.Length > 0 ? " (" + context.Misses + ")" : "") + " | " + clock.ElapsedMilliseconds + " ms" +
                         string.Concat(plan.Notes.Select(note => " | " + note)));
             return plan;
         }

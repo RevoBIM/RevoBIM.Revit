@@ -79,12 +79,19 @@ namespace RevoBIM.MarkupToRvt.Core
             for (int n = 0; n < Pixels.Length; n++) Pixels[n] = background;
         }
 
-        internal void Lines(MrLines from, MrLayer layer, Sight sight, int colour)
+        /// <param name="fit">Where a drawing's lines are on the plan; null for the plan's own.</param>
+        internal void Lines(MrLines from, MrLayer layer, Sight sight, int colour, Fit fit = null)
         {
             // The layer's floats are from the drawing's origin: that much is put in the constant part once.
-            double k = sight.Scale, ox = from.OriginX - sight.X, oy = from.OriginY - sight.Y;
+            double[] zero = fit == null ? new[] { from.OriginX, from.OriginY } : fit.To(from.OriginX, from.OriginY);
+            double k = sight.Scale, ox = zero[0] - sight.X, oy = zero[1] - sight.Y;
             double ax = sight.Rx * k, ay = sight.Ry * k, bx = -sight.Ux * k, by = -sight.Uy * k;
             double cx = Width / 2.0 + ox * ax + oy * ay, cy = Height / 2.0 + ox * bx + oy * by;
+            if (fit != null)
+            {
+                double p = ax * fit.A + ay * fit.B, q = ay * fit.A - ax * fit.B, r = bx * fit.A + by * fit.B, s = by * fit.A - bx * fit.B;
+                ax = p; ay = q; bx = r; by = s;
+            }
             float[] xy = layer.Xy;
             for (int n = 0; n + 3 < xy.Length; n += 4)
                 Line(cx + xy[n] * ax + xy[n + 1] * ay, cy + xy[n] * bx + xy[n + 1] * by, cx + xy[n + 2] * ax + xy[n + 3] * ay, cy + xy[n + 2] * bx + xy[n + 3] * by, colour);

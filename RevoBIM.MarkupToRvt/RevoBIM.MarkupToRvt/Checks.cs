@@ -32,7 +32,7 @@ namespace RevoBIM.MarkupToRvt
             Settings.Keep = false;
             string temp = Path.Combine(Path.GetTempPath(), "RevoBIM_MarkupToRvt_" + Guid.NewGuid().ToString("N"));
             MrJob.Root = Path.Combine(temp, "Jobs");
-            try { Files(); See(); Window(); }
+            try { Files(); See(); Window(); DrawingChecks(temp); }
             catch (Exception error) { Check("the checks ran to the end", false, error); }
             try { Directory.Delete(temp, true); } catch (Exception) { }
             Report.AppendLine(failed == 0 ? "All checks passed" : failed + " failed");
@@ -133,7 +133,7 @@ namespace RevoBIM.MarkupToRvt
             Check("both plans are listed, lowest level first", window.Plans.Items.Count == 2 && (string)((ListBoxItem)window.Plans.Items[0]).Tag == "plan1");
             Check("a layer for each category of each model", window.Layers.Children.OfType<CheckBox>().Count(one => one.Tag != null) == 7, window.Layers.Children.OfType<CheckBox>().Count(one => one.Tag != null));
             window.Families.UpdateLayout();
-            window.Tabs.SelectedIndex = 3;
+            window.Tabs.SelectedIndex = 4;
             Pump(window);
             Check("every family type is listed", window.Families.Items.Count == window.Work.Stock.Families.Count, window.Families.Items.Count);
             window.FamilySearch.Text = "grille supply";
@@ -180,12 +180,12 @@ namespace RevoBIM.MarkupToRvt
             var one = new MrLines { Layers = { new MrLayer { Name = "Ducts", Xy = new float[] { 0, 0, 1000, 0 } } } };
             one.Write(Path.Combine(MrJob.ViewOf(folder, "plan1"), "lines_2.mrl"));
             plan.Lines = "lines_2.mrl";
-            plan.Checked = 20; plan.Agreed = 3; plan.Notes.Add("17 of 20 are not where they belong");
+            plan.Checked = 20; plan.Agreed = 3; plan.Astray = "Arch"; plan.Notes.Add("17 of 20 are not where they belong");
             MrFile.Write(MrJob.PlanOf(folder, "plan1"), plan);
             window.Beat();
             Pump(window);
             Check("a plan sent again is shown where it was", window.Canvas.Groups.Count == 1 && window.Canvas.Sight.Scale == scale, window.Canvas.Groups.Count);
-            Check("a plan whose lines are out of place is not proven", !plan.Proven && new MrPlan { Checked = 10, Agreed = 9 }.Proven && new MrPlan().Proven);
+            Check("a plan whose lines are out of place is not proven", !plan.Proven && new MrPlan { Checked = 10, Agreed = 6 }.Proven && new MrPlan().Proven);
 
             string second = MrJob.FolderFor("Second", "second");
             Sample(second);
@@ -263,8 +263,10 @@ namespace RevoBIM.MarkupToRvt
             Settings.Set("theme", how.Contains("light") ? "light" : "dark");
             string temp = Path.Combine(Path.GetTempPath(), "RevoBIM_MarkupToRvt_" + Guid.NewGuid().ToString("N"));
             MrJob.Root = Path.Combine(temp, "Jobs");
-            string folder = MrJob.FolderFor("Sample care home", "sample");
-            if (!how.Contains("empty")) Sample(folder);
+            string folder = MrJob.FolderFor("Sample care home", "sample"), job = how.FirstOrDefault(one => one.StartsWith("job="))?.Substring(4), pdf = how.FirstOrDefault(one => one.StartsWith("link="))?.Substring(5);
+            // A real job is copied first: the picture is of the copy, so the job itself is never written to.
+            if (job != null) foreach (string file in Directory.GetFiles(job, "*", SearchOption.AllDirectories).Where(one => !one.Contains("\\source\\"))) { string to = Path.Combine(folder, file.Substring(job.Length).TrimStart('\\')); Directory.CreateDirectory(Path.GetDirectoryName(to)); File.Copy(file, to); }
+            if (!how.Contains("empty") && job == null) Sample(folder);
             if (how.Contains("turned"))
             {
                 MrPlan plan = MrFile.Read<MrPlan>(MrJob.PlanOf(folder, "plan1"));
@@ -274,10 +276,25 @@ namespace RevoBIM.MarkupToRvt
             }
             if (!how.Contains("unlinked") && !how.Contains("empty")) MrFile.Write(MrJob.LinkOf(folder), MrLink.Mine("Revit"));
             var window = new MainWindow("") { WindowStartupLocation = WindowStartupLocation.Manual, Left = -6000, Top = 0, ShowInTaskbar = false, ShowActivated = false };
-            window.Tabs.SelectedIndex = how.Contains("systems") ? 1 : how.Contains("types") ? 2 : how.Contains("families") ? 3 : 0;
+            window.Tabs.SelectedIndex = how.Contains("layers") ? 1 : how.Contains("systems") ? 2 : how.Contains("types") ? 3 : how.Contains("families") ? 4 : 0;
             if (how.Contains("narrow")) { window.Width = window.MinWidth; window.Height = window.MinHeight; }
             window.Show();
             Pump(window);
+            if (pdf != null) Run(async () =>
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                await window.Link(pdf);
+                long read = clock.ElapsedMilliseconds;
+                if (how.Contains("grids")) { window.AutoGrids(); for (int n = 0; n < 200 && window.Sheet?.Grids.Count == 0; n++) await System.Threading.Tasks.Task.Delay(20); }
+                double[] zoom = how.FirstOrDefault(one => one.StartsWith("zoom="))?.Substring(5).Split(',').Select(one => double.Parse(one, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                Pump(window);
+                if (zoom != null) { window.Canvas.Sight.Zoom(zoom[0] * window.Canvas.Sight.Width, zoom[1] * window.Canvas.Sight.Height, zoom[2]); window.Canvas.Stale(); }
+                if (how.Contains("ask")) { var wait = window.TwoPoints(); }
+                Pump(window);
+                Core.Linked one1 = window.Sheet;
+                File.WriteAllText(path + ".txt", one1 == null ? "not linked" : one1.Lines.Count + " lines, " + one1.Lines.Layers.Count + " layers, " + one1.Sheet.Texts.Count + " texts, " + one1.Sheet.Circles.Count + " circles, " + Core.GridFit.Bubbles(one1.Sheet).Count + " bubbles, " + one1.Sheet.Width.ToString("0") + "x" + one1.Sheet.Height.ToString("0") +
+                    " mm, read in " + read + " ms, drawn in " + window.Canvas.DrawMs.ToString("0") + " ms\r\n" + string.Join("\r\n", one1.Groups.OrderByDescending(g => g.Count).Take(24).Select(g => g.From + " " + g.Name + ": " + g.Count)));
+            });
             var content = (FrameworkElement)window.Content;
             DpiScale dpi = VisualTreeHelper.GetDpi(window); // at the display's own scale: the plan is drawn pixel for pixel, and shrinking it would drop lines
             var bitmap = new RenderTargetBitmap((int)(content.ActualWidth * dpi.DpiScaleX), (int)(content.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);

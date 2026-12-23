@@ -22,7 +22,7 @@ using Shape = System.Windows.Shapes.Path;
 namespace RevoBIM.MarkupToRvt
 {
     /// <summary>The window: the plans on the left, the one chosen in the middle, and on the right its layers and what the project has to model with.</summary>
-    internal sealed class MainWindow : Window
+    internal sealed partial class MainWindow : Window
     {
         internal Work Work;
         internal string Plan = "";
@@ -56,6 +56,7 @@ namespace RevoBIM.MarkupToRvt
 
             Refresh = Press("Refresh families and systems", AskCatalogue, "Reads the project's systems, types and families from Revit again: for one loaded since.");
             Again = Press("Send this plan again", AskPlan, "Has Revit send the plan as it looks now.");
+            SetUpDrawings();
             page.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(250) });
             page.ColumnDefinitions.Add(new ColumnDefinition());
             page.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
@@ -143,14 +144,9 @@ namespace RevoBIM.MarkupToRvt
 
         private FrameworkElement Middle()
         {
-            Canvas.Over += (x, y) => place.Text = "X " + Number(x) + "   Y " + Number(y) + " mm";
+            Canvas.Pointed += (x, y) => place.Text = "X " + Number(x) + "   Y " + Number(y) + " mm";
             var tools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            var grids = At(new CheckBox { Content = "Grids", IsChecked = true, VerticalAlignment = VerticalAlignment.Center }, 0, 0, 14, 0);
-            var rooms = At(new CheckBox { Content = "Room names", IsChecked = true, VerticalAlignment = VerticalAlignment.Center }, 0, 0, 14, 0);
-            grids.Click += (s, e) => { Canvas.Grids = grids.IsChecked == true; Canvas.InvalidateVisual(); };
-            rooms.Click += (s, e) => { Canvas.Rooms = rooms.IsChecked == true; Canvas.InvalidateVisual(); };
-            tools.Children.Add(grids);
-            tools.Children.Add(rooms);
+            tools.Children.Add(At(LinkButton, 0, 0, 8, 0));
             tools.Children.Add(At(Again, 0, 0, 8, 0));
             tools.Children.Add(Press("Fit", Canvas.Fit, "The whole plan. The middle button pressed twice does the same."));
             DockPanel.SetDock(tools, Dock.Right);
@@ -168,7 +164,15 @@ namespace RevoBIM.MarkupToRvt
         {
             void Tab(string name, UIElement content) { Tabs.Items.Add(new TabItem { Header = name, Content = content }); }
             UIElement Find(TextBox box, string tip) { box.ToolTip = tip; return At(Docked(box, At(Text("Search", 11.5, false, "MutedBrush"), 0, 0, 0, 3)), 0, 8, 0, 8); }
-            Tab("Layers", At(Scroll(Layers), 0, 8, 0, 0));
+            Tab("Drawing", At(Scroll(DrawingPanel), 0, 10, 0, 0));
+            var ticksOver = new StackPanel { Orientation = Orientation.Horizontal };
+            var grids = At(new CheckBox { Content = "Grids", IsChecked = true }, 0, 0, 16, 0);
+            var rooms = new CheckBox { Content = "Room names", IsChecked = true };
+            grids.Click += (s, e) => { Canvas.Grids = grids.IsChecked == true; Canvas.InvalidateVisual(); };
+            rooms.Click += (s, e) => { Canvas.Rooms = rooms.IsChecked == true; Canvas.InvalidateVisual(); };
+            ticksOver.Children.Add(grids);
+            ticksOver.Children.Add(rooms);
+            Tab("Layers", Docked(Scroll(Layers), At(ticksOver, 0, 10, 0, 10)));
             Tab("Systems", Docked(Scroll(Systems), Find(SystemSearch, "Name, classification or abbreviation")));
             Tab("Types", Docked(Scroll(Types), Find(TypeSearch, "Name or kind")));
 
@@ -343,7 +347,7 @@ namespace RevoBIM.MarkupToRvt
             filling = true;
             Plans.SelectedItem = Plans.Items.OfType<ListBoxItem>().FirstOrDefault(item => (string)item.Tag == key);
             filling = false;
-            FillLayers();
+            if (keep) ShowSheets(); else LoadSheets();
         }
 
         private void FillLink()
@@ -386,27 +390,31 @@ namespace RevoBIM.MarkupToRvt
         private void FillLayers()
         {
             Layers.Children.Clear();
-            if (Canvas.Groups.Count == 0) { Layers.Children.Add(Text("This plan has no lines.", 12, false, "MutedBrush")); return; }
+            if (Canvas.Groups.Count == 0 && Canvas.Sheets.Count == 0) { Layers.Children.Add(Text("This plan has no lines.", 12, false, "MutedBrush")); return; }
             int paper = PlanCanvas.Hex(TryFindResource("FieldBrush") as Brush), ink = PlanCanvas.Hex(TryFindResource("TextBrush") as Brush);
-            foreach (var source in Canvas.Groups.GroupBy(one => one.From))
+            var sources = Canvas.Groups.GroupBy(one => one.From).Select(group => new { Name = group.Key.Length == 0 ? "This model" : group.Key, Mine = group.Select(one => new { Group = one, one.Key }).ToList() }).ToList();
+            foreach (Linked sheet in Canvas.Sheets.AsEnumerable().Reverse())
+                foreach (var part in sheet.Groups.GroupBy(one => one.From).OrderByDescending(group => group.Key))
+                    sources.Insert(0, new { Name = sheet.Name + (part.Key.Length == 0 ? "" : ": comments"), Mine = part.Select(one => new { Group = one, Key = PlanCanvas.KeyOf(sheet, one) }).ToList() });
+            foreach (var source in sources)
             {
-                List<LayerGroup> mine = source.ToList();
+                var mine = source.Mine;
                 var ticks = new List<CheckBox>();
-                var all = new CheckBox { Content = Text(source.Key.Length == 0 ? "This model" : source.Key, 12.5, true), IsChecked = mine.Any(one => !Canvas.Off.Contains(one.Key)), Margin = new Thickness(0, Layers.Children.Count == 0 ? 0 : 14, 0, 4) };
+                var all = new CheckBox { Content = Text(source.Name, 12.5, true), IsChecked = mine.Any(one => !Canvas.Off.Contains(one.Key)), Margin = new Thickness(0, Layers.Children.Count == 0 ? 0 : 14, 0, 4) };
                 all.Click += (s, e) =>
                 {
                     bool on = all.IsChecked == true;
-                    foreach (LayerGroup one in mine) if (on) Canvas.Off.Remove(one.Key); else Canvas.Off.Add(one.Key);
+                    foreach (var one in mine) if (on) Canvas.Off.Remove(one.Key); else Canvas.Off.Add(one.Key);
                     foreach (CheckBox tick in ticks) tick.IsChecked = on;
                     Canvas.Stale();
                 };
                 Layers.Children.Add(all);
-                foreach (LayerGroup one in mine)
+                foreach (var one in mine)
                 {
                     var row = new StackPanel { Orientation = Orientation.Horizontal };
-                    row.Children.Add(Swatch(Ink.Of(one.Colour, paper, ink)));
-                    row.Children.Add(Text(one.Name));
-                    row.Children.Add(At(Text(Number(one.Count) + (one.Count == 1 ? " line" : " lines"), 11, false, "MutedBrush"), 8, 0, 0, 0));
+                    row.Children.Add(Swatch(Ink.Of(one.Group.Colour, paper, ink)));
+                    row.Children.Add(Text(one.Group.Name));
+                    row.Children.Add(At(Text(Number(one.Group.Count) + (one.Group.Count == 1 ? " line" : " lines"), 11, false, "MutedBrush"), 8, 0, 0, 0));
                     var tick = new CheckBox { Content = row, IsChecked = !Canvas.Off.Contains(one.Key), Margin = new Thickness(16, 3, 0, 3), Tag = one.Key };
                     tick.Click += (s, e) => { if (tick.IsChecked == true) Canvas.Off.Remove(one.Key); else Canvas.Off.Add(one.Key); Canvas.Stale(); };
                     ticks.Add(tick);

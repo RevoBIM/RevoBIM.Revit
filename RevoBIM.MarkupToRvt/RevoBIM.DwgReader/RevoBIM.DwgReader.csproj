@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Reads a DWG or DXF for the Markup to RVT app and writes its lines, texts and circles beside it. A program of its own because ACadSharp
+    (MIT licence, the copy Revit Family Recipes has) needs a newer .NET than the app, and so that a bad drawing cannot take the app down.
+    Runs on .NET 8 or whatever later one is there.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>LatestMajor</RollForward>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>RevoBIM.DwgReader</RootNamespace>
+    <AssemblyName>RevoBIM.DwgReader</AssemblyName>
+    <DebugType>embedded</DebugType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Version>0.1.0</Version>
+    <Company>RevoBIM LTD</Company>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\RevoBIM.Revit\Tools\MarkupToRvt\MrJob.cs" Link="Shared\MrJob.cs" />
+    <Compile Include="..\RevoBIM.MarkupToRvt\Core\Sheet.cs" Link="Shared\Sheet.cs" />
+    <Reference Include="ACadSharp"><HintPath>..\..\RevoBIM.FamilyRecipes\src\Native\ACadSharp.dll</HintPath></Reference>
+    <None Include="..\..\RevoBIM.FamilyRecipes\src\Native\ACadSharp-LICENSE.txt" Link="ACadSharp-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -2,7 +2,7 @@
 
 A new RevoBIM tool, no pyRevit original. Plans go from Revit to a Windows app, a PDF or DWG is lined up under each, Claude and the app work out what is drawn, Drew corrects it, and the add-in builds it as Revit elements. It pushes and pulls like CoordScape, but on plans.
 
-**State: stage 1a is written (add-in side v0.3.1, add-in 0.187.0; app 0.1.0) and is being tested by Drew. First run, Revit 2023, 23 December: the link, grids, rooms and catalogue worked, but the plan came with no lines; 0.3.1 asks Revit's exporter for geometric objects and logs what it gives, and has not been run yet. Stage 0 waits for its test**, now behind the Builder test button in the send window: Drew chose on 23 December to start the app before testing it. The full plan is `docs\Brief.md`. Read both before writing code. The repository's own `CLAUDE.md` (one folder up) applies in full: builds, versions, transactions, installer, commits.
+**State: stage 1a works in Revit 2023 (Drew, 23 December). Stage 1b, linking and aligning PDFs and DWGs, is written (app 0.2.0; add-in side v0.3.2, add-in 0.188.0) and waits for Drew's test. Stage 0 has still not been run in Revit**: it is behind the Builder test button in the send window. Next: stage 2, then 2b. The full plan is `docs\Brief.md`. Read both before writing code. The repository's own `CLAUDE.md` (one folder up) applies in full: builds, versions, transactions, installer, commits.
 
 ## Decided
 - Name: Markup to RVT. Ventilation first.
@@ -47,11 +47,19 @@ Stop at the end of each step and wait for Drew.
 Stage 1a was started before that test, by Drew's choice. **The app must not build anything in Revit (stage 2) until Drew says stage 0 worked.**
 
 ### How stage 1a is built
-- **Revit side** (`Tools\MarkupToRvt\`): `MrJob.cs` is the job folder, the link and the questions and answers (no Revit API, compiled into both). `MrPlanReader.cs` reads a plan through Revit's 2D exporter: visible lines in model coordinates, by category, link and colour. It checks up to 500 walls, ducts, pipes, trays and columns against their own bounding boxes and writes the result in the plan and the log; under 90% the plan carries a warning. `MrStockReader.cs` reads the catalogue. `MrSession.cs` sends and answers the app through an ExternalEvent. `UI\MarkupToRvt\MrSendWindow.cs` is the tick list.
+- **Revit side** (`Tools\MarkupToRvt\`): `MrJob.cs` is the job folder, the link and the questions and answers (no Revit API, compiled into both). `MrPlanReader.cs` reads a plan through Revit's 2D exporter: visible lines in model coordinates, by category, link and colour. It checks up to 500 walls, ducts, pipes, trays and columns against their own bounding boxes, model by model; a model with most of them out puts a warning on the plan. A few out is normal (walls drawn past their box), and only goes in the log. `MrStockReader.cs` reads the catalogue. `MrSession.cs` sends and answers the app through an ExternalEvent. `UI\MarkupToRvt\MrSendWindow.cs` is the tick list.
 - **App** (`RevoBIM.MarkupToRvt\`): `Core\Work.cs` (the open job, what is new, what was asked), `Core\Sight.cs` (screen and model, the line rasteriser, colours, layers), `PlanCanvas.cs`, `MainWindow.cs`, `Checks.cs`. It borrows the IFC Converter's `Shell.xaml` and `Settings.cs`, and the Family Catalogue's `FcIcons.cs`.
 - Publish with `tools\publish.ps1` (build and `--selftest`; `-Deploy` also copies it to `%AppData%\RevoBIM\MarkupToRvtApp\` with a Start menu shortcut). Look at it with `--snapshot <png> [light] [empty] [systems|types|families] [turned] [narrow] [unlinked]`.
 - Pictures of families are asked for only when their row is on the screen, 40 at a time.
 - Not in the installer yet.
+
+### How stage 1b is built (app only)
+- `Core\Pdf.cs` reads a PDF's lines with pdfium, one layer per colour, and its comments as layers of their own (`From` = "Comments"): on the first example the comments are the same blue as the FAI ducts. `RevoBIM.DwgReader\` (.NET 8, because ACadSharp has no .NET Framework build here) reads DWG and DXF in its own process; `publish.ps1` puts it in `Dwg\`, and it needs .NET 8 or later on the computer.
+- `Core\Sheet.cs` is what both give: lines, texts, circles, in mm on the sheet. `Core\Linked.cs` keeps a drawing with its plan: `views\<key>\drawings.json`, and a copy of the file and what was read in `views\<key>\source\<id>\`. Raise `_v1` in the cached file's name when a reader changes what it gives.
+- `Core\Fit.cs`: place, turn and size; matching grid bubbles to grids; what a click catches. The error at each grid is measured with that grid left out of the fit.
+- `MainWindow.Drawings.cs` is the Drawing tab; `PlanCanvas.Ask` waits for a click. `Checks.Drawings.cs` makes its own PDF and DXF.
+- A real job and drawing can be looked at without touching them: `--snapshot <png> "job=<job folder>" "link=<pdf>" [ask] [grids] [zoom=x,y,times]` works on a copy.
+- Measured on the first example, 23 December: M-2001's supply ducts and EX ducts, matched to the plan from Revit separately at 1:50, put the sheet in the same place within 2 mm; half the supply line ends are within 1.3 mm. M-2000 was not settled that way. Neither sheet has grids, so matching grids has only been tried on made-up drawings, and no real DWG has been aligned.
 
 ### How stage 0 is built
 - `MrBuildList.cs`: build list, result and plan arithmetic (no Revit API; the app will link it). `MrCatalogue.cs`: the types to choose from. `MrBuild.cs`: builds and reads back. `MrLog.cs`: folders, version, log. `UI\MarkupToRvt\MrTestWindow.cs`: the picker.

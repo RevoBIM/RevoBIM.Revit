@@ -18,13 +18,19 @@
     <ApplicationIcon>markuptorvt.ico</ApplicationIcon>
     <PlatformTarget>x64</PlatformTarget>
     <DebugType>embedded</DebugType>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Product>RevoBIM Markup to RVT</Product>
     <Company>RevoBIM LTD</Company>
   </PropertyGroup>
 
   <ItemGroup>
     <Reference Include="System.Runtime.Serialization" />
+  </ItemGroup>
+
+  <!-- pdfium reads PDFs. DWGs are read by RevoBIM.DwgReader, which tools\publish.ps1 puts in Dwg\ beside the exe. -->
+  <ItemGroup>
+    <None Include="..\..\RevoBIM.FamilyRecipes\src\Native\pdfium.dll" Link="pdfium.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\RevoBIM.FamilyRecipes\src\Native\pdfium-LICENSES.txt" Link="pdfium-LICENSES.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- Shared with the add-in and the other apps. None may use the Revit API. -->
