@@ -10,7 +10,8 @@ namespace RevoBIM.Tools.MarkupToRvt
     /// <summary>
     /// The lines of a plan as Revit draws it: visibility, filters, links and hidden lines are Revit's own business. Every element's visible
     /// lines come between its OnElementBegin2D and OnElementEnd2D as straight pieces in the model's coordinates, links included (for a view
-    /// forced to hidden line; OnCurve would also give what is hidden, so geometric objects are not asked for).
+    /// forced to hidden line). OnCurve and the face calls also give what is hidden, so what they bring is only counted. A call that fails is
+    /// remembered and the rest goes on: Revit would drop it without a word.
     /// </summary>
     internal sealed class MrPlanLines : IExportContext2D
     {
@@ -36,6 +37,23 @@ namespace RevoBIM.Tools.MarkupToRvt
         private bool drew, astray;
 
         internal int Checked, Agreed;
+        private int elements, segments, polylines, curves, edges, faces, instances, linked, failures;
+        private string firstFailure;
+        /// <summary>What Revit handed over, for the log.</summary>
+        internal string Came
+        {
+            get
+            {
+                return elements + " elements, " + segments + " segments, " + polylines + " polylines, " + curves + " curves, " + edges + " edges, " + faces + " faces, " + instances + " instances, " + linked + " links" +
+                       (failures > 0 ? ", " + failures + " calls failed, first: " + firstFailure : "");
+            }
+        }
+
+        private void Safely(Action what)
+        {
+            try { what(); }
+            catch (Exception error) { if (failures++ == 0) firstFailure = error.ToString().Replace("\r", "").Replace("\n", " "); }
+        }
         internal readonly HashSet<string> Astray = new HashSet<string>();
 
         internal MrPlanLines(Document host, Func<bool> stopped) { this.host = host; this.stopped = stopped; }
@@ -49,14 +67,21 @@ namespace RevoBIM.Tools.MarkupToRvt
 
         public RenderNodeAction OnElementBegin2D(ElementNode node)
         {
+            elements++;
             pen = null; penColour = -2; allowed = null; drew = astray = false;
+            category = "Other"; from = "";
+            Safely(() => Begin(node));
+            return RenderNodeAction.Proceed;
+        }
+
+        private void Begin(ElementNode node)
+        {
             Element element = node.Document?.GetElement(node.ElementId);
             RevitLinkInstance link = Link(node.LinkInstanceId);
             Category own = element?.Category;
             category = own == null ? "Other" : element is ImportInstance ? "CAD: " + own.Name : own.Name;
             from = link == null ? "" : node.Document.Title;
             if (own != null && Checked < MostChecked && Provable.Contains(own.BuiltInCategory)) allowed = Box(element, link, node.Document);
-            return RenderNodeAction.Proceed;
         }
 
         public void OnElementEnd2D(ElementNode node)
@@ -116,12 +141,16 @@ namespace RevoBIM.Tools.MarkupToRvt
 
         private bool In(double x, double y) { return x >= allowed[0] && y >= allowed[1] && x <= allowed[2] && y <= allowed[3]; }
 
-        public void OnLineSegment(LineSegment segment) { Add(segment.StartPoint, segment.EndPoint, segment.LineProperties); }
+        public void OnLineSegment(LineSegment segment) { segments++; Safely(() => Add(segment.StartPoint, segment.EndPoint, segment.LineProperties)); }
 
         public void OnPolylineSegments(PolylineSegments segments)
         {
-            IList<XYZ> points = segments.GetVertices();
-            for (int n = 1; n < points.Count; n++) Add(points[n - 1], points[n], segments.LineProperties);
+            polylines++;
+            Safely(() =>
+            {
+                IList<XYZ> points = segments.GetVertices();
+                for (int n = 1; n < points.Count; n++) Add(points[n - 1], points[n], segments.LineProperties);
+            });
         }
 
         public bool Start() { return true; }
@@ -131,16 +160,16 @@ namespace RevoBIM.Tools.MarkupToRvt
         public void OnViewEnd(ElementId id) { }
         public RenderNodeAction OnElementBegin(ElementId id) { return RenderNodeAction.Proceed; }
         public void OnElementEnd(ElementId id) { }
-        public RenderNodeAction OnInstanceBegin(InstanceNode node) { return RenderNodeAction.Proceed; }
+        public RenderNodeAction OnInstanceBegin(InstanceNode node) { instances++; return RenderNodeAction.Proceed; }
         public void OnInstanceEnd(InstanceNode node) { }
-        public RenderNodeAction OnLinkBegin(LinkNode node) { return RenderNodeAction.Proceed; }
+        public RenderNodeAction OnLinkBegin(LinkNode node) { linked++; return RenderNodeAction.Proceed; }
         public void OnLinkEnd(LinkNode node) { }
-        public RenderNodeAction OnFaceBegin(FaceNode node) { return RenderNodeAction.Proceed; }
+        public RenderNodeAction OnFaceBegin(FaceNode node) { faces++; return RenderNodeAction.Proceed; }
         public void OnFaceEnd(FaceNode node) { }
-        public RenderNodeAction OnCurve(CurveNode node) { return RenderNodeAction.Proceed; }
-        public RenderNodeAction OnPolyline(PolylineNode node) { return RenderNodeAction.Proceed; }
-        public RenderNodeAction OnFaceEdge2D(FaceEdgeNode node) { return RenderNodeAction.Proceed; }
-        public RenderNodeAction OnFaceSilhouette2D(FaceSilhouetteNode node) { return RenderNodeAction.Proceed; }
+        public RenderNodeAction OnCurve(CurveNode node) { curves++; return RenderNodeAction.Proceed; }
+        public RenderNodeAction OnPolyline(PolylineNode node) { curves++; return RenderNodeAction.Proceed; }
+        public RenderNodeAction OnFaceEdge2D(FaceEdgeNode node) { edges++; return RenderNodeAction.Proceed; }
+        public RenderNodeAction OnFaceSilhouette2D(FaceSilhouetteNode node) { edges++; return RenderNodeAction.Proceed; }
         public void OnText(TextNode node) { }
         public void OnRPC(RPCNode node) { }
         public void OnLight(LightNode node) { }
@@ -173,15 +202,22 @@ namespace RevoBIM.Tools.MarkupToRvt
                 Right = new[] { view.RightDirection.X, view.RightDirection.Y }, Up = new[] { view.UpDirection.X, view.UpDirection.Y }, Sent = MrJob.Now(),
             };
 
-            var context = new MrPlanLines(doc, stopped);
-            using (var exporter = new CustomExporter(doc, context) { IncludeGeometricObjects = false, Export2DIncludingAnnotationObjects = false, Export2DGeometricObjectsIncludingPatternLines = false,
-                                                                    Export2DForceDisplayStyle = DisplayStyle.HLR, ShouldStopOnError = false })
-                exporter.Export(view);
+            // The first real plan (Revit 2023, 23 December) gave nothing without the geometric objects, whatever the API's notes say.
+            MrPlanLines context = Export(doc, view, true, DisplayStyle.HLR, stopped);
             if (stopped()) return null;
             MrLines lines = context.Result();
+            if (lines.Count == 0)
+            {
+                MrPlanLines other = Export(doc, view, false, DisplayStyle.HLR, stopped);
+                if (stopped()) return null;
+                if (other.Result().Count > 0) { context = other; lines = other.Result(); }
+                // Only to know why: wireframe also gives what is hidden, and not all of it in the model's coordinates.
+                else Export(doc, view, true, DisplayStyle.Wireframe, stopped);
+                if (stopped()) return null;
+            }
             plan.Checked = context.Checked;
             plan.Agreed = context.Agreed;
-            if (lines.Count == 0) plan.Notes.Add("Revit gave no lines for this plan. Check that the view shows something and is not in wireframe.");
+            if (lines.Count == 0) plan.Notes.Add("Revit gave no lines for this plan. The log says what it did give: send it to RevoBIM.");
             if (!plan.Proven) plan.Notes.Add((plan.Checked - plan.Agreed) + " of " + plan.Checked + " walls and services checked are not where Revit says they are (" + string.Join(", ", context.Astray) + "). Do not align a drawing to this plan; send the log to RevoBIM.");
 
             Try(plan, "The crop region", () => plan.Crop = Crop(view));
@@ -197,6 +233,22 @@ namespace RevoBIM.Tools.MarkupToRvt
                         " grids, " + plan.Rooms.Count + " rooms | position check " + plan.Agreed + " of " + plan.Checked + (context.Astray.Count > 0 ? ", astray in " + string.Join(", ", context.Astray) : "") + " | " + clock.ElapsedMilliseconds + " ms" +
                         string.Concat(plan.Notes.Select(note => " | " + note)));
             return plan;
+        }
+
+        private static MrPlanLines Export(Document doc, ViewPlan view, bool geometric, DisplayStyle style, Func<bool> stopped)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var context = new MrPlanLines(doc, stopped);
+            string trouble = "";
+            try
+            {
+                using (var exporter = new CustomExporter(doc, context) { IncludeGeometricObjects = geometric, Export2DIncludingAnnotationObjects = false, Export2DGeometricObjectsIncludingPatternLines = false,
+                                                                        Export2DForceDisplayStyle = style, ShouldStopOnError = false })
+                    exporter.Export(view);
+            }
+            catch (Autodesk.Revit.Exceptions.ApplicationException error) { trouble = " | refused: " + error.Message; }
+            MrLog.Write("export of " + view.Name + " (view style " + view.DisplayStyle + ", " + style + (geometric ? "" : ", no geometric objects") + "): " + context.Came + " | " + clock.ElapsedMilliseconds + " ms" + trouble);
+            return context;
         }
 
         private static void Try(MrPlan plan, string what, Action read)

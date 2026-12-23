@@ -2,7 +2,7 @@
 
 A new RevoBIM tool, no pyRevit original. Plans go from Revit to a Windows app, a PDF or DWG is lined up under each, Claude and the app work out what is drawn, Drew corrects it, and the add-in builds it as Revit elements. It pushes and pulls like CoordScape, but on plans.
 
-**State: stage 1a is written (add-in side v0.3.0, add-in 0.186.0; app 0.1.0) and waits for Drew's test in Revit. So does stage 0**, now behind the Builder test button in the send window: Drew chose on 23 December to start the app before testing it. Nothing of either has been run in Revit yet. The full plan is `docs\Brief.md`. Read both before writing code. The repository's own `CLAUDE.md` (one folder up) applies in full: builds, versions, transactions, installer, commits.
+**State: stage 1a is written (add-in side v0.3.1, add-in 0.187.0; app 0.1.0) and is being tested by Drew. First run, Revit 2023, 23 December: the link, grids, rooms and catalogue worked, but the plan came with no lines; 0.3.1 asks Revit's exporter for geometric objects and logs what it gives, and has not been run yet. Stage 0 waits for its test**, now behind the Builder test button in the send window: Drew chose on 23 December to start the app before testing it. The full plan is `docs\Brief.md`. Read both before writing code. The repository's own `CLAUDE.md` (one folder up) applies in full: builds, versions, transactions, installer, commits.
 
 ## Decided
 - Name: Markup to RVT. Ventilation first.
