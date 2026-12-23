@@ -29,6 +29,7 @@ Part of the `RevoBIM.Revit` repository, in `RevoBIM.FamilyRecipes\`, like `RevoB
 | `Core/SymbolBuild.cs` | Suggests annotation or detail item, stretches sizes (`Flex`), writes `build`, `objectStyles` and `sizes` for the builder |
 | `Core/RequestMail.cs` | Unsent `.eml` draft for a request |
 | `UI/SketchCanvas.cs`, `SketchWindow.*` | The Sketch symbol window |
+| `UI/CategoryIcons.cs` | Category symbols, drawn from the Catalogue's `FcIcons.cs`, which both project files link. Never copy or redraw them; `FcIcons.cs` must keep needing nothing but `FcCore.Hangers` |
 | `UI/ColourPicker.cs` | Swatch, palette and RGB box |
 | `UI/RequestWindow.cs` | Request form, opened with `--request` |
 | `UI/Ui.cs` | XAML loading, theme, window chrome and drawer, message window |
@@ -56,6 +57,8 @@ Part of the `RevoBIM.Revit` repository, in `RevoBIM.FamilyRecipes\`, like `RevoB
 Then add `tools\publish.ps1` in the style of `RevoBIM.Catalogue\tools\publish.ps1` (build, bench, copy to `publish\`; `-Deploy` copies to `%AppData%\RevoBIM\FamilyRecipesApp\`), and a **Family Recipes** button on the add-in's Family Tools panel that opens the deployed exe, or says how to get it if it is missing. Follow how the add-in opens its other apps. Icon: `src\Assets\icon.png`, with a dark version to match the other tools. Build all five Revit configurations.
 
 ### 2. Real discipline groups and icons
+Category symbols are done (0.5.0). Still to do: the discipline names, order, grouping and discipline icons.
+
 The current list came from the Project Browser Pro notes, because the PC was offline. The Family Catalogue source is in `RevoBIM.Revit` (start with `UI\FamilyCatalogue\FcIcons.cs` and `Tools\FamilyCatalogue\FcCore.cs` under the inner `RevoBIM.Revit` folder) and copy its discipline names, order, categories and icons into `src/Data/disciplines.json`. Icons are 24 x 24 stroked paths; if the Catalogue uses another kind, extend the loader rather than redrawing them.
 
 ### 3. First real recipe

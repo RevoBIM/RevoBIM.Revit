@@ -30,6 +30,7 @@ namespace RevoBIM.FamilyRecipes.UI
         public string Discipline { get { return Job.Discipline.Length == 0 ? "No category yet" : Job.Discipline; } }
         public string Category { get { return Job.Category; } }
         public Geometry Icon { get { var d = Disciplines.Find(Job.Discipline); return d == null ? null : Geometry.Parse(d.Icon); } }
+        public Geometry CategoryIcon { get { return CategoryIcons.Shape(Job.Category); } }
         public Brush TradeBrush { get { var d = Disciplines.Find(Job.Discipline); return (Brush)Application.Current.Resources[EditorView.TradeKey(d == null ? "" : d.Trade)]; } }
         public ImageSource BasisImage { get; private set; }
         public ImageSource SymbolImage { get; private set; }
@@ -112,7 +113,7 @@ namespace RevoBIM.FamilyRecipes.UI
             Rows = new ObservableCollection<JobRow>();
             foreach (var job in store.Load()) AddRow(job);
             _list.ItemsSource = Rows; _view = System.Windows.Data.CollectionViewSource.GetDefaultView(Rows);
-            _nameFilter = Window.Get<TextBox>("NameFilter"); _categoryFilter = Window.Get<ComboBox>("CategoryFilter"); _clear = Window.Get<Button>("ClearFilter");
+            _nameFilter = Window.Get<TextBox>("NameFilter"); _categoryFilter = Window.Get<ComboBox>("CategoryFilter"); _clear = Window.Get<Button>("ClearFilter"); _categoryFilter.ItemTemplate = CategoryIcons.Items(Every);
             _view.Filter = o => Shown((JobRow)o);
             _nameFilter.TextChanged += (s, e) => Update(); _categoryFilter.SelectionChanged += (s, e) => { if (!_filling) Update(); };
             _nameFilter.PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape && _nameFilter.Text.Length > 0) { _nameFilter.Text = ""; e.Handled = true; } };

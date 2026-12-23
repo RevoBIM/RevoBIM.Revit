@@ -10,7 +10,7 @@
     <LangVersion>12</LangVersion>
     <RootNamespace>RevoBIM.FamilyRecipes</RootNamespace>
     <AssemblyName>RevitFamilyRecipes</AssemblyName>
-    <Version>0.4.1</Version>
+    <Version>0.5.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Revit Family Recipes</Product>
     <ApplicationIcon>Assets\RevitFamilyRecipes.ico</ApplicationIcon>
@@ -23,6 +23,10 @@
   <ItemGroup>
     <!-- DWG reading. MIT licence, built from github.com/DomCR/ACadSharp without changes. -->
     <Reference Include="ACadSharp"><HintPath>Native\ACadSharp.dll</HintPath></Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The category symbols, shared with the Family Catalogue. Change them there. -->
+    <Compile Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\FcIcons.cs" Link="UI\FcIcons.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="UI\*.xaml" LogicalName="%(Filename)%(Extension)" />

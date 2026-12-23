@@ -17,6 +17,8 @@
   <ItemGroup>
     <!-- The tool's own source, compiled in, so the checks run against exactly what ships. -->
     <Compile Include="..\src\**\*.cs" Exclude="..\src\bin\**;..\src\obj\**" LinkBase="src" />
+    <!-- The category symbols, shared with the Family Catalogue. Change them there. -->
+    <Compile Include="..\..\RevoBIM.Revit\UI\FamilyCatalogue\FcIcons.cs" Link="UI\FcIcons.cs" />
     <EmbeddedResource Include="..\src\UI\*.xaml" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\src\Data\*.*" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\src\Assets\icon.png" LogicalName="icon.png" />

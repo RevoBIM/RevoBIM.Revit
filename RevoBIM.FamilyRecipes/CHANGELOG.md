@@ -2,6 +2,9 @@
 
 The version is `<Version>` in `src/RevitFamilyRecipes.csproj`. The window reads it from there.
 
+## 0.5.0 (23 December 2026)
+- Every category has its symbol, the same one as in the Family Catalogue: in the category list (Add family and the request form), on each row of the main list and in the category filter.
+
 ## 0.4.1 (23 December 2026)
 - In the RevoBIM Tools installer, as a ticked option with a Start menu shortcut (add-in 0.184.0).
 - Runs on .NET 10, which is inside the published app: a colleague's PC needs nothing else installed. (.NET 8 support ended in November 2026.)

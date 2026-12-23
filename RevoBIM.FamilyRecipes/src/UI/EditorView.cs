@@ -110,7 +110,7 @@ namespace RevoBIM.FamilyRecipes.UI
                 foreach (var c in d.Categories)
                 {
                     var category = c;
-                    var option = new RadioButton { Content = c.Key, GroupName = "category" };
+                    var option = new RadioButton { Content = CategoryIcons.Label(c.Key, TradeKey(d.Trade)), Tag = c.Key, GroupName = "category" }; System.Windows.Automation.AutomationProperties.SetName(option, c.Key);
                     option.SetResourceReference(FrameworkElement.StyleProperty, "CategoryStyle");
                     option.Checked += (s, e) => { Job.Discipline = discipline.Name; Job.Category = category.Key; Job.BuiltInCategory = category.Value; ShowChosen(); Touch(); };
                     body.Children.Add(option);
