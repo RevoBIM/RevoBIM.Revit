@@ -86,6 +86,7 @@ Ventilation, then supply / extract / fresh air / exhaust, and so on. This decide
 - The colour list is saved with the profile, so the next drawing from the same consultant starts filled in.
 
 **Air terminals, accessories and equipment: smart select**
+0. Where symbols are tagged (`SG 006`, `EG 012`, `LVR 001`), the app lists each tag once with its count, and Drew picks a **family and type per tag** in the app (decided 23 December: air terminals differ, and the family is chosen in the markup tool). All with that tag take it. One can be changed by hand. Untagged symbols, or tags still `TBC`, go through the steps below.
 1. Click or box one symbol on the drawing.
 2. The app finds every matching shape, turned and mirrored ones too. This is geometry matching in code, not Claude.
 3. Claude suggests what it is, from the shape, nearby text and the legend.
@@ -96,6 +97,7 @@ Ventilation, then supply / extract / fresh air / exhaust, and so on. This decide
 A family that is not loaded is shown as a question. Loading it from the Family Catalogue can come later.
 
 **Heights**
+- Some drawings give heights from the **slab above** and not the floor ("50 mm from slab", "25 mm in ensuites"). A height therefore also says what it is measured from: the level, or the underside of the slab. The slab's underside is read from the model, linked structure included; where none is found it is a question.
 - Read from notes where they exist (`BOD 2700`, `FFL+3000`), otherwise the profile's default for that system. Starting default: 2700.
 - Each height records what it means: bottom, centre or top.
 - Runs that cross at the same height are flagged.
@@ -129,6 +131,17 @@ Both become the **same internal linework** (lines, arcs, text, colour, layer, bl
 | **Scan** | Usable as an underlay | No exact lines. Trace by hand, Claude reads sizes |
 
 The app says which kind each file is as soon as it is dropped in. Use the DWG whenever there is a choice.
+
+### What the first example showed (23 December 2026)
+Two A0 sheets at 1:50 covering one lower ground floor, read with the bundled `pdfium.dll`:
+- **The ductwork is in the drawing, not in the markups.** It is vector linework with exact colours: extract `0099CC`, dirty extract (EX) `BD2E00`, fresh air intake `0000FF`, supply `66CC00`, equipment `FF00FF`. Ducts are double lines with a dashed centreline; walls and furniture are greys.
+- **The markups are review comments** (26 on one sheet, 105 on the other): text boxes, callouts, clouds, circles, pencil. Their blue is also `0000FF`, the same as fresh air intake, so markups must be kept apart from the drawing by kind, never by colour.
+- **Comments change what is to be built**: omit, move, flip, a new route drawn in pencil. The app lists each comment with its place; Claude proposes what it means; Drew accepts or rejects it; it is ticked off when done. The wide red pencil strokes look like comments already dealt with: ask Drew.
+- **The text is real text.** Sizes carry the system (`150ø EX`, `200ø S`), which checks the system given by the colour. A mismatch is flagged.
+- **No grids are shown.** Alignment has to work from wall corners, with the 1:50 scale as a check.
+- One plan, two sheets, joined at a match line. The strip hatched beside the match line repeats the other sheet and must not be built twice.
+- The sheet also holds details, legends and a key plan with the same colours. Only what is inside the box drawn round the plan is scanned.
+- The legend gives colour to system, so it can suggest the system table.
 
 ## 5. Claude
 - The app runs Drew's own signed-in **Claude Code** (`claude -p`), as Revit Family Recipes is written to do (`src\Core\ClaudeReader.cs`, not yet run with the real program). It never asks for, reads or stores a login.
@@ -275,7 +288,8 @@ Stages 0 to 2 already give a useful tool. Stage 8 needs only stages 0 to 2 and t
 1. ~~Bottom or centre?~~ Decided: 2700 is to the bottom of duct. Is it the same for every system?
 2. ~~Separate app?~~ Decided: yes.
 3. Three to five real drawings: a marked-up PDF, a CAD-made PDF and a DWG. Needed for stage 1b.
-4. For design review: is Drew the designer on these jobs, or modelling someone else's design?
+4. Is the ductwork on the first example already modelled in Revit, with the comments to be applied to it, or is it to be modelled from the PDF? Decides whether pull or scan comes first.
+5. For design review: is Drew the designer on these jobs, or modelling someone else's design?
 
 ## 13. Design review (later)
 Works on what is **already modelled**, no markup needed. Pull a system or floor, let Claude review it, accept suggestions on the plan, push the changes to the **same Revit elements**.
