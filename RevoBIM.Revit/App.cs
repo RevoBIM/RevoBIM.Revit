@@ -473,6 +473,18 @@ namespace RevoBIM
                 Image = Icon("CoordScape", 16),
             });
 
+            // Markup to RVT (new), stage 0: a test of the builder on a build list (Tools\MarkupToRvt). Not in installer\tools.txt until it is a tool.
+            coordination.AddItem(new PushButtonData(
+                "RevoBIM_MarkupToRvt", "Markup\nto RVT", dll, typeof(Commands.MarkupToRvtCommand).FullName)
+            {
+                ToolTip = "Stage 0 test. Builds a short duct run in the active plan: four ducts, a reducer, a bend, a takeoff, and an air terminal " +
+                          "joined with flex.\n\nChoose the duct type, system, flex and air terminal, then click an empty spot. Every size, height, " +
+                          "system and joint is read back and checked. One undo removes all of it.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("MarkupToRvt", 32),
+                Image = Icon("MarkupToRvt", 16),
+            });
+
             // Nudge Up / Down / Settings: the pyRevit "stack3" stack, three small buttons.
             string nudgeUpTip = "Raise elements by the Nudge increment (default 50mm). " +
                                 "Select elements first to raise them all - press again to raise them again. " +
