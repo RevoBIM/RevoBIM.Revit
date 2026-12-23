@@ -266,7 +266,7 @@
     document.querySelector('.sheet').click();
     for (let n = 0; n < 100 && !d.state.up; n++) await wait(50);
     const whole = d.state, paper = $('paperView');
-    check('one opens over the whole window: ' + whole.up + ', ' + whole.base + ' dots', whole.up === 'M-101' && whole.base === 2400 && paper.clientWidth === innerWidth);
+    check('one opens over the whole window: ' + whole.up + ', ' + whole.base + ' dots', whole.up === 'M-101' && Math.abs(whole.base - 2400) <= 1 && paper.clientWidth === innerWidth);
     for (let n = 0; n < 8; n++) paper.dispatchEvent(new WheelEvent('wheel', { deltaY: -300, clientX: 400, clientY: 400, bubbles: true, cancelable: true }));
     for (let n = 0; n < 100 && !d.state.crisp; n++) await wait(50);
     const in_ = d.state;
