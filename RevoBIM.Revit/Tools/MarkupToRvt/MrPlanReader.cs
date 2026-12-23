@@ -1,0 +1,264 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Architecture;
+
+namespace RevoBIM.Tools.MarkupToRvt
+{
+    /// <summary>
+    /// The lines of a plan as Revit draws it: visibility, filters, links and hidden lines are Revit's own business. Every element's visible
+    /// lines come between its OnElementBegin2D and OnElementEnd2D as straight pieces in the model's coordinates, links included (for a view
+    /// forced to hidden line; OnCurve would also give what is hidden, so geometric objects are not asked for).
+    /// </summary>
+    internal sealed class MrPlanLines : IExportContext2D
+    {
+        private const double Mm = 304.8;
+        private const int MostChecked = 500;
+        private static readonly HashSet<BuiltInCategory> Provable = new HashSet<BuiltInCategory>
+        {
+            BuiltInCategory.OST_Walls, BuiltInCategory.OST_DuctCurves, BuiltInCategory.OST_PipeCurves, BuiltInCategory.OST_CableTray, BuiltInCategory.OST_StructuralColumns,
+        };
+
+        private sealed class Pen { internal MrLayer Layer; internal readonly List<float> Xy = new List<float>(); }
+
+        private readonly Document host;
+        private readonly Func<bool> stopped;
+        private readonly Dictionary<string, Pen> pens = new Dictionary<string, Pen>();
+        private readonly Dictionary<long, RevitLinkInstance> links = new Dictionary<long, RevitLinkInstance>();
+        private double[] origin;
+
+        private string category = "Other", from = "";
+        private Pen pen;
+        private int penColour = -2;
+        private double[] allowed; // where the element being drawn is, by its own box: x and y, low and high
+        private bool drew, astray;
+
+        internal int Checked, Agreed;
+        internal readonly HashSet<string> Astray = new HashSet<string>();
+
+        internal MrPlanLines(Document host, Func<bool> stopped) { this.host = host; this.stopped = stopped; }
+
+        internal MrLines Result()
+        {
+            var lines = new MrLines { OriginX = origin?[0] ?? 0, OriginY = origin?[1] ?? 0 };
+            foreach (Pen one in pens.Values.Where(p => p.Xy.Count > 0)) { one.Layer.Xy = one.Xy.ToArray(); lines.Layers.Add(one.Layer); }
+            return lines;
+        }
+
+        public RenderNodeAction OnElementBegin2D(ElementNode node)
+        {
+            pen = null; penColour = -2; allowed = null; drew = astray = false;
+            Element element = node.Document?.GetElement(node.ElementId);
+            RevitLinkInstance link = Link(node.LinkInstanceId);
+            Category own = element?.Category;
+            category = own == null ? "Other" : element is ImportInstance ? "CAD: " + own.Name : own.Name;
+            from = link == null ? "" : node.Document.Title;
+            if (own != null && Checked < MostChecked && Provable.Contains(own.BuiltInCategory)) allowed = Box(element, link, node.Document);
+            return RenderNodeAction.Proceed;
+        }
+
+        public void OnElementEnd2D(ElementNode node)
+        {
+            if (allowed == null || !drew) return;
+            Checked++;
+            if (astray) Astray.Add(from.Length == 0 ? "the model" : from); else Agreed++;
+        }
+
+        private RevitLinkInstance Link(ElementId id)
+        {
+            if (id == null || id == ElementId.InvalidElementId) return null;
+            if (!links.TryGetValue(id.Value, out RevitLinkInstance link)) links[id.Value] = link = host.GetElement(id) as RevitLinkInstance;
+            return link;
+        }
+
+        /// <summary>The element's own box, put where its link is: where its lines must be if the coordinates are right.</summary>
+        private static double[] Box(Element element, RevitLinkInstance link, Document doc)
+        {
+            BoundingBoxXYZ box = element.get_BoundingBox(null);
+            if (box == null) return null;
+            Transform place = Transform.Identity;
+            if (link != null)
+            {
+                // A link inside a link: the way to it is not known here, so it is not judged.
+                if (link.GetLinkDocument()?.Equals(doc) != true) return null;
+                place = link.GetTotalTransform();
+            }
+            double[] area = null;
+            foreach (double x in new[] { box.Min.X, box.Max.X }) foreach (double y in new[] { box.Min.Y, box.Max.Y }) foreach (double z in new[] { box.Min.Z, box.Max.Z })
+            {
+                XYZ at = place.OfPoint(box.Transform.OfPoint(new XYZ(x, y, z)));
+                if (area == null) area = new[] { at.X, at.Y, at.X, at.Y };
+                area[0] = Math.Min(area[0], at.X); area[1] = Math.Min(area[1], at.Y); area[2] = Math.Max(area[2], at.X); area[3] = Math.Max(area[3], at.Y);
+            }
+            const double slack = 25;
+            return new[] { area[0] * Mm - slack, area[1] * Mm - slack, area[2] * Mm + slack, area[3] * Mm + slack };
+        }
+
+        private void Add(XYZ a, XYZ b, LineProperties look)
+        {
+            double x1 = a.X * Mm, y1 = a.Y * Mm, x2 = b.X * Mm, y2 = b.Y * Mm;
+            if (Math.Abs(x1 - x2) + Math.Abs(y1 - y2) < 0.05) return; // seen from above it is a point
+            if (origin == null) origin = new[] { Math.Round(x1), Math.Round(y1) };
+            int colour = -1;
+            if (look != null && look.Color != null && look.Color.IsValid) colour = look.Color.Red << 16 | look.Color.Green << 8 | look.Color.Blue;
+            if (pen == null || colour != penColour)
+            {
+                string key = from + "\n" + category + "\n" + colour;
+                if (!pens.TryGetValue(key, out pen)) pens[key] = pen = new Pen { Layer = new MrLayer { Name = category, From = from, Colour = colour } };
+                penColour = colour;
+            }
+            pen.Xy.Add((float)(x1 - origin[0])); pen.Xy.Add((float)(y1 - origin[1])); pen.Xy.Add((float)(x2 - origin[0])); pen.Xy.Add((float)(y2 - origin[1]));
+            drew = true;
+            if (allowed != null && !(In(x1, y1) && In(x2, y2))) astray = true;
+        }
+
+        private bool In(double x, double y) { return x >= allowed[0] && y >= allowed[1] && x <= allowed[2] && y <= allowed[3]; }
+
+        public void OnLineSegment(LineSegment segment) { Add(segment.StartPoint, segment.EndPoint, segment.LineProperties); }
+
+        public void OnPolylineSegments(PolylineSegments segments)
+        {
+            IList<XYZ> points = segments.GetVertices();
+            for (int n = 1; n < points.Count; n++) Add(points[n - 1], points[n], segments.LineProperties);
+        }
+
+        public bool Start() { return true; }
+        public void Finish() { }
+        public bool IsCanceled() { return stopped(); }
+        public RenderNodeAction OnViewBegin(ViewNode node) { return RenderNodeAction.Proceed; }
+        public void OnViewEnd(ElementId id) { }
+        public RenderNodeAction OnElementBegin(ElementId id) { return RenderNodeAction.Proceed; }
+        public void OnElementEnd(ElementId id) { }
+        public RenderNodeAction OnInstanceBegin(InstanceNode node) { return RenderNodeAction.Proceed; }
+        public void OnInstanceEnd(InstanceNode node) { }
+        public RenderNodeAction OnLinkBegin(LinkNode node) { return RenderNodeAction.Proceed; }
+        public void OnLinkEnd(LinkNode node) { }
+        public RenderNodeAction OnFaceBegin(FaceNode node) { return RenderNodeAction.Proceed; }
+        public void OnFaceEnd(FaceNode node) { }
+        public RenderNodeAction OnCurve(CurveNode node) { return RenderNodeAction.Proceed; }
+        public RenderNodeAction OnPolyline(PolylineNode node) { return RenderNodeAction.Proceed; }
+        public RenderNodeAction OnFaceEdge2D(FaceEdgeNode node) { return RenderNodeAction.Proceed; }
+        public RenderNodeAction OnFaceSilhouette2D(FaceSilhouetteNode node) { return RenderNodeAction.Proceed; }
+        public void OnText(TextNode node) { }
+        public void OnRPC(RPCNode node) { }
+        public void OnLight(LightNode node) { }
+        public void OnMaterial(MaterialNode node) { }
+        public void OnPolymesh(PolymeshTopology node) { }
+    }
+
+    /// <summary>Reads a plan for the app: its linework, grids, rooms, crop and which way it is turned. Changes nothing.</summary>
+    internal static class MrPlanReader
+    {
+        private const double Mm = 304.8;
+
+        /// <summary>The plans that can be sent, by level and then name.</summary>
+        internal static List<ViewPlan> Plans(Document doc)
+        {
+            return new FilteredElementCollector(doc).OfClass(typeof(ViewPlan)).Cast<ViewPlan>()
+                .Where(view => !view.IsTemplate && view.GenLevel != null && (view.ViewType == ViewType.FloorPlan || view.ViewType == ViewType.CeilingPlan || view.ViewType == ViewType.EngineeringPlan))
+                .OrderBy(view => view.GenLevel.ProjectElevation).ThenBy(view => view.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
+
+        internal static string Kind(ViewPlan view) { return view.ViewType == ViewType.CeilingPlan ? "Ceiling plan" : view.ViewType == ViewType.EngineeringPlan ? "Structural plan" : "Floor plan"; }
+
+        /// <summary>Reads the plan and writes it into the job. Null when it was stopped.</summary>
+        internal static MrPlan Send(Document doc, ViewPlan view, string folder, Func<bool> stopped)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var plan = new MrPlan
+            {
+                Id = view.UniqueId, Name = view.Name, Kind = Kind(view), Level = view.GenLevel.Name, LevelMm = Math.Round(view.GenLevel.ProjectElevation * Mm, 3), Scale = view.Scale,
+                Right = new[] { view.RightDirection.X, view.RightDirection.Y }, Up = new[] { view.UpDirection.X, view.UpDirection.Y }, Sent = MrJob.Now(),
+            };
+
+            var context = new MrPlanLines(doc, stopped);
+            using (var exporter = new CustomExporter(doc, context) { IncludeGeometricObjects = false, Export2DIncludingAnnotationObjects = false, Export2DGeometricObjectsIncludingPatternLines = false,
+                                                                    Export2DForceDisplayStyle = DisplayStyle.HLR, ShouldStopOnError = false })
+                exporter.Export(view);
+            if (stopped()) return null;
+            MrLines lines = context.Result();
+            plan.Checked = context.Checked;
+            plan.Agreed = context.Agreed;
+            if (lines.Count == 0) plan.Notes.Add("Revit gave no lines for this plan. Check that the view shows something and is not in wireframe.");
+            if (!plan.Proven) plan.Notes.Add((plan.Checked - plan.Agreed) + " of " + plan.Checked + " walls and services checked are not where Revit says they are (" + string.Join(", ", context.Astray) + "). Do not align a drawing to this plan; send the log to RevoBIM.");
+
+            Try(plan, "The crop region", () => plan.Crop = Crop(view));
+            Try(plan, "The grids", () => Grids(doc, view, plan));
+            Try(plan, "The rooms", () => Rooms(doc, view, plan));
+
+            string key = MrJob.KeyFor(view.UniqueId), place = MrJob.ViewOf(folder, key);
+            plan.Lines = "lines_" + DateTime.Now.ToString("yyyyMMddHHmmssfff", System.Globalization.CultureInfo.InvariantCulture) + ".mrl";
+            lines.Write(Path.Combine(place, plan.Lines));
+            MrFile.Write(MrJob.PlanOf(folder, key), plan);
+            foreach (string old in Directory.GetFiles(place, "lines_*.mrl").Where(file => Path.GetFileName(file) != plan.Lines)) MrFile.Delete(old);
+            MrLog.Write("plan sent: " + plan.Name + " (" + plan.Kind + ", level " + plan.Level + " at " + plan.LevelMm + ", 1:" + plan.Scale + ") | " + lines.Count + " lines in " + lines.Layers.Count + " layers, " + plan.Grids.Count +
+                        " grids, " + plan.Rooms.Count + " rooms | position check " + plan.Agreed + " of " + plan.Checked + (context.Astray.Count > 0 ? ", astray in " + string.Join(", ", context.Astray) : "") + " | " + clock.ElapsedMilliseconds + " ms" +
+                        string.Concat(plan.Notes.Select(note => " | " + note)));
+            return plan;
+        }
+
+        private static void Try(MrPlan plan, string what, Action read)
+        {
+            try { read(); }
+            catch (Exception error) { plan.Notes.Add(what + " could not be read: " + error.Message); MrLog.Write(what + " of " + plan.Name + ": " + error); }
+        }
+
+        private static double[][] Crop(ViewPlan view)
+        {
+            if (!view.CropBoxActive) return null;
+            CurveLoop loop = view.GetCropRegionShapeManager().GetCropShape().FirstOrDefault();
+            return loop?.SelectMany(curve => curve.Tessellate().Skip(1)).Select(Flat).ToArray();
+        }
+
+        private static double[] Flat(XYZ at) { return new[] { Math.Round(at.X * Mm, 3), Math.Round(at.Y * Mm, 3) }; }
+
+        private static IEnumerable<RevitLinkInstance> Links(Document doc, View view) { return new FilteredElementCollector(doc, view.Id).OfClass(typeof(RevitLinkInstance)).Cast<RevitLinkInstance>().Where(link => link.GetLinkDocument() != null); }
+
+        /// <summary>The model's own as the plan shows them, and the links': these are what drawings are lined up to.</summary>
+        private static void Grids(Document doc, ViewPlan view, MrPlan plan)
+        {
+            foreach (Grid grid in new FilteredElementCollector(doc, view.Id).OfClass(typeof(Grid)).Cast<Grid>())
+            {
+                IList<Curve> shown = null;
+                try { shown = grid.GetCurvesInView(DatumExtentType.ViewSpecific, view); } catch (Autodesk.Revit.Exceptions.ApplicationException) { }
+                Add(plan, grid, shown != null && shown.Count > 0 ? shown[0] : grid.Curve, null, null);
+            }
+            foreach (RevitLinkInstance link in Links(doc, view))
+            {
+                Document there = link.GetLinkDocument();
+                Transform place = link.GetTotalTransform();
+                foreach (Grid grid in new FilteredElementCollector(there).OfClass(typeof(Grid)).Cast<Grid>()) Add(plan, grid, grid.Curve, place, there.Title);
+            }
+        }
+
+        private static void Add(MrPlan plan, Grid grid, Curve curve, Transform place, string from)
+        {
+            if (curve == null || !curve.IsBound) return;
+            IList<XYZ> points = curve is Line ? new[] { curve.GetEndPoint(0), curve.GetEndPoint(1) } : curve.Tessellate();
+            plan.Grids.Add(new MrGrid { Name = grid.Name, From = from, Points = points.Select(p => Flat(place == null ? p : place.OfPoint(p))).ToArray() });
+        }
+
+        /// <summary>Rooms at the plan's level, the links' included: their levels are compared by height, as their names need not match.</summary>
+        private static void Rooms(Document doc, ViewPlan view, MrPlan plan)
+        {
+            double level = view.GenLevel.ProjectElevation;
+            Rooms(doc, null, null, level, plan);
+            foreach (RevitLinkInstance link in Links(doc, view)) Rooms(link.GetLinkDocument(), link.GetTotalTransform(), link.GetLinkDocument().Title, level, plan);
+        }
+
+        private static void Rooms(Document doc, Transform place, string from, double level, MrPlan plan)
+        {
+            foreach (Room room in new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Rooms).WhereElementIsNotElementType().OfType<Room>())
+            {
+                if (room.Area <= 0 || room.Level == null || !(room.Location is LocationPoint spot)) continue;
+                XYZ floor = new XYZ(spot.Point.X, spot.Point.Y, room.Level.ProjectElevation);
+                if (place != null) floor = place.OfPoint(floor);
+                if (Math.Abs(floor.Z - level) * Mm > 500) continue;
+                string name = room.get_Parameter(BuiltInParameter.ROOM_NAME)?.AsString();
+                plan.Rooms.Add(new MrSpot { Name = string.IsNullOrEmpty(name) ? room.Name : name, Number = room.Number, From = from, At = Flat(floor) });
+            }
+        }
+    }
+}

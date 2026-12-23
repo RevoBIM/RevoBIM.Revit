@@ -184,7 +184,11 @@ At release it also needs: a line in `installer\tools.txt`, an installer task, a 
 Keeps the work, so a crash loses nothing: `%AppData%\RevoBIM\MarkupToRvt\Jobs\<project>\`
 
 ```
-snapshot.json, catalogue.json
+job.json, catalogue.json, favourites.json
+link.json, asks\, answers\  how the app and Revit talk
+pictures\<id>.png           family pictures, as they are needed
+views\<view>\plan.json     the plan: level, scale, direction, crop, grids, rooms
+views\<view>\lines_*.mrl   its linework
 views\<view>\source\       copy of the PDF or DWG
 views\<view>\align.json
 views\<view>\claude.json   what Claude returned
@@ -280,7 +284,7 @@ Stages 0 to 2 already give a useful tool. Stage 8 needs only stages 0 to 2 and t
 - Fittings, takeoffs and inline accessories through the API, on this template's duct types. Stage 0 tests it.
 - The Family Recipes PDF and DWG code on real drawings, and on .NET Framework 4.8.
 - Whether it reads PDF markup objects as well as page lines.
-- Getting a plan's background out of Revit. Try a DWG export of the view first and prove its coordinates match.
+- Getting a plan's background out of Revit. Written in stage 1a with Revit's 2D exporter instead of a DWG export: it gives model coordinates directly, with each line's category, link and colour. Each send checks itself against the model; not yet run in Revit.
 - Speed on busy drawings, and how much plan usage a full floor takes.
 - How accurate the scan is. Promise no figure until stage 3 measures it.
 

@@ -473,13 +473,12 @@ namespace RevoBIM
                 Image = Icon("CoordScape", 16),
             });
 
-            // Markup to RVT (new), stage 0: a test of the builder on a build list (Tools\MarkupToRvt). Not in installer\tools.txt until it is a tool.
+            // Markup to RVT (new): sends plans to its own app (RevoBIM.MarkupToRvt), and holds the stage 0 builder test. Not in installer\tools.txt until it is a tool.
             coordination.AddItem(new PushButtonData(
                 "RevoBIM_MarkupToRvt", "Markup\nto RVT", dll, typeof(Commands.MarkupToRvtCommand).FullName)
             {
-                ToolTip = "Stage 0 test. Builds a short duct run in the active plan: a main with a reducer and a bend, and a rectangular and a round branch, " +
-                          "each joined to an air terminal with flex.\n\nChoose the duct types (one for rectangular, one for round), system, flex and air terminal, then click an empty spot. Every size, height, " +
-                          "system and joint is read back and checked. One undo removes all of it.",
+                ToolTip = "In progress. Sends the plans you tick to the Markup to RVT app, as they look now, with their grids and rooms and the project's systems, types and families. " +
+                          "Plans selected in the Project Browser are ticked for you. Nothing in the model is changed.\n\nBuilder test: builds a short duct run in the active plan and checks it. One undo removes all of it.",
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
                 LargeImage = Icon("MarkupToRvt", 32),
                 Image = Icon("MarkupToRvt", 16),

@@ -2,7 +2,7 @@
 
 A new RevoBIM tool, no pyRevit original. Plans go from Revit to a Windows app, a PDF or DWG is lined up under each, Claude and the app work out what is drawn, Drew corrects it, and the add-in builds it as Revit elements. It pushes and pulls like CoordScape, but on plans.
 
-**State: stage 0, step 3 is written (v0.2.0, add-in 0.185.0) and waits for Drew's test in Revit.** There is no app yet. This folder holds only this file and `docs\Brief.md`, which is the full plan. Read both before writing code. The repository's own `CLAUDE.md` (one folder up) applies in full: builds, versions, transactions, installer, commits.
+**State: stage 1a is written (add-in side v0.3.0, add-in 0.186.0; app 0.1.0) and waits for Drew's test in Revit. So does stage 0**, now behind the Builder test button in the send window: Drew chose on 23 December to start the app before testing it. Nothing of either has been run in Revit yet. The full plan is `docs\Brief.md`. Read both before writing code. The repository's own `CLAUDE.md` (one folder up) applies in full: builds, versions, transactions, installer, commits.
 
 ## Decided
 - Name: Markup to RVT. Ventilation first.
@@ -43,7 +43,14 @@ Stop at the end of each step and wait for Drew.
 3. **Prove the builder, no app yet.** A command that reads a hand-written `build.json` and builds, in the active plan: three straight ducts, a bend, a takeoff, a reducer and one air terminal. It then reads every size, height, system and connection back into `result.json`, and logs to `%AppData%\RevoBIM\logs\markup_to_rvt.txt`.
 4. Build all five configurations. Tell Drew exactly what to click and what to send back. One undo must remove everything it built.
 
-Do not start stage 1 until Drew says stage 0 worked in Revit.
+Stage 1a was started before that test, by Drew's choice. **The app must not build anything in Revit (stage 2) until Drew says stage 0 worked.**
+
+### How stage 1a is built
+- **Revit side** (`Tools\MarkupToRvt\`): `MrJob.cs` is the job folder, the link and the questions and answers (no Revit API, compiled into both). `MrPlanReader.cs` reads a plan through Revit's 2D exporter: visible lines in model coordinates, by category, link and colour. It checks up to 500 walls, ducts, pipes, trays and columns against their own bounding boxes and writes the result in the plan and the log; under 90% the plan carries a warning. `MrStockReader.cs` reads the catalogue. `MrSession.cs` sends and answers the app through an ExternalEvent. `UI\MarkupToRvt\MrSendWindow.cs` is the tick list.
+- **App** (`RevoBIM.MarkupToRvt\`): `Core\Work.cs` (the open job, what is new, what was asked), `Core\Sight.cs` (screen and model, the line rasteriser, colours, layers), `PlanCanvas.cs`, `MainWindow.cs`, `Checks.cs`. It borrows the IFC Converter's `Shell.xaml` and `Settings.cs`, and the Family Catalogue's `FcIcons.cs`.
+- Publish with `tools\publish.ps1` (build and `--selftest`; `-Deploy` also copies it to `%AppData%\RevoBIM\MarkupToRvtApp\` with a Start menu shortcut). Look at it with `--snapshot <png> [light] [empty] [systems|types|families] [turned] [narrow] [unlinked]`.
+- Pictures of families are asked for only when their row is on the screen, 40 at a time.
+- Not in the installer yet.
 
 ### How stage 0 is built
 - `MrBuildList.cs`: build list, result and plan arithmetic (no Revit API; the app will link it). `MrCatalogue.cs`: the types to choose from. `MrBuild.cs`: builds and reads back. `MrLog.cs`: folders, version, log. `UI\MarkupToRvt\MrTestWindow.cs`: the picker.

@@ -16,22 +16,52 @@ using RevoBIM.UI.MarkupToRvt;
 namespace RevoBIM.Commands
 {
     /// <summary>
-    /// Markup to RVT, stage 0: proves the builder before there is an app. Reads a build list (build.json, a test one the first time), builds it in
-    /// the active plan with the types chosen, reads everything back into result.json and says what is not as asked. Not in the pyRevit original.
+    /// Markup to RVT: sends the plans ticked to the Markup to RVT app (Tools\MarkupToRvt\MrSession.cs). Its "Builder test" button is stage 0, which
+    /// proves the builder: it reads a build list (build.json, a test one the first time), builds it in the active plan with the types chosen,
+    /// reads everything back into result.json and says what is not as asked. Not in the pyRevit original.
     /// </summary>
     [Transaction(TransactionMode.Manual)]
     public class MarkupToRvtCommand : IExternalCommand
     {
         public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
         {
-            try { return Test(data.Application); }
+            bool test = false;
+            try { return Send(data.Application, ref test); }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
             catch (Exception error)
             {
                 MrLog.Write("FAILED: " + error);
-                TaskDialog.Show(MrLog.Title, "The test stopped, and nothing it was building was kept.\n\n" + error.Message + "\n\nThe details are in " + MrLog.LogFile);
+                TaskDialog.Show(MrLog.Title, (test ? "The test stopped, and nothing it was building was kept.\n\n" : "The plans could not be sent. Nothing in the model was changed.\n\n") + error.Message + "\n\nThe details are in " + MrLog.LogFile);
                 return Result.Failed;
             }
+        }
+
+        private static Result Send(UIApplication uiapp, ref bool test)
+        {
+            UIDocument uidoc = uiapp.ActiveUIDocument;
+            Document doc = uidoc?.Document;
+            if (doc == null || doc.IsFamilyDocument)
+            {
+                TaskDialog.Show(MrLog.Title, "Open a project, then press Markup to RVT again.");
+                return Result.Cancelled;
+            }
+            MrSession session = MrSession.For(uiapp, doc);
+            // Ticked to begin with: the plans selected in the Project Browser, otherwise the one on the screen.
+            var wanted = new HashSet<ElementId>(Preselect.Get(uidoc));
+            List<ViewPlan> plans = MrPlanReader.Plans(doc);
+            if (!plans.Any(view => wanted.Contains(view.Id))) wanted.Add(doc.ActiveView.Id);
+            List<MrPick> picks = plans.Select(view => new MrPick { View = view, Name = view.Name, Level = view.GenLevel.Name, Kind = MrPlanReader.Kind(view), Sent = session.SentOn(view), On = wanted.Contains(view.Id) }).ToList();
+            var window = new MrSendWindow(MrLog.Version, doc.Title, picks, (on, say, stopped) =>
+            {
+                List<MrPlan> sent = session.Send(uiapp, on.Select(one => (ViewPlan)one.View).ToList(), say, stopped);
+                if (sent == null) return false;
+                session.Open();
+                return true;
+            }, session.Job != null ? session.Open : (Action)null, uiapp);
+            bool done = window.ShowDialog() == true;
+            if (!window.Test) return done ? Result.Succeeded : Result.Cancelled;
+            test = true;
+            return Test(uiapp);
         }
 
         private static Result Test(UIApplication uiapp)
@@ -41,7 +71,7 @@ namespace RevoBIM.Commands
             var plan = doc?.ActiveView as ViewPlan;
             if (doc == null || doc.IsFamilyDocument || plan == null || plan.IsTemplate || plan.GenLevel == null)
             {
-                TaskDialog.Show(MrLog.Title, "Open a floor or ceiling plan of a project, then press Markup to RVT again.");
+                TaskDialog.Show(MrLog.Title, "Open a floor or ceiling plan of a project, then choose Builder test again.");
                 return Result.Cancelled;
             }
             string file = Path.Combine(MrLog.TestFolder, "build.json");
