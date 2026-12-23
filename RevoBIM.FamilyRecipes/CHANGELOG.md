@@ -2,6 +2,10 @@
 
 The version is `<Version>` in `src/RevitFamilyRecipes.csproj`. The window reads it from there.
 
+## 0.4.1 (23 December 2026)
+- In the RevoBIM Tools installer, as a ticked option with a Start menu shortcut (add-in 0.184.0).
+- Runs on .NET 10, which is inside the published app: a colleague's PC needs nothing else installed. (.NET 8 support ended in November 2026.)
+
 ## 0.4.0 (23 December 2026)
 - The Family Catalogue's **Request content** button opens the request form (Family Catalogue 1.10.0, add-in 0.183.0).
 - The form lists everything still needed, all at once and as you type: name, email, family name, description, category, datasheet, symbol. New optional field: product web page.

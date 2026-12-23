@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <RollForward>Major</RollForward>
     <UseWPF>true</UseWPF>
     <Nullable>disable</Nullable>
@@ -9,7 +10,7 @@
     <LangVersion>12</LangVersion>
     <RootNamespace>RevoBIM.FamilyRecipes</RootNamespace>
     <AssemblyName>RevitFamilyRecipes</AssemblyName>
-    <Version>0.4.0</Version>
+    <Version>0.4.1</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Revit Family Recipes</Product>
     <ApplicationIcon>Assets\RevitFamilyRecipes.ico</ApplicationIcon>

@@ -3,7 +3,7 @@
 WPF app for one user (Drew). Read `README.md` for what it does and `docs/Brief.md` for the full plan and the Revit build rules. This file says what is true now and what to do next.
 
 ## State
-- Version 0.4.0. `src/` is the app, `tests/` the bench. No NuGet packages; keep it that way unless Drew agrees. Two bundled files in `src/Native`: `pdfium.dll` (PDF) and `ACadSharp.dll` (DWG and DXF; MIT, version 3.8.95, compiled unmodified from github.com/DomCR/ACadSharp because NuGet was blocked). Swapping the second for the NuGet package is fine if Drew agrees.
+- Version 0.4.1. `src/` is the app, `tests/` the bench. No NuGet packages; keep it that way unless Drew agrees. Two bundled files in `src/Native`: `pdfium.dll` (PDF) and `ACadSharp.dll` (DWG and DXF; MIT, version 3.8.95, compiled unmodified from github.com/DomCR/ACadSharp because NuGet was blocked). Swapping the second for the NuGet package is fine if Drew agrees.
 - Written in a cloud session on Linux. The C# was compiled with the .NET 8 compiler against the real WPF assemblies and the app was run under Wine: all 171 bench checks passed, one of them a line drawn with a real mouse.
 - **Task 1, 23 December 2026, on Drew's PC:** built with the .NET 11 SDK with no fixes needed; `Build.cmd` works; the bench passes on real Windows (170 checks; the 171st, the real mouse one, only runs with `RFR_SHOTS` set and something to move the mouse, and was not run). `tools\publish.ps1` and the **Family Recipes** button (`Commands\FamilyRecipesCommand.cs`, add-in 0.181.0) are in. The button has not been pressed in Revit yet, and the checks by hand in task 1 are still Drew's to do.
 - **Never yet done:** run with the real Claude Code, or built anything in Revit.
@@ -11,8 +11,8 @@ WPF app for one user (Drew). Read `README.md` for what it does and `docs/Brief.m
 ## Where it sits
 Part of the `RevoBIM.Revit` repository, in `RevoBIM.FamilyRecipes\`, like `RevoBIM.Catalogue` and `RevoBIM.NightShift`. The repository's own `CLAUDE.md` holds the house rules and wins on Revit code, ribbon, git and installer. This file covers only this folder; paths here are relative to it.
 
-- The window is its own exe because it needs .NET 8 or later, while the add-in for Revit 2023 and 2024 is .NET Framework 4.8. Do not compile it into `RevoBIM.Revit.dll`. The user opens it from a ribbon button in the add-in, and the Revit builder (task 4) lives in the add-in.
-- Not in `RevoBIM.Revit.sln` or the installer until Drew asks.
+- The window is its own exe because it needs .NET 10, while the add-in for Revit 2023 and 2024 is .NET Framework 4.8. Do not compile it into `RevoBIM.Revit.dll`. The user opens it from a ribbon button in the add-in, and the Revit builder (task 4) lives in the add-in.
+- In the RevoBIM Tools installer since 0.4.1, as its "recipes" task, with .NET inside it. Not in `RevoBIM.Revit.sln`.
 - `source\repos\RevitFamilyRecipes`, beside the repository, is an older copy put there by mistake on 23 December 2026. Never work in it.
 
 ## Layout
@@ -107,6 +107,6 @@ Named pipe between app and add-in; launch the Revit version chosen in the footer
 - Drew chose the email route: the `.familyrequest` is attached to a draft, up to 20 MB, to the address in `FcRequest.To` (the Catalogue's `FcCore.cs`). `--folder` still works if a shared folder is wanted later.
 - The hook is now `RevoBIM.Revit\Tools\FamilyCatalogue\FcRequestForm.cs`, compiled into the add-in and the Catalogue app; `FcRequestUi.Start` in `FcExtras.cs` is the button. Without the deployed exe it falls back to the checklist email.
 - `Rules.RequestMissing` is the one list of what a request must have. `JobStore.CheckPackage` is the trial import before the email opens.
-- Still to do: colleagues need this app (and the .NET 8 or later desktop runtime, but not Claude Code) before they see the form, so it has to go in the installer when Drew says so. Test on a colleague's PC, and in the new Outlook, which may open the draft as a received message.
+- Still to do: test on a colleague's PC, and in the new Outlook, which may open the draft as a received message.
 ## First prompt for Drew to paste
 > Read RevoBIM.FamilyRecipes\CLAUDE.md and its docs\Brief.md. Do task 1 only: build it, run the bench, fix anything that fails, add the publish script and the Family Recipes ribbon button, then open the app so I can try it. Commit when it all builds, and tell me what you changed. Do not start task 2 until I say so.

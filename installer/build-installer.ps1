@@ -79,6 +79,16 @@ if (-not $SkipBuild) {
 }
 if (-not (Test-Path $nightShiftExe)) { throw "RevoBIM Night Shift exe not found: $nightShiftExe (run without -SkipBuild)" }
 
+# The Revit Family Recipes app (optional, a task of its own in the wizard), checked in the same way: its bench opens its windows for half a minute.
+if (-not $SkipBuild) {
+    Write-Host 'Publishing Revit Family Recipes'
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'RevoBIM.FamilyRecipes\tools\publish.ps1')
+    if ($LASTEXITCODE -ne 0) { throw 'Revit Family Recipes publish failed' }
+}
+foreach ($file in 'RevitFamilyRecipes.exe', 'pdfium.dll', 'coreclr.dll') {
+    if (-not (Test-Path (Join-Path $root "RevoBIM.FamilyRecipes\publish\$file"))) { throw "Revit Family Recipes is not complete, $file is missing (run without -SkipBuild)" }
+}
+
 # Installer artwork (icon + wizard images) from installer\make-assets.ps1
 & (Join-Path $PSScriptRoot 'make-assets.ps1')
 if ($LASTEXITCODE -ne 0 -and $null -ne $LASTEXITCODE) { throw 'make-assets.ps1 failed' }

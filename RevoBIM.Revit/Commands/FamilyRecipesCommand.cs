@@ -9,7 +9,7 @@ namespace RevoBIM.Commands
 {
     /// <summary>
     /// Family Recipes, in the Family Tools dropdown. Opens the Revit Family Recipes app, which is its own exe because it needs
-    /// .NET 8 or later. The model is not touched.
+    /// a newer .NET than Revit 2023 to 2026 run on. The model is not touched.
     /// </summary>
     [Transaction(TransactionMode.Manual)]
     public class FamilyRecipesCommand : IExternalCommand
@@ -19,9 +19,7 @@ namespace RevoBIM.Commands
             string exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevoBIM", "FamilyRecipesApp", "RevitFamilyRecipes.exe");
             if (!File.Exists(exe))
             {
-                // Not in the RevoBIM Tools installer yet, so the message must not send anyone there.
-                TaskDialog.Show("Family Recipes", "The Revit Family Recipes app is not on this PC.\n\nThe RevoBIM Tools installer does not include it yet. " +
-                                                  "To add it, run this in the RevoBIM.Revit source folder:\n\nRevoBIM.FamilyRecipes\\tools\\publish.ps1 -Deploy");
+                TaskDialog.Show("Family Recipes", "The Revit Family Recipes app is not installed.\n\nRun the RevoBIM Tools installer again and tick Revit Family Recipes.");
                 return Result.Cancelled;
             }
             try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) }); }

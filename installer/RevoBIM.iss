@@ -21,6 +21,8 @@
 #define ViewerDir      "..\RevoBIM.RevitViewer\publish"
 ; The RevoBIM Night Shift app (optional, the "nightshift" task): published by build-installer.ps1
 #define NightShiftDir  "..\RevoBIM.NightShift\publish"
+; The Revit Family Recipes app (optional, the "recipes" task), with .NET inside it: published by build-installer.ps1
+#define RecipesDir     "..\RevoBIM.FamilyRecipes\publish"
 ; The Windows keyboard shortcut that opens the app (the "catalogue\hotkey" task): as [Icons] wants it, and as shown.
 #define CatalogueHotKey     "ctrl+alt+f"
 #define CatalogueHotKeyText "Ctrl+Alt+F"
@@ -91,6 +93,10 @@ Name: "catalogue"; Description: "Install the RevoBIM Family Catalogue app (organ
 ; Silent: /TASKS="shortcuts,catalogue,catalogue\startmenu,catalogue\hotkey".
 Name: "catalogue\startmenu"; Description: "Start menu shortcut: RevoBIM Family Catalogue"
 Name: "catalogue\hotkey"; Description: "Keyboard shortcut: {#CatalogueHotKeyText} opens the app from anywhere in Windows"
+; Ticked by default, with a Start menu shortcut. The Family Catalogue's Request content button opens this app's request form;
+; without it that button opens a checklist email. Unticking removes the app; its families and recipes are kept.
+; A silent install leaves it out with /TASKS="shortcuts,catalogue,!recipes".
+Name: "recipes"; Description: "Install the Revit Family Recipes app (family request form, and recipes from datasheets)"; GroupDescription: "RevoBIM Windows apps"
 ; Ticked by default, with a Start menu shortcut each. The converter opens the viewer, so they go together. Unticking removes both.
 ; A silent install leaves them out with /TASKS="shortcuts,!ifcapps".
 Name: "ifcapps"; Description: "Install the RevoBIM IFC Converter (IFC to Revit) and RevoBIM Revit Viewer (3D) apps"; GroupDescription: "RevoBIM Windows apps"
@@ -126,6 +132,9 @@ Source: "{#ViewerDir}\*"; DestDir: "{app}\RevitViewerApp"; Flags: ignoreversion 
 ; The Night Shift app: one small .NET Framework 4.8 exe. Its shifts and reports (%AppData%\RevoBIM\NightShift) are never touched here.
 Source: "{#NightShiftDir}\RevoBIM.NightShift.exe"; DestDir: "{app}\NightShiftApp"; Flags: ignoreversion; Tasks: nightshift
 Source: "{#NightShiftDir}\RevoBIM.NightShift.exe.config"; DestDir: "{app}\NightShiftApp"; Flags: ignoreversion skipifsourcedoesntexist; Tasks: nightshift
+; The Revit Family Recipes app: the whole published folder, .NET included. Its families, recipes and requests
+; (%AppData%\RevoBIM\RevitFamilyRecipes, Family requests) are never touched here.
+Source: "{#RecipesDir}\*"; DestDir: "{app}\FamilyRecipesApp"; Excludes: "*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: recipes
 ; Tool icons for the "What is included" page (wizard only, not installed). The list is generated from
 ; installer\tools.txt by make-assets.ps1.
 #include "assets\tools_files.inc"
@@ -144,7 +153,13 @@ Name: "{userprograms}\RevoBIM IFC Converter"; Filename: "{app}\IfcConverterApp\R
 Name: "{userprograms}\RevoBIM Revit Viewer"; Filename: "{app}\RevitViewerApp\RevoBIM.RevitViewer.exe"; WorkingDir: "{app}\RevitViewerApp"; Comment: "View Revit, IFC and NWC models in 3D"; Tasks: ifcapps
 Name: "{userprograms}\RevoBIM Night Shift"; Filename: "{app}\NightShiftApp\RevoBIM.NightShift.exe"; WorkingDir: "{app}\NightShiftApp"; Comment: "Open Revit models at a set time and run routines on them"; Tasks: nightshift
 
+Name: "{userprograms}\Revit Family Recipes"; Filename: "{app}\FamilyRecipesApp\RevitFamilyRecipes.exe"; WorkingDir: "{app}\FamilyRecipesApp"; Comment: "Turn datasheets and symbols into family recipes"; Tasks: recipes
+
 [InstallDelete]
+; Revit Family Recipes: an earlier copy goes first, whether it is updated or was unticked. A discipline list the user
+; changed is put back beside the new one (KeepDisciplines).
+Type: filesandordirs; Name: "{app}\FamilyRecipesApp"
+Type: files; Name: "{userprograms}\Revit Family Recipes.lnk"; Tasks: not recipes
 ; The IFC Converter and Revit Viewer: an earlier copy goes first, whether they are updated or were unticked.
 Type: filesandordirs; Name: "{app}\IfcConverterApp"
 Type: filesandordirs; Name: "{app}\RevitViewerApp"
@@ -181,6 +196,7 @@ Type: filesandordirs; Name: "{app}\2026"
 Type: filesandordirs; Name: "{app}\2027"
 Type: filesandordirs; Name: "{app}\ArcadeApp"
 Type: filesandordirs; Name: "{app}\NightShiftApp"
+Type: filesandordirs; Name: "{app}\FamilyRecipesApp"
 Type: filesandordirs; Name: "{app}\CatalogueApp"
 Type: filesandordirs; Name: "{app}\IfcConverterApp"
 Type: filesandordirs; Name: "{app}\RevitViewerApp"
@@ -381,7 +397,7 @@ var
   Rtf: AnsiString;
   ListTop, ListH: Integer;
 begin
-  ListH := ScaleY(160);  // two headings and five rows: keyboard shortcuts; Family Catalogue app and its two shortcuts; IFC apps
+  ListH := ScaleY(180);  // two headings and seven rows: keyboard shortcuts; Family Catalogue app and its two shortcuts; Family Recipes; IFC apps; Night Shift
   ListTop := WizardForm.TasksList.Top;
   Rich := TRichEditViewer.Create(WizardForm);
   Rich.Parent := WizardForm.TasksList.Parent;
@@ -499,6 +515,8 @@ begin
     if WizardIsTaskSelected('catalogue\hotkey') then
       Result := Result + NewLine + Space + 'Keyboard shortcut: {#CatalogueHotKeyText} opens the app';
   end;
+  if WizardIsTaskSelected('recipes') then
+    Result := Result + NewLine + NewLine + 'Revit Family Recipes app, with a Start menu shortcut';
   if WizardIsTaskSelected('ifcapps') then
     Result := Result + NewLine + NewLine + 'RevoBIM IFC Converter and RevoBIM Revit Viewer apps, with Start menu shortcuts';
   if WizardIsTaskSelected('nightshift') then
@@ -626,13 +644,37 @@ begin
     Exec(ExpandConstant('{app}\NightShiftApp\RevoBIM.NightShift.exe'), '--unschedule', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
+// The Family Recipes discipline list can be edited beside its exe. Before the old copy goes, set the list aside; once the
+// new one is in, put it back as disciplines.previous.json if it was different.
+procedure KeepDisciplines(Before: Boolean);
+var
+  Dir, Kept, Earlier: String;
+begin
+  Dir := ExpandConstant('{app}\FamilyRecipesApp');
+  Kept := ExpandConstant('{tmp}\disciplines.kept.json');
+  Earlier := ExpandConstant('{tmp}\disciplines.earlier.json');
+  if Before then
+  begin
+    if FileExists(Dir + '\disciplines.json') then CopyFile(Dir + '\disciplines.json', Kept, False);
+    if FileExists(Dir + '\disciplines.previous.json') then CopyFile(Dir + '\disciplines.previous.json', Earlier, False);
+    Exit;
+  end;
+  if not FileExists(Dir + '\disciplines.json') then Exit;
+  if FileExists(Earlier) then CopyFile(Earlier, Dir + '\disciplines.previous.json', False);
+  if FileExists(Kept) then
+    if GetSHA256OfFile(Kept) <> GetSHA256OfFile(Dir + '\disciplines.json') then
+      CopyFile(Kept, Dir + '\disciplines.previous.json', False);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Years: array[0..4] of String;
   I: Integer;
 begin
+  if CurStep = ssInstall then KeepDisciplines(True);
   if CurStep = ssPostInstall then
   begin
+    KeepDisciplines(False);
     Years[0] := '2023'; Years[1] := '2024'; Years[2] := '2025'; Years[3] := '2026'; Years[4] := '2027';
     for I := 0 to 4 do
       if Pos(',' + Years[I] + ',', RemoveYears) > 0 then RemoveOldBuild(Years[I]);

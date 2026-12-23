@@ -2,11 +2,11 @@
 
 Queue up Revit families with their datasheets and symbols, have Claude turn each into a recipe, check it, then build them in Revit.
 
-**Version 0.4.0 stops at the checked recipe. The Revit builder is the next stage.**
+**Version 0.4.1 stops at the checked recipe. The Revit builder is the next stage.**
 
 ## Build it
 1. Unzip somewhere outside OneDrive or Desktop Connector.
-2. Double click `Build.cmd`. It needs a .NET SDK, 8 or newer, and an internet connection the first time.
+2. Double click `Build.cmd`. It needs a .NET SDK, 10 or newer, and an internet connection the first time.
 3. The tool opens. The .exe is in the `App` folder; copy that whole folder wherever you like.
 
 Or open `RevitFamilyRecipes.sln` in Visual Studio and press F5.
