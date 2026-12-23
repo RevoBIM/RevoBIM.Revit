@@ -3,7 +3,7 @@
 WPF app for one user (Drew). Read `README.md` for what it does and `docs/Brief.md` for the full plan and the Revit build rules. This file says what is true now and what to do next.
 
 ## State
-- Version 0.4.1. `src/` is the app, `tests/` the bench. No NuGet packages; keep it that way unless Drew agrees. Two bundled files in `src/Native`: `pdfium.dll` (PDF) and `ACadSharp.dll` (DWG and DXF; MIT, version 3.8.95, compiled unmodified from github.com/DomCR/ACadSharp because NuGet was blocked). Swapping the second for the NuGet package is fine if Drew agrees.
+- Version 0.6.0. `src/` is the app, `tests/` the bench. No NuGet packages; keep it that way unless Drew agrees. Two bundled files in `src/Native`: `pdfium.dll` (PDF) and `ACadSharp.dll` (DWG and DXF; MIT, version 3.8.95, compiled unmodified from github.com/DomCR/ACadSharp because NuGet was blocked). Swapping the second for the NuGet package is fine if Drew agrees.
 - Written in a cloud session on Linux. The C# was compiled with the .NET 8 compiler against the real WPF assemblies and the app was run under Wine: all 171 bench checks passed, one of them a line drawn with a real mouse.
 - **Task 1, 23 December 2026, on Drew's PC:** built with the .NET 11 SDK with no fixes needed; `Build.cmd` works; the bench passes on real Windows (170 checks; the 171st, the real mouse one, only runs with `RFR_SHOTS` set and something to move the mouse, and was not run). `tools\publish.ps1` and the **Family Recipes** button (`Commands\FamilyRecipesCommand.cs`, add-in 0.181.0) are in. The button has not been pressed in Revit yet, and the checks by hand in task 1 are still Drew's to do.
 - **Never yet done:** run with the real Claude Code, or built anything in Revit.
@@ -29,7 +29,7 @@ Part of the `RevoBIM.Revit` repository, in `RevoBIM.FamilyRecipes\`, like `RevoB
 | `Core/SymbolBuild.cs` | Suggests annotation or detail item, stretches sizes (`Flex`), writes `build`, `objectStyles` and `sizes` for the builder |
 | `Core/RequestMail.cs` | Unsent `.eml` draft for a request |
 | `UI/SketchCanvas.cs`, `SketchWindow.*` | The Sketch symbol window |
-| `UI/CategoryIcons.cs` | Category symbols, drawn from the Catalogue's `FcIcons.cs`, which both project files link. Never copy or redraw them; `FcIcons.cs` must keep needing nothing but `FcCore.Hangers` |
+| `UI/CategoryIcons.cs` | Category symbols, and discipline icons and colours, drawn from the Catalogue's `FcIcons.cs`, which both project files link. Never copy or redraw them; `FcIcons.cs` must keep needing nothing but `FcCore.Hangers` |
 | `UI/ColourPicker.cs` | Swatch, palette and RGB box |
 | `UI/RequestWindow.cs` | Request form, opened with `--request` |
 | `UI/Ui.cs` | XAML loading, theme, window chrome and drawer, message window |
@@ -56,10 +56,11 @@ Part of the `RevoBIM.Revit` repository, in `RevoBIM.FamilyRecipes\`, like `RevoB
 
 Then add `tools\publish.ps1` in the style of `RevoBIM.Catalogue\tools\publish.ps1` (build, bench, copy to `publish\`; `-Deploy` copies to `%AppData%\RevoBIM\FamilyRecipesApp\`), and a **Family Recipes** button on the add-in's Family Tools panel that opens the deployed exe, or says how to get it if it is missing. Follow how the add-in opens its other apps. Icon: `src\Assets\icon.png`, with a dark version to match the other tools. Build all five Revit configurations.
 
-### 2. Real discipline groups and icons
-Category symbols are done (0.5.0). Still to do: the discipline names, order, grouping and discipline icons.
-
-The current list came from the Project Browser Pro notes, because the PC was offline. The Family Catalogue source is in `RevoBIM.Revit` (start with `UI\FamilyCatalogue\FcIcons.cs` and `Tools\FamilyCatalogue\FcCore.cs` under the inner `RevoBIM.Revit` folder) and copy its discipline names, order, categories and icons into `src/Data/disciplines.json`. Icons are 24 x 24 stroked paths; if the Catalogue uses another kind, extend the loader rather than redrawing them.
+### 2. Real discipline groups and icons (done 23 December 2026, 0.6.0; Drew still to look)
+- `src/Data/disciplines.json` follows the Catalogue: names and order from `FcTree.DisciplineOrder` (`FcCore.cs`), what goes where from `TsCore.cs` (Transfer Single). If either changes, change it here too; the bench holds the expected list.
+- Icons and colours are not in the file: `DisciplineIcons` takes them from the linked `FcIcons.cs` by name, and the colours are the `Catalogue...Fill` brushes in `Ui.cs`, copied from `FcTheme.cs`.
+- Left out: Tags (not built from datasheets, and labels are unproven) and categories only Revit itself makes. Fire Protection is only under Mechanical & Plumbing, as in the library.
+- `Disciplines.Settle` moves a saved family or a request to the discipline that holds its category.
 
 ### 3. First real recipe
 Run one simple family with a real datasheet. Confirm: `--json-schema` works with the installed Claude Code; `--allowedTools` and `--disallowedTools` behave; PDFs are read; the evidence page numbers are right. Improve `prompt.md` from what comes back. Then try five varied datasheets and compare every value by eye.

@@ -2,7 +2,7 @@
 
 Queue up Revit families with their datasheets and symbols, have Claude turn each into a recipe, check it, then build them in Revit.
 
-**Version 0.4.1 stops at the checked recipe. The Revit builder is the next stage.**
+**Version 0.6.0 stops at the checked recipe. The Revit builder is the next stage.**
 
 ## Build it
 1. Unzip somewhere outside OneDrive or Desktop Connector.

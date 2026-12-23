@@ -80,6 +80,9 @@ namespace RevoBIM.FamilyRecipes.UI
             { "OnAccentFill", "#10151B", "#FFFFFF" }, { "ButtonFill",   "#37373B", "#FFFFFF" }, { "HoverFill",  "#20FFFFFF", "#14000000" },
             { "SelectFill",   "#2B5473", "#CFE4F7" }, { "ScrollFill",   "#5A5A60", "#B4BAC4" }, { "PaperFill",  "#F4F4F4", "#E9ECF0" },
             { "MechanicalFill", "#6DB4EE", "#1B72BE" }, { "PlumbingFill", "#CDA274", "#8A5A2E" }, { "ElectricalFill", "#71C98A", "#2E8546" }, { "OtherFill", "#BC9BE2", "#7A4BA8" },
+            // The Family Catalogue's discipline colours (FcTheme.cs: bBlue is CatalogueBlueFill, and so on).
+            { "CatalogueTextFill", "#EEF0F4", "#1E2530" }, { "CatalogueMutedFill", "#A4AAB1", "#66707D" }, { "CatalogueBlueFill", "#5AAEEB", "#1F7FC9" }, { "CatalogueOrangeFill", "#E8912D", "#C9740F" },
+            { "CatalogueYellowFill", "#E3B341", "#B8860B" }, { "CataloguePurpleFill", "#A78BFA", "#7C5CD6" }, { "CatalogueRedFill", "#D9534F", "#C9403C" }, { "CatalogueGreenFill", "#3FA75A", "#2F8F4A" }, { "CatalogueTealFill", "#2CC5B5", "#0F9C8E" },
             { "SheetFill",    "#1C1C1F", "#FFFFFF" }, { "InkFill",      "#F2F2F2", "#000000" }, { "GridFill",    "#2C2C31", "#E9ECF1" }, { "GridStrongFill", "#3A3A41", "#CFD5DE" }
         };
 

@@ -52,7 +52,7 @@
                   <TextBlock Text="{Binding Description}" Foreground="{DynamicResource MutedFill}" FontSize="12" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="34" Margin="0,3,0,0" ToolTip="{Binding Description}"/>
                 </StackPanel>
                 <DockPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,12,0">
-                  <Path Data="{Binding Icon}" Stroke="{Binding TradeBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="24" Height="24" Stretch="None" Margin="0,0,10,0"/>
+                  <ContentControl Content="{Binding Icon}" Focusable="False" Width="24" Height="24" Margin="0,0,10,0"/>
                   <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding Discipline}" Foreground="{DynamicResource TextFill}" FontSize="13" TextTrimming="CharacterEllipsis"/><DockPanel Margin="0,2,0,0"><Path Data="{Binding CategoryIcon}" Fill="{Binding TradeBrush}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="{Binding Category}" Foreground="{DynamicResource MutedFill}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/></DockPanel></StackPanel>
                 </DockPanel>
                 <Border Grid.Column="4" Width="78" Height="58" CornerRadius="4" Background="{DynamicResource PaperFill}" HorizontalAlignment="Left" ToolTip="{Binding SymbolText}"><Grid><Image Source="{Binding SymbolImage}" Margin="3" RenderOptions.BitmapScalingMode="HighQuality"/><TextBlock Text="{Binding SymbolNone}" Foreground="#77777C" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid></Border>

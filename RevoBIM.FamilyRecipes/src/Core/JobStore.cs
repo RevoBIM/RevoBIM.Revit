@@ -57,6 +57,7 @@ namespace RevoBIM.FamilyRecipes.Core
                 {
                     var job = Json.Read<FamilyJob>(File.ReadAllText(file));
                     job.Id = Path.GetFileName(dir);
+                    Disciplines.Settle(job);
                     if (job.Status == JobStatus.Reading) { job.Status = JobStatus.Ready; job.Message = "The last read was interrupted."; }
                     job.Basis.RemoveAll(a => !File.Exists(PathOf(job, Slot.Basis, a)));
                     job.Symbols.RemoveAll(a => !File.Exists(PathOf(job, Slot.Symbols, a)));
@@ -225,9 +226,7 @@ namespace RevoBIM.FamilyRecipes.Core
                 job.Name = job.Name ?? ""; job.Description = job.Description ?? ""; job.SymbolNotes = job.SymbolNotes ?? ""; job.RequestedBy = job.RequestedBy ?? ""; job.RequestEmail = job.RequestEmail ?? ""; job.WebLink = Rules.IsWebLink(job.WebLink) ? job.WebLink.Trim() : "";
                 job.Basis = job.Basis ?? new List<Attachment>(); job.Symbols = job.Symbols ?? new List<Attachment>();
                 // Take the category from our own list, not the file.
-                var known = Disciplines.Find(job.Discipline);
-                if (known == null || !known.Categories.Any(c => c.Key == job.Category && c.Value == job.BuiltInCategory))
-                { job.Discipline = ""; job.Category = ""; job.BuiltInCategory = ""; }
+                if (!Disciplines.Settle(job)) { job.Discipline = ""; job.Category = ""; job.BuiltInCategory = ""; }
                 try
                 {
                     long total = 0; var count = 0;

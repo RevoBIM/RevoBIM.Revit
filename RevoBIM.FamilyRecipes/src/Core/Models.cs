@@ -127,8 +127,9 @@ namespace RevoBIM.FamilyRecipes.Core
     public sealed class Discipline
     {
         public string Name;
-        public string Trade;
-        public string Icon;
+        /// <summary>Colour and stroked icon of a discipline the Family Catalogue does not have; empty for the Catalogue's own.</summary>
+        public string Trade = "";
+        public string Icon = "";
         public List<KeyValuePair<string, string>> Categories = new List<KeyValuePair<string, string>>();
     }
 
@@ -139,6 +140,20 @@ namespace RevoBIM.FamilyRecipes.Core
         public static List<Discipline> All { get { return _all ?? (_all = Load()); } }
 
         public static Discipline Find(string name) { return All.FirstOrDefault(d => d.Name == name); }
+
+        /// <summary>
+        /// Puts a family under the discipline that now holds its category, for one saved or requested when the list was
+        /// different. False, and nothing changed, when no discipline has the category.
+        /// </summary>
+        public static bool Settle(FamilyJob job)
+        {
+            if (string.IsNullOrEmpty(job.BuiltInCategory)) return false;
+            var home = All.OrderBy(d => d.Name == job.Discipline ? 0 : 1).FirstOrDefault(d => d.Categories.Any(c => c.Value == job.BuiltInCategory));
+            if (home == null) return false;
+            job.Discipline = home.Name;
+            job.Category = home.Categories.First(c => c.Value == job.BuiltInCategory).Key;
+            return true;
+        }
 
         static List<Discipline> Load()
         {
@@ -157,12 +172,10 @@ namespace RevoBIM.FamilyRecipes.Core
             using (var doc = JsonDocument.Parse(json))
                 foreach (var d in doc.RootElement.GetProperty("disciplines").EnumerateArray())
                 {
-                    var item = new Discipline
-                    {
-                        Name = d.GetProperty("name").GetString(),
-                        Trade = d.GetProperty("trade").GetString(),
-                        Icon = d.GetProperty("icon").GetString()
-                    };
+                    JsonElement v;
+                    var item = new Discipline { Name = d.GetProperty("name").GetString() };
+                    if (d.TryGetProperty("trade", out v)) item.Trade = v.GetString() ?? "";
+                    if (d.TryGetProperty("icon", out v)) item.Icon = v.GetString() ?? "";
                     foreach (var c in d.GetProperty("categories").EnumerateArray())
                         item.Categories.Add(new KeyValuePair<string, string>(c[0].GetString(), c[1].GetString()));
                     list.Add(item);

@@ -29,9 +29,9 @@ namespace RevoBIM.FamilyRecipes.UI
         public string Description { get { return Job.Description.Trim().Length == 0 ? "No description" : Job.Description.Trim().Replace("\r", "").Replace("\n", " "); } }
         public string Discipline { get { return Job.Discipline.Length == 0 ? "No category yet" : Job.Discipline; } }
         public string Category { get { return Job.Category; } }
-        public Geometry Icon { get { var d = Disciplines.Find(Job.Discipline); return d == null ? null : Geometry.Parse(d.Icon); } }
+        public FrameworkElement Icon { get { return DisciplineIcons.Mark(Disciplines.Find(Job.Discipline)); } }
         public Geometry CategoryIcon { get { return CategoryIcons.Shape(Job.Category); } }
-        public Brush TradeBrush { get { var d = Disciplines.Find(Job.Discipline); return (Brush)Application.Current.Resources[EditorView.TradeKey(d == null ? "" : d.Trade)]; } }
+        public Brush TradeBrush { get { return (Brush)Application.Current.Resources[DisciplineIcons.BrushKey(Disciplines.Find(Job.Discipline))]; } }
         public ImageSource BasisImage { get; private set; }
         public ImageSource SymbolImage { get; private set; }
         public string BasisNone { get { return Job.Basis.Count == 0 ? "None" : ""; } }

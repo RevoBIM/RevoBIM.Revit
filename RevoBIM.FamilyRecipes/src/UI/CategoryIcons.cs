@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using RevoBIM.FamilyRecipes.Core;
 using RevoBIM.UI.FamilyCatalogue;
 
 namespace RevoBIM.Tools.FamilyCatalogue
@@ -15,6 +16,32 @@ namespace RevoBIM.Tools.FamilyCatalogue
 
 namespace RevoBIM.FamilyRecipes.UI
 {
+    /// <summary>Discipline icons and colours, the Family Catalogue's own.</summary>
+    public static class DisciplineIcons
+    {
+        /// <summary>The theme brush of a discipline: the Catalogue's colour for it, or its trade's.</summary>
+        public static string BrushKey(Discipline d)
+        {
+            if (d == null) return "MutedFill";
+            if (d.Icon.Length > 0) return d.Trade == "mechanical" ? "MechanicalFill" : d.Trade == "plumbing" ? "PlumbingFill" : d.Trade == "electrical" ? "ElectricalFill" : "OtherFill";
+            return "Catalogue" + FcIcons.Discipline(d.Name).Value.Substring(1) + "Fill";
+        }
+
+        /// <summary>The Catalogue's filled icon, or the stroked one written in disciplines.json. The colour follows the theme.</summary>
+        public static FrameworkElement Mark(Discipline d)
+        {
+            if (d == null) return null;
+            Path icon;
+            if (d.Icon.Length == 0) { icon = FcIcons.Flat(FcIcons.Discipline(d.Name).Key, null, 20); icon.Margin = new Thickness(2); icon.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, BrushKey(d)); }
+            else
+            {
+                icon = new Path { Data = Geometry.Parse(d.Icon), Width = 24, Height = 24, StrokeThickness = 1.6, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+                icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, BrushKey(d));
+            }
+            return icon;
+        }
+    }
+
     /// <summary>
     /// Category symbols, from the Family Catalogue's own FcIcons.cs (linked in the project file), so a category looks the
     /// same in every RevoBIM tool.

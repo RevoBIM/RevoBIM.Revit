@@ -2,6 +2,11 @@
 
 The version is `<Version>` in `src/RevitFamilyRecipes.csproj`. The window reads it from there.
 
+## 0.6.0 (23 December 2026)
+- The disciplines are the Family Catalogue's, with its names, order, icons and colours: Mechanical & Plumbing, Electrical, Hangers, Architecture, Structure, Civil, Detail Symbols and Misc. 53 categories, each under one discipline. Tags are left out: they are not built from datasheets.
+- Families already in the list, and requests from an older form, move to the new discipline by their category.
+- `disciplines.json` needs only names and categories. `icon` and `trade` are for a discipline of your own.
+
 ## 0.5.0 (23 December 2026)
 - Every category has its symbol, the same one as in the Family Catalogue: in the category list (Add family and the request form), on each row of the main list and in the category filter.
 

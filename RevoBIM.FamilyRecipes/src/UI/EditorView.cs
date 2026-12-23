@@ -97,8 +97,7 @@ namespace RevoBIM.FamilyRecipes.UI
             foreach (var d in Disciplines.All)
             {
                 var discipline = d;
-                var icon = new Path { Data = Geometry.Parse(d.Icon), Width = 24, Height = 24, StrokeThickness = 1.6, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, Margin = new Thickness(0, 0, 10, 0) };
-                icon.SetResourceReference(Shape.StrokeProperty, TradeKey(d.Trade));
+                var icon = DisciplineIcons.Mark(d); icon.Margin = new Thickness(icon.Margin.Left, icon.Margin.Top, icon.Margin.Right + 10, icon.Margin.Bottom);
                 var label = Ui.Text(d.Name); label.FontWeight = FontWeights.SemiBold; label.TextWrapping = TextWrapping.NoWrap; label.TextTrimming = TextTrimming.CharacterEllipsis;
                 var row = new DockPanel(); row.Children.Add(icon); row.Children.Add(label);
                 var body = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 4) };
@@ -110,7 +109,7 @@ namespace RevoBIM.FamilyRecipes.UI
                 foreach (var c in d.Categories)
                 {
                     var category = c;
-                    var option = new RadioButton { Content = CategoryIcons.Label(c.Key, TradeKey(d.Trade)), Tag = c.Key, GroupName = "category" }; System.Windows.Automation.AutomationProperties.SetName(option, c.Key);
+                    var option = new RadioButton { Content = CategoryIcons.Label(c.Key, DisciplineIcons.BrushKey(d)), Tag = c.Key, GroupName = "category" }; System.Windows.Automation.AutomationProperties.SetName(option, c.Key);
                     option.SetResourceReference(FrameworkElement.StyleProperty, "CategoryStyle");
                     option.Checked += (s, e) => { Job.Discipline = discipline.Name; Job.Category = category.Key; Job.BuiltInCategory = category.Value; ShowChosen(); Touch(); };
                     body.Children.Add(option);
@@ -123,8 +122,7 @@ namespace RevoBIM.FamilyRecipes.UI
         }
 
         void ShowChosen() { _chosen.Text = Job.Category.Length == 0 ? "" : Job.Discipline + " / " + Job.Category; _chosen.ToolTip = _chosen.Text; }
-        public static string TradeKey(string trade)
-        { return trade == "mechanical" ? "MechanicalFill" : trade == "plumbing" ? "PlumbingFill" : trade == "electrical" ? "ElectricalFill" : "OtherFill"; }
+
 
         GridLength[] _widths;
         void Enlarge(AttachmentPane pane, bool big)
