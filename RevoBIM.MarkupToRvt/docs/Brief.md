@@ -102,6 +102,15 @@ A family that is not loaded is shown as a question. Loading it from the Family C
 - Each height records what it means: bottom, centre or top.
 - Runs that cross at the same height are flagged.
 
+**When the ductwork is already modelled: apply the comments** (decided by Drew, 23 December, for the first example)
+- The existing ducts, fittings, accessories and terminals on the plan are pulled as **elements**, with their id, size, height and system, and shown over the drawing. The drawing's own ductwork is not scanned into new ducts: that would build everything twice.
+- The app lists every comment with its place. Claude proposes what each one means and which pulled element it is about, by number; Drew accepts, corrects or rejects it.
+- An accepted comment becomes a change to those elements: remove, move, flip, resize, change height, change family or type, or a new piece joined to what is there. A comment that asks something, or whose element is not certain, is a question.
+- Heights, systems and types come from the model unless a comment changes them.
+- Where the drawing and the model differ and no comment says why, it is listed for Drew and nothing is changed.
+- A removal is always shown by name in the push summary, with what it leaves open at the ends.
+- Each comment keeps its state: to do, accepted, done in Revit, refused, or not for the model.
+
 ### Step 6: Claude's second pass
 Press **Go**. Claude reviews the corrected layout and lists its findings: size jumps without a reducer, dead ends, terminals not joined, missing heights, odd systems, symbols missed. Each is accept or reject. Nothing changes silently.
 
@@ -271,6 +280,7 @@ Each stage must work in Revit before the next starts.
 | **1a. The app and the push** | The Markup to RVT app itself: window, saved jobs, Revit link. Push several selected plans; each shows its Revit background, grids and existing ducts. The whole catalogue, with the family browser | Three plans pushed at once from a real project appear in the app. Every system type, duct type and placeable family in the project is listed, counts matching Revit's. A family loaded afterwards appears on Refresh |
 | **1b. Link and align** | PDF and DWG under each plan, all alignment tools | Three real drawings within 10 mm at a grid not used for the fit |
 | **2. Ducts by hand** | Double-line preview, editing, push, pull, conflict choice | One real floor traced and built without touching the JSON. A duct moved in Revit shows as changed after a pull |
+| **2b. Comments on a modelled floor** | Read the PDF's comments as objects, list them with their place, link each to pulled elements, push the accepted changes. Meanings chosen by hand first; Claude proposes them once its link is in | On the first example, every comment is listed once and in place, and ten accepted ones of different kinds land on the right elements with their connections kept |
 | **3. Ducts by scan** | Run tracing and size matching in code | On five real drawings, record how many runs and sizes are right before correction |
 | **4. Claude** | First and second pass, questions, project rules | Better than stage 3 on the same five, with no change to a locked item |
 | **5. Smart select** | Shape matching, family picker, symbol library, terminals, accessories, equipment | Every copy of three symbols found on a real drawing, wrong matches listed |
@@ -292,7 +302,7 @@ Stages 0 to 2 already give a useful tool. Stage 8 needs only stages 0 to 2 and t
 1. ~~Bottom or centre?~~ Decided: 2700 is to the bottom of duct. Is it the same for every system?
 2. ~~Separate app?~~ Decided: yes.
 3. Three to five real drawings: a marked-up PDF, a CAD-made PDF and a DWG. Needed for stage 1b.
-4. Is the ductwork on the first example already modelled in Revit, with the comments to be applied to it, or is it to be modelled from the PDF? Decides whether pull or scan comes first.
+4. ~~Is the ductwork on the first example already modelled?~~ Decided 23 December: yes, the comments are applied to it. So pull and comments (stage 2b) come before the scan (stage 3).
 5. For design review: is Drew the designer on these jobs, or modelling someone else's design?
 
 ## 13. Design review (later)
