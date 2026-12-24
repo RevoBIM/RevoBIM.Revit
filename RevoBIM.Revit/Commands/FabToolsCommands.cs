@@ -47,6 +47,16 @@ namespace RevoBIM.Commands
         }
     }
 
+    /// <summary>FAB Convert: match design systems and fittings to fabrication parts in a node graph, check, try, convert, rejoin.</summary>
+    [Transaction(TransactionMode.Manual)]
+    public class FabConvertCommand : IExternalCommand
+    {
+        public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
+        {
+            return FabCommand.Run(data, Tools.FabConvert.FcvCore.Tool, Tools.FabConvert.FcvCore.ErrorFile, app => UI.FabConvert.FcvController.ShowFor(app));
+        }
+    }
+
     /// <summary>FAB Split: split straights every so many mm, at levels, at grids or at clicked points.</summary>
     [Transaction(TransactionMode.Manual)]
     public class FabSplitCommand : IExternalCommand

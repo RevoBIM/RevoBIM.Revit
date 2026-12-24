@@ -139,9 +139,10 @@ namespace RevoBIM.Tools.FabConnect
 
         /// <summary>
         /// Joins part b (the second click) to part a. Writes nothing if no way works. Runs in its own transaction, or in a
-        /// sub-transaction when the document is already being written (another tool calling it).
+        /// sub-transaction when the document is already being written (another tool calling it). only: try just the ways whose
+        /// name starts with this (FAB Convert's list, where the way can be picked).
         /// </summary>
-        public static FcnResult Join(Document doc, Element a, Element b, Dictionary<string, string> settings, FcnLog log)
+        public static FcnResult Join(Document doc, Element a, Element b, Dictionary<string, string> settings, FcnLog log, string only = null)
         {
             var result = new FcnResult();
             Element family = IsFamily(a) ? a : IsFamily(b) ? b : null;
@@ -250,6 +251,12 @@ namespace RevoBIM.Tools.FabConnect
             // Last resort for ends that look apart but are within Revit's own tolerance.
             if (!(dist <= aligned && angle < 0.5))
                 attempts.Add(Attempt("join as they are", n => Couple(doc, bId, cbId, aId, caId, double.MaxValue, n)));
+
+            if (!string.IsNullOrEmpty(only))
+            {
+                attempts.RemoveAll(x => !x.Key.StartsWith(only, StringComparison.Ordinal));
+                if (attempts.Count == 0) { result.Reason = "That way does not suit these two."; log.Write("result: no way named " + only); return result; }
+            }
 
             log.Write("plan: " + string.Join(", ", attempts.ConvertAll(x => x.Key).ToArray()));
 

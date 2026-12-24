@@ -13,7 +13,7 @@ namespace RevoBIM.Tools.FabConnect
     /// </summary>
     public static class FcnCore
     {
-        public const string Version = "1.2.0";
+        public const string Version = "1.3.0";
         public const string Title = "RevoBIM FAB Connect";
 
         public static string SettingsPath() { return Path.Combine(RevoBuild.DataDir(), "fab_connect.txt"); }

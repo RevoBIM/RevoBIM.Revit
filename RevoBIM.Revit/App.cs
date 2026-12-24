@@ -725,7 +725,7 @@ namespace RevoBIM
             // Fabrication Tools (new, not in pyRevit): one folder of modelling and checking tools for fabrication parts.
             var fabricationTools = new PulldownButtonData("RevoBIM_FabricationTools", "Fabrication\nTools")
             {
-                ToolTip = "Fabrication part tools: FAB Connect, FAB Health Check, Split, Cut-In, Rotate / Flip, Resize / Change Service, Offset, " +
+                ToolTip = "Fabrication part tools: FAB Convert, FAB Connect, FAB Health Check, Split, Cut-In, Rotate / Flip, Resize / Change Service, Offset, " +
                           "Spool / Section and Spec Setter.",
                 LargeImage = Icon("FabricationToolsFolder", 32),
                 Image = Icon("FabricationToolsFolder", 16),
@@ -739,6 +739,12 @@ namespace RevoBIM
                     LargeImage = Icon(icon, 32),
                     Image = Icon(icon, 16),
                 });
+            fabTool("RevoBIM_FabConvert", "FAB Convert", typeof(Commands.FabConvertCommand), "FabConvert",
+                "Turn design ducts and pipes into fabrication parts. Each design system is a node: drag from it to a fabrication service, and " +
+                "from its fittings and dampers to the parts they should become. Current view, whole project or selection.\n\n" +
+                "Preflight checks every system first (DW/144 limits, sizes the service does not offer, open ends). Trial run converts for " +
+                "real, reports what happened and undoes it. Convert is one undo step. Disconnects lists the ends that do not meet, with the ways to join them.");
+            fabricationToolsButton?.AddSeparator();
             // FAB Connect: in Fabrication Tools since add-in 0.147.0, first in it.
             fabTool("RevoBIM_FabConnect", "FAB Connect", typeof(Commands.FabConnectCommand), "FabConnect", fabConnectTip);
             fabricationToolsButton?.AddSeparator();
