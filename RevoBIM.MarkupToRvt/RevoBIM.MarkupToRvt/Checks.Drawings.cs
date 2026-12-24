@@ -187,11 +187,16 @@ namespace RevoBIM.MarkupToRvt
             string look = "0 0 1 RG 1 w 1 1 m 99 49 l S", page = "/Type /Page /Parent 2 0 R /MediaBox [0 0 " + N(420 * pt) + " " + N(297 * pt) + "] /Rotate " + turned + " /Resources << /Font << /F 5 0 R >> >>";
             string[] objects =
             {
-                "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 8 0 R] /Count 2 >>", "<< " + page + " /Contents 4 0 R /Annots [6 0 R] >>",
+                "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 8 0 R] /Count 2 >>", "<< " + page + " /Contents 4 0 R /Annots [6 0 R 9 0 R 11 0 R 13 0 R] >>",
                 "<< /Length " + draw.Length + " >>\nstream\n" + draw + "\nendstream", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
                 "<< /Type /Annot /Subtype /Square /Rect [500 400 600 450] /C [0 0 1] /F 4 /Contents (omit) /AP << /N 7 0 R >> >>",
                 "<< /Type /XObject /Subtype /Form /BBox [0 0 100 50] /Length " + look.Length + " >>\nstream\n" + look + "\nendstream", "<< " + page + " /Contents 4 0 R >>",
+                // A callout with its arrow at 302,252; a list of two points; a wide see-through stroke along the second.
+                "<< /Type /Annot /Subtype /FreeText /IT /FreeTextCallout /Rect [300 250 500 350] /F 4 /Contents (Move this) /DA (/F 8 Tf 0 0 1 rg) /AP << /N 10 0 R >> >>", Form("0 0 200 100", "0 0 1 RG 1 w 120 80 m 2 2 l S 120 60 78 38 re S BT /F 8 Tf 0 0 1 rg 125 75 Td (Move this) Tj ET"),
+                "<< /Type /Annot /Subtype /FreeText /Rect [700 600 900 700] /F 4 /Contents (GENERAL:\\r1. Check heights\\r2. Remove hatching) /DA (/F 8 Tf 0 0 1 rg) /AP << /N 12 0 R >> >>", Form("0 0 200 100", "0 0 1 rg BT /F 8 Tf 5 60 Td (1. Check heights) Tj ET BT /F 8 Tf 5 30 Td (2. Remove hatching) Tj ET"),
+                "<< /Type /Annot /Subtype /Ink /Rect [700 625 900 640] /F 4 /InkList [[702 632 898 632]] /AP << /N 14 0 R >> >>", Form("0 0 200 15", "/G gs 1 0.3 0.3 RG 14 w 2 7 m 198 7 l S"),
             };
+            string Form(string box, string content) { return "<< /Type /XObject /Subtype /Form /BBox [" + box + "] /Resources << /Font << /F 5 0 R >> /ExtGState << /G << /CA 0.4 /ca 0.4 >> >> >> /Length " + content.Length + " >>\nstream\n" + content + "\nendstream"; }
             var file = new StringBuilder("%PDF-1.4\n");
             var places = new List<int>();
             for (int n = 0; n < objects.Length; n++) { places.Add(file.Length); file.Append(n + 1).Append(" 0 obj\n").Append(objects[n]).Append("\nendobj\n"); }

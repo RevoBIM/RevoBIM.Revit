@@ -36,6 +36,23 @@ namespace RevoBIM.MarkupToRvt.Core
         [DataMember(Name = "r")] public double R;
     }
 
+    /// <summary>One comment put on a PDF: a text box, a callout, a cloud, a pencil stroke.</summary>
+    [DataContract]
+    public sealed class SheetMark
+    {
+        [DataMember(Name = "kind")] public string Kind = "";
+        [DataMember(Name = "text")] public string Text = "";
+        /// <summary>Its words, or its shape when it has none: left, low, right, high.</summary>
+        [DataMember(Name = "box")] public double[] Box;
+        /// <summary>Where a callout's arrow ends.</summary>
+        [DataMember(Name = "tip", EmitDefaultValue = false)] public double[] Tip;
+        [DataMember(Name = "colour")] public int Colour;
+        /// <summary>A wide see-through pencil stroke, as over something dealt with.</summary>
+        [DataMember(Name = "wide", EmitDefaultValue = false)] public bool Wide;
+        /// <summary>Its lines, x1 y1 x2 y2 each.</summary>
+        [DataMember(Name = "xy")] public float[] Xy = new float[0];
+    }
+
     [DataContract]
     public sealed class Sheet
     {
@@ -48,7 +65,9 @@ namespace RevoBIM.MarkupToRvt.Core
         [DataMember(Name = "scan")] public bool Scan;
         [DataMember(Name = "texts")] public List<SheetText> Texts = new List<SheetText>();
         [DataMember(Name = "circles")] public List<SheetCircle> Circles = new List<SheetCircle>();
+        [DataMember(Name = "marks")] public List<SheetMark> Marks = new List<SheetMark>();
         [DataMember(Name = "notes")] public List<string> Notes = new List<string>();
+        [OnDeserialized] private void Filled(StreamingContext context) { Marks = Marks ?? new List<SheetMark>(); }
     }
 
     /// <summary>Gathers a sheet's lines by layer and colour.</summary>
@@ -61,10 +80,13 @@ namespace RevoBIM.MarkupToRvt.Core
         private readonly Dictionary<string, Pen> pens = new Dictionary<string, Pen>();
         private double originX, originY;
         internal int Count { get; private set; }
+        /// <summary>Hears every line as it is added, while a comment is being read.</summary>
+        internal Action<double, double, double, double> Heard;
 
         internal void Line(string layer, string from, int colour, double x1, double y1, double x2, double y2)
         {
             if (Count >= Most || double.IsNaN(x1 + y1 + x2 + y2) || double.IsInfinity(x1 + y1 + x2 + y2)) return;
+            Heard?.Invoke(x1, y1, x2, y2);
             if (Count == 0) { originX = Math.Round(x1); originY = Math.Round(y1); }
             string key = from + "\n" + layer + "\n" + colour;
             if (!pens.TryGetValue(key, out Pen pen)) pens[key] = pen = new Pen { Layer = new MrLayer { Name = layer, From = from, Colour = colour } };

@@ -2,7 +2,7 @@
 
 A new RevoBIM tool, no pyRevit original. Plans go from Revit to a Windows app, a PDF or DWG is lined up under each, Claude and the app work out what is drawn, Drew corrects it, and the add-in builds it as Revit elements. It pushes and pulls like CoordScape, but on plans.
 
-**State: stage 1a works in Revit 2023 (Drew, 23 December). Stage 1b, linking and aligning PDFs and DWGs, is written (app 0.2.0; add-in side v0.3.2, add-in 0.188.0) and waits for Drew's test. Stage 0 has still not been run in Revit**: it is behind the Builder test button in the send window. Next: stage 2, then 2b. The full plan is `docs\Brief.md`. Read both before writing code. The repository's own `CLAUDE.md` (one folder up) applies in full: builds, versions, transactions, installer, commits.
+**State: stage 1a works in Revit 2023 (Drew, 23 December). Stage 1b, linking and aligning PDFs and DWGs, is written and waits for Drew's test. The first half of stage 2b, reading the PDF's comments with Claude, is written (app 0.3.0; add-in side v0.4.0, add-in 0.189.0) and has only been run with a stand-in for Claude, never the real one. Stage 0 has still not been run in Revit**: it is behind the Builder test button in the send window. Next: stage 2, then pushing the accepted comments (the rest of 2b). The full plan is `docs\Brief.md`. Read both before writing code. The repository's own `CLAUDE.md` (one folder up) applies in full: builds, versions, transactions, installer, commits.
 
 ## Decided
 - Name: Markup to RVT. Ventilation first.
@@ -60,6 +60,16 @@ Stage 1a was started before that test, by Drew's choice. **The app must not buil
 - `MainWindow.Drawings.cs` is the Drawing tab; `PlanCanvas.Ask` waits for a click. `Checks.Drawings.cs` makes its own PDF and DXF.
 - A real job and drawing can be looked at without touching them: `--snapshot <png> "job=<job folder>" "link=<pdf>" [ask] [grids] [zoom=x,y,times]` works on a copy.
 - Measured on the first example, 23 December: M-2001's supply ducts and EX ducts, matched to the plan from Revit separately at 1:50, put the sheet in the same place within 2 mm; half the supply line ends are within 1.3 mm. M-2000 was not settled that way. Neither sheet has grids, so matching grids has only been tried on made-up drawings, and no real DWG has been aligned.
+
+### How the comments are built (stage 2b, first half; app only, changes nothing in Revit)
+- `Core\Pdf.cs` gives each PDF comment as a `SheetMark` (kind, words, box, callout's arrow end, strokes). `Core\Comments.cs` makes the list from them: numbered points in one text box become comments of their own, wide see-through strokes are not comments but mark those they run through. Each has a `Decision` with `Proposal`s, kept in `source\<id>\comments_page<n>.json`. A decision Drew has touched is `Locked`.
+- `MrPlanReader` also writes `elements_<stamp>.json` beside the plan: the ducts, fittings, terminals and other family instances of the host model that show on it. Plans sent before add-in 0.189.0 have none.
+- `Core\ClaudeCode.cs` runs `claude -p`: Read tool only, in a folder that holds only the pictures, none of the user's settings, servers or CLAUDE.md, no API key passed on. `Core\Reading.cs` cuts the sheet into pictures with numbers on them, writes the question, and checks the answer: only comment and element numbers it was given count; anything else is dropped and marked not sure. The pictures are deleted after each call. What was read is not sent again.
+- The first reading of each project asks Drew to confirm that drawing content goes to Anthropic.
+- `MainWindow.Comments.cs` is the Comments tab. It all works by hand without Claude.
+- `Checks.Comments.cs`: the app itself plays Claude Code (`--stand-in-claude`). Never send a client's drawing to Claude in a test. `--shots <folder> <pdf>` writes the pictures and the list of comments, locally. `--snapshot` also takes `comments`, `place=scale,x,y`, `read` (stand-in) and `choose=<number>`.
+- Counted on the first example: M-2000 has 14 marks, 20 comments; M-2001 has 78 marks, 27 of them wide strokes, 57 comments, 32 of them crossed.
+- Still open: whether the wide red strokes mean done (a tick on the tab, off until Drew says), and what each accepted action does in Revit.
 
 ### How stage 0 is built
 - `MrBuildList.cs`: build list, result and plan arithmetic (no Revit API; the app will link it). `MrCatalogue.cs`: the types to choose from. `MrBuild.cs`: builds and reads back. `MrLog.cs`: folders, version, log. `UI\MarkupToRvt\MrTestWindow.cs`: the picker.

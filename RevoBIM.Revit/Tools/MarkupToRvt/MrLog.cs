@@ -9,7 +9,7 @@ namespace RevoBIM.Tools.MarkupToRvt
     internal static class MrLog
     {
         internal const string Title = "Markup to RVT";
-        internal const string Version = "0.3.2";
+        internal const string Version = "0.4.0";
 
         private static string Root { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevoBIM"); } }
         internal static string Folder { get { return Path.Combine(Root, "MarkupToRvt"); } }

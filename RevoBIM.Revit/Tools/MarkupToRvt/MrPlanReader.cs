@@ -79,7 +79,40 @@ namespace RevoBIM.Tools.MarkupToRvt
             }
         }
 
-        internal MrPlanLines(Document host, Func<bool> stopped) { this.host = host; this.stopped = stopped; }
+        internal MrPlanLines(Document host, double level, Func<bool> stopped) { this.host = host; this.level = level; this.stopped = stopped; }
+
+        private readonly double level;
+        private Element mine; // the element being drawn, when it is one to list
+        private readonly HashSet<long> listed = new HashSet<long>();
+        internal readonly List<MrElement> Elements = new List<MrElement>();
+
+        /// <summary>What the app needs to say which element a comment is about.</summary>
+        private void List(Element element)
+        {
+            BoundingBoxXYZ box = element.get_BoundingBox(null);
+            if (box == null || !listed.Add(element.Id.Value)) return;
+            string Text(Element of, params BuiltInParameter[] from)
+            {
+                foreach (BuiltInParameter one in from)
+                {
+                    Parameter found = of?.get_Parameter(one);
+                    string text = found == null || !found.HasValue ? null : found.StorageType == StorageType.String ? found.AsString() : found.AsValueString();
+                    if (!string.IsNullOrWhiteSpace(text)) return text;
+                }
+                return null;
+            }
+            double Round(double feet) { return Math.Round(feet * Mm, 1); }
+            var type = host.GetElement(element.GetTypeId()) as ElementType;
+            var one1 = new MrElement
+            {
+                Id = element.Id.Value, Category = element.Category?.Name ?? "", Name = type == null ? element.Name : type.FamilyName + ": " + type.Name,
+                Size = Text(element, BuiltInParameter.RBS_CALCULATED_SIZE), System = Text(element, BuiltInParameter.RBS_DUCT_SYSTEM_TYPE_PARAM, BuiltInParameter.RBS_PIPING_SYSTEM_TYPE_PARAM, BuiltInParameter.RBS_SYSTEM_NAME_PARAM),
+                Mark = Text(type, BuiltInParameter.ALL_MODEL_TYPE_MARK) ?? Text(element, BuiltInParameter.ALL_MODEL_MARK),
+                Low = Round(box.Min.Z - level), High = Round(box.Max.Z - level), Box = new[] { Round(box.Min.X), Round(box.Min.Y), Round(box.Max.X), Round(box.Max.Y) },
+            };
+            if (element is MEPCurve && (element.Location as LocationCurve)?.Curve is Line run) one1.Line = new[] { Round(run.GetEndPoint(0).X), Round(run.GetEndPoint(0).Y), Round(run.GetEndPoint(1).X), Round(run.GetEndPoint(1).Y) };
+            Elements.Add(one1);
+        }
 
         internal MrLines Result()
         {
@@ -91,7 +124,7 @@ namespace RevoBIM.Tools.MarkupToRvt
         public RenderNodeAction OnElementBegin2D(ElementNode node)
         {
             elements++;
-            pen = null; penColour = -2; allowed = null; drew = false; miss = 0;
+            pen = null; penColour = -2; allowed = null; drew = false; miss = 0; mine = null;
             category = "Other"; from = "";
             Safely(() => Begin(node));
             return RenderNodeAction.Proceed;
@@ -102,6 +135,7 @@ namespace RevoBIM.Tools.MarkupToRvt
             Element element = node.Document?.GetElement(node.ElementId);
             RevitLinkInstance link = Link(node.LinkInstanceId);
             Category own = element?.Category;
+            if (link == null && own != null && own.CategoryType == CategoryType.Model && (element is MEPCurve || element is FamilyInstance)) mine = element;
             category = own == null ? "Other" : element is ImportInstance ? "CAD: " + own.Name : own.Name;
             from = link == null ? "" : node.Document.Title;
             if (own != null && Checked < MostChecked && Provable.Contains(own.BuiltInCategory)) { allowed = Box(element, link, node.Document); this.element = category + " " + element.Id.Value; }
@@ -109,6 +143,7 @@ namespace RevoBIM.Tools.MarkupToRvt
 
         public void OnElementEnd2D(ElementNode node)
         {
+            if (mine != null && drew) Safely(() => List(mine));
             if (allowed == null || !drew) return;
             Checked++;
             string source = from.Length == 0 ? "this model" : from;
@@ -254,9 +289,12 @@ namespace RevoBIM.Tools.MarkupToRvt
             string key = MrJob.KeyFor(view.UniqueId), place = MrJob.ViewOf(folder, key);
             plan.Lines = "lines_" + DateTime.Now.ToString("yyyyMMddHHmmssfff", System.Globalization.CultureInfo.InvariantCulture) + ".mrl";
             lines.Write(Path.Combine(place, plan.Lines));
+            plan.Elements = "elements_" + plan.Lines.Substring(6, plan.Lines.Length - 10) + ".json";
+            MrFile.Write(Path.Combine(place, plan.Elements), new MrElements { Elements = context.Elements });
             MrFile.Write(MrJob.PlanOf(folder, key), plan);
+            foreach (string old in Directory.GetFiles(place, "elements_*.json").Where(file => Path.GetFileName(file) != plan.Elements)) MrFile.Delete(old);
             foreach (string old in Directory.GetFiles(place, "lines_*.mrl").Where(file => Path.GetFileName(file) != plan.Lines)) MrFile.Delete(old);
-            MrLog.Write("plan sent: " + plan.Name + " (" + plan.Kind + ", level " + plan.Level + " at " + plan.LevelMm + ", 1:" + plan.Scale + ") | " + lines.Count + " lines in " + lines.Layers.Count + " layers, " + plan.Grids.Count +
+            MrLog.Write("plan sent: " + plan.Name + " (" + plan.Kind + ", level " + plan.Level + " at " + plan.LevelMm + ", 1:" + plan.Scale + ") | " + lines.Count + " lines in " + lines.Layers.Count + " layers, " + context.Elements.Count + " elements, " + plan.Grids.Count +
                         " grids, " + plan.Rooms.Count + " rooms | position check " + plan.Agreed + " of " + plan.Checked + (context.Misses.Length > 0 ? " (" + context.Misses + ")" : "") + " | " + clock.ElapsedMilliseconds + " ms" +
                         string.Concat(plan.Notes.Select(note => " | " + note)));
             return plan;
@@ -265,7 +303,7 @@ namespace RevoBIM.Tools.MarkupToRvt
         private static MrPlanLines Export(Document doc, ViewPlan view, bool geometric, DisplayStyle style, Func<bool> stopped)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var context = new MrPlanLines(doc, stopped);
+            var context = new MrPlanLines(doc, view.GenLevel.ProjectElevation, stopped);
             string trouble = "";
             try
             {

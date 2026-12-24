@@ -34,6 +34,8 @@ namespace RevoBIM.MarkupToRvt
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Crashed(e.ExceptionObject as Exception);
             string first = args.Length > 0 ? args[0] : "";
             if (first == "--selftest") return SelfTest(args.Length > 1 ? args[1] : "");
+            if (first == StandInFlag && args.Length > 1) return StandIn(args[1], args.Skip(2).ToArray());
+            if (first == "--shots" && args.Length > 2) return ShotsOf(args[1], args[2]);
             if (first == "--snapshot" && args.Length > 1) return Snapshot(args[1], args.Skip(2).ToArray());
 
             string job = first == "--job" && args.Length > 1 ? args[1] : "";

@@ -116,6 +116,7 @@ namespace RevoBIM.MarkupToRvt
             Canvas.Stale();
             FillDrawing();
             FillLayers();
+            LoadRemarks();
         }
 
         /// <summary>Lined up another way.</summary>

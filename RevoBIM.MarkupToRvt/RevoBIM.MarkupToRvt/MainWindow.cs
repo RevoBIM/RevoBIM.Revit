@@ -60,7 +60,7 @@ namespace RevoBIM.MarkupToRvt
             page.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(250) });
             page.ColumnDefinitions.Add(new ColumnDefinition());
             page.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
-            page.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(370), MinWidth = 260 });
+            page.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(460), MinWidth = 300 });
             page.RowDefinitions.Add(new RowDefinition());
             page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             Put(PlanList(), 0, 0); Put(Middle(), 0, 1);
@@ -77,7 +77,7 @@ namespace RevoBIM.MarkupToRvt
             Shell.Dress(this, "Markup to RVT", true);
 
             Shell.Painted += Painted;
-            Closed += (s, e) => { Shell.Painted -= Painted; beat.Stop(); };
+            Closed += (s, e) => { reading?.Cancel(); KeepRules(); if (Remarks.Count > 0) KeepRemarks(); Shell.Painted -= Painted; beat.Stop(); };
             beat.Tick += (s, e) => Beat();
             Loaded += (s, e) => beat.Start();
             List<SavedJob> saved = SavedJob.All();
@@ -165,6 +165,7 @@ namespace RevoBIM.MarkupToRvt
             void Tab(string name, UIElement content) { Tabs.Items.Add(new TabItem { Header = name, Content = content }); }
             UIElement Find(TextBox box, string tip) { box.ToolTip = tip; return At(Docked(box, At(Text("Search", 11.5, false, "MutedBrush"), 0, 0, 0, 3)), 0, 8, 0, 8); }
             Tab("Drawing", At(Scroll(DrawingPanel), 0, 10, 0, 0));
+            Tab("Comments", At((FrameworkElement)RemarksPart(), 0, 10, 0, 0));
             var ticksOver = new StackPanel { Orientation = Orientation.Horizontal };
             var grids = At(new CheckBox { Content = "Grids", IsChecked = true }, 0, 0, 16, 0);
             var rooms = new CheckBox { Content = "Room names", IsChecked = true };
@@ -255,9 +256,11 @@ namespace RevoBIM.MarkupToRvt
             Work work = folder.Length > 0 && Directory.Exists(folder) ? new Work(folder) : null;
             if (work?.Job == null) work = null;
             // A job that cannot be opened leaves the one that is.
+            KeepRules();
             if (work == null && Work != null) { said.Text = "That project's plans could not be read."; FillJobs(); return; }
             Work = work;
             Plan = "";
+            LoadRules();
             said.Text = "";
             welcome.Visibility = work == null ? Visibility.Visible : Visibility.Collapsed;
             page.Visibility = work == null ? Visibility.Collapsed : Visibility.Visible;
@@ -347,6 +350,7 @@ namespace RevoBIM.MarkupToRvt
             filling = true;
             Plans.SelectedItem = Plans.Items.OfType<ListBoxItem>().FirstOrDefault(item => (string)item.Tag == key);
             filling = false;
+            LoadElements();
             if (keep) ShowSheets(); else LoadSheets();
         }
 

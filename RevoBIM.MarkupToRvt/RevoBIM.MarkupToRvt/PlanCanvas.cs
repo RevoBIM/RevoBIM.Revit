@@ -40,6 +40,14 @@ namespace RevoBIM.MarkupToRvt
         internal double Fade = 0.5;
         internal bool OneColour;
 
+        /// <summary>A comment's number on the plan.</summary>
+        internal sealed class Mark { internal double[] At; internal string Text, Colour; internal bool Chosen; }
+        internal List<Mark> Marks = new List<Mark>();
+        /// <summary>Elements to show: what the chosen comment is about.</summary>
+        internal List<MrElement> Lit = new List<MrElement>();
+        /// <summary>The left button, when no click is being asked for: where in the model, and how near counts.</summary>
+        internal event Action<double, double, double> Clicked;
+
         // What is being asked for with a click.
         private TaskCompletionSource<double[]> asking;
         private Linked askingOn;
@@ -101,6 +109,16 @@ namespace RevoBIM.MarkupToRvt
         {
             List<double[]> points = Extent().ToList();
             return points.Count == 0 ? new double[] { 0, 0, 1, 1 } : new[] { points.Min(p => p[0]), points.Min(p => p[1]), points.Max(p => p[0]), points.Max(p => p[1]) };
+        }
+
+        /// <summary>Shows a place, and at least this much of the plan round it (mm).</summary>
+        internal void Go(double x, double y, double wide, double high)
+        {
+            if (Sight.Width < 2) return;
+            fit = false;
+            Sight.X = x; Sight.Y = y;
+            Sight.Scale = Math.Min(Sight.Width / wide, Sight.Height / high);
+            Stale();
         }
 
         /// <summary>The middle of what is on the screen.</summary>
@@ -199,6 +217,7 @@ namespace RevoBIM.MarkupToRvt
             if (plan == null) return;
             foreach (Linked sheet in Sheets) Paper(g, sheet, dpi);
             Over(g, dpi, wide, high);
+            Remarks(g, dpi, wide, high);
             if (asking != null) Asked(g, dpi, wide);
         }
 
@@ -292,6 +311,28 @@ namespace RevoBIM.MarkupToRvt
             }
         }
 
+        /// <summary>The comments' numbers, and the elements the chosen one is about.</summary>
+        private void Remarks(DrawingContext g, DpiScale dpi, double wide, double high)
+        {
+            var pen = new Pen(Look("GreenBrush"), 3);
+            foreach (MrElement one in Lit)
+            {
+                if (one.Line != null && one.Line.Length == 4) g.DrawLine(new Pen(Look("GreenBrush"), 6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, At(one.Line[0], one.Line[1], dpi), At(one.Line[2], one.Line[3], dpi));
+                Point[] round = { At(one.Box[0], one.Box[1], dpi), At(one.Box[2], one.Box[1], dpi), At(one.Box[2], one.Box[3], dpi), At(one.Box[0], one.Box[3], dpi) };
+                for (int n = 0; n < 4; n++) g.DrawLine(pen, round[n], round[(n + 1) % 4]);
+            }
+            foreach (Mark one in Marks.OrderBy(one => one.Chosen))
+            {
+                Point at = At(one.At, dpi);
+                if (at.X < -40 || at.Y < -20 || at.X > wide + 40 || at.Y > high + 20) continue;
+                var words = new FormattedText(one.Text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), one.Chosen ? 14 : 11, Brushes.White, dpi.PixelsPerDip);
+                double w = Math.Max(words.Width + 10, words.Height + 4), h = words.Height + 4;
+                var box = new Rect(at.X - w, at.Y - h, w, h);
+                g.DrawRoundedRectangle(Look(one.Colour), new Pen(one.Chosen ? Look("TextBrush") : Look("FieldBrush"), one.Chosen ? 2 : 1), box, h / 2, h / 2);
+                g.DrawText(words, new Point(box.X + (w - words.Width) / 2, box.Y + 2));
+            }
+        }
+
         /// <summary>What to click, the box being drawn, and what the pointer has caught.</summary>
         private void Asked(DrawingContext g, DpiScale dpi, double wide)
         {
@@ -344,6 +385,13 @@ namespace RevoBIM.MarkupToRvt
                 Sight.ToModel(click.X, click.Y, out double cx, out double cy);
                 Answer(Near(cx, cy, out _));
                 e.Handled = true;
+                return;
+            }
+            if (e.ChangedButton == MouseButton.Left)
+            {
+                Point click = Pixel(e);
+                Sight.ToModel(click.X, click.Y, out double cx, out double cy);
+                Clicked?.Invoke(cx, cy, 14 * VisualTreeHelper.GetDpi(this).DpiScaleX / Sight.Scale);
                 return;
             }
             if (e.ChangedButton != MouseButton.Middle) return;

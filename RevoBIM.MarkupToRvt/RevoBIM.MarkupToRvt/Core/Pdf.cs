@@ -34,6 +34,15 @@ namespace RevoBIM.MarkupToRvt.Core
         [DllImport(Dll)] private static extern int FPDF_GetPageBoundingBox(IntPtr page, out Four box);
         [DllImport(Dll)] private static extern int FPDFPage_GetAnnotCount(IntPtr page);
         [DllImport(Dll)] private static extern int FPDFPage_Flatten(IntPtr page, int flag);
+        [DllImport(Dll)] private static extern IntPtr FPDFPage_GetAnnot(IntPtr page, int index);
+        [DllImport(Dll)] private static extern void FPDFPage_CloseAnnot(IntPtr annot);
+        [DllImport(Dll)] private static extern int FPDFPage_GetAnnotIndex(IntPtr page, IntPtr annot);
+        [DllImport(Dll)] private static extern int FPDFAnnot_GetSubtype(IntPtr annot);
+        [DllImport(Dll)] private static extern int FPDFAnnot_GetFlags(IntPtr annot);
+        [DllImport(Dll)] private static extern int FPDFAnnot_GetRect(IntPtr annot, out Four rect);
+        [DllImport(Dll)] private static extern IntPtr FPDFAnnot_GetLinkedAnnot(IntPtr annot, [MarshalAs(UnmanagedType.LPStr)] string key);
+        [DllImport(Dll)] private static extern uint FPDFAnnot_GetStringValue(IntPtr annot, [MarshalAs(UnmanagedType.LPStr)] string key, byte[] buffer, uint length);
+        [DllImport(Dll)] private static extern int FPDFPageObj_GetStrokeWidth(IntPtr obj, out float width);
         [DllImport(Dll)] private static extern int FPDFPage_CountObjects(IntPtr page);
         [DllImport(Dll)] private static extern IntPtr FPDFPage_GetObject(IntPtr page, int index);
         [DllImport(Dll)] private static extern int FPDFPageObj_GetType(IntPtr obj);
@@ -97,6 +106,8 @@ namespace RevoBIM.MarkupToRvt.Core
                 maker.Sheet.Width = FPDF_GetPageWidthF(page) * Mm;
                 maker.Sheet.Height = FPDF_GetPageHeightF(page) * Mm;
                 int own = FPDFPage_CountObjects(page), pictures = 0;
+                Matrix place = Place(page);
+                List<Marked> marks = Marks(page, place);
                 IntPtr all = page;
                 // Made part of the page, in memory only, the comments come after what was there and are put in place by pdfium itself.
                 if (FPDFPage_GetAnnotCount(page) > 0 && FPDFPage_Flatten(page, 0) == 1) all = FPDF_LoadPage(doc, index);
@@ -104,9 +115,19 @@ namespace RevoBIM.MarkupToRvt.Core
                 IntPtr text = FPDFText_LoadPage(all);
                 try
                 {
-                    Matrix place = Place(page);
                     int count = FPDFPage_CountObjects(all);
-                    for (int n = 0; n < count; n++) Add(maker, FPDFPage_GetObject(all, n), place, text, n >= own, null, 0, ref pictures);
+                    for (int n = 0; n < count && n < own; n++) Add(maker, FPDFPage_GetObject(all, n), place, text, false, null, 0, ref pictures);
+                    for (int n = own, next = 0; n < count; n++)
+                    {
+                        // pdfium puts them all in one form, each a form in that.
+                        IntPtr obj = FPDFPage_GetObject(all, n);
+                        int parts = FPDFPageObj_GetType(obj) == 5 ? FPDFFormObj_CountObjects(obj) : 0;
+                        Six six;
+                        Matrix inside = parts > 0 && FPDFPageObj_GetMatrix(obj, out six) != 0 ? Matrix.Multiply(new Matrix(six.A, six.B, six.C, six.D, six.E, six.F), place) : place;
+                        if (parts == 0) Look(maker, obj, place, text, marks, ref next, ref pictures);
+                        for (uint k = 0; k < parts; k++) Look(maker, FPDFFormObj_GetObject(obj, k), inside, text, marks, ref next, ref pictures);
+                    }
+                    maker.Sheet.Marks = marks.Where(one => one.Reply == null).Select(one => one.Mark).ToList();
                 }
                 finally
                 {
@@ -120,6 +141,118 @@ namespace RevoBIM.MarkupToRvt.Core
             if (maker.Sheet.Scan) maker.Sheet.Notes.Add("This page is a picture, not linework: line it up by eye. There is nothing on it to snap to.");
             sheet = maker.Sheet;
             return maker.Lines();
+        }
+
+        /// <summary>A comment while it is being read.</summary>
+        private sealed class Marked { internal SheetMark Mark; internal double[] Rect; internal int Index; internal int? Reply; }
+
+        private static string Said(IntPtr annot, string key)
+        {
+            uint need = FPDFAnnot_GetStringValue(annot, key, null, 0);
+            if (need <= 2 || need > 200000) return "";
+            var buffer = new byte[need];
+            FPDFAnnot_GetStringValue(annot, key, buffer, need);
+            return Encoding.Unicode.GetString(buffer).TrimEnd('\0').Trim();
+        }
+
+        /// <summary>The comments as objects: what kind, their words, where. A reply is added to the words of what it answers.</summary>
+        private static List<Marked> Marks(IntPtr page, Matrix place)
+        {
+            var found = new List<Marked>();
+            int count = FPDFPage_GetAnnotCount(page);
+            for (int n = 0; n < count; n++)
+            {
+                IntPtr annot = FPDFPage_GetAnnot(page, n);
+                if (annot == IntPtr.Zero) continue;
+                try
+                {
+                    int type = FPDFAnnot_GetSubtype(annot);
+                    Four r;
+                    if (type == 2 || type == 16 || type >= 17 || type <= 0 || (FPDFAnnot_GetFlags(annot) & 2) != 0 || FPDFAnnot_GetRect(annot, out r) == 0) continue; // links, pop-ups, form fields and hidden ones
+                    Point a = place.Transform(new Point(r.Left, r.Bottom)), b = place.Transform(new Point(r.Right, r.Top));
+                    double[] rect = { Tidy(Math.Min(a.X, b.X)), Tidy(Math.Min(a.Y, b.Y)), Tidy(Math.Max(a.X, b.X)), Tidy(Math.Max(a.Y, b.Y)) };
+                    string intent = Said(annot, "IT"), subject = Said(annot, "Subj");
+                    var one = new Marked { Index = n, Rect = rect, Mark = new SheetMark { Text = Said(annot, "Contents"), Box = rect, Kind = Kind(type, intent + " " + subject) } };
+                    if (type == 1 || type == 3)
+                    {
+                        IntPtr to = FPDFAnnot_GetLinkedAnnot(annot, "IRT");
+                        if (to != IntPtr.Zero) { if (Said(annot, "RT") != "Group") one.Reply = FPDFPage_GetAnnotIndex(page, to); FPDFPage_CloseAnnot(to); }
+                    }
+                    found.Add(one);
+                }
+                finally { FPDFPage_CloseAnnot(annot); }
+            }
+            foreach (Marked one in found.Where(one => one.Reply != null && one.Mark.Text.Length > 0))
+            {
+                Marked to = found.FirstOrDefault(other => other.Index == one.Reply && other != one);
+                if (to == null) one.Reply = null; else to.Mark.Text = (to.Mark.Text + "\nReply: " + one.Mark.Text).Trim();
+            }
+            return found;
+        }
+
+        private static string Kind(int type, string more)
+        {
+            bool Has(string word) { return more.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0; }
+            switch (type)
+            {
+                case 1: return "Sticky note";
+                case 3: return Has("Callout") ? "Callout" : "Text";
+                case 4: return Has("Arrow") ? "Arrow" : "Line";
+                case 5: return "Box";
+                case 6: return "Ring";
+                case 7: return Has("Cloud") ? "Cloud" : "Outline";
+                case 8: return "Line";
+                case 9: return "Highlight";
+                case 10: case 11: return "Underline";
+                case 12: return "Strike-out";
+                case 13: return "Stamp";
+                case 15: return "Pencil";
+                default: return "Mark";
+            }
+        }
+
+        private static double width, alpha; // of the path read last
+
+        /// <summary>Reads what one comment looks like, and gives it to the comment it is: they come in the order they are in the file, but one without a look is left out.</summary>
+        private static void Look(SheetMaker maker, IntPtr obj, Matrix place, IntPtr text, List<Marked> marks, ref int next, ref int pictures)
+        {
+            var xy = new List<float>();
+            int texts = maker.Sheet.Texts.Count;
+            width = 0; alpha = 255;
+            maker.Heard = (x1, y1, x2, y2) => { xy.Add((float)x1); xy.Add((float)y1); xy.Add((float)x2); xy.Add((float)y2); };
+            try { Add(maker, obj, place, text, true, null, 0, ref pictures); } finally { maker.Heard = null; }
+            List<SheetText> words = maker.Sheet.Texts.Skip(texts).ToList();
+            if (xy.Count == 0 && words.Count == 0) return;
+            var xs = xy.Where((v, n) => n % 2 == 0).Select(v => (double)v).Concat(words.Select(one => one.MiddleX)).ToList();
+            var ys = xy.Where((v, n) => n % 2 == 1).Select(v => (double)v).Concat(words.Select(one => one.MiddleY)).ToList();
+            double[] box = { xs.Min(), ys.Min(), xs.Max(), ys.Max() };
+            int best = -1;
+            double least = double.MaxValue;
+            for (int n = next, tried = 0; n < marks.Count && tried < 6; n++, tried++)
+            {
+                double off = Enumerable.Range(0, 4).Sum(k => Math.Abs(marks[n].Rect[k] - box[k]));
+                if (off < least) { least = off; best = n; }
+            }
+            if (best < 0 || least > 60 + (box[2] - box[0] + box[3] - box[1]) / 2) return;
+            next = best + 1;
+            SheetMark mark = marks[best].Mark;
+            mark.Xy = xy.ToArray();
+            mark.Wide = mark.Kind == "Pencil" && alpha < 200 && width * Mm > 2;
+            if (words.Count > 0)
+            {
+                mark.Colour = words[0].Colour;
+                if (mark.Kind != "Callout") return;
+                // The arrow's end is what lies furthest from the words. The words' own frame is close round them.
+                double high = words.Max(one => one.Height);
+                double left = words.Min(one => Math.Min(one.X, one.MiddleX - Math.Abs(one.MiddleX - one.X))), right = words.Max(one => one.MiddleX + Math.Abs(one.MiddleX - one.X)), low = words.Min(one => one.Y), top = words.Max(one => one.Y + high);
+                double far = 0;
+                for (int n = 0; n + 1 < mark.Xy.Length; n += 2)
+                {
+                    double dx = Math.Max(0, Math.Max(left - mark.Xy[n], mark.Xy[n] - right)), dy = Math.Max(0, Math.Max(low - mark.Xy[n + 1], mark.Xy[n + 1] - top)), off = Math.Sqrt(dx * dx + dy * dy);
+                    if (off > far) { far = off; mark.Tip = new[] { Tidy(mark.Xy[n]), Tidy(mark.Xy[n + 1]) }; }
+                }
+                mark.Box = new[] { Tidy(left - high / 2), Tidy(low - high / 2), Tidy(right + high / 2), Tidy(top + high / 2) };
+            }
         }
 
         /// <summary>The page's own units to millimetres from the bottom left corner as it is looked at: a page can be stored turned.</summary>
@@ -216,6 +349,8 @@ namespace RevoBIM.MarkupToRvt.Core
             uint r = 0, g = 0, b = 0, a = 255;
             bool drawn = stroke != 0 && (FPDFPageObj_GetStrokeColor(obj, out r, out g, out b, out a) == 0 || Seen(r, g, b, a));
             if (!drawn && !(fill != 0 && FPDFPageObj_GetFillColor(obj, out r, out g, out b, out a) != 0 && Seen(r, g, b, a))) return;
+            float wide;
+            if (comment && drawn && FPDFPageObj_GetStrokeWidth(obj, out wide) != 0) { width = Math.Max(width, wide); alpha = Math.Min(alpha, a); }
             int colour = Colour(r, g, b);
             string layer = "Colour " + colour.ToString("X6"), from = comment ? Sheet.Comments : "";
 
@@ -268,25 +403,42 @@ namespace RevoBIM.MarkupToRvt.Core
             Done();
         }
 
+        /// <summary>Part of the page as a picture, comments and all.</summary>
+        /// <param name="box">Left, low, right, high in millimetres on the sheet.</param>
+        internal static BitmapSource Part(string path, int index, double[] box, double perMm)
+        {
+            return Page(path, index, (doc, page) =>
+            {
+                double w = FPDF_GetPageWidthF(page) * Mm, h = FPDF_GetPageHeightF(page) * Mm;
+                return Draw(page, (int)((box[2] - box[0]) * perMm), (int)((box[3] - box[1]) * perMm), -(int)(box[0] * perMm), -(int)((h - box[3]) * perMm), (int)(w * perMm), (int)(h * perMm));
+            });
+        }
+
+        private static BitmapSource Draw(IntPtr page, int wide, int high, int x, int y, int all, int tall)
+        {
+            wide = Math.Max(1, wide); high = Math.Max(1, high);
+            int stride = wide * 4;
+            IntPtr bits = Marshal.AllocHGlobal(stride * high);
+            try
+            {
+                IntPtr bitmap = FPDFBitmap_CreateEx(wide, high, 3, bits, stride);
+                FPDFBitmap_FillRect(bitmap, 0, 0, wide, high, 0xFFFFFFFF);
+                FPDF_RenderPageBitmap(bitmap, page, x, y, all, tall, 0, 1);
+                FPDFBitmap_Destroy(bitmap);
+                BitmapSource picture = BitmapSource.Create(wide, high, 96, 96, PixelFormats.Bgr32, null, bits, stride * high, stride);
+                picture.Freeze();
+                return picture;
+            }
+            finally { Marshal.FreeHGlobal(bits); }
+        }
+
         /// <summary>The page as a picture, comments and all: for one that is only a scan.</summary>
         internal static BitmapSource Picture(string path, int index, int longest)
         {
             return Page(path, index, (doc, page) =>
             {
                 double w = FPDF_GetPageWidthF(page), h = FPDF_GetPageHeightF(page), k = longest / Math.Max(w, h);
-                int wide = Math.Max(1, (int)(w * k)), high = Math.Max(1, (int)(h * k)), stride = wide * 4;
-                IntPtr bits = Marshal.AllocHGlobal(stride * high);
-                try
-                {
-                    IntPtr bitmap = FPDFBitmap_CreateEx(wide, high, 3, bits, stride);
-                    FPDFBitmap_FillRect(bitmap, 0, 0, wide, high, 0xFFFFFFFF);
-                    FPDF_RenderPageBitmap(bitmap, page, 0, 0, wide, high, 0, 1);
-                    FPDFBitmap_Destroy(bitmap);
-                    BitmapSource picture = BitmapSource.Create(wide, high, 96, 96, PixelFormats.Bgr32, null, bits, stride * high, stride);
-                    picture.Freeze();
-                    return picture;
-                }
-                finally { Marshal.FreeHGlobal(bits); }
+                return Draw(page, (int)(w * k), (int)(h * k), 0, 0, (int)(w * k), (int)(h * k));
             });
         }
     }

@@ -155,6 +155,30 @@ namespace RevoBIM.Tools.MarkupToRvt
         [DataMember(Name = "points")] public double[][] Points;
     }
 
+    /// <summary>An element of the model itself that the plan shows: a duct, a fitting, a terminal. In millimetres.</summary>
+    [DataContract]
+    public sealed class MrElement
+    {
+        [DataMember(Name = "id")] public long Id;
+        [DataMember(Name = "category")] public string Category = "";
+        /// <summary>Family and type.</summary>
+        [DataMember(Name = "name")] public string Name = "";
+        [DataMember(Name = "size", EmitDefaultValue = false)] public string Size;
+        [DataMember(Name = "system", EmitDefaultValue = false)] public string System;
+        /// <summary>The type mark, or the mark when there is none.</summary>
+        [DataMember(Name = "mark", EmitDefaultValue = false)] public string Mark;
+        /// <summary>Its underside and top, from the plan's level.</summary>
+        [DataMember(Name = "low")] public double Low;
+        [DataMember(Name = "high")] public double High;
+        /// <summary>Left, low, right, high on the plan, square to the model.</summary>
+        [DataMember(Name = "box")] public double[] Box;
+        /// <summary>A straight run's middle line: x1 y1 x2 y2.</summary>
+        [DataMember(Name = "line", EmitDefaultValue = false)] public double[] Line;
+    }
+
+    [DataContract]
+    public sealed class MrElements { [DataMember(Name = "elements")] public List<MrElement> Elements = new List<MrElement>(); }
+
     /// <summary>One plan as it was in Revit when it was sent.</summary>
     [DataContract]
     public sealed class MrPlan
@@ -179,6 +203,8 @@ namespace RevoBIM.Tools.MarkupToRvt
         /// <summary>Straight walls, ducts and pipes whose lines were checked against where Revit says they are, and how many agreed.</summary>
         [DataMember(Name = "checked")] public int Checked;
         [DataMember(Name = "agreed")] public int Agreed;
+        /// <summary>The file with its elements, beside this one; null from an add-in before 0.189.</summary>
+        [DataMember(Name = "elements", EmitDefaultValue = false)] public string Elements;
         /// <summary>The models whose lines are not where Revit says their elements are; null when all are.</summary>
         [DataMember(Name = "astray", EmitDefaultValue = false)] public string Astray;
         /// <summary>What could not be read, for showing.</summary>

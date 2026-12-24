@@ -32,7 +32,7 @@ namespace RevoBIM.MarkupToRvt
             Settings.Keep = false;
             string temp = Path.Combine(Path.GetTempPath(), "RevoBIM_MarkupToRvt_" + Guid.NewGuid().ToString("N"));
             MrJob.Root = Path.Combine(temp, "Jobs");
-            try { Files(); See(); Window(); DrawingChecks(temp); }
+            try { Files(); See(); Window(); DrawingChecks(temp); CommentChecks(temp); }
             catch (Exception error) { Check("the checks ran to the end", false, error); }
             try { Directory.Delete(temp, true); } catch (Exception) { }
             Report.AppendLine(failed == 0 ? "All checks passed" : failed + " failed");
@@ -133,7 +133,7 @@ namespace RevoBIM.MarkupToRvt
             Check("both plans are listed, lowest level first", window.Plans.Items.Count == 2 && (string)((ListBoxItem)window.Plans.Items[0]).Tag == "plan1");
             Check("a layer for each category of each model", window.Layers.Children.OfType<CheckBox>().Count(one => one.Tag != null) == 7, window.Layers.Children.OfType<CheckBox>().Count(one => one.Tag != null));
             window.Families.UpdateLayout();
-            window.Tabs.SelectedIndex = 4;
+            window.Tabs.SelectedIndex = 5;
             Pump(window);
             Check("every family type is listed", window.Families.Items.Count == window.Work.Stock.Families.Count, window.Families.Items.Count);
             window.FamilySearch.Text = "grille supply";
@@ -276,7 +276,7 @@ namespace RevoBIM.MarkupToRvt
             }
             if (!how.Contains("unlinked") && !how.Contains("empty")) MrFile.Write(MrJob.LinkOf(folder), MrLink.Mine("Revit"));
             var window = new MainWindow("") { WindowStartupLocation = WindowStartupLocation.Manual, Left = -6000, Top = 0, ShowInTaskbar = false, ShowActivated = false };
-            window.Tabs.SelectedIndex = how.Contains("layers") ? 1 : how.Contains("systems") ? 2 : how.Contains("types") ? 3 : how.Contains("families") ? 4 : 0;
+            window.Tabs.SelectedIndex = how.Contains("comments") ? 1 : how.Contains("layers") ? 2 : how.Contains("systems") ? 3 : how.Contains("types") ? 4 : how.Contains("families") ? 5 : 0;
             if (how.Contains("narrow")) { window.Width = window.MinWidth; window.Height = window.MinHeight; }
             window.Show();
             Pump(window);
@@ -289,6 +289,20 @@ namespace RevoBIM.MarkupToRvt
                 double[] zoom = how.FirstOrDefault(one => one.StartsWith("zoom="))?.Substring(5).Split(',').Select(one => double.Parse(one, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
                 Pump(window);
                 if (zoom != null) { window.Canvas.Sight.Zoom(zoom[0] * window.Canvas.Sight.Width, zoom[1] * window.Canvas.Sight.Height, zoom[2]); window.Canvas.Stale(); }
+                if (how.Contains("comments")) window.Tabs.SelectedIndex = MainWindow.CommentsTab;
+                double[] place = how.FirstOrDefault(one => one.StartsWith("place="))?.Substring(6).Split(',').Select(one => double.Parse(one, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                if (place != null) { window.Sheet.Refit(Core.Fit.Of(place[0], 0, new double[] { 0, 0 }, new[] { place[1], place[2] }), "Two points"); window.Canvas.Fit(); }
+                if (how.Contains("read"))
+                {
+                    Core.ClaudeCode.StandIn = typeof(Program).Assembly.Location; Core.ClaudeCode.Before = new[] { StandInFlag, "ok" };
+                    await window.ReadComments(window.Unread.Take(30).ToList());
+                }
+                string chosen = how.FirstOrDefault(one => one.StartsWith("choose="))?.Substring(7);
+                window.FillRemarks();
+                Pump(window);
+                if (chosen != null) window.Choose(window.Remarks.First(one => one.Number.ToString() == chosen), true);
+                Pump(window);
+                if (chosen != null) { window.Choose(window.Chosen, false); Pump(window); }
                 if (how.Contains("ask")) { var wait = window.TwoPoints(); }
                 Pump(window);
                 Core.Linked one1 = window.Sheet;

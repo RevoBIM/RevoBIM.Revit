@@ -110,7 +110,7 @@ namespace RevoBIM.MarkupToRvt.Core
         /// <summary>Reads a drawing's page, from what was read the last time when it is there. Not for the window's own thread: a busy sheet takes seconds.</summary>
         internal static void Read(string folder, string key, Linked one)
         {
-            string file = FileOf(folder, key, one), stem = Path.Combine(PlaceOf(folder, key, one), "page" + one.Page + "_v1");
+            string file = FileOf(folder, key, one), stem = Path.Combine(PlaceOf(folder, key, one), "page" + one.Page + "_v2");
             MrLines lines = MrLines.Read(stem + ".mrl");
             Sheet sheet = lines == null ? null : MrFile.Read<Sheet>(stem + ".json");
             if (sheet == null)
