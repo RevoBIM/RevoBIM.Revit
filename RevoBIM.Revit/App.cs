@@ -1387,7 +1387,7 @@ namespace RevoBIM
             sheetTools.AddItem(revisionManager);
             var sheetToolsDropdown = new PulldownButtonData("RevoBIM_SheetTools", "Sheet\nTools")
             {
-                ToolTip = "Sheet tools: Auto RevCloud and Callout to 3D.",
+                ToolTip = "Sheet tools: Auto RevCloud, Callout to 3D and Floors to 3D.",
                 LargeImage = Icon("SheetToolsFolder", 32),
                 Image = Icon("SheetToolsFolder", 16),
             };
@@ -1414,6 +1414,18 @@ namespace RevoBIM
                 Image = Icon("CalloutTo3D", 16),
             };
             sheetToolsButton?.AddPushButton(calloutTo3D);
+            // Floors to 3D (new, not in pyRevit): a cropped 3D view of each floor.
+            sheetToolsButton?.AddPushButton(new PushButtonData(
+                "RevoBIM_FloorsTo3D", "Floors\nto 3D", dll, typeof(Commands.FloorsTo3DCommand).FullName)
+            {
+                ToolTip = "A 3D view of each floor. Tick the plan views to build from, choose the view template and how far " +
+                          "the section box reaches from the levels below and above, and check the names (a prefix, then the " +
+                          "level). Every name, level, distance and template can be changed row by row before anything is made.\n\n" +
+                          "Plan views selected in the Project Browser arrive ticked.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("FloorsTo3D", 32),
+                Image = Icon("FloorsTo3D", 16),
+            });
 
             // --- Schematic (pyRevit: Schematic.panel)
             RibbonPanel schematic = app.CreateRibbonPanel(TabName, "Schematic");
