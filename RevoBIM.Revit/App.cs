@@ -1065,12 +1065,12 @@ namespace RevoBIM
 
             // BIM Tools (first on the panel), in six groups: View Manager, View Range, View Template Manager, Sheet Manager, Table Gen | Filter Manager,
             // Quick Filter, Style Manager, ParaManager | Workset Management, Level Manager, Space Creator, Space Name To Element, MEP System
-            // Manager, Duct Accessory Resize | Ray Cast | Model Cleanup. Transfer Single has its own button after it.
+            // Manager, Duct Accessory Resize | Ray Cast | Model Cleanup, Project Template Builder, IFC to Revit, Night Shift. Transfer Single has its own button after it.
             var bimTools = new PulldownButtonData("RevoBIM_BIMTools", "BIM\nTools")
             {
                 ToolTip = "BIM management tools: Filter Manager, Quick Filter, Model Cleanup, Workset Management, View Manager, View Range, View Template Manager, " +
                           "Level Manager, Space Creator, Space Name To Element, Style Manager, ParaManager, " +
-                          "MEP System Manager, Duct Accessory Resize, Ray Cast, Sheet Manager and Table Gen.",
+                          "MEP System Manager, Duct Accessory Resize, Ray Cast, Project Template Builder, Sheet Manager and Table Gen.",
                 LargeImage = Icon("BIMToolsFolder", 32),
                 Image = Icon("BIMToolsFolder", 16),
             };
@@ -1099,6 +1099,19 @@ namespace RevoBIM
                 bimToolsButton.AddPushButton(rayCast);
                 bimToolsButton.AddSeparator();
                 bimToolsButton.AddPushButton(modelCleanup);
+                // Project Template Builder: the open project published as clean templates, one for each Revit year.
+                bimToolsButton.AddPushButton(new PushButtonData(
+                    "RevoBIM_TemplateBuilder", "Project Template Builder", dll, typeof(Commands.TemplateBuilderCommand).FullName)
+                {
+                    ToolTip = "Publish the open project as clean Revit templates (.rte) for 2024 to 2027, in one folder. Choose what to keep and " +
+                              "remove, category by category; the next version number is worked out from a Project Information parameter.\n\n" +
+                              "The work is done on a copy, by a Revit in the background for each year. The open project is never stripped, and the " +
+                              "templates in the folder are only replaced once every year has been built and checked. Test build does all of it but " +
+                              "the publishing. Needs Revit 2024 or later. Modeless.",
+                    AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                    LargeImage = Icon("TemplateBuilder", 32),
+                    Image = Icon("TemplateBuilder", 16),
+                });
                 // IFC to Revit: the conversion engine (Tools\IfcToRevit) on one file.
                 bimToolsButton.AddPushButton(new PushButtonData(
                     "RevoBIM_IfcToRevit", "IFC to Revit", dll, typeof(Commands.IfcToRevitCommand).FullName)

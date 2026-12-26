@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.191.0</Version>
+    <Version>0.192.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -401,6 +401,10 @@
     <Page Remove="UI\FloorsTo3D\Layouts\**" />
     <None Remove="UI\FloorsTo3D\Layouts\**" />
     <EmbeddedResource Include="UI\FloorsTo3D\Layouts\*.xaml" LogicalName="RevoBIM.UI.FloorsTo3D.Layouts.%(Filename)%(Extension)" />
+  <!-- Project Template Builder layout, loaded at runtime by UI\TemplateBuilder\TbWindow.cs. It uses Ray Cast's Theme.xaml. -->
+    <Page Remove="UI\TemplateBuilder\Layouts\**" />
+    <None Remove="UI\TemplateBuilder\Layouts\**" />
+    <EmbeddedResource Include="UI\TemplateBuilder\Layouts\*.xaml" LogicalName="RevoBIM.UI.TemplateBuilder.Layouts.%(Filename)%(Extension)" />
   <!-- Quick Filter layouts: QuickFilter.xaml and Theme.xaml (the house palette plus the segment, table cell and swatch),
        loaded at runtime by UI\QuickFilter\QfWindow.cs. Embedded as RevoBIM.UI.QuickFilter.Layouts.<file>. -->
     <Page Remove="UI\QuickFilter\Layouts\**" />

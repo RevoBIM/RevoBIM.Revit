@@ -37,7 +37,7 @@ namespace RevoBIM.Tools.IfcExport
         /// <summary>Set only on the background Revit's process: the job folder it was started for.</summary>
         public const string EnvironmentName = "REVOBIM_IFC_JOB";
 
-        public const string Version = "0.1.0";
+        public const string Version = "0.1.1";
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 

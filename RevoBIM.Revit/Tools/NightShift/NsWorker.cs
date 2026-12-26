@@ -76,6 +76,8 @@ namespace RevoBIM.Tools.NightShift
             try
             {
                 FailuresAccessor failures = args.GetFailuresAccessor();
+                if (TemplateBuilder.TbJob.IsIn(folder))
+                    foreach (FailureMessageAccessor warning in failures.GetFailureMessages(FailureSeverity.Warning)) TemplateBuilder.TbWorker.Heard(warning.GetDescriptionText());
                 failures.DeleteAllWarnings();
                 List<FailureMessageAccessor> errors = failures.GetFailureMessages().Where(one => one.GetSeverity() != FailureSeverity.Warning).ToList();
                 if (errors.Count == 0) return;
@@ -88,6 +90,19 @@ namespace RevoBIM.Tools.NightShift
         private static void OnIdling(object sender, IdlingEventArgs args)
         {
             if (ran || !(sender is UIApplication uiapp)) return;
+            // Started by the Project Template Builder in Revit instead of by the app: its own job, on a copy of a template.
+            if (TemplateBuilder.TbJob.IsIn(folder))
+            {
+                ran = true;
+                try
+                {
+                    IfxNative.Minimise(uiapp.MainWindowHandle);
+                    TemplateBuilder.TbWorker.Run(uiapp, folder, job.Log);
+                }
+                catch (Exception error) { job.Log("failed: " + error); }
+                finally { Exit(); }
+                return;
+            }
             try
             {
                 if (job.Shift.Models.Count == 0)

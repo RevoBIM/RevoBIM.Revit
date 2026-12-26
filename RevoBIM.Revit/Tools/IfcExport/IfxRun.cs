@@ -135,17 +135,39 @@ namespace RevoBIM.Tools.IfcExport
         }
 
         /// <summary>The file holding the model as last saved here: the model's own file, or Revit's local copy of a cloud model.</summary>
-        private static string SourceFile(Document doc, string year)
+        internal static string SourceFile(Document doc, string year)
         {
             try
             {
                 if (!doc.IsModelInCloud) return File.Exists(doc.PathName) ? doc.PathName : "";
                 ModelPath path = doc.GetCloudModelPath();
-                string cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                                            "Autodesk", "Revit", "Autodesk Revit " + year, "CollaborationCache");
-                return CachedModel(cache, path.GetProjectGUID(), path.GetModelGUID());
+                return CacheFolders(year).Select(cache => CachedModel(cache, path.GetProjectGUID(), path.GetModelGUID())).FirstOrDefault(found => found.Length > 0) ?? "";
             }
             catch (Exception) { return ""; }
+        }
+
+        /// <summary>Where Revit keeps its copies of cloud models: the folder set in Options > Cloud Model (Revit.ini) first, then the usual one.</summary>
+        internal static IEnumerable<string> CacheFolders(string year)
+        {
+            string name = "Autodesk Revit " + year, moved = "";
+            try
+            {
+                string ini = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Autodesk", "Revit", name, "Revit.ini");
+                bool inside = false;
+                foreach (string line in File.Exists(ini) ? File.ReadAllLines(ini) : new string[0])
+                {
+                    if (line.StartsWith("[", StringComparison.Ordinal)) inside = line.Trim().Equals("[CloudModelCache]", StringComparison.OrdinalIgnoreCase);
+                    else if (inside && line.StartsWith("Cachelocation=", StringComparison.OrdinalIgnoreCase)) moved = Environment.ExpandEnvironmentVariables(line.Substring(line.IndexOf('=') + 1).Trim());
+                }
+            }
+            catch (Exception) { }
+            if (moved.Length > 0)
+            {
+                yield return Path.Combine(moved, name, "CollaborationCache");
+                yield return Path.Combine(moved, "CollaborationCache");
+                yield return moved;
+            }
+            yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Autodesk", "Revit", name, "CollaborationCache");
         }
 
         /// <summary>&lt;cache&gt;\&lt;user&gt;\&lt;project&gt;\&lt;model&gt;.rvt, the newest where more than one user has signed in here.</summary>
