@@ -26,6 +26,7 @@ namespace RevoBIM.Tests
             Steps();
             Words();
             NestedSymbols();
+            Placements();
             CalculationPoints();
             FireAlarmLegend();
         }
@@ -305,14 +306,26 @@ namespace RevoBIM.Tests
                 Check.That(name + ": the votes settle it", off != null && votes >= 2 && families.All(f => f.Source == "type swap"));
             }
             if (way == Way.Geometry)
-                for (int n = 0; n < families.Count; n++)
-                {
-                    Check.That(name + ": a true placement is believed", families[n].Pins.Holds(at[n]));
-                    Check.That(name + ": one that is not is refused", !families[n].Pins.Holds(at[n] + new LsPoint(77, 5)));
-                    families[n].Insertion = at[n];
-                }
+                for (int n = 0; n < families.Count; n++) families[n].Insertion = at[n];
             LsHold.Settle(families, rows);
             for (int n = 0; n < families.Count; n++) Near(name + ": family " + n + " is held at its symbol", symbols[n], families[n].Held, 1e-5);
+        }
+
+        /// <summary>What Revit 2024 gave for the fire alarm legend, in mm: size on paper, and the insertion point from the middle at 1:12000.</summary>
+        private static void Placements()
+        {
+            foreach (double[] one in new[] { new[] { 7.0, 0, -22800 }, new[] { 6.954, 0, -41725 }, new[] { 3.4, 0, -20400 }, new[] { 3.893, 0, -18089 }, new[] { 5.771, -76, -28972 }, new[] { 7.542, -13550, 0 }, new[] { 6.441, 16045, -22800 } })
+            {
+                Func<int, LsBox> box = scale => new LsBox(-Ft(one[0]) * scale / 2, -Ft(one[0]) * scale / 2, Ft(one[0]) * scale / 2, Ft(one[0]) * scale / 2);
+                var at = new LsPoint(Ft(one[1]), Ft(one[2]));
+                Check.That("placed " + one[2] + ": believed at its own scale", LsPins.Within(box(12000), at, 12000));
+                Check.That("placed " + one[2] + ": not against a box from 1:100", !LsPins.Within(box(100), at, 100));
+            }
+            // a symbol 50 up and 700 along from the insertion point, 4 on paper
+            Func<int, LsBox> symbol = scale => new LsBox(Ft(700 - 2 * scale), Ft(50 - 2 * scale), Ft(700 + 2 * scale), Ft(50 + 2 * scale));
+            LsPins off = LsPins.Of(symbol(LsPins.ProbeLow), symbol(LsPins.ProbeHigh));
+            Near("a symbol set off from the insertion point is held itself", new LsPoint(Ft(700), Ft(50)), LsPins.OffInsertion(off, false), 1e-6);
+            Near("with a calculation point the insertion point is held", new LsPoint(0, 0), LsPins.OffInsertion(off, true), 1e-6);
         }
 
         private static void NestedSymbols()

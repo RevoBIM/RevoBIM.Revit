@@ -441,7 +441,7 @@ namespace Autodesk.Revit.DB
             Wide = wide;
             High = high;
         }
-        internal XYZ Symbol { get { return Off == null ? new XYZ(X, Y, 0) : new XYZ(X + Off[0], Y + Off[1], 0); } }
+        internal virtual XYZ Symbol { get { return Off == null ? new XYZ(X, Y, 0) : new XYZ(X + Off[0], Y + Off[1], 0); } }
         internal override double[] Box()
         {
             if (Fixed != null) return Fixed(this);
@@ -478,10 +478,27 @@ namespace Autodesk.Revit.DB
         internal readonly FamilySymbol Own;
         internal double[] Placement;
         /// <summary>
-        /// As Revit 2024 was seen to do on a real legend: a new type goes in with its box round the same middle as the old one,
-        /// not on the same insertion point.
+        /// As Revit 2024 was seen to do on a real legend: the middle of the box stays where it is, whether the scale or the type
+        /// changes, and the insertion point slides about under it. Null for one that keeps its insertion point.
         /// </summary>
-        internal bool KeepsMiddle;
+        private double[] middle;
+        /// <summary>How far up from the insertion point the middle of the symbol is drawn, on paper.</summary>
+        internal double Lean;
+        internal void KeepMiddle(bool on = true) { middle = null; if (on) middle = Centre(Drawn(Own)); }
+        private static double[] Centre(double[] b) { return new[] { (b[0] + b[2]) / 2, (b[1] + b[3]) / 2 }; }
+        private double[] Slide(FamilySymbol t)
+        {
+            if (middle == null) return new[] { 0.0, 0.0 };
+            double[] now = Centre(Drawn(t));
+            return new[] { middle[0] - now[0], middle[1] - now[1] };
+        }
+        /// <summary>The insertion point, where it is at this moment.</summary>
+        internal override XYZ Symbol { get { double[] by = Slide(Own); return new XYZ(X + by[0], Y + by[1], 0); } }
+        internal override void Move(double dx, double dy)
+        {
+            base.Move(dx, dy);
+            if (middle != null) middle = new[] { middle[0] + dx, middle[1] + dy };
+        }
         internal Device(Document doc, View view, XYZ at, FamilySymbol own, bool swaps) : base(doc, view, at, 0, 0)
         {
             Own = own;
@@ -491,17 +508,14 @@ namespace Autodesk.Revit.DB
         {
             Parameter p = get_Parameter(BuiltInParameter.LEGEND_COMPONENT);
             FamilySymbol t = p == null ? Own : (FamilySymbol)Doc.GetElement(p.AsElementId());
-            double[] box = Drawn(t);
-            if (!KeepsMiddle || t == Own) return box;
-            double[] mine = Drawn(Own);
-            double dx = (mine[0] + mine[2] - box[0] - box[2]) / 2, dy = (mine[1] + mine[3] - box[1] - box[3]) / 2;
-            return new[] { box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy };
+            double[] box = Drawn(t), by = Slide(t);
+            return new[] { box[0] + by[0], box[1] + by[1], box[2] + by[0], box[3] + by[1] };
         }
 
         private double[] Drawn(FamilySymbol t)
         {
             double r = t.Paper * Live / 2;
-            var parts = new List<double[]> { new[] { X, Y, X + t.Body, Y + t.Body }, new[] { X - r, Y - r, X + r, Y + r } };
+            var parts = new List<double[]> { new[] { X, Y, X + t.Body, Y + t.Body }, new[] { X - r, Y - r + Lean * Live, X + r, Y + r + Lean * Live } };
             if (t.Dot != null)
             {
                 r = t.Size * Live / 2;
@@ -511,7 +525,7 @@ namespace Autodesk.Revit.DB
         }
         public override GeometryElement get_Geometry(Options options)
         {
-            return Placement == null ? null : new GeometryElement(new[] { new GeometryInstance { Transform = new Transform { Origin = new XYZ(X + Placement[0], Y + Placement[1], 0) } } });
+            return Placement == null ? null : new GeometryElement(new[] { new GeometryInstance { Transform = new Transform { Origin = new XYZ(Symbol.X + Placement[0], Symbol.Y + Placement[1], 0) } } });
         }
     }
 

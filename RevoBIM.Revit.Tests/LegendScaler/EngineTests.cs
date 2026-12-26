@@ -446,13 +446,14 @@ namespace RevoBIM.Tests
                     List<Device> devices = types.Select((t, n) => Row(scene, t, -8000.0 - 450 * n, rows, true)).ToList();
                     foreach (Device d in devices)
                     {
-                        d.KeepsMiddle = true;
+                        d.Lean = F(1.9);
+                        d.KeepMiddle();
                         d.Placement = new[] { 0.0, 0.0 };
                     }
                     if (unplaced.StartsWith("one")) devices[7].Placement = null;   // a detector whose placement cannot be read
-                    if (unplaced.EndsWith("disagrees")) devices.Last().KeepsMiddle = false;
+                    if (unplaced.EndsWith("disagrees")) devices.Last().KeepMiddle(false);
                     if (unplaced == "all") foreach (Device d in devices) d.Placement = null;
-                    Func<List<double[]>> spots = () => Spots(scene, devices.Select(d => new XYZ(d.X, d.Y, 0)).ToList(), rows);
+                    Func<List<double[]>> spots = () => Spots(scene, devices.Select(d => d.Symbol).ToList(), rows).Where((s, n) => unplaced == "none" || n != 7).ToList();
                     List<double[]> before = spots();
                     LsReport report = scene.Go(run[1]);
                     string what = "a swap that keeps the middle, 1:" + run[0] + " to 1:" + run[1] + ", unplaced " + unplaced;
@@ -467,7 +468,7 @@ namespace RevoBIM.Tests
             var scene = new Scene(100, false);
             var rows = new List<TextNote>();
             Device lone = Row(scene, new FamilySymbol(scene.Doc, F(400), F(4), new[] { 0, F(168) }, F(7), true), -8000, rows, true);
-            lone.KeepsMiddle = true;
+            lone.KeepMiddle();
             lone.Placement = new[] { 77.0, 5.0 };
             LsReport report = scene.Go(5);
             Check.That("a far placement is not used: " + scene.Notes(report), report.Ok && scene.Log.Text().Contains("not used") && report.Notes.Any(n => n.StartsWith("The insertion point of 1 family")));

@@ -54,26 +54,23 @@ namespace RevoBIM.Tools.LegendScaler
         }
 
         /// <summary>
-        /// Whether a placement read from the geometry falls on a pin. Some legend components give one that has nothing to do
-        /// with the view, so one that does not is not believed.
+        /// Whether to believe the geometry's placement of a family. Some legend components give one that has nothing to do with the
+        /// view. A true one is inside the family's box, or on its edge, and at every scale, so box and placement have to be from
+        /// the same one: the insertion point moves with the scale.
         /// </summary>
-        public bool Holds(LsPoint at)
+        public static bool Within(LsBox box, LsPoint at, int scale)
         {
-            return OnPin(X, at.X) && OnPin(Y, at.Y);
-        }
-
-        private static bool OnPin(List<double> pins, double at)
-        {
-            return pins.Count == 0 || pins.Min(p => Math.Abs(p - at)) <= Same;
+            return box.Contains(at, Same + 0.1 / LsPlan.Mm * scale);   // 0.1 mm on paper
         }
 
         /// <summary>
-        /// Whether to believe the geometry's placement of a family that has a calculation point. Its pins may all be the dot's,
-        /// so they cannot say. But its symbol is drawn round the insertion point, so its box has to hold that point.
+        /// How far the symbol sits from the insertion point, at real size, from the family's box and insertion point at the two
+        /// probe scales. Nothing for a family with a calculation point: that is always held at its insertion point.
         /// </summary>
-        public static bool Within(LsBox box, LsPoint at)
+        public static LsPoint OffInsertion(LsPins fromInsertion, bool? dotted)
         {
-            return box.Contains(at, Same);
+            var none = new double[0];
+            return new LsPoint(Choose(fromInsertion.X, 0.0, none, 0.0, dotted), Choose(fromInsertion.Y, 0.0, none, 0.0, dotted));
         }
 
         public static bool SamePoint(LsPoint a, LsPoint b)
@@ -144,6 +141,8 @@ namespace RevoBIM.Tools.LegendScaler
         public bool? Dotted;
         /// <summary>Its insertion point, once found.</summary>
         public LsPoint? Insertion;
+        /// <summary>The symbol's offset from an insertion point that can be read at any scale, or null when it cannot.</summary>
+        public LsPoint? Off;
         /// <summary>How the insertion point was found, for the log.</summary>
         public string Source = "none";
         /// <summary>Set by <see cref="LsHold.Settle"/>: the point that keeps its place on paper.</summary>
@@ -222,7 +221,7 @@ namespace RevoBIM.Tools.LegendScaler
             var column = new List<double>();
             if (columns.Count > 0) column.Add(columns[columns.Count / 2]);
             foreach (LsFamily f in families)
-                f.Held = new LsPoint(LsPins.Choose(f.Pins.X, f.Insertion?.X, column, f.Middle.X, f.Dotted),
+                f.Held = f.Off != null ? f.Insertion.Value + f.Off.Value : new LsPoint(LsPins.Choose(f.Pins.X, f.Insertion?.X, column, f.Middle.X, f.Dotted),
                                      LsPins.Choose(f.Pins.Y, f.Insertion?.Y, textRows, f.Middle.Y, f.Dotted));
         }
     }

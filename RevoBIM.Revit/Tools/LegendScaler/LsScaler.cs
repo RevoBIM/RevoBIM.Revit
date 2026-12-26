@@ -86,6 +86,8 @@ namespace RevoBIM.Tools.LegendScaler
         private readonly HashSet<long> redrawn = new HashSet<long>();
         /// <summary>Families held at their symbol, with their box at the new scale before anything moved.</summary>
         private readonly Dictionary<long, LsBox> probed = new Dictionary<long, LsBox>();
+        /// <summary>Families whose insertion point can be read: which placement in their geometry it is, and the symbol's offset from it.</summary>
+        private readonly Dictionary<long, KeyValuePair<int, LsPoint>> placed = new Dictionary<long, KeyValuePair<int, LsPoint>>();
         /// <summary>CAD types already given their new scale.</summary>
         private readonly HashSet<long> rescaled = new HashSet<long>();
         /// <summary>Viewports somebody else is using.</summary>
@@ -426,17 +428,16 @@ namespace RevoBIM.Tools.LegendScaler
         {
             List<LsItem> items = reading.Items.Where(i => i.RealSize && i.Host == null && !plan.PieceOf.ContainsKey(i.Key)).ToList();
             if (items.Count == 0) return;
-            Dictionary<long, LsPins> pins = MeasurePins(items);
+            // the scale the view is still at, then the two probe scales
+            var looks = new List<Dictionary<long, LsLook>> { Look(items) };
+            Dictionary<long, LsPins> pins = MeasurePins(items, () => looks.Add(Look(items)));
             items = items.Where(i => pins.ContainsKey(i.Key)).ToList();
             List<LsFamily> families = items.Select(i => new LsFamily { Key = i.Key, Middle = i.Anchor, Pins = pins[i.Key], Dotted = HasCalculationPoint(Get(i)) }).ToList();
             var loose = new HashSet<long>(items.Where(i => i.Loose).Select(i => i.Key));
             for (int n = 0; n < items.Count; n++)
             {
                 LsFamily family = families[n];
-                LsBox box = items[n].Box;
-                if (family.Pins.X.Count + family.Pins.Y.Count == 0) continue;
-                Quiet("insertion of " + family.Key, () => family.Insertion = GeometryOrigin(family, box));
-                if (family.Insertion != null) family.Source = "geometry";
+                if (family.Pins.X.Count + family.Pins.Y.Count > 0) Quiet("insertion of " + family.Key, () => FindInsertion(family, looks.Select(l => l[family.Key]).ToList()));
             }
             if (families.Any(f => f.Insertion == null && loose.Contains(f.Key))) SwapTypes(families.Where(f => loose.Contains(f.Key)).ToList(), items);
             int unknown = families.Count(f => f.Dotted == true && f.Insertion == null);
@@ -449,12 +450,12 @@ namespace RevoBIM.Tools.LegendScaler
                 probed[f.Key] = null;
                 log.Add("family " + f.Key + " \"" + Get(items[n]).Name + "\": pins x " + FromMiddle(f.Pins.X, f.Middle.X) + " y " + FromMiddle(f.Pins.Y, f.Middle.Y) +
                         ", insertion " + (f.Insertion == null ? "-" : FromMiddle(f.Insertion.Value, f.Middle)) + " (" + f.Source + "), calc point " +
-                        (f.Dotted == null ? "?" : f.Dotted.Value ? "yes" : "no") + ", held at " + FromMiddle(f.Held, f.Middle));
+                        (f.Dotted == null ? "?" : f.Dotted.Value ? "yes" : "no") + ", symbol off it " + (f.Off == null ? "-" : FromMiddle(f.Off.Value, new LsPoint(0, 0))) + ", held at " + FromMiddle(f.Held, f.Middle));
             }
         }
 
         /// <summary>Each family's pins, from its box at the two probe scales.</summary>
-        private Dictionary<long, LsPins> MeasurePins(List<LsItem> items)
+        private Dictionary<long, LsPins> MeasurePins(List<LsItem> items, Action atEach = null)
         {
             var seen = new List<Dictionary<long, LsBox>>();
             foreach (int scale in new[] { LsPins.ProbeLow, LsPins.ProbeHigh })
@@ -462,6 +463,7 @@ namespace RevoBIM.Tools.LegendScaler
                 view.Scale = scale;
                 doc.Regenerate();
                 seen.Add(items.ToDictionary(i => i.Key, i => LsReader.BoxIn(Get(i), view)));
+                if (atEach != null) atEach();
             }
             return items.Where(i => seen[0][i.Key] != null && seen[1][i.Key] != null).ToDictionary(i => i.Key, i => LsPins.Of(seen[0][i.Key], seen[1][i.Key]));
         }
@@ -508,26 +510,67 @@ namespace RevoBIM.Tools.LegendScaler
             log.Add("stand-in \"" + name + "\": " + measured.Count + " lent, " + votes + " votes, out by " + (off == null ? "- (" + why + ")" : FromMiddle(off.Value, new LsPoint(0, 0))));
         }
 
-        /// <summary>
-        /// The insertion point, from a placed family's location or from the geometry's own placement. Some legend components give a
-        /// placement that has nothing to do with the view, so it is believed only when it falls on a pin; or, for a family with a
-        /// calculation point, whose pins may all be the dot's, when it is inside the family's box.
-        /// </summary>
-        private LsPoint? GeometryOrigin(LsFamily family, LsBox box)
+        /// <summary>A family as it is at one scale: its box, and every placement its geometry gives.</summary>
+        private sealed class LsLook
         {
-            Element element = doc.GetElement(reading.Ids[family.Key]);
+            public int Scale;
+            public LsBox Box;
+            public List<LsPoint> Placements;
+        }
+
+        private Dictionary<long, LsLook> Look(List<LsItem> items)
+        {
+            return items.ToDictionary(i => i.Key, i => new LsLook { Scale = view.Scale, Box = LsReader.BoxIn(Get(i), view), Placements = Placements(Get(i)) });
+        }
+
+        /// <summary>Where a placed family is; else where the geometry of a legend component is placed, at the scale the view has now.</summary>
+        private List<LsPoint> Placements(Element element)
+        {
             LsPoint? at = LsReader.LocationPoint(element);
-            if (at != null) return at;
-            GeometryElement things = element.get_Geometry(new Options { View = view });
-            if (things == null || !things.OfType<GeometryInstance>().Any()) log.Add("geometry of " + family.Key + " has no placement");
-            if (things == null) return null;
-            foreach (GeometryInstance instance in things.OfType<GeometryInstance>())
+            if (at != null) return new List<LsPoint> { at.Value };
+            try
             {
-                LsPoint placed = LsReader.Flat(instance.Transform.Origin);
-                if (family.Dotted == true ? LsPins.Within(box, placed) : family.Pins.Holds(placed)) return placed;
-                log.Add("geometry of " + family.Key + " is placed " + FromMiddle(placed, family.Middle) + " mm from its middle, not used");
+                GeometryElement things = element.get_Geometry(new Options { View = view });
+                if (things != null) return things.OfType<GeometryInstance>().Select(g => LsReader.Flat(g.Transform.Origin)).ToList();
             }
-            return null;
+            catch (Exception problem)
+            {
+                log.Error("geometry of " + element.Id.Value, problem);
+            }
+            return new List<LsPoint>();
+        }
+
+        /// <summary>
+        /// Reads the insertion point at each scale. Revit 2024 keeps the middle of a legend component's box where it is when the scale
+        /// changes, so the insertion point, and the symbol on it, slide away from there: 22.8 m for a fire panel at 1:12000. What
+        /// was read at one scale says nothing about another.
+        /// </summary>
+        private void FindInsertion(LsFamily family, List<LsLook> looks)
+        {
+            string seen = "placement of " + family.Key + ", mm from the middle of its box:";
+            foreach (LsLook look in looks)
+                seen += " 1:" + look.Scale + " " + (look.Box == null || look.Placements.Count == 0 ? "-" : string.Join(" ", look.Placements.Take(4).Select(p => FromMiddle(p, look.Box.Centre))));
+            int which = -1;
+            if (looks.All(l => l.Box != null))
+                which = Enumerable.Range(0, looks.Min(l => l.Placements.Count)).Cast<int?>().FirstOrDefault(n => looks.All(l => LsPins.Within(l.Box, l.Placements[n.Value], l.Scale))) ?? -1;
+            if (which < 0)
+            {
+                log.Add(seen + ", not used");
+                return;
+            }
+            LsPins off = LsPins.Of(From(looks[1], which), From(looks[2], which));
+            log.Add(seen + "; symbol from it x " + FromMiddle(off.X, 0.0) + " y " + FromMiddle(off.Y, 0.0));
+            family.Insertion = looks[0].Placements[which];
+            family.Source = "geometry";
+            family.Off = LsPins.OffInsertion(off, family.Dotted);
+            placed[family.Key] = new KeyValuePair<int, LsPoint>(which, family.Off.Value);
+        }
+
+        /// <summary>The box, measured from the insertion point.</summary>
+        private static LsBox From(LsLook look, int which)
+        {
+            LsPoint at = look.Placements[which];
+            return new LsBox(look.Box.X0 - at.X, look.Box.Y0 - at.Y, look.Box.X1 - at.X, look.Box.Y1 - at.Y);
         }
 
         /// <summary>The family's own Room Calculation Point setting, or null when it cannot be read.</summary>
@@ -927,6 +970,15 @@ namespace RevoBIM.Tools.LegendScaler
             }
             LsPoint? at = item.Kind == LsKind.Symbol ? LsReader.LocationPoint(element) : null;
             if (at != null) return at.Value;
+            KeyValuePair<int, LsPoint> held;
+            if (placed.TryGetValue(item.Key, out held))
+            {
+                List<LsPoint> now = Placements(element);
+                if (held.Key < now.Count) return now[held.Key] + held.Value;
+                const string lost = "Some families could not be placed, so check each symbol against its text";
+                if (!kept.Contains(lost)) kept.Add(lost);
+                throw new InvalidOperationException("Its insertion point can no longer be read");
+            }
             LsBox box = LsReader.BoxIn(element, view), first;
             if (box == null) return item.Anchor;
             // the symbol has gone as far as its box has
