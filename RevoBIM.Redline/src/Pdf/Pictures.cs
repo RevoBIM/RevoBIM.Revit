@@ -17,8 +17,6 @@ namespace RevoBIM.Redline.Pdf
     /// </summary>
     sealed class Pictures(double paper)
     {
-        readonly int[] _map = new int[1 << 24]; // 0 is "not worked out yet"; a result always has the top bit set
-
         /// <summary>Red, green, blue, 8 bits each; or null for a picture of a kind that is not read.</summary>
         public static byte[]? Read(PdfDictionary image, out int width, out int height)
         {
@@ -51,15 +49,7 @@ namespace RevoBIM.Redline.Pdf
             return plain * 4 >= (long)width * height;
         }
 
-        public void Map(byte[] rgb)
-        {
-            for (var i = 0; i + 2 < rgb.Length; i += 3)
-            {
-                var key = rgb[i] << 16 | rgb[i + 1] << 8 | rgb[i + 2]; var to = _map[key];
-                if (to == 0) { var c = ColourRule.Map(Rgb.From(rgb[i], rgb[i + 1], rgb[i + 2]), paper, ColourUse.Fill); _map[key] = to = 1 << 30 | (int)Math.Round(c.R * 255) << 16 | (int)Math.Round(c.G * 255) << 8 | (int)Math.Round(c.B * 255); }
-                rgb[i] = (byte)(to >> 16); rgb[i + 1] = (byte)(to >> 8); rgb[i + 2] = (byte)to;
-            }
-        }
+        public void Map(byte[] rgb) => PaperMap.For(paper, false).Apply(rgb, 3);
 
         /// <summary>An inline picture, rewritten. Only the plain kind that print drivers cut views into; anything else is refused.</summary>
         public string Inline(string raw)

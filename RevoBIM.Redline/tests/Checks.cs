@@ -14,7 +14,7 @@ using RevoBIM.Redline.Pdf;
 namespace RevoBIM.Redline.Tests
 {
     /// <summary>Checks that need no real drawing. Each is broken on purpose by Selftest, which fails if the check does not notice.</summary>
-    static class Checks
+    static partial class Checks
     {
         static int _bad; static readonly HashSet<string> Names = [];
         static void Is(string name, bool good, string found = "") { Names.Add(name); if (good) return; _bad++; Console.WriteLine("FAIL " + name + (found == "" ? "" : ": " + found)); }
@@ -42,6 +42,7 @@ namespace RevoBIM.Redline.Tests
             Group("dark copy", Dark);
             Group("markups", Markups);
             Group("snip", Snips);
+            Group("view", Views); Group("settings", SettingsFile); Group("screen colours", Maps); Group("palettes", Palettes); Group("review", Reviews); Group("tiles", Tiles); Group("window", RealWindow);
             Group("bad files", () =>
             {
                 var half = TinyPdf.Page("0 0 200 200", "0 g").Take(60).ToArray();
@@ -155,7 +156,7 @@ namespace RevoBIM.Redline.Tests
 
         static bool Near(string a, string b) => Enumerable.Range(0, 3).All(i => Math.Abs(Convert.ToInt32(a.Substring(1 + i * 2, 2), 16) - Convert.ToInt32(b.Substring(1 + i * 2, 2), 16)) <= 1);
 
-        const string Rule = "Core\\ColourRule.cs", Turn = "Core\\PageTransform.cs", Reader = "Pdf\\ContentReader.cs", Paint = "Pdf\\Recolour.cs", Copy = "Pdf\\DarkCopy.cs", Marks = "Pdf\\AnnotationWriter.cs", Snip = "Pdf\\VectorSnip.cs";
+        const string Rule = "Core\\ColourRule.cs", Turn = "Core\\PageTransform.cs", Reader = "Pdf\\ContentReader.cs", Paint = "Pdf\\Recolour.cs", Copy = "Pdf\\DarkCopy.cs", Marks = "Pdf\\AnnotationWriter.cs", Snip = "Pdf\\VectorSnip.cs", Port = "Core\\Viewport.cs", Store = "UI\\TileStore.cs";
         static readonly (string File, string Find, string Put, string Check)[] Breaks =
         [
             (Rule, "l = paper + (1 - paper) * (1 - l);", "l = 1 - l;", "colour table #121212"),
@@ -185,29 +186,55 @@ namespace RevoBIM.Redline.Tests
             (Snip, "if (box.Contains(bounds)) keep", "if (box.IntersectsWith(bounds)) keep", "nothing from outside is kept"),
             (Snip, "if (clips.Count > 0 && stroke == 0", "if (clips.Count > 99 && stroke == 0", "a clipped box takes the clip's shape"),
             (Snip, "tm.D * size", "tm.D", "a letter keeps its height"),
+            (Port, "X = x - (x - X) * to / Zoom;", "", "zoom keeps the point under the cursor"),
+            (Port, "X = Width / 2 - cx * Zoom; Y = Height / 2 - cy * Zoom; Hold();", "Hold();", "a new window size keeps the middle"),
+            (Port, "(int)Math.Floor((Width - X) / size) + ring", "(int)Math.Floor((Width - X) / size) - 1", "tiles cover the view"),
+            (Port, "Math.Clamp(at, keep - page, view - keep)", "at", "the page can't be lost"),
+            (Port, "Least, Most); if", "Least, 1e12); if", "zoom has a limit"),
+            (Port, "Math.Min(Width / box.Width", "Math.Max(Width / box.Width", "zoom window fills the view"),
+            (Port, "bar - Gap", "bar", "the shrunk bar floats above the taskbar"),
+            (Port, "Math.Clamp(barLeft, work.Left, work.Right - before.Width)", "barLeft", "it opens wholly on its own screen"),
+            ("Core\\Settings.cs", "if (k.Good(value)) _values[key] = value; }", "_values[key] = value; }", "a damaged setting falls back alone"),
+            ("Core\\Settings.cs", "else _others.Add(line);", "", "a newer version's settings are kept"),
+            ("Core\\PaperMap.cs", "_paper, ColourUse.Fill)", "_paper, ColourUse.Line)", "screen colours follow the rule"),
+            ("Core\\PaperMap.cs", "Math.Max(_level, 255 - r)", "(255 - r)", "full invert stops at the paper"),
+            ("Pdf\\PdfReview.cs", "b.Rotate + turn * 90", "b.Rotate", "a turned view and its transform agree"),
+            ("Pdf\\PdfReview.cs", "new Point(l, b), new Point(r, t)", "new Point(l, 0), new Point(r, t)", "a word is found where it is"),
+            ("Pdf\\Pdfium.cs", "page, -x, -y, w, h, turn", "page, -x - (x > 0 ? 1 : 0), -y, w, h, turn", "tiles meet at view turn 0"),
+            (Store, "Put(plain, picture); }", "}", "changing paper doesn't draw the page again"),
+            (Store, "while (Bytes > _limit", "while (Bytes > _limit * 99", "the tile limit is kept"),
+            (Store, "foreach (var n in _have.Values.Where(n => n.Value.Key.Doc == doc).ToList()) Drop(n);", "", "closing a drawing frees its tiles"),
+            (Store, "if (wrong != null) _failed.Add(key);", "", "a tile that fails doesn't stop the others"),
+            ("UI\\Ui.cs", "(\"MutedFill\", \"#AE", "(\"MutedFill\", \"#44", "text reads in dark"),
+            ("UI\\Main.xaml", "<ListBox x:Name=\"Pages\" Background=\"{DynamicResource CardFill}\"", "<ListBox x:Name=\"Pages\" Background=\"White\"", "nothing is white on dark paper"),
+            ("UI\\MainWindow.cs", "problems.Add(Path.GetFileName(file) + \": \" + ex.Message);", "", "a broken file is reported"),
+            ("UI\\MainWindow.cs", "{ _typed.Stop(); _ = Look(); };\n", "{ _typed.Stop(); };\n", "search fills the count"),
+            ("UI\\DrawingCanvas.cs", "if (Tab.View.Zoom == before) Ask(); else { _settle.Stop(); _settle.Start(); Moved?.Invoke(); }", "Ask();", "sharp tiles follow the wheel"),
+            ("UI\\Ui.cs", "_window.Height = _header.ActualHeight; }", "}", "shrinking leaves the bar"),
             ("Pdf\\Pdfium.cs", "throw new InvalidDataException(Native.FPDF_GetLastError()", "throw new Exception(Native.FPDF_GetLastError()", "bad files"),
         ];
 
-        /// <summary>Breaks the code one way at a time in a copy and makes sure the right check fails. Three copies are worked on at once.</summary>
+        /// <summary>Breaks the code one way at a time in a copy and makes sure the right check fails. Several copies are worked on at once.</summary>
         public static int Selftest(string root)
         {
-            var place = Path.Combine(Path.GetTempPath(), "redline-selftest-" + Guid.NewGuid().ToString("N")[..8]); var bad = new ConcurrentBag<string>(); var bundled = Path.Combine(Path.GetDirectoryName(root.TrimEnd('\\'))!, "RevoBIM.FamilyRecipes", "src", "Native");
+            var place = Path.Combine(Path.GetTempPath(), "redline-selftest-" + Guid.NewGuid().ToString("N")[..8]); var bad = new ConcurrentBag<string>(); var repo = Path.GetDirectoryName(root.TrimEnd('\\'))! + "/";
             static (int, string) Go(string exe, string args)
             {
                 var i = new ProcessStartInfo(exe, args) { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true }; i.Environment["MSBUILDDISABLENODEREUSE"] = "1";
                 using var p = Process.Start(i)!; var text = p.StandardOutput.ReadToEnd(); p.WaitForExit(); return (p.ExitCode, text);
             }
+            var lanes = Math.Clamp(Environment.ProcessorCount / 4, 2, 6);
             try
             {
-                Parallel.ForEach(Enumerable.Range(0, 3), lane =>
+                Parallel.ForEach(Enumerable.Range(0, lanes), new ParallelOptions { MaxDegreeOfParallelism = lanes }, lane =>
                 {
                     var home = Path.Combine(place, "lane" + lane);
-                    foreach (var part in new[] { "src", "tests" }) foreach (var file in Directory.GetFiles(Path.Combine(root, part), "*.cs*", SearchOption.AllDirectories).Where(f => !f.Contains("\\bin\\") && !f.Contains("\\obj\\")))
-                    { var to = Path.Combine(home, Path.GetRelativePath(root, file)); Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.WriteAllText(to, File.ReadAllText(file).Replace("\r\n", "\n")); }
-                    for (var n = lane; n < Breaks.Length; n += 3)
+                    foreach (var part in new[] { "src", "tests" }) foreach (var file in Directory.GetFiles(Path.Combine(root, part), "*.*", SearchOption.AllDirectories).Where(f => !f.Contains("\\bin\\") && !f.Contains("\\obj\\")))
+                    { var to = Path.Combine(home, Path.GetRelativePath(root, file)); Directory.CreateDirectory(Path.GetDirectoryName(to)!); if (file.EndsWith(".cs")) File.WriteAllText(to, File.ReadAllText(file).Replace("\r\n", "\n")); else File.Copy(file, to); }
+                    for (var n = lane; n < Breaks.Length; n += lanes)
                     {
                         var b = Breaks[n]; var path = Path.Combine(home, "src", b.File); var before = File.ReadAllText(path); if (!before.Contains(b.Find)) { bad.Add("nothing to break in " + b.File + ": " + b.Find); continue; }
-                        File.WriteAllText(path, before.Replace(b.Find, b.Put)); var (code, text) = Go("dotnet", $"build \"{Path.Combine(home, "tests", "Bench.csproj")}\" -v q --nologo -m:1 -p:Bundled=\"{bundled}\"");
+                        File.WriteAllText(path, before.Replace(b.Find, b.Put)); var (code, text) = Go("dotnet", $"build \"{Path.Combine(home, "tests", "Bench.csproj")}\" -v q --nologo -m:1 -p:Repo=\"{repo}\"");
                         if (code != 0) bad.Add("does not build when broken: " + b.Check + " " + text.Split('\n').FirstOrDefault(l => l.Contains("error")));
                         else
                         {

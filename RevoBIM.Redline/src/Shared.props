@@ -1,0 +1,21 @@
+<Project>
+  <!-- What the app and its bench both need. The selftest builds a copy elsewhere and says where the repository is with -p:Repo=. -->
+  <PropertyGroup>
+    <Repo Condition="'$(Repo)' == ''">$(MSBuildThisFileDirectory)..\..\</Repo>
+    <Bundled>$(Repo)RevoBIM.FamilyRecipes\src\Native\</Bundled>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Markup and dark copies. MIT. -->
+    <PackageReference Include="PDFsharp" Version="6.2.4" />
+    <Reference Include="ACadSharp"><HintPath>$(Bundled)ACadSharp.dll</HintPath></Reference>
+    <!-- One copy of each, shared with the other apps. Change them there. -->
+    <Compile Include="$(Repo)RevoBIM.Revit\Helpers\SystemTheme.cs" Link="Linked\SystemTheme.cs" />
+    <Compile Include="$(Repo)RevoBIM.Revit\Helpers\SlowClickCounter.cs" Link="Linked\SlowClickCounter.cs" />
+    <EmbeddedResource Include="$(Repo)RevoBIM.FamilyRecipes\src\UI\Theme.xaml" LogicalName="Theme.xaml" Link="Linked\Theme.xaml" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)UI\*.xaml" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)Assets\icon.png" LogicalName="icon.png" />
+    <None Include="$(Bundled)pdfium.dll" CopyToOutputDirectory="PreserveNewest" Link="pdfium.dll" />
+    <None Include="$(Bundled)pdfium-LICENSES.txt" CopyToOutputDirectory="PreserveNewest" Link="pdfium-LICENSES.txt" />
+    <None Include="$(Bundled)ACadSharp-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="ACadSharp-LICENSE.txt" />
+  </ItemGroup>
+</Project>

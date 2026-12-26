@@ -145,7 +145,7 @@ A panel of reusable symbols and markups, in named sets. Filling it must be as qu
 | Lines crossing the edge | Leave out, cut at the edge, or keep whole | Leave out |
 | Click a line in the preview | Drops it from the item, or brings it back | All kept |
 | Trim | Shrinks the box to the linework | On |
-| Remove white background | White fills and masks become clear | On |
+| Remove white background | White fills and masks become clear | Off (agreed 26 December 2026: masks can hide linework) |
 | Colour | Keep, one colour, or pick a service | Keep |
 | Size when placed | **Real size**, which follows the drawing scale, or **paper size** | Real size if the scale is set, otherwise paper size |
 | Insertion point | Centre, corner, or a snapped point | Centre |
@@ -184,7 +184,7 @@ A panel of reusable symbols and markups, in named sets. Filling it must be as qu
 - M: Dark paper is **RGB 18-18-18** by default, the same as Canvas Changer. It can be changed in Settings.
 - M: **Keep colours** (default) or **Full invert**
 - M: Unfilled markups and palette symbols use the same rule on screen, so a black symbol isn't lost on dark paper
-- M: Pictures are left alone in Keep colours. Full-page scans are inverted.
+- M: On screen every pixel follows the rule, pale fill step included, pictures too. In a saved copy photographs are left alone, and pictures drawn on white paper follow the rule (agreed 26 December 2026).
 - Applied to finished tiles on the worker, so switching doesn't redraw the PDF. The cache keeps each mode apart.
 - The same button works on DWGs.
 
@@ -242,6 +242,7 @@ Try in this order, page by page, and record which was used.
 
 1. **Recolour.** Rewrite the colours in the page's drawing instructions with the rule in 5.4, and put a paper-coloured rectangle behind. Lines stay vector, text stays searchable. The normal route for Keep colours.
 2. **Overlay.** White behind, the page, a white rectangle in Difference blend, then a paper-coloured one in Lighten blend. The normal route for Full invert. As a fallback for Keep colours it changes the hues (red to cyan), so mark the page amber.
+   A recoloured page with some white paper left is amber. With a lot left it takes the overlay (agreed 26 December 2026).
 3. **Picture.** Only if Drew picks it as the fallback. Text and linework are lost, so mark it amber.
 
 **Recolour must handle:**
@@ -343,7 +344,7 @@ These come from the RevoBIM theme and table references in the Claude project "Py
 ### Theme
 
 - Chip cycles **Auto, Dark, Light**, saved as `follow`, `dark`, `light`. Auto is the default.
-- **Auto follows Revit's canvas.** This app is outside Revit and can't ask it, so use whatever `RevoBIM.Catalogue` or `RevoBIM.FamilyRecipes` does. If they have no answer: the add-in passes the canvas theme when it opens the app and writes changes to a small file the app watches. With no Revit: last known, then the Windows setting, then dark.
+- **Auto follows Windows**, as the other tools do, then dark if Windows will not say (agreed 26 December 2026).
 - The chip is for the window. Paper colour has its own button (5.4), unless that is set to Follow theme.
 
 | Role | Dark (Revit's own) | Light |

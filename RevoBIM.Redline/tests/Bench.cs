@@ -7,15 +7,17 @@ using System.Windows.Media.Imaging;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.Advanced;
 using PdfSharp.Pdf.IO;
+using RevoBIM.Redline.Core;
 using RevoBIM.Redline.Pdf;
 
 namespace RevoBIM.Redline.Tests
 {
     static class Survey
     {
-        public static void Png(Raster r, string path)
+        public static void Png(Raster r, string path) => Png(BitmapSource.Create(r.Width, r.Height, 96, 96, PixelFormats.Bgr32, null, r.Pixels, r.Width * 4), path);
+        public static void Png(BitmapSource b, string path)
         {
-            var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(BitmapSource.Create(r.Width, r.Height, 96, 96, PixelFormats.Bgr32, null, r.Pixels, r.Width * 4)));
+            var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(b));
             Directory.CreateDirectory(Path.GetDirectoryName(path)!); using var f = File.Create(path); e.Save(f);
         }
 
@@ -65,10 +67,20 @@ namespace RevoBIM.Redline.Tests
     {
         static int Main(string[] args)
         {
+            // Its own home before anything reads settings, so the real ones are never touched. A window needs an STA thread.
+            var home = Path.Combine(Path.GetTempPath(), "redline-bench-" + Guid.NewGuid().ToString("N")[..8]); Directory.CreateDirectory(home); Environment.SetEnvironmentVariable("REDLINE_HOME", home); var code = 1;
+            var t = new System.Threading.Thread(() => { System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext()); code = Go(args); }); t.SetApartmentState(System.Threading.ApartmentState.STA); t.Start(); t.Join();
+            try { Directory.Delete(home, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.WriteLine("Left behind: " + home); }
+            return code;
+        }
+
+        static int Go(string[] args)
+        {
             var root = AppContext.BaseDirectory; while (!File.Exists(Path.Combine(root, "tests", "Bench.csproj"))) root = Path.GetDirectoryName(root.TrimEnd('\\'))!;
             var only = args.FirstOrDefault(a => a.StartsWith("only="))?[5..] ?? ""; var part = int.Parse(args.FirstOrDefault(a => a.StartsWith("part="))?[5..] ?? "0"); var samples = Path.Combine(root, "samples", "private"); var outDir = Path.Combine(samples, "out");
             if (args.Length == 0) return Checks.Run();
             if (args.Contains("--selftest")) return Checks.Selftest(root);
+            if (args.Contains("window")) Tour.Run(samples, Path.Combine(outDir, "window"), only);
             if (args.Contains("survey")) Survey.Run(samples, Path.Combine(outDir, "survey"));
             if (args.Contains("dark")) Prove.Dark(samples, Path.Combine(outDir, "dark"), only);
             if (args.Contains("snip")) Prove.Snip(samples, Path.Combine(outDir, "snip"));

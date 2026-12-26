@@ -1,0 +1,81 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+
+namespace RevoBIM.Redline.Core
+{
+    public static class AppInfo
+    {
+        public const string Name = "RevoBIM Redline";
+        public static string Version { get; } = typeof(AppInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
+        /// <summary>REDLINE_HOME lets the bench keep away from the real settings.</summary>
+        public static string Home { get; } = Environment.GetEnvironmentVariable("REDLINE_HOME") is { Length: > 0 } h ? h : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevoBIM");
+    }
+
+    /// <summary>Plain key=value, split on the first =. A line that makes no sense is passed over and that key keeps its default.</summary>
+    public sealed class Settings
+    {
+        const int Now = 1;
+        static readonly Dictionary<string, (string Default, Func<string, bool> Good)> Known = new()
+        {
+            ["theme"] = ("follow", v => v is "follow" or "dark" or "light"), ["paper"] = ("follow", v => v is "original" or "dark" or "follow"), ["invert"] = ("0", v => v is "0" or "1"),
+            ["debug"] = ("1", v => v is "0" or "1"), ["window"] = ("", v => v == "" || v.Split(',') is { Length: 4 } p && p.All(n => double.TryParse(n, System.Globalization.CultureInfo.InvariantCulture, out _))),
+            ["panel"] = ("190", v => int.TryParse(v, out var n) && n is >= 0 and <= 800), ["cache_mb"] = ("1024", v => int.TryParse(v, out var n) && n is >= 64 and <= 16384), ["paper_level"] = ("18", v => int.TryParse(v, out var n) && n is >= 0 and <= 80),
+        };
+        readonly Dictionary<string, string> _values = []; readonly List<string> _others = []; readonly string _path;
+        public List<string> Recent { get; } = [];
+
+        public Settings(string path)
+        {
+            _path = path; string[] lines = []; try { if (File.Exists(path)) lines = File.ReadAllLines(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("settings", ex); }
+            foreach (var line in lines)
+            {
+                var at = line.IndexOf('='); if (at < 1) continue; string key = line[..at].Trim(), value = line[(at + 1)..].Trim();
+                if (key == "version") continue;
+                if (key == "recent") { if (value != "" && Recent.Count < 12) Recent.Add(value); }
+                else if (Known.TryGetValue(key, out var k)) { if (k.Good(value)) _values[key] = value; }
+                else _others.Add(line); // from a newer version: kept, so going back and forth loses nothing
+            }
+        }
+
+        public string this[string key] { get => _values.TryGetValue(key, out var v) ? v : Known[key].Default; set { if (Known[key].Good(value)) _values[key] = value; } }
+
+        public void Used(string file) { Recent.RemoveAll(r => string.Equals(r, file, StringComparison.OrdinalIgnoreCase)); Recent.Insert(0, file); if (Recent.Count > 12) Recent.RemoveRange(12, Recent.Count - 12); }
+
+        public void Save()
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(_path)!); var temp = _path + ".part";
+                File.WriteAllLines(temp, new[] { "version=" + Now }.Concat(Known.Keys.Select(k => k + "=" + this[k])).Concat(Recent.Select(r => "recent=" + r)).Concat(_others)); File.Move(temp, _path, true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("settings", ex); }
+        }
+    }
+
+    /// <summary>redline_debug.txt. Never throws.</summary>
+    public static class Log
+    {
+        static readonly object Gate = new();
+        public static bool On { get; set; } = true;
+        public static string FilePath => Path.Combine(AppInfo.Home, "redline_debug.txt");
+
+        public static void Start()
+        {
+            try { if (new FileInfo(FilePath) is { Exists: true, Length: > 2_000_000 }) File.Move(FilePath, FilePath + ".old", true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            Write($"==== {AppInfo.Name} {AppInfo.Version}, {Environment.OSVersion.VersionString}, .NET {Environment.Version}, {Environment.ProcessorCount} processors ====");
+        }
+
+        public static void Write(string text) { if (On) Put(text); }
+        /// <summary>Errors are written even with Debug off.</summary>
+        public static void Error(string where, Exception ex) => Put("ERROR " + where + ": " + ex);
+
+        static void Put(string text)
+        {
+            try { lock (Gate) { Directory.CreateDirectory(AppInfo.Home); File.AppendAllText(FilePath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff ") + text + Environment.NewLine); } }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+}

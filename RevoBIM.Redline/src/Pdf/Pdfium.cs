@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Media;
+using RevoBIM.Redline.Core;
 
 namespace RevoBIM.Redline.Pdf
 {
@@ -35,13 +36,12 @@ namespace RevoBIM.Redline.Pdf
         public static void Do(Action work) => Do(() => { work(); return 0; });
     }
 
-    /// <summary>Pixels as BGRx, top row first.</summary>
-    public sealed record Raster(int Width, int Height, byte[] Pixels);
-
     /// <summary>An open PDF. The bytes are held in memory, so the file on disk is never locked.</summary>
     public sealed class PdfFile : IDisposable
     {
         GCHandle _pin; IntPtr _doc;
+        /// <summary>The pages last used stay open: opening a heavy sheet again for every tile costs more than drawing it. Only the worker touches this.</summary>
+        readonly List<(int Index, IntPtr Page)> _open = []; const int KeepOpen = 6;
         public int PageCount { get; }
 
         public PdfFile(string path) : this(File.ReadAllBytes(path)) { }
@@ -66,10 +66,30 @@ namespace RevoBIM.Redline.Pdf
         public T OnPage<T>(int index, Func<IntPtr, T> use) => PdfWorker.Do(() =>
         {
             ObjectDisposedException.ThrowIf(_doc == IntPtr.Zero, this);
-            var page = Native.FPDF_LoadPage(_doc, index);
-            if (page == IntPtr.Zero) throw new InvalidDataException("Page " + (index + 1) + " could not be read.");
-            try { return use(page); } finally { Native.FPDF_ClosePage(page); }
+            var at = _open.FindIndex(o => o.Index == index); IntPtr page;
+            if (at >= 0) { page = _open[at].Page; _open.RemoveAt(at); }
+            else
+            {
+                page = Native.FPDF_LoadPage(_doc, index); if (page == IntPtr.Zero) throw new InvalidDataException("Page " + (index + 1) + " could not be read.");
+                if (_open.Count >= KeepOpen) { Native.FPDF_ClosePage(_open[0].Page); _open.RemoveAt(0); }
+            }
+            _open.Add((index, page)); return use(page);
         });
+
+        /// <summary>Every page's size as seen, without opening the pages.</summary>
+        public Size[] Sizes() => PdfWorker.Do(() =>
+        {
+            var all = new Size[PageCount];
+            for (var i = 0; i < all.Length; i++) all[i] = Native.FPDF_GetPageSizeByIndexF(_doc, i, out var s) != 0 && s.Width > 0 && s.Height > 0 ? new Size(s.Width, s.Height) : new Size(595, 842);
+            return all;
+        });
+
+        /// <summary>What shows of the page, in its own coordinates (Top is the lower y), and its rotation in degrees.</summary>
+        internal static (Rect Box, int Rotate) Box(IntPtr page)
+        {
+            var turn = Native.FPDFPage_GetRotation(page) * 90; if (Native.FPDF_GetPageBoundingBox(page, out var r) == 0) return (new Rect(0, 0, 595, 842), turn);
+            return (new Rect(new Point(r.A, r.B), new Point(r.C, r.D)), turn);
+        }
 
         /// <summary>Size as it is seen, after rotation, in points.</summary>
         public Size Size(int index) => OnPage(index, p => new Size(Native.FPDF_GetPageWidthF(p), Native.FPDF_GetPageHeightF(p)));
@@ -80,7 +100,7 @@ namespace RevoBIM.Redline.Pdf
         public Raster RenderWhole(int index, double scale, bool markups = true) => OnPage(index, page =>
             Draw(page, scale, 0, 0, Math.Max(1, (int)Math.Round(Native.FPDF_GetPageWidthF(page) * scale)), Math.Max(1, (int)Math.Round(Native.FPDF_GetPageHeightF(page) * scale)), markups));
 
-        internal static Raster Draw(IntPtr page, double scale, int x, int y, int width, int height, bool markups)
+        internal static Raster Draw(IntPtr page, double scale, int x, int y, int width, int height, bool markups, int turn = 0)
         {
             var pixels = new byte[checked(width * 4 * height)];
             var pin = GCHandle.Alloc(pixels, GCHandleType.Pinned); var bmp = IntPtr.Zero;
@@ -89,8 +109,8 @@ namespace RevoBIM.Redline.Pdf
                 bmp = Native.FPDFBitmap_CreateEx(width, height, 3, pin.AddrOfPinnedObject(), width * 4);
                 if (bmp == IntPtr.Zero) throw new OutOfMemoryException("No memory for a drawing tile.");
                 Native.FPDFBitmap_FillRect(bmp, 0, 0, width, height, 0xFFFFFFFF);
-                int w = Math.Max(1, (int)Math.Round(Native.FPDF_GetPageWidthF(page) * scale)), h = Math.Max(1, (int)Math.Round(Native.FPDF_GetPageHeightF(page) * scale));
-                Native.FPDF_RenderPageBitmap(bmp, page, -x, -y, w, h, 0, markups ? 1 : 0); // no LCD text: its coloured fringes would be recoloured too
+                int w = Math.Max(1, (int)Math.Round(Native.FPDF_GetPageWidthF(page) * scale)), h = Math.Max(1, (int)Math.Round(Native.FPDF_GetPageHeightF(page) * scale)); if (turn % 2 != 0) (w, h) = (h, w);
+                Native.FPDF_RenderPageBitmap(bmp, page, -x, -y, w, h, turn & 3, markups ? 1 : 0); // no LCD text: its coloured fringes would be recoloured too
             }
             finally { if (bmp != IntPtr.Zero) Native.FPDFBitmap_Destroy(bmp); pin.Free(); }
             return new Raster(width, height, pixels);
@@ -132,8 +152,9 @@ namespace RevoBIM.Redline.Pdf
         public void Dispose()
         {
             if (_doc == IntPtr.Zero) return;
-            PdfWorker.Do(() => Native.FPDF_CloseDocument(_doc));
-            _doc = IntPtr.Zero; _pin.Free();
+            // Cleared on the worker, so a tile already waiting in the queue finds it gone rather than using a closed file.
+            PdfWorker.Do(() => { foreach (var o in _open) Native.FPDF_ClosePage(o.Page); _open.Clear(); Native.FPDF_CloseDocument(_doc); _doc = IntPtr.Zero; });
+            _pin.Free();
         }
     }
 
@@ -143,6 +164,9 @@ namespace RevoBIM.Redline.Pdf
         public float A, B, C, D, E, F;
         public readonly Matrix ToMatrix() => new(A, B, C, D, E, F);
     }
+
+    [StructLayout(LayoutKind.Sequential)] struct FsSize { public float Width, Height; }
+    [StructLayout(LayoutKind.Sequential)] struct FsRect { public float A, B, C, D; }
 
     static class Native
     {
@@ -160,6 +184,16 @@ namespace RevoBIM.Redline.Pdf
         [DllImport(Dll)] public static extern void FPDFBitmap_FillRect(IntPtr bmp, int l, int t, int w, int h, uint colour);
         [DllImport(Dll)] public static extern void FPDFBitmap_Destroy(IntPtr bmp);
         [DllImport(Dll)] public static extern void FPDF_RenderPageBitmap(IntPtr bmp, IntPtr page, int x, int y, int w, int h, int rotate, int flags);
+        [DllImport(Dll)] public static extern int FPDF_GetPageSizeByIndexF(IntPtr doc, int index, out FsSize size);
+        [DllImport(Dll)] public static extern int FPDF_GetPageBoundingBox(IntPtr page, out FsRect rect);
+        [DllImport(Dll)] public static extern int FPDFPage_GetRotation(IntPtr page);
+        [DllImport(Dll)] public static extern IntPtr FPDFText_FindStart(IntPtr text, byte[] words, uint flags, int start);
+        [DllImport(Dll)] public static extern int FPDFText_FindNext(IntPtr find);
+        [DllImport(Dll)] public static extern int FPDFText_GetSchResultIndex(IntPtr find);
+        [DllImport(Dll)] public static extern int FPDFText_GetSchCount(IntPtr find);
+        [DllImport(Dll)] public static extern void FPDFText_FindClose(IntPtr find);
+        [DllImport(Dll)] public static extern int FPDFText_CountRects(IntPtr text, int start, int count);
+        [DllImport(Dll)] public static extern int FPDFText_GetRect(IntPtr text, int index, out double left, out double top, out double right, out double bottom);
         [DllImport(Dll)] public static extern IntPtr FPDFText_LoadPage(IntPtr page);
         [DllImport(Dll)] public static extern void FPDFText_ClosePage(IntPtr text);
         [DllImport(Dll)] public static extern int FPDFText_CountChars(IntPtr text);
