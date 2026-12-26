@@ -301,7 +301,7 @@ namespace RevoBIM.Tests
                 Check.That(name + ": there is a type to lend", lender != null);
                 if (lender == null) return;
                 Kind lent = kinds[(int)lender.Key];
-                LsPoint? off = LsHold.TakeSwap(families, families.ToDictionary(f => f.Key, f => lent.Pins(at[(int)f.Key])), out votes);
+                LsPoint? off = LsHold.TakeSwap(families, families.ToDictionary(f => f.Key, f => lent.Pins(at[(int)f.Key])), out votes, out string _);
                 Check.That(name + ": the votes settle it", off != null && votes >= 2 && families.All(f => f.Source == "type swap"));
             }
             if (way == Way.Geometry)

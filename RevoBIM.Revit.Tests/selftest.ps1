@@ -25,7 +25,12 @@ $breaks = @(
     @('LsPins.cs', 'if (dotted == true) return at;', ''),
     @('LsPins.cs', 'return most >= 2 ? best : null;', 'return best;'),
     @('LsPins.cs', '(vote.Certain ? 1 : 0)', '0'),
-    @('LsPins.cs', 'one.Value + off.Value', 'one.Value'),
+    @('LsPins.cs', 'one.Key.Insertion = one.Value + off.Value', 'one.Key.Insertion = one.Value'),
+    @('LsPins.cs', 'return box.Contains(at, Same);', 'return true;'),
+    @('LsPins.cs', 'if (found.All(one => LsPins.SamePoint(one.Value + off.Value, one.Key.Pins.Middle)))', 'if (false)'),
+    @('LsPins.cs', 'if (found.Any(one => one.Key.Insertion != null && !LsPins.SamePoint(one.Value + off.Value, one.Key.Insertion.Value)))', 'if (false)'),
+    @('LsScaler.cs', 'family.Dotted == true ? LsPins.Within(box, placed) : ', ''),
+    @('LsScaler.cs', 'f.Dotted == true && f.Insertion == null', 'false'),
     @('LsPins.cs', 'if (mine != null) said', 'if (mine != null && one.Key.Dotted != true) said'),
     @('LsPins.cs', 'return OnPin(X, at.X) && OnPin(Y, at.Y);', 'return true;'),
     @('LsPins.cs', 'hints.Count > 0 ?', 'hints.Count > 99 ?'),
@@ -52,7 +57,7 @@ $breaks = @(
             doc.Regenerate();', 'part.Commit();
             }
             doc.Regenerate();'),
-    @('LsScaler.cs', 'if (family.Pins.Holds(placed)) return placed;', 'return placed;'),
+    @('LsScaler.cs', ': family.Pins.Holds(placed)) return placed;', ': true) return placed;'),
     @('LsScaler.cs', 'return told == null ? (bool?)null : told.AsInteger() == 1;', 'return false;'),
     @('LsScaler.cs', 'image.Width * factor', 'image.Width * plan.K'),
     @('LsScaler.cs', 'if (!IsResized(item)) throw', 'if (false) throw'),

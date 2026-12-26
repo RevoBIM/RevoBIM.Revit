@@ -477,6 +477,11 @@ namespace Autodesk.Revit.DB
     {
         internal readonly FamilySymbol Own;
         internal double[] Placement;
+        /// <summary>
+        /// As Revit 2024 was seen to do on a real legend: a new type goes in with its box round the same middle as the old one,
+        /// not on the same insertion point.
+        /// </summary>
+        internal bool KeepsMiddle;
         internal Device(Document doc, View view, XYZ at, FamilySymbol own, bool swaps) : base(doc, view, at, 0, 0)
         {
             Own = own;
@@ -486,6 +491,15 @@ namespace Autodesk.Revit.DB
         {
             Parameter p = get_Parameter(BuiltInParameter.LEGEND_COMPONENT);
             FamilySymbol t = p == null ? Own : (FamilySymbol)Doc.GetElement(p.AsElementId());
+            double[] box = Drawn(t);
+            if (!KeepsMiddle || t == Own) return box;
+            double[] mine = Drawn(Own);
+            double dx = (mine[0] + mine[2] - box[0] - box[2]) / 2, dy = (mine[1] + mine[3] - box[1] - box[3]) / 2;
+            return new[] { box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy };
+        }
+
+        private double[] Drawn(FamilySymbol t)
+        {
             double r = t.Paper * Live / 2;
             var parts = new List<double[]> { new[] { X, Y, X + t.Body, Y + t.Body }, new[] { X - r, Y - r, X + r, Y + r } };
             if (t.Dot != null)

@@ -26,6 +26,8 @@ namespace RevoBIM.Tests
             NestedSymbols();
             CalculationPoints();
             FireAlarmLegend();
+            SwapKeepsTheMiddle();
+            NoInsertionPoint();
             RegionCarriesEverything();
             PinsAndGroups();
             RegionInAGroup();
@@ -425,6 +427,50 @@ namespace RevoBIM.Tests
                 Check.That("fire alarm at 1:" + scale + ": every symbol in its row " + report.Message, report.Ok && InLine(before, spots()));
                 Check.That("fire alarm at 1:" + scale + ": the votes are in the log", scene.Log.Text().Contains("stand-in"));
             }
+        }
+
+        /// <summary>
+        /// The fire alarm legend as Revit 2024 really measured it: swapping a type keeps the middle of the box, so every family
+        /// seems to have its insertion point on its calculation dot. The geometry's placement is what tells them apart.
+        /// </summary>
+        private static void SwapKeepsTheMiddle()
+        {
+            foreach (int[] run in new[] { new[] { 100, 5 }, new[] { 100, 2 }, new[] { 5, 100 }, new[] { 50, 200 } })
+                foreach (string unplaced in new[] { "none", "one", "one, and a swap that disagrees", "all" })
+                {
+                    var scene = new Scene(run[0], false);
+                    List<FamilySymbol> types = Enumerable.Range(0, 13).Select(n => new FamilySymbol(scene.Doc, F(127), F(5), new[] { 0.0, 0.0 }, F(7.5), true)).ToList();
+                    types.AddRange(new[] { new[] { 125, 8 }, new[] { 253, 18 }, new[] { 188, 37 }, new[] { 188, 37 }, new[] { 637, 168 }, new[] { 637, 168 }, new[] { 415, 110 } }
+                        .Select(t => new FamilySymbol(scene.Doc, F(t[0]), F(4), new[] { 0, F(t[1]) }, F(7), true)));
+                    var rows = new List<TextNote>();
+                    List<Device> devices = types.Select((t, n) => Row(scene, t, -8000.0 - 450 * n, rows, true)).ToList();
+                    foreach (Device d in devices)
+                    {
+                        d.KeepsMiddle = true;
+                        d.Placement = new[] { 0.0, 0.0 };
+                    }
+                    if (unplaced.StartsWith("one")) devices[7].Placement = null;   // a detector whose placement cannot be read
+                    if (unplaced.EndsWith("disagrees")) devices.Last().KeepsMiddle = false;
+                    if (unplaced == "all") foreach (Device d in devices) d.Placement = null;
+                    Func<List<double[]>> spots = () => Spots(scene, devices.Select(d => new XYZ(d.X, d.Y, 0)).ToList(), rows);
+                    List<double[]> before = spots();
+                    LsReport report = scene.Go(run[1]);
+                    string what = "a swap that keeps the middle, 1:" + run[0] + " to 1:" + run[1] + ", unplaced " + unplaced;
+                    Check.That(what + ": every symbol in its row " + report.Message, report.Ok && (unplaced == "all" || InLine(before, spots())));   // with nothing to go by, it can only say so
+                    Check.Same(what + ": and what could not be found is told", unplaced != "none", report.Notes.Any(n => n.Contains("insertion point")));
+                }
+        }
+
+        /// <summary>A placement that has nothing to do with the view is not believed, and the user is told to look.</summary>
+        private static void NoInsertionPoint()
+        {
+            var scene = new Scene(100, false);
+            var rows = new List<TextNote>();
+            Device lone = Row(scene, new FamilySymbol(scene.Doc, F(400), F(4), new[] { 0, F(168) }, F(7), true), -8000, rows, true);
+            lone.KeepsMiddle = true;
+            lone.Placement = new[] { 77.0, 5.0 };
+            LsReport report = scene.Go(5);
+            Check.That("a far placement is not used: " + scene.Notes(report), report.Ok && scene.Log.Text().Contains("not used") && report.Notes.Any(n => n.StartsWith("The insertion point of 1 family")));
         }
 
         // ---------------------------------------------------------- what a region, a pin and a group keep

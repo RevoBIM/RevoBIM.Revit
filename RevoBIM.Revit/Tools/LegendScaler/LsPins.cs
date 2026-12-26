@@ -19,6 +19,8 @@ namespace RevoBIM.Tools.LegendScaler
 
         public readonly List<double> X = new List<double>();
         public readonly List<double> Y = new List<double>();
+        /// <summary>The middle of the box at the higher probe scale, which is the scale types are lent at.</summary>
+        public LsPoint Middle;
 
         /// <summary>
         /// From the family's box at the two probe scales. An edge that a paper-sized part reaches moves in a straight line
@@ -26,7 +28,7 @@ namespace RevoBIM.Tools.LegendScaler
         /// </summary>
         public static LsPins Of(LsBox low, LsBox high)
         {
-            var pins = new LsPins();
+            var pins = new LsPins { Middle = high.Centre };
             Edge(low.X0, high.X0, pins.X);
             Edge(low.X1, high.X1, pins.X);
             Edge(low.Y0, high.Y0, pins.Y);
@@ -63,6 +65,20 @@ namespace RevoBIM.Tools.LegendScaler
         private static bool OnPin(List<double> pins, double at)
         {
             return pins.Count == 0 || pins.Min(p => Math.Abs(p - at)) <= Same;
+        }
+
+        /// <summary>
+        /// Whether to believe the geometry's placement of a family that has a calculation point. Its pins may all be the dot's,
+        /// so they cannot say. But its symbol is drawn round the insertion point, so its box has to hold that point.
+        /// </summary>
+        public static bool Within(LsBox box, LsPoint at)
+        {
+            return box.Contains(at, Same);
+        }
+
+        public static bool SamePoint(LsPoint a, LsPoint b)
+        {
+            return Math.Abs(a.X - b.X) <= Same && Math.Abs(a.Y - b.Y) <= Same;
         }
 
         /// <summary>
@@ -150,13 +166,16 @@ namespace RevoBIM.Tools.LegendScaler
         }
 
         /// <summary>
-        /// A legend component has no insertion point to read, but keeps the same one when its type is changed. So all were lent
+        /// A legend component has no insertion point to read, but may keep the same one when its type is changed. So all were lent
         /// one type and measured (<paramref name="lent"/>, by key), and here every family votes on how far the stand-in itself
-        /// is out, those with a calculation point included. Sets the insertion point of each family lent to, and returns how far
-        /// out the stand-in was; null when the votes do not settle it, and then nothing is set.
+        /// is out, those with a calculation point included. Sets the insertion point of each family lent to that has none yet, and
+        /// returns how far out the stand-in was; null when the votes do not settle it, and then nothing is set.
+        /// Revit 2024 was seen to keep the middle of the box instead. Then the swap only hands back what was there, or contradicts
+        /// an insertion point already known, and none of it is used: <paramref name="why"/> says so.
         /// </summary>
-        public static LsPoint? TakeSwap(IEnumerable<LsFamily> families, IDictionary<long, LsPins> lent, out int votes)
+        public static LsPoint? TakeSwap(IEnumerable<LsFamily> families, IDictionary<long, LsPins> lent, out int votes, out string why)
         {
+            why = "not settled";
             var found = new List<KeyValuePair<LsFamily, LsPoint>>();
             foreach (LsFamily family in families)
             {
@@ -173,8 +192,20 @@ namespace RevoBIM.Tools.LegendScaler
             votes = said.Count;
             LsPoint? off = LsPins.SharedOffset(said);
             if (off == null) return null;
+            if (found.All(one => LsPins.SamePoint(one.Value + off.Value, one.Key.Pins.Middle)))
+            {
+                why = "not used: it only gave back the middle of each box";
+                return null;
+            }
+            if (found.Any(one => one.Key.Insertion != null && !LsPins.SamePoint(one.Value + off.Value, one.Key.Insertion.Value)))
+            {
+                why = "not used: it does not agree with the geometry";
+                return null;
+            }
+            why = "";
             foreach (KeyValuePair<LsFamily, LsPoint> one in found)
             {
+                if (one.Key.Insertion != null) continue;
                 one.Key.Insertion = one.Value + off.Value;
                 one.Key.Source = "type swap";
             }

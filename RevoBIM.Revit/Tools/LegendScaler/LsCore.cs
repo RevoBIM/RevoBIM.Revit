@@ -12,7 +12,7 @@ namespace RevoBIM.Tools.LegendScaler
     {
         public const string ToolName = "Legend Scaler";
         /// <summary>1.1.3 was the last pyRevit version.</summary>
-        public const string Version = "1.2.0";
+        public const string Version = "1.2.1";
     }
 
     /// <summary>The user's choices, in the pyRevit version's own file: %APPDATA%\RevoBIM\legend_scaler.txt.</summary>

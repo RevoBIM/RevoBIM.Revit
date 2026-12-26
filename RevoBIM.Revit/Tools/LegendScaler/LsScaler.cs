@@ -430,14 +430,17 @@ namespace RevoBIM.Tools.LegendScaler
             items = items.Where(i => pins.ContainsKey(i.Key)).ToList();
             List<LsFamily> families = items.Select(i => new LsFamily { Key = i.Key, Middle = i.Anchor, Pins = pins[i.Key], Dotted = HasCalculationPoint(Get(i)) }).ToList();
             var loose = new HashSet<long>(items.Where(i => i.Loose).Select(i => i.Key));
-            SwapTypes(families.Where(f => loose.Contains(f.Key)).ToList(), items);
             for (int n = 0; n < items.Count; n++)
             {
                 LsFamily family = families[n];
-                if (family.Insertion != null || family.Pins.X.Count + family.Pins.Y.Count == 0) continue;
-                Quiet("insertion of " + family.Key, () => family.Insertion = GeometryOrigin(family));
+                LsBox box = items[n].Box;
+                if (family.Pins.X.Count + family.Pins.Y.Count == 0) continue;
+                Quiet("insertion of " + family.Key, () => family.Insertion = GeometryOrigin(family, box));
                 if (family.Insertion != null) family.Source = "geometry";
             }
+            if (families.Any(f => f.Insertion == null && loose.Contains(f.Key))) SwapTypes(families.Where(f => loose.Contains(f.Key)).ToList(), items);
+            int unknown = families.Count(f => f.Dotted == true && f.Insertion == null);
+            if (unknown > 0) Note("The insertion point of " + LsText.Count(unknown, "family", "families") + " could not be found, so check each symbol against its text");
             LsHold.Settle(families, Of(LsKind.Text).Select(i => i.Box.Centre.Y).ToList());
             for (int n = 0; n < items.Count; n++)
             {
@@ -464,8 +467,9 @@ namespace RevoBIM.Tools.LegendScaler
         }
 
         /// <summary>
-        /// A legend component has no insertion point to read, but it keeps the same one when its family is changed. So all of
-        /// them are lent one and the same family and measured, then given their own back by undoing the step.
+        /// For when the geometry does not give every insertion point. A legend component may keep its own when its family is
+        /// changed, so all of them are lent one and the same family and measured, then given their own back by undoing the step.
+        /// Whether Revit did keep it is judged from the answers.
         /// </summary>
         private void SwapTypes(List<LsFamily> families, List<LsItem> items)
         {
@@ -499,25 +503,28 @@ namespace RevoBIM.Tools.LegendScaler
             }
             doc.Regenerate();
             int votes;
-            LsPoint? off = LsHold.TakeSwap(families, measured, out votes);
-            log.Add("stand-in \"" + name + "\": " + measured.Count + " lent, " + votes + " votes, out by " + (off == null ? "- (not settled)" : FromMiddle(off.Value, new LsPoint(0, 0))));
+            string why;
+            LsPoint? off = LsHold.TakeSwap(families, measured, out votes, out why);
+            log.Add("stand-in \"" + name + "\": " + measured.Count + " lent, " + votes + " votes, out by " + (off == null ? "- (" + why + ")" : FromMiddle(off.Value, new LsPoint(0, 0))));
         }
 
         /// <summary>
-        /// The insertion point, from a placed family's location or from the geometry's own placement. The second is believed only
-        /// when it falls on a pin: some legend components give one that has nothing to do with the view.
+        /// The insertion point, from a placed family's location or from the geometry's own placement. Some legend components give a
+        /// placement that has nothing to do with the view, so it is believed only when it falls on a pin; or, for a family with a
+        /// calculation point, whose pins may all be the dot's, when it is inside the family's box.
         /// </summary>
-        private LsPoint? GeometryOrigin(LsFamily family)
+        private LsPoint? GeometryOrigin(LsFamily family, LsBox box)
         {
             Element element = doc.GetElement(reading.Ids[family.Key]);
             LsPoint? at = LsReader.LocationPoint(element);
             if (at != null) return at;
             GeometryElement things = element.get_Geometry(new Options { View = view });
+            if (things == null || !things.OfType<GeometryInstance>().Any()) log.Add("geometry of " + family.Key + " has no placement");
             if (things == null) return null;
             foreach (GeometryInstance instance in things.OfType<GeometryInstance>())
             {
                 LsPoint placed = LsReader.Flat(instance.Transform.Origin);
-                if (family.Pins.Holds(placed)) return placed;
+                if (family.Dotted == true ? LsPins.Within(box, placed) : family.Pins.Holds(placed)) return placed;
                 log.Add("geometry of " + family.Key + " is placed " + FromMiddle(placed, family.Middle) + " mm from its middle, not used");
             }
             return null;
