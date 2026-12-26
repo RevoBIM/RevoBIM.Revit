@@ -1,0 +1,1151 @@
+{
+ "about": "From Legend Scaler 1.1.3. Units are feet; boxes are x0, y0, x1, y1.",
+ "plan": [
+  {
+   "name": "legend",
+   "old": 100,
+   "new": 50,
+   "resize": true,
+   "fixed": [
+    0.0,
+    4.0
+   ],
+   "items": [
+    {
+     "key": "text",
+     "kind": "text",
+     "loose": false,
+     "box": [
+      10.0,
+      0.0,
+      14.0,
+      1.0
+     ],
+     "anchor": [
+      10.0,
+      1.0
+     ],
+     "target": [
+      5.0,
+      2.5
+     ],
+     "after_box": [
+      5.0,
+      2.0,
+      7.0,
+      2.5
+     ],
+     "leaders": [
+      {
+       "part": "end",
+       "from": [
+        4.0,
+        2.0
+       ],
+       "to": [
+        3.0,
+        3.0
+       ]
+      },
+      {
+       "part": "elbow",
+       "from": [
+        9.0,
+        1.0
+       ],
+       "to": [
+        4.5,
+        2.5
+       ]
+      }
+     ]
+    },
+    {
+     "key": "family",
+     "kind": "component",
+     "loose": true,
+     "box": [
+      0.0,
+      0.0,
+      4.0,
+      4.0
+     ],
+     "anchor": [
+      2.0,
+      2.0
+     ],
+     "target": [
+      1.0,
+      3.0
+     ],
+     "after_box": [
+      -1.0,
+      1.0,
+      3.0,
+      5.0
+     ],
+     "leaders": []
+    },
+    {
+     "key": "line",
+     "kind": "line",
+     "loose": false,
+     "box": [
+      0.0,
+      -6.0,
+      20.0,
+      -6.0
+     ],
+     "anchor": [
+      10.0,
+      -6.0
+     ],
+     "target": [
+      5.0,
+      -1.0
+     ],
+     "after_box": [
+      0.0,
+      -1.0,
+      10.0,
+      -1.0
+     ],
+     "leaders": []
+    },
+    {
+     "key": "region",
+     "kind": "region",
+     "loose": false,
+     "box": [
+      5.0,
+      -4.0,
+      8.0,
+      -2.0
+     ],
+     "anchor": [
+      6.5,
+      -3.0
+     ],
+     "target": [
+      3.25,
+      0.5
+     ],
+     "after_box": [
+      2.5,
+      0.0,
+      4.0,
+      1.0
+     ],
+     "leaders": []
+    },
+    {
+     "key": "symbol",
+     "kind": "symbol",
+     "loose": false,
+     "box": [
+      16.0,
+      2.0,
+      17.0,
+      3.0
+     ],
+     "anchor": [
+      16.0,
+      2.0
+     ],
+     "target": [
+      8.0,
+      3.0
+     ],
+     "after_box": [
+      8.0,
+      3.0,
+      8.5,
+      3.5
+     ],
+     "leaders": []
+    }
+   ]
+  },
+  {
+   "name": "legend",
+   "old": 100,
+   "new": 1,
+   "resize": true,
+   "fixed": [
+    0.0,
+    4.0
+   ],
+   "items": [
+    {
+     "key": "text",
+     "kind": "text",
+     "loose": false,
+     "box": [
+      10.0,
+      0.0,
+      14.0,
+      1.0
+     ],
+     "anchor": [
+      10.0,
+      1.0
+     ],
+     "target": [
+      0.1,
+      3.97
+     ],
+     "after_box": [
+      0.1,
+      3.9600000000000004,
+      0.14,
+      3.97
+     ],
+     "leaders": [
+      {
+       "part": "end",
+       "from": [
+        4.0,
+        2.0
+       ],
+       "to": [
+        2.0199999999999996,
+        3.9800000000000004
+       ]
+      },
+      {
+       "part": "elbow",
+       "from": [
+        9.0,
+        1.0
+       ],
+       "to": [
+        0.09000000000000001,
+        3.97
+       ]
+      }
+     ]
+    },
+    {
+     "key": "family",
+     "kind": "component",
+     "loose": true,
+     "box": [
+      0.0,
+      0.0,
+      4.0,
+      4.0
+     ],
+     "anchor": [
+      2.0,
+      2.0
+     ],
+     "target": [
+      0.02,
+      3.98
+     ],
+     "after_box": [
+      -1.98,
+      1.98,
+      2.02,
+      5.98
+     ],
+     "leaders": []
+    },
+    {
+     "key": "line",
+     "kind": "line",
+     "loose": false,
+     "box": [
+      0.0,
+      -6.0,
+      20.0,
+      -6.0
+     ],
+     "anchor": [
+      10.0,
+      -6.0
+     ],
+     "target": [
+      0.1,
+      3.9
+     ],
+     "after_box": [
+      0.0,
+      3.9,
+      0.2,
+      3.9
+     ],
+     "leaders": []
+    },
+    {
+     "key": "region",
+     "kind": "region",
+     "loose": false,
+     "box": [
+      5.0,
+      -4.0,
+      8.0,
+      -2.0
+     ],
+     "anchor": [
+      6.5,
+      -3.0
+     ],
+     "target": [
+      0.065,
+      3.93
+     ],
+     "after_box": [
+      0.05,
+      3.9200000000000004,
+      0.08,
+      3.94
+     ],
+     "leaders": []
+    },
+    {
+     "key": "symbol",
+     "kind": "symbol",
+     "loose": false,
+     "box": [
+      16.0,
+      2.0,
+      17.0,
+      3.0
+     ],
+     "anchor": [
+      16.0,
+      2.0
+     ],
+     "target": [
+      0.16,
+      3.98
+     ],
+     "after_box": [
+      0.16,
+      3.98,
+      0.17,
+      3.9899999999999998
+     ],
+     "leaders": []
+    }
+   ]
+  },
+  {
+   "name": "legend",
+   "old": 50,
+   "new": 200,
+   "resize": true,
+   "fixed": [
+    0.0,
+    4.0
+   ],
+   "items": [
+    {
+     "key": "text",
+     "kind": "text",
+     "loose": false,
+     "box": [
+      10.0,
+      0.0,
+      14.0,
+      1.0
+     ],
+     "anchor": [
+      10.0,
+      1.0
+     ],
+     "target": [
+      40.0,
+      -8.0
+     ],
+     "after_box": [
+      40.0,
+      -12.0,
+      56.0,
+      -8.0
+     ],
+     "leaders": [
+      {
+       "part": "end",
+       "from": [
+        4.0,
+        2.0
+       ],
+       "to": [
+        10.0,
+        -4.0
+       ]
+      },
+      {
+       "part": "elbow",
+       "from": [
+        9.0,
+        1.0
+       ],
+       "to": [
+        36.0,
+        -8.0
+       ]
+      }
+     ]
+    },
+    {
+     "key": "family",
+     "kind": "component",
+     "loose": true,
+     "box": [
+      0.0,
+      0.0,
+      4.0,
+      4.0
+     ],
+     "anchor": [
+      2.0,
+      2.0
+     ],
+     "target": [
+      8.0,
+      -4.0
+     ],
+     "after_box": [
+      6.0,
+      -6.0,
+      10.0,
+      -2.0
+     ],
+     "leaders": []
+    },
+    {
+     "key": "line",
+     "kind": "line",
+     "loose": false,
+     "box": [
+      0.0,
+      -6.0,
+      20.0,
+      -6.0
+     ],
+     "anchor": [
+      10.0,
+      -6.0
+     ],
+     "target": [
+      40.0,
+      -36.0
+     ],
+     "after_box": [
+      0.0,
+      -36.0,
+      80.0,
+      -36.0
+     ],
+     "leaders": []
+    },
+    {
+     "key": "region",
+     "kind": "region",
+     "loose": false,
+     "box": [
+      5.0,
+      -4.0,
+      8.0,
+      -2.0
+     ],
+     "anchor": [
+      6.5,
+      -3.0
+     ],
+     "target": [
+      26.0,
+      -24.0
+     ],
+     "after_box": [
+      20.0,
+      -28.0,
+      32.0,
+      -20.0
+     ],
+     "leaders": []
+    },
+    {
+     "key": "symbol",
+     "kind": "symbol",
+     "loose": false,
+     "box": [
+      16.0,
+      2.0,
+      17.0,
+      3.0
+     ],
+     "anchor": [
+      16.0,
+      2.0
+     ],
+     "target": [
+      64.0,
+      -4.0
+     ],
+     "after_box": [
+      64.0,
+      -4.0,
+      68.0,
+      0.0
+     ],
+     "leaders": []
+    }
+   ]
+  },
+  {
+   "name": "drawing kept at its real size",
+   "old": 10,
+   "new": 5,
+   "resize": false,
+   "fixed": [
+    0.0,
+    8.0
+   ],
+   "items": [
+    {
+     "key": "l0",
+     "kind": "line",
+     "loose": false,
+     "box": [
+      0.0,
+      0.0,
+      10.0,
+      0.0
+     ],
+     "anchor": [
+      5.0,
+      0.0
+     ],
+     "target": [
+      2.5,
+      2.0
+     ],
+     "after_box": [
+      -2.5,
+      2.0,
+      7.5,
+      2.0
+     ],
+     "leaders": []
+    },
+    {
+     "key": "l1",
+     "kind": "line",
+     "loose": false,
+     "box": [
+      10.0,
+      0.0,
+      10.0,
+      8.0
+     ],
+     "anchor": [
+      10.0,
+      4.0
+     ],
+     "target": [
+      7.5,
+      6.0
+     ],
+     "after_box": [
+      7.5,
+      2.0,
+      7.5,
+      10.0
+     ],
+     "leaders": []
+    },
+    {
+     "key": "l2",
+     "kind": "line",
+     "loose": false,
+     "box": [
+      0.0,
+      8.0,
+      10.0,
+      8.0
+     ],
+     "anchor": [
+      5.0,
+      8.0
+     ],
+     "target": [
+      2.5,
+      10.0
+     ],
+     "after_box": [
+      -2.5,
+      10.0,
+      7.5,
+      10.0
+     ],
+     "leaders": []
+    },
+    {
+     "key": "l3",
+     "kind": "line",
+     "loose": false,
+     "box": [
+      0.0,
+      0.0,
+      0.0,
+      8.0
+     ],
+     "anchor": [
+      0.0,
+      4.0
+     ],
+     "target": [
+      -2.5,
+      6.0
+     ],
+     "after_box": [
+      -2.5,
+      2.0,
+      -2.5,
+      10.0
+     ],
+     "leaders": []
+    },
+    {
+     "key": "note",
+     "kind": "text",
+     "loose": false,
+     "box": [
+      12.0,
+      7.0,
+      16.0,
+      8.0
+     ],
+     "anchor": [
+      12.0,
+      8.0
+     ],
+     "target": [
+      8.5,
+      8.0
+     ],
+     "after_box": [
+      8.5,
+      7.5,
+      10.5,
+      8.0
+     ],
+     "leaders": []
+    },
+    {
+     "key": "label",
+     "kind": "text",
+     "loose": false,
+     "box": [
+      4.0,
+      3.0,
+      6.0,
+      4.0
+     ],
+     "anchor": [
+      4.0,
+      4.0
+     ],
+     "target": [
+      1.5,
+      6.0
+     ],
+     "after_box": [
+      1.5,
+      5.5,
+      2.5,
+      6.0
+     ],
+     "leaders": []
+    }
+   ]
+  },
+  {
+   "name": "drawing kept at its real size",
+   "old": 5,
+   "new": 20,
+   "resize": false,
+   "fixed": [
+    0.0,
+    8.0
+   ],
+   "items": [
+    {
+     "key": "l0",
+     "kind": "line",
+     "loose": false,
+     "box": [
+      0.0,
+      0.0,
+      10.0,
+      0.0
+     ],
+     "anchor": [
+      5.0,
+      0.0
+     ],
+     "target": [
+      20.0,
+      -12.0
+     ],
+     "after_box": [
+      15.0,
+      -12.0,
+      25.0,
+      -12.0
+     ],
+     "leaders": []
+    },
+    {
+     "key": "l1",
+     "kind": "line",
+     "loose": false,
+     "box": [
+      10.0,
+      0.0,
+      10.0,
+      8.0
+     ],
+     "anchor": [
+      10.0,
+      4.0
+     ],
+     "target": [
+      25.0,
+      -8.0
+     ],
+     "after_box": [
+      25.0,
+      -12.0,
+      25.0,
+      -4.0
+     ],
+     "leaders": []
+    },
+    {
+     "key": "l2",
+     "kind": "line",
+     "loose": false,
+     "box": [
+      0.0,
+      8.0,
+      10.0,
+      8.0
+     ],
+     "anchor": [
+      5.0,
+      8.0
+     ],
+     "target": [
+      20.0,
+      -4.0
+     ],
+     "after_box": [
+      15.0,
+      -4.0,
+      25.0,
+      -4.0
+     ],
+     "leaders": []
+    },
+    {
+     "key": "l3",
+     "kind": "line",
+     "loose": false,
+     "box": [
+      0.0,
+      0.0,
+      0.0,
+      8.0
+     ],
+     "anchor": [
+      0.0,
+      4.0
+     ],
+     "target": [
+      15.0,
+      -8.0
+     ],
+     "after_box": [
+      15.0,
+      -12.0,
+      15.0,
+      -4.0
+     ],
+     "leaders": []
+    },
+    {
+     "key": "note",
+     "kind": "text",
+     "loose": false,
+     "box": [
+      12.0,
+      7.0,
+      16.0,
+      8.0
+     ],
+     "anchor": [
+      12.0,
+      8.0
+     ],
+     "target": [
+      33.0,
+      8.0
+     ],
+     "after_box": [
+      33.0,
+      4.0,
+      49.0,
+      8.0
+     ],
+     "leaders": []
+    },
+    {
+     "key": "label",
+     "kind": "text",
+     "loose": false,
+     "box": [
+      4.0,
+      3.0,
+      6.0,
+      4.0
+     ],
+     "anchor": [
+      4.0,
+      4.0
+     ],
+     "target": [
+      19.0,
+      -8.0
+     ],
+     "after_box": [
+      19.0,
+      -12.0,
+      27.0,
+      -8.0
+     ],
+     "leaders": []
+    }
+   ]
+  }
+ ],
+ "parse_scale": [
+  [
+   "50",
+   50
+  ],
+  [
+   "1:50",
+   50
+  ],
+  [
+   " 1 : 75 ",
+   75
+  ],
+  [
+   "1/20",
+   20
+  ],
+  [
+   "1,250",
+   1250
+  ],
+  [
+   "",
+   null
+  ],
+  [
+   "abc",
+   null
+  ],
+  [
+   "0",
+   null
+  ],
+  [
+   "2:50",
+   null
+  ],
+  [
+   "24001",
+   null
+  ],
+  [
+   "5.5",
+   null
+  ]
+ ],
+ "pins_of": [
+  {
+   "at_6000": [
+    -30.0,
+    -30.0,
+    30.0,
+    30.0
+   ],
+   "at_12000": [
+    -60.0,
+    -60.0,
+    60.0,
+    60.0
+   ],
+   "pins": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0
+    ]
+   ]
+  },
+  {
+   "at_6000": [
+    -30.0,
+    -33.0,
+    30.0,
+    30.0
+   ],
+   "at_12000": [
+    -60.0,
+    -63.0,
+    60.0,
+    60.0
+   ],
+   "pins": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     -3.0,
+     0.0
+    ]
+   ]
+  },
+  {
+   "at_6000": [
+    0.0,
+    -30.0,
+    1.0,
+    30.0
+   ],
+   "at_12000": [
+    0.0,
+    -60.0,
+    1.0,
+    60.0
+   ],
+   "pins": [
+    [],
+    [
+     0.0,
+     0.0
+    ]
+   ]
+  }
+ ],
+ "shared_offset": [
+  {
+   "votes": [
+    [
+     9,
+     9,
+     false
+    ],
+    [
+     1,
+     2,
+     false
+    ],
+    [
+     1,
+     2,
+     false
+    ]
+   ],
+   "result": [
+    1,
+    2
+   ]
+  },
+  {
+   "votes": [
+    [
+     9,
+     9,
+     false
+    ],
+    [
+     4,
+     4,
+     false
+    ]
+   ],
+   "result": null
+  },
+  {
+   "votes": [
+    [
+     9,
+     9,
+     false
+    ],
+    [
+     4,
+     4,
+     true
+    ]
+   ],
+   "result": [
+    4,
+    4
+   ]
+  }
+ ],
+ "choose_pin": [
+  {
+   "pins": [
+    5.0,
+    5.0
+   ],
+   "insertion": 2.0,
+   "hints": [],
+   "middle": 0.0,
+   "has_calc_point": true,
+   "result": 2.0
+  },
+  {
+   "pins": [
+    5.0,
+    5.0
+   ],
+   "insertion": 2.0,
+   "hints": [],
+   "middle": 0.0,
+   "has_calc_point": false,
+   "result": 5.0
+  },
+  {
+   "pins": [
+    2.05,
+    5.0
+   ],
+   "insertion": 2.0,
+   "hints": [],
+   "middle": 0.0,
+   "has_calc_point": null,
+   "result": 2.05
+  },
+  {
+   "pins": [
+    1.0,
+    5.0
+   ],
+   "insertion": null,
+   "hints": [
+    4.8
+   ],
+   "middle": 0.0,
+   "has_calc_point": null,
+   "result": 5.0
+  },
+  {
+   "pins": [],
+   "insertion": null,
+   "hints": [],
+   "middle": 7.0,
+   "has_calc_point": null,
+   "result": 7.0
+  }
+ ],
+ "viewport": [
+  {
+   "box_centre": [
+    1.0,
+    2.0
+   ],
+   "outline_centre": [
+    0.3,
+    0.1
+   ],
+   "scale": 50,
+   "point": [
+    12.0,
+    7.0
+   ],
+   "rotation": "none",
+   "on_sheet": [
+    0.94,
+    2.04
+   ]
+  },
+  {
+   "box_centre": [
+    1.0,
+    2.0
+   ],
+   "outline_centre": [
+    0.3,
+    0.1
+   ],
+   "scale": 50,
+   "point": [
+    12.0,
+    7.0
+   ],
+   "rotation": "clockwise",
+   "on_sheet": [
+    1.04,
+    2.06
+   ]
+  },
+  {
+   "box_centre": [
+    1.0,
+    2.0
+   ],
+   "outline_centre": [
+    0.3,
+    0.1
+   ],
+   "scale": 50,
+   "point": [
+    12.0,
+    7.0
+   ],
+   "rotation": "anticlockwise",
+   "on_sheet": [
+    0.96,
+    1.94
+   ]
+  }
+ ],
+ "block_name": [
+  [
+   "Gate Valve",
+   "SCH_IMPORT_Gate Valve"
+  ],
+  [
+   "valves.dwg",
+   "SCH_IMPORT_valves"
+  ],
+  [
+   "Import Symbol: legend.dwg.GV-01",
+   "SCH_IMPORT_GV-01"
+  ],
+  [
+   "A:B{1}",
+   "SCH_IMPORT_A_B_1_"
+  ],
+  [
+   "",
+   "SCH_IMPORT_Block"
+  ]
+ ]
+}

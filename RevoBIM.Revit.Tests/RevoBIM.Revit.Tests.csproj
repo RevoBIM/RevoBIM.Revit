@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Checks for the add-in's Revit-free code, run without Revit by "dotnet run" in this folder.
+       Not in RevoBIM.Revit.sln, never deployed. selftest.ps1 breaks the code on purpose and expects each break to be noticed. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <!-- selftest.ps1 points this at a copy it has broken -->
+    <LegendScaler Condition="'$(LegendScaler)' == ''">..\RevoBIM.Revit\Tools\LegendScaler</LegendScaler>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The tool's own source, compiled in, so the checks run against exactly what ships. -->
+    <Compile Include="$(LegendScaler)\LsPlan.cs;$(LegendScaler)\LsPins.cs;$(LegendScaler)\LsText.cs" LinkBase="LegendScaler\src" />
+    <EmbeddedResource Include="LegendScaler\expected-results.json" LogicalName="legend-scaler.json" />
+  </ItemGroup>
+</Project>
