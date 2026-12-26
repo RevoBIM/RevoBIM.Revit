@@ -114,7 +114,7 @@ namespace RevoBIM.Redline.Tests
         {
             settings = new Settings(Path.Combine(AppInfo.Home, "window-check.txt")); settings["theme"] = theme; settings["paper"] = "follow"; settings["invert"] = "0";
             if (Application.Current == null) { _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; Theme.Start(theme); } else Theme.Apply(theme);
-            var m = new MainWindow(settings); m.W.WindowStartupLocation = WindowStartupLocation.Manual; m.W.Left = -20000; m.W.Top = 0; m.W.ShowActivated = false; m.W.ShowInTaskbar = false; m.W.Show(); return m;
+            var m = new MainWindow(settings) { AskSave = n => Answer.Leave }; m.W.WindowStartupLocation = WindowStartupLocation.Manual; m.W.Left = -20000; m.W.Top = 0; m.W.ShowActivated = false; m.W.ShowInTaskbar = false; m.W.Show(); return m;
         }
 
         internal static BitmapSource Picture(Window w)

@@ -207,6 +207,7 @@ namespace RevoBIM.Redline.UI
         {
             Focus(); if (Tab == null) return; var p = e.GetPosition(this);
             if (e.ChangedButton == MouseButton.Middle && e.ClickCount == 2) { Glide(v => v.SetFit(FitMode.Page)); return; }
+            if (e.ChangedButton == MouseButton.Right && (Busy || Doing != null)) { Enter(); e.Handled = true; return; } // as Enter
             if (e.ChangedButton == MouseButton.Left && _zoomWindow) { _from = p; _band = new Rect(p, p); }
             else if (e.ChangedButton == MouseButton.Left && Press(p, e.ClickCount)) { }
             else if (e.ChangedButton is MouseButton.Left or MouseButton.Middle) { _grab = p; Cursor = Cursors.SizeAll; } else return;
@@ -227,6 +228,6 @@ namespace RevoBIM.Redline.UI
         }
 
         protected override void OnLostMouseCapture(MouseEventArgs e) { _grab = null; _from = null; _band = null; Let(); Point_(); Refresh(); }
-        void Point_() => Cursor = _zoomWindow || Tool != null ? Cursors.Cross : null;
+        void Point_() => Cursor = _zoomWindow || Tool != null || Doing != null ? Cursors.Cross : null;
     }
 }

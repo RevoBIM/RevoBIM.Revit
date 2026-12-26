@@ -10,7 +10,7 @@ namespace RevoBIM.Redline.Pdf
     /// <summary>A PDF as the rest of the app sees it.</summary>
     public sealed class PdfReview : IReviewDocument, ITextSource, IDetails, ILayers, IMarkupStore
     {
-        byte[] _bytes; byte[]? _plain; IReadOnlyCollection<int>? _shown; volatile PdfFile _file; volatile PdfPages? _pages; readonly Size[] _sizes; readonly Dictionary<int, (Rect Box, int Rotate)> _boxes = []; readonly object _swap = new(); bool _closed; volatile int _look;
+        byte[] _bytes; byte[]? _plain; IReadOnlyCollection<int>? _shown; IReadOnlyCollection<(int, int)> _hidden = []; volatile PdfFile _file; volatile PdfPages? _pages; readonly Size[] _sizes; readonly Dictionary<int, (Rect Box, int Rotate)> _boxes = []; readonly object _swap = new(); bool _closed; volatile int _look;
         public string Path { get; private set; }
         public int PageCount => _sizes.Length;
         public int Look => _look;
@@ -81,7 +81,15 @@ namespace RevoBIM.Redline.Pdf
             facts.Add(("Layers", layers.Count.ToString())); return new Details(facts, about.Bookmarks, layers, warnings);
         }
 
-        public void ShowLayers(IReadOnlyCollection<int> shown) { lock (_change) { Use(PdfDetails.With(_plain ?? _bytes, shown)); _shown = shown; } }
+        public void ShowLayers(IReadOnlyCollection<int> shown) { lock (_change) { Use(PdfDetails.With(Base(), shown)); _shown = shown; } }
+
+        /// <summary>What the page is drawn from before layers: no markups of ours, and none that are hidden.</summary>
+        byte[] Base() => _hidden.Count == 0 ? _plain ?? _bytes : PdfMarks.Hide(_plain ?? _bytes, _hidden);
+
+        public void HideOthers(IReadOnlyCollection<(int Page, int Index)> which)
+        {
+            lock (_change) { var was = _hidden; _hidden = which; try { var bytes = Base(); Use(_shown == null ? bytes : PdfDetails.With(bytes, _shown)); } catch { _hidden = was; throw; } }
+        }
 
         // ---- markups ----
 
@@ -103,7 +111,7 @@ namespace RevoBIM.Redline.Pdf
             }
         }
 
-        public IReviewDocument With(IReadOnlyList<Markup> marks) { lock (_change) { var made = PdfMarks.With(_plain ?? _bytes, marks); return new PdfReview(Path, _shown == null ? made : PdfDetails.With(made, _shown)); } }
+        public IReviewDocument With(IReadOnlyList<Markup> marks) { lock (_change) { var made = PdfMarks.With(Base(), marks); return new PdfReview(Path, _shown == null ? made : PdfDetails.With(made, _shown)); } }
 
         /// <summary>Draws from another copy of the same drawing from now on.</summary>
         void Use(byte[] bytes)

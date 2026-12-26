@@ -31,26 +31,63 @@ namespace RevoBIM.Redline.Pdf
         /// <summary>The markups, and the file without Redline's own (null when it has none).</summary>
         public static (MarksRead Found, byte[]? Without) Read(byte[] bytes)
         {
-            using var doc = Open(bytes); var ours = new List<Markup>(); var others = new List<OtherMark>(); var ids = new HashSet<string>();
+            using var doc = Open(bytes); var ours = new List<Markup>(); var others = new List<OtherMark>(); var ids = new HashSet<string>(); var answers = new List<(PdfDictionary To, Reply Reply, string State, OtherMark Alone)>(); var mine = new Dictionary<PdfDictionary, string>(ReferenceEqualityComparer.Instance); var theirs = new Dictionary<PdfDictionary, int>(ReferenceEqualityComparer.Instance);
             for (var i = 0; i < doc.PageCount; i++)
             {
                 if (doc.Pages[i].Elements["/Annots"].Real() is not PdfArray list) continue;
                 for (var n = 0; n < list.Elements.Count; n++)
                 {
                     if (list.Elements[n].Real() is not PdfDictionary d) continue;
-                    if (Read(d, i) is { } m) { ours.Add(ids.Add(m.Id) ? m : m with { Id = Guid.NewGuid().ToString() }); list.Elements.RemoveAt(n--); continue; }
-                    var kind = d.Elements.GetName("/Subtype").TrimStart('/'); if (kind is "" or "Link" or "Widget" or "Popup" || d.Elements.ContainsKey("/IRT")) continue; // links, form fields, and replies to another markup
+                    if (Read(d, i) is { } m) { if (!ids.Add(m.Id)) m = m with { Id = Guid.NewGuid().ToString() }; ours.Add(m); mine[d] = m.Id; list.Elements.RemoveAt(n--); continue; }
+                    var kind = d.Elements.GetName("/Subtype").TrimStart('/'); if (kind is "" or "Link" or "Widget" or "Popup") continue; // links and form fields
+                    var said = Said(d); var when = Comments.Date(d.Elements.GetString("/M")) ?? Comments.Date(d.Elements.GetString("/CreationDate"));
                     double[] r; try { r = PdfItems.Numbers(d.Elements["/Rect"]).ToArray(); } catch (NotConvertible) { r = []; } if (r.Length != 4 || r.Any(v => !double.IsFinite(v))) r = [0, 0, 0, 0];
-                    others.Add(new OtherMark(i, kind, d.Elements.GetString("/T"), d.Elements.GetString("/Contents"), new Rect(new Point(r[0], r[1]), new Point(r[2], r[3]))));
+                    var one = new OtherMark(i, n, kind, d.Elements.GetString("/T"), said, new Rect(new Point(r[0], r[1]), new Point(r[2], r[3])), when, "", []);
+                    if (Root(d) is { } root) answers.Add((root, new Reply(one.Author, said, when), d.Elements.GetString("/State"), one)); else { theirs[d] = others.Count; others.Add(one); }
                 }
             }
-            return (new MarksRead(ours, others), ours.Count > 0 ? Bytes(doc) : null);
+            var replies = new Dictionary<string, List<Reply>>();
+            foreach (var (to, reply, state, alone) in answers.OrderBy(a => a.Reply.When ?? DateTime.MinValue))
+            {
+                // A status is written as a reply. The last one given is the one that counts.
+                if (theirs.TryGetValue(to, out var at)) { if (state != "") others[at] = others[at] with { Status = state is "None" or "Unmarked" ? "" : state }; else others[at].Replies.Add(reply); }
+                else if (mine.TryGetValue(to, out var id)) { if (!replies.TryGetValue(id, out var had)) replies[id] = had = []; had.Add(state == "" ? reply : reply with { Words = state }); }
+                else others.Add(alone); // what it answered has been deleted; the words are still in the file
+            }
+            return (new MarksRead(ours, others, replies), ours.Count > 0 ? Bytes(doc) : null);
+        }
+
+        /// <summary>What a reply is about in the end, through any replies between. Null for a markup of its own.</summary>
+        static PdfDictionary? Root(PdfDictionary d)
+        {
+            if (d.Elements.GetName("/RT") == "/Group") return null; PdfDictionary? root = null; for (var i = 0; i < 50 && d.Elements["/IRT"].Real() is PdfDictionary to; i++) root = d = to; return root;
+        }
+
+        /// <summary>Some programs only write the formatted words.</summary>
+        static string Said(PdfDictionary d)
+        {
+            var s = d.Elements.GetString("/Contents"); if (s.Trim() != "" || d.Elements["/RC"].Real() is not PdfString rich) return s.Replace("\r\n", "\n").Replace('\r', '\n');
+            return System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(rich.Value, "</p>|<br ?/?>", "\n"), "<[^>]*>", "")).Trim();
+        }
+
+        /// <summary>A copy without some of the other programs' markups, or the replies to them.</summary>
+        public static byte[] Hide(byte[] plain, IReadOnlyCollection<(int Page, int Index)> which)
+        {
+            using var doc = Open(plain);
+            foreach (var page in which.GroupBy(w => w.Page))
+            {
+                if (page.Key >= doc.PageCount || doc.Pages[page.Key].Elements["/Annots"].Real() is not PdfArray list) continue; var all = list.Elements.Select(e => e.Real() as PdfDictionary).ToList(); var gone = page.Where(w => w.Index < all.Count && all[w.Index] != null).Select(w => all[w.Index]!).ToHashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+                for (var i = all.Count - 1; i >= 0; i--) if (all[i] is { } d && (gone.Contains(d) || Root(d) is { } r && gone.Contains(r))) list.Elements.RemoveAt(i);
+            }
+            return Bytes(doc);
         }
 
         public static byte[] With(byte[] without, IReadOnlyList<Markup> marks)
         {
-            using var doc = Open(without);
-            foreach (var m in marks) { if (m.Page >= doc.PageCount) throw new InvalidDataException("A markup is on a page this drawing hasn't got."); new AnnotationWriter(doc, doc.Pages[m.Page], m.Author).Write(m); }
+            using var doc = Open(without); var made = new Dictionary<string, PdfDictionary>();
+            foreach (var m in marks) { if (m.Page >= doc.PageCount) throw new InvalidDataException("A markup is on a page this drawing hasn't got."); made[m.Id] = new AnnotationWriter(doc, doc.Pages[m.Page], m.Author).Write(m); }
+            // Replies other people made to one of ours still point at the old copy of it.
+            for (var i = 0; i < doc.PageCount; i++) if (doc.Pages[i].Elements["/Annots"].Real() is PdfArray list) foreach (var item in list.Elements) if (item.Real() is PdfDictionary d && d.Elements["/IRT"].Real() is PdfDictionary old && old.Elements.ContainsKey(Ours) && made.TryGetValue(old.Elements.GetString("/NM"), out var now)) d.Elements["/IRT"] = now.Reference!;
             return Bytes(doc);
         }
 

@@ -43,7 +43,7 @@ namespace RevoBIM.Redline.Tests
             Group("markups", Markups);
             Group("snip", Snips);
             Group("view", Views); Group("settings", SettingsFile); Group("screen colours", Maps); Group("palettes", Palettes); Group("review", Reviews); Group("tiles", Tiles); Group("window", RealWindow); Group("reading", Reading); Group("print plan", Plans); Group("on paper", OnPaper); Group("over", Over);
-            Group("shapes", Shapes); Group("saving", Saving); Group("safe", Safe); Group("painters", Painters); Group("ways", Ways); Group("tools", ToolsInWindow);
+            Group("shapes", Shapes); Group("saving", Saving); Group("safe", Safe); Group("painters", Painters); Group("ways", Ways); Group("tools", ToolsInWindow); Group("drafting", Drafts); Group("comments", Talk); Group("drafting in the window", DraftsInWindow);
             Group("bad files", () =>
             {
                 var half = TinyPdf.Page("0 0 200 200", "0 g").Take(60).ToArray();
@@ -157,9 +157,35 @@ namespace RevoBIM.Redline.Tests
 
         static bool Near(string a, string b) => Enumerable.Range(0, 3).All(i => Math.Abs(Convert.ToInt32(a.Substring(1 + i * 2, 2), 16) - Convert.ToInt32(b.Substring(1 + i * 2, 2), 16)) <= 1);
 
-        const string Rule = "Core\\ColourRule.cs", Turn = "Core\\PageTransform.cs", Reader = "Pdf\\ContentReader.cs", Paint = "Pdf\\Recolour.cs", Copy = "Pdf\\DarkCopy.cs", Marks = "Pdf\\AnnotationWriter.cs", Form_ = "Core\\MarkShape.cs", List_ = "Core\\Markup.cs", Kept = "Pdf\\PdfMarks.cs", Many = "Pdf\\PdfPainters.cs", Hand = "UI\\CanvasMarks.cs", Bar = "UI\\MainMarks.cs", Snip = "Pdf\\VectorSnip.cs", Port = "Core\\Viewport.cs", Store = "UI\\TileStore.cs", Plan = "Core\\PrintPlan.cs", Press = "UI\\Printing.cs", More = "Pdf\\PdfDetails.cs", Review = "Pdf\\PdfReview.cs", Side = "UI\\MainPanels.cs";
+        const string Rule = "Core\\ColourRule.cs", Turn = "Core\\PageTransform.cs", Reader = "Pdf\\ContentReader.cs", Paint = "Pdf\\Recolour.cs", Copy = "Pdf\\DarkCopy.cs", Marks = "Pdf\\AnnotationWriter.cs", Form_ = "Core\\MarkShape.cs", List_ = "Core\\Markup.cs", Kept = "Pdf\\PdfMarks.cs", Many = "Pdf\\PdfPainters.cs", Hand = "UI\\CanvasMarks.cs", Bar = "UI\\MainMarks.cs", Snip = "Pdf\\VectorSnip.cs", Port = "Core\\Viewport.cs", Store = "UI\\TileStore.cs", Plan = "Core\\PrintPlan.cs", Press = "UI\\Printing.cs", More = "Pdf\\PdfDetails.cs", Review = "Pdf\\PdfReview.cs", Side = "UI\\MainPanels.cs", Draft = "Core\\MarkModify.cs", Edit_ = "UI\\CanvasModify.cs";
         static readonly (string File, string Find, string Put, string Check)[] Breaks =
         [
+            (Draft, "_ => m with { Kind = MarkKind.Polygon, Points = q }", "_ => m with { Points = moved }", "a box turned further becomes a polygon"),
+            (Draft, "Size = Math.Clamp(m.Size * size, 1, 1000), ", "", "scaling scales the letters too"),
+            (Draft, "a + u * (2 * (v * u)) - v", "a - v", "mirroring goes across the line"),
+            (Draft, "if (high >= 0) parts.Add((Piece(p, high, end), true));", "", "trim takes out the part between"),
+            (Draft, "[.. Piece(p, high, end), .. Piece(p, 0, low).Skip(1)]", "Piece(p, high, end)", "a trimmed box opens there"),
+            (Draft, ".Where(t => t > 1e-6).Min()", ".Where(t => t > 1e-6).Max()", "extend reaches the first in its way"),
+            (Draft, "to - ring[seg]) >= 0 ? by : -by", "to - ring[seg]) >= 0 ? by : by", "offset goes to the side picked"),
+            (Draft, "* lines[i].D <= 0) return null;", "* lines[i].D <= -1e9) return null;", "an offset that would turn inside out is refused"),
+            (Draft, "left[i].Reverse().ToArray() }", "left[i] }", "lines that meet are joined"),
+            (Draft, "if (Math.Abs(angle - near) > within) return to;", "", "polar catches only when near"),
+            (Draft, "rest[0] == '+' ? d - off : d + off", "d", "PDF dates are read"),
+            (Draft, "\"=+-@\\t\\r\".Contains(s[0])", "false", "a formula in a comment stays words"),
+            (Draft, "GroupBy(Who, StringComparer.CurrentCultureIgnoreCase)", "GroupBy(Who)", "comments group by person"),
+            (Kept, "Status = state is \"None\" or \"Unmarked\" ? \"\" : state", "Status = \"\"", "a reply and a status go with their comment"),
+            (Kept, "gone.Contains(d) ||", "false ||", "a hidden comment is not drawn"),
+            (Review, "PdfMarks.With(Base(), marks); return", "PdfMarks.With(_plain ?? _bytes, marks); return", "a hidden comment is not printed"),
+            (Review, "var made = PdfMarks.With(plain, marks);", "plain = Base(); var made = PdfMarks.With(plain, marks);", "a hidden comment stays in the file"),
+            (Kept, "d.Elements[\"/IRT\"] = now.Reference!;", "_ = now;", "a reply to one of ours is kept when it is moved"),
+            (Kept, "else others.Add(alone);", "", "a reply to one that was deleted is still listed"),
+            (Edit_, "_modify is Modify.Rotate or Modify.Scale && _spots", "_modify is Modify.Trim && _spots", "a typed angle turns anticlockwise"),
+            (Edit_, "var to = a + v * MarkModify.Mm;", "var to = a + v;", "a typed length is mm on paper"),
+            (Edit_, "if (touch ? box", "if (!touch ? box", "a box to the right takes what is wholly inside"),
+            (Edit_, "if (k != Modify.Copy) { Stop();", "{ Stop();", "Copy goes on until Escape"),
+            (Hand, ": box ? at : Guide(_points[^1], at)", ": at", "F8 draws a line straight across"),
+            (Hand, "&& !t.HiddenOurs.Contains(m.Id)).Select(m => _changing", ").Select(m => _changing", "a person can be switched off"),
+            ("UI\\MainComments.cs", "{ _hide.Stop(); _hide.Start(); }", "{ }", "another program's can be switched off"),
             (Form_, "if (inside && f.Inside != null) return true;", "if (inside) return true;", "an empty box is picked by its edge only"),
             (Form_, "Handles(m)[(handle + 2) % 4], to] };\n            if (m.Kind != MarkKind.Pen)", "Handles(m)[(handle + 1) % 4], to] };\n            if (m.Kind != MarkKind.Pen)", "a corner stretches against the opposite one"),
             (Form_, "Math.PI / 4)) * Math.PI / 4", "Math.PI / 9)) * Math.PI / 9", "Shift gives 45 degree steps"),
@@ -172,16 +198,16 @@ namespace RevoBIM.Redline.Tests
             (Kept, "list.Elements.RemoveAt(n--); continue;", "continue;", "they are taken out of the picture at 0"),
             (Kept, "&& d.Elements.GetString(Seal) == Now(d)", "", "one that another program moved is left as it drew it"),
             (Kept, "File.Copy(path, Path.Combine(folder", "_ = (path, Path.Combine(folder", "the file as it was is kept"),
-            (Kept, ".SequenceEqual(b.RenderWhole(i, scale, false).Pixels)) Wrong", ".IsEmpty) Wrong", "a save that changed the drawing is stopped"),
-            (Kept, "|| d.Elements.ContainsKey(\"/IRT\")", "|| true", "another program's markup is listed at 0"),
+            (Kept, "Wrong(\"the look of page \" + (i + 1));", "{ }", "a save that changed the drawing is stopped"),
+            (Kept, "or \"Widget\" or \"Popup\") continue;", "or \"Widget\" or \"Popup\" or \"Square\") continue;", "another program's markup is listed at 0"),
             (Review, "!File.ReadAllBytes(path).AsSpan().SequenceEqual(_bytes)", "false", "a file changed by someone else is not overwritten"),
             (Review, "if (over && _file.Signed)", "if (over && _file.Signed && false)", "a signed drawing is only saved as a copy"),
-            (Review, "var made = PdfMarks.With(_plain ?? _bytes, marks); return", "var made = PdfMarks.With(_plain ?? _bytes, []); return", "a print has the markups the window draws itself"),
+            (Review, "var made = PdfMarks.With(Base(), marks); return", "var made = PdfMarks.With(Base(), []); return", "a print has the markups the window draws itself"),
             (Many, "ObjectDisposedException.ThrowIf(pages.Closed, pages);", "if (pages.Closed) throw new InvalidOperationException();", "closing while tiles are drawn is safe"),
             (Port, "(z - Zoom) / (to.Zoom - Zoom); X +=", "part; X +=", "a glide keeps the point under the cursor still"),
             (Marks, "'C' => P(t.A) + P(t.B) + P(t.C) + \"c \"", "'C' => P(t.C) + \"l \"", "a saved markup looks the same as on screen"),
             (Hand, "MarkEdit.Move(m, to - _movedFrom)", "m", "dragging a markup moves it"),
-            (Hand, "if (_first && still && tool != MarkKind.Text) return;", "", "two clicks make an arrow"),
+            (Hand, "if (_first && still && tool != MarkKind.Text) { _down = false; return; }", "", "two clicks make an arrow"),
             (Hand, "if (words == \"\" || had", "if (had", "no words make no markup"),
             (Bar, "if (a == Answer.Cancel) return false;", "if (a == Answer.Cancel) return true;", "Cancel keeps the drawing open"),
             (Bar, "Recovery.Write(t.Doc.Path, t.Marks.Now);", "", "unsaved markups go to the recovery file"),
@@ -266,7 +292,9 @@ namespace RevoBIM.Redline.Tests
             static (int, string) Go(string exe, string args)
             {
                 var i = new ProcessStartInfo(exe, args) { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true }; i.Environment["MSBUILDDISABLENODEREUSE"] = "1";
-                using var p = Process.Start(i)!; var text = p.StandardOutput.ReadToEnd(); p.WaitForExit(); return (p.ExitCode, text);
+                // Broken code can hang. What it said before that still counts.
+                using var p = Process.Start(i)!; var text = new StringBuilder(); p.OutputDataReceived += (s, e) => { if (e.Data != null) lock (text) text.Append(e.Data).Append('\n'); }; p.BeginOutputReadLine();
+                if (!p.WaitForExit(120000)) { p.Kill(true); p.WaitForExit(5000); lock (text) return (exe == "dotnet" ? 1 : -1, text + "stopped after 2 minutes"); } p.WaitForExit(); lock (text) return (p.ExitCode, text.ToString());
             }
             var lanes = Math.Clamp(Environment.ProcessorCount / 3, 2, 8);
             try

@@ -1455,7 +1455,7 @@ namespace RevoBIM
             sheetToolsButton?.AddPushButton(new PushButtonData(
                 "RevoBIM_Redline", "Redline", dll, typeof(Commands.RedlineCommand).FullName)
             {
-                ToolTip = "Opens RevoBIM Redline, for looking through PDF drawings outside Revit: tabs, search, bookmarks and " +
+                ToolTip = "Opens RevoBIM Redline, for looking through and marking up PDF drawings outside Revit: tabs, search, bookmarks and " +
                           "layers, dark paper, and printing to scale.\n\nIf it is already open, it comes to the front.",
                 AvailabilityClassName = typeof(Commands.AlwaysAvailable).FullName,
                 LargeImage = Icon("Redline", 32),

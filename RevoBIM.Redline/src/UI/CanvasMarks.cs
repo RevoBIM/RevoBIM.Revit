@@ -28,7 +28,7 @@ namespace RevoBIM.Redline.UI
         int _handle = -1; bool _moving, _moved; Point _movedFrom; readonly Dictionary<string, Markup> _changing = [];
 
         /// <summary>Null is Select.</summary>
-        public MarkKind? Tool { get => _tool; set { if (value != null && Tab is { CanMark: false } t) { Told?.Invoke(t.Why); value = null; } Forget(); _tool = value; if (value != null) { if (_zoomWindow) { ZoomWindow = false; ZoomWindowEnded?.Invoke(); } if (Tab?.Picked.Count > 0) { Tab.Picked.Clear(); Picked?.Invoke(); } } Point_(); Refresh(); ToolChanged?.Invoke(); } }
+        public MarkKind? Tool { get => _tool; set { if (_modify != null) Stop(); if (value != null && Tab is { CanMark: false } t) { Told?.Invoke(t.Why); value = null; } Forget(); _tool = value; if (value != null) { if (_zoomWindow) { ZoomWindow = false; ZoomWindowEnded?.Invoke(); } if (Tab?.Picked.Count > 0) { Tab.Picked.Clear(); Picked?.Invoke(); } } Point_(); Refresh(); ToolChanged?.Invoke(); } }
         public bool KeepTool;
         /// <summary>A new markup of a kind, in the colour and width in use.</summary>
         public Func<MarkKind, Markup> Template = k => new Markup { Kind = k };
@@ -38,11 +38,11 @@ namespace RevoBIM.Redline.UI
         public bool Busy => _points.Count > 0;
 
         void Drawing() { _sheet.Children.Add(_marks); _marks.Children.Add(_draftVisual); }
-        void Switched() { Forget(); Let(); if (Tab is { } t && t.Marks.Now.Any(m => t.Picked.Contains(m.Id) && m.Page != t.Page)) { t.Picked.Clear(); Picked?.Invoke(); } }
+        void Switched() { Forget(); Let(); if (_modify != null) Stop(); if (Tab is { } t && t.Marks.Now.Any(m => t.Picked.Contains(m.Id) && m.Page != t.Page)) { t.Picked.Clear(); Picked?.Invoke(); } }
         void Repainted() => _drawnFor = null;
-        void Let() { _moving = false; _handle = -1; _changing.Clear(); if (_penDown) Forget(); }
+        void Let() { _moving = _down = false; _boxFrom = null; _track = null; _handle = -1; _changing.Clear(); if (_penDown) Forget(); }
         /// <summary>Forgets what is half drawn.</summary>
-        public void Forget() { _points.Clear(); _draft = null; _penDown = false; Refresh(); }
+        public void Forget() { _points.Clear(); _draft = null; _penDown = false; _typed = ""; _track = null; Hint(); Refresh(); }
 
         int Upright(DocTab t) => t.Doc.Transform(t.Page, 0).Rotate;
         Point ToPage(Point p) { var v = Tab!.View; var q = Tab.Doc.Transform(Tab.Page, Tab.Turn).ToPage((p.X - v.X) / v.Zoom, (p.Y - v.Y) / v.Zoom); return new Point(q.X, q.Y); }
@@ -57,11 +57,11 @@ namespace RevoBIM.Redline.UI
                 _drawnFor = now; _drawn.Clear(); _marks.Children.Clear(); _marks.Children.Add(_draftVisual); var turn = t.Doc.Transform(t.Page, t.Turn); var o = turn.ToView(0, 0); var x = turn.ToView(1, 0); var y = turn.ToView(0, 1);
                 var to = new MatrixTransform(x.X - o.X, x.Y - o.Y, y.X - o.X, y.Y - o.Y, o.X, o.Y); to.Freeze(); _marks.Transform = to;
             }
-            var list = t.Marks.Now.Where(m => m.Page == t.Page).Select(m => _changing.GetValueOrDefault(m.Id, m)).ToList(); var up = Upright(t); var changed = list.Count != _drawn.Count;
+            var list = t.Marks.Now.Where(m => m.Page == t.Page && !t.HiddenOurs.Contains(m.Id)).Select(m => _changing.GetValueOrDefault(m.Id, m)).ToList(); var up = Upright(t); var changed = list.Count != _drawn.Count;
             foreach (var m in list) if (!_drawn.TryGetValue(m.Id, out var had) || !ReferenceEquals(had.Mark, m)) { var shape = Shape.Of(m, up); var v = had?.Visual ?? new DrawingVisual(); using (var d = v.RenderOpen()) Paint(d, m, shape); _drawn[m.Id] = new Drawn(m, shape, v); changed |= had == null; }
             if (!changed) changed = list.Where((m, i) => !ReferenceEquals(_marks.Children[i], _drawn[m.Id].Visual)).Any();
             if (changed) { var ids = list.Select(m => m.Id).ToHashSet(); foreach (var id in _drawn.Keys.Where(k => !ids.Contains(k)).ToList()) _drawn.Remove(id); _marks.Children.Clear(); foreach (var m in list) _marks.Children.Add(_drawn[m.Id].Visual); _marks.Children.Add(_draftVisual); }
-            using (var d = _draftVisual.RenderOpen()) if (_draft != null) Paint(d, _draft, Shape.Of(_draft, up));
+            using (var d = _draftVisual.RenderOpen()) { if (_draft != null) Paint(d, _draft, Shape.Of(_draft, up)); foreach (var g in _ghosts) Paint(d, g, Shape.Of(g, up)); }
         }
 
         /// <summary>On dark paper the colours follow the paper, on screen only. The markup keeps the colour it was given.</summary>
@@ -96,6 +96,7 @@ namespace RevoBIM.Redline.UI
                 if (!_drawn.TryGetValue(id, out var m)) continue; if (t.Picked.Count > 1 || m.Mark.Boxed || m.Mark.Kind == MarkKind.Pen) d.DrawRectangle(null, new Pen(edge.Brush, 1) { DashStyle = DashStyles.Dash }, Box(m.Shape.Bounds));
                 if (t.Picked.Count == 1) foreach (var h in MarkEdit.Handles(m.Mark)) d.DrawEllipse(inside, edge, ToScreen(h), 4.5, 4.5);
             }
+            ModAbove(d);
             if (t.Shown is { } o && o.Page == t.Page) d.DrawRectangle(null, new Pen(Theme.Brush("OrangeFill"), 2), Box(o.Box));
         }
 
@@ -114,7 +115,7 @@ namespace RevoBIM.Redline.UI
         /// <summary>The left button went down. False leaves it to pan.</summary>
         internal bool Press(Point p, int clicks)
         {
-            if (Tab is not { } t) return false; _pressed = p; var at = ToPage(p);
+            if (Tab is not { } t) return false; _pressed = p; _down = true; var at = ToPage(p); if (_modify != null) return ModPress(p, clicks);
             if (_tool is { } tool)
             {
                 if (ManyPoints(tool) && clicks >= 2 && _points.Count > 1) { Finish(); return true; } // the first of the two clicks put its corner in
@@ -123,23 +124,28 @@ namespace RevoBIM.Redline.UI
             }
             _handle = HandleAt(p); if (_handle >= 0) { _moving = true; _moved = false; _movedFrom = at; return true; }
             if (t.Shown != null) { t.Shown = null; Refresh(); }
+            if (Under_(p) is null && Keyboard.Modifiers == ModifierKeys.Shift) { _boxFrom = _boxTo = p; return true; }
             if (Under_(p) is not { } id) { if (t.Picked.Count > 0) { t.Picked.Clear(); Picked?.Invoke(); Refresh(); } return false; }
             if (Keyboard.Modifiers == ModifierKeys.Control) { if (!t.Picked.Remove(id)) t.Picked.Add(id); } else if (!t.Picked.Contains(id)) { t.Picked.Clear(); t.Picked.Add(id); }
             Picked?.Invoke(); Refresh(); if (clicks >= 2 && One is { Wordy: true } words) { Words?.Invoke(words); return true; } _moving = t.Picked.Contains(id); _moved = false; _movedFrom = at; return true;
         }
 
         /// <summary>With Shift, straight or square from the last point.</summary>
-        Point Held(Point at) => Keyboard.Modifiers == ModifierKeys.Shift && _points.Count > 0 && _tool is { } k && k is not (MarkKind.Pen or MarkKind.Text or MarkKind.Callout) ? MarkEdit.Straight(_points[^1], at, k is MarkKind.Rectangle or MarkKind.Ellipse || k == MarkKind.Cloud && _points.Count == 1) : at;
+        Point Held(Point at)
+        {
+            _track = null; if (_points.Count == 0 || _tool is not { } k || k is MarkKind.Pen or MarkKind.Text or MarkKind.Callout) return at; var box = k is MarkKind.Rectangle or MarkKind.Ellipse or MarkKind.Highlight || k == MarkKind.Cloud && _points.Count == 1 && _first && _down;
+            return Keyboard.Modifiers == ModifierKeys.Shift ? MarkEdit.Straight(_points[^1], at, box) : box ? at : Guide(_points[^1], at);
+        }
 
         internal void Drag(Point p)
         {
-            if (Tab is not { } t) return;
-            if (_points.Count > 0) { var at = ToPage(p); if (_penDown) { if ((ToScreen(_points[^1]) - p).Length >= 1) _points.Add(at); } else _end = Held(at); Sketch(); return; }
+            if (Tab is not { } t) return; if (_modify != null) { ModDrag(p); return; } if (_boxFrom != null) { _boxTo = p; Refresh(); return; }
+            if (_points.Count > 0) { var at = ToPage(p); if (_penDown) { if ((ToScreen(_points[^1]) - p).Length >= 1) _points.Add(at); } else _end = Held(at); Sketch(); Hint(); return; }
             if (_moving)
             {
                 if (!_moved && (p - _pressed).Length < 4) return; _moved = true; var to = ToPage(p); _changing.Clear();
-                if (_handle >= 0) { if (One is { } m) { var h = MarkEdit.Handles(m); if (Keyboard.Modifiers == ModifierKeys.Shift && m.Boxed && !m.Wordy) to = MarkEdit.Straight(h[(_handle + 2) % 4], to, true); _changing[m.Id] = Shape.Fitted(MarkEdit.Drag(m, _handle, to), Upright(t)); } }
-                else foreach (var m in t.Marks.Now) if (t.Picked.Contains(m.Id) && m.Page == t.Page) _changing[m.Id] = MarkEdit.Move(m, to - _movedFrom);
+                if (_handle >= 0) { if (One is { } m) { var h = MarkEdit.Handles(m); if (!m.Boxed && m.Kind != MarkKind.Pen) to = Guide(h[_handle > 0 ? _handle - 1 : 1], to); if (Keyboard.Modifiers == ModifierKeys.Shift && m.Boxed && !m.Wordy) to = MarkEdit.Straight(h[(_handle + 2) % 4], to, true); _changing[m.Id] = Shape.Fitted(MarkEdit.Drag(m, _handle, to), Upright(t)); } }
+                else { to = Guide(_movedFrom, to); foreach (var m in t.Marks.Now) if (t.Picked.Contains(m.Id) && m.Page == t.Page) _changing[m.Id] = MarkEdit.Move(m, to - _movedFrom); }
                 Refresh(); return;
             }
             if (_tool == null && !_zoomWindow) Cursor = HandleAt(p) >= 0 ? Cursors.Hand : Under_(p) != null ? Cursors.SizeAll : null;
@@ -147,12 +153,12 @@ namespace RevoBIM.Redline.UI
 
         internal void Release(Point p)
         {
-            if (Tab is not { } t) return;
+            if (Tab is not { } t) return; if (_modify != null) { ModRelease(p); _down = false; return; } if (_boxFrom is { } corner) { _boxFrom = null; Boxed(corner, p); return; }
             if (_moving) { var next = _changing.Values.ToList(); var name = _handle >= 0 ? "Change shape" : "Move"; Let(); if (next.Count > 0) { t.Marks.Swap(name, next); Edited?.Invoke(); } Refresh(); return; }
             if (_points.Count == 0 || _tool is not { } tool) return; var still = (p - _pressed).Length < 4;
             if (tool == MarkKind.Pen) { Finish(); return; }
-            if (ManyPoints(tool)) { if (tool == MarkKind.Cloud && _first && !still) { var to = Held(ToPage(p)); var r = new Rect(_points[0], to); _points.Clear(); _points.AddRange([r.TopLeft, r.TopRight, r.BottomRight, r.BottomLeft]); Finish(); } return; }
-            if (_first && still && tool != MarkKind.Text) return; // click, then click again, works as well as dragging
+            if (ManyPoints(tool)) { if (tool == MarkKind.Cloud && _first && !still) { var to = Held(ToPage(p)); _down = false; var r = new Rect(_points[0], to); _points.Clear(); _points.AddRange([r.TopLeft, r.TopRight, r.BottomRight, r.BottomLeft]); Finish(); } _down = false; return; }
+            if (_first && still && tool != MarkKind.Text) { _down = false; return; } // click, then click again, works as well as dragging
             _end = still && !_first ? _end : Held(ToPage(p)); if (still && _first) _end = _points[0]; Finish();
         }
 
@@ -176,7 +182,7 @@ namespace RevoBIM.Redline.UI
         /// <summary>Ends what is being drawn: double-click, Enter, or the button coming up.</summary>
         public void Finish()
         {
-            if (Tab is not { } t || _points.Count == 0) return; var m = Build(true); if (m == null) { if (_tool is { } k && ManyPoints(k)) { Sketch(); return; } Forget(); return; } // too few corners yet
+            if (Tab is not { } t || _points.Count == 0) return; _down = false; var m = Build(true); if (m == null) { if (_tool is { } k && ManyPoints(k)) { Sketch(); return; } Forget(); return; } // too few corners yet
             Forget(); if (!KeepTool) Tool = null; if (m.Wordy) Words?.Invoke(m); else { t.Marks.Add(m); if (!KeepTool) Pick(m.Id); Edited?.Invoke(); }
         }
 

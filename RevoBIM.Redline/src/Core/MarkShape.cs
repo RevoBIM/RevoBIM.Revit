@@ -89,6 +89,21 @@ namespace RevoBIM.Redline.Core
             if (line.Count > 0) yield return line;
         }
 
+        internal Point[] Outline() => Figures.SelectMany(Flat).SelectMany(l => l).ToArray();
+
+        /// <summary>True when any line, or a box of words, is partly inside r.</summary>
+        internal bool Touches(Rect r)
+        {
+            if (Figures.Count == 0) return r.IntersectsWith(Bounds);
+            foreach (var line in Figures.SelectMany(Flat)) for (var i = 0; i + 1 < line.Count; i++)
+            {
+                double low = 0, high = 1; var d = line[i + 1] - line[i]; var hit = true; foreach (var (from, by, least, most) in new[] { (line[i].X, d.X, r.Left, r.Right), (line[i].Y, d.Y, r.Top, r.Bottom) })
+                { if (Math.Abs(by) < 1e-12) { hit &= from >= least && from <= most; continue; } double a = (least - from) / by, b = (most - from) / by; low = Math.Max(low, Math.Min(a, b)); high = Math.Min(high, Math.Max(a, b)); }
+                if (hit && low <= high) return true;
+            }
+            return false;
+        }
+
         /// <summary>True when p is on a line, or inside anything filled or holding words.</summary>
         public bool Hit(Point p, double near)
         {

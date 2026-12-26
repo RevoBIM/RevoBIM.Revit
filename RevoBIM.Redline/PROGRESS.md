@@ -1,12 +1,14 @@
 # Progress
 
-**The markup tools of Phase 3 are built: version 0.3.0, for Drew to try.** Drew asked for them, and for a faster canvas, before Phase 2 (saved dark copies), which has not been started. Phases 0 and 1 are done; see `PHASE0-REPORT.md`.
+**The markup tools of Phase 3 are built, with drafting tools and a comments panel: version 0.4.0, for Drew to try.** Drew asked for them, and for a faster canvas, before Phase 2 (saved dark copies), which has not been started. Phases 0 and 1 are done; see `PHASE0-REPORT.md`.
 
 ## Phase 3, part 1
 
 Done: eleven tools, properties, undo, copy and paste, the Markups list, Save and Save as with checks and backups, recovery, printing with markups, the canvas on the graphics card, several PDF engines.
 
-Not built: palette, stamps, symbols, measuring, statuses and replies, changing another program's markups.
+0.4.0 adds the drafting tools, ortho and polar, typed lengths, and the Comments panel (reading replies and statuses, hiding, export).
+
+Not built: palette, stamps, symbols, measuring, writing replies and statuses, changing another program's markups, snapping to the ends of lines, trimming to the drawing's own lines.
 
 Not tried: the frame rate on a lit screen (the screen was off when it was built, and Windows then shows 4 frames a second whatever the program; the app logs the real figure), changing one of our markups in PDF-XChange or Bluebeam, the tools by hand with a real mouse.
 
@@ -17,6 +19,10 @@ Done: house window, theme, shrink, canvas, tiles, tabs, page strip, recent files
 Not tried: a paper print on a real printer, a real drawing with layers or bookmarks (the bench makes its own), the button inside Revit, the installer run through.
 
 ## Decisions
+
+- 26 December 2026: typed lengths are mm on paper, and the prompt says so. Real sizes wait for a set scale (rule 3).
+- Hiding a comment never changes the file. Our own are left off the canvas; other programs' are taken out of the copy the page is drawn from, which draws the page again.
+- The self-test stops a broken copy after 2 minutes: one break made the bench hang for good. Five checks that did not notice their break were made stricter.
 
 - 26 December 2026: rule 6 now reads one worker for each loaded copy of PDFium. A screen of tiles took 176/79/63/80 ms with one engine and 118/48/31/15 ms with six (m2000, at four zooms); 411/191/96/63 against 276/112/32/31 (a0-riser). Each copy adds 8 MB on disk.
 - Our own markups carry a private copy of themselves (`/RevoBIMMark`) and a seal. If another program has moved or changed one, the seal no longer fits and it is left as that program drew it.

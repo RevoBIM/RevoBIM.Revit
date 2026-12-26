@@ -108,11 +108,11 @@ namespace RevoBIM.Redline.UI
         // ---- windows over this one ----
 
         internal void Limit() => _store.Limit = long.Parse(_settings["cache_mb"]) << 20;
-        /// <summary>Markups are printed as they are now, saved or not, from a copy in memory.</summary>
+        /// <summary>Markups are printed as they are now, saved or not, from a copy in memory. Hidden ones are left out.</summary>
         internal PrintWindow? PrintDialog()
         {
             FinishWords(true); if (Tab is not { } t) return null; var doc = t.Doc;
-            if (t.Marks.Now.Count > 0 && doc is IMarkupStore store) try { System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait; doc = store.With(t.Marks.Now); } catch (Exception ex) { Log.Error("print", ex); Say("The markups could not be got ready for printing: " + ex.Message, true); return null; } finally { System.Windows.Input.Mouse.OverrideCursor = null; }
+            var shown = t.Marks.Now.Where(m => !t.HiddenOurs.Contains(m.Id)).ToList(); if (shown.Count > 0 && doc is IMarkupStore store) try { System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait; doc = store.With(shown); } catch (Exception ex) { Log.Error("print", ex); Say("The markups could not be got ready for printing: " + ex.Message, true); return null; } finally { System.Windows.Input.Mouse.OverrideCursor = null; }
             var w = new PrintWindow(this, doc, t.Page, _settings, _store, _settings["invert"] == "1" ? Paper.Inverted : Paper.Dark, Canvas.Level); if (doc != t.Doc) w.W.Closed += (s, e) => { _store.Forget(doc); Task.Run(doc.Dispose); }; return w;
         }
 

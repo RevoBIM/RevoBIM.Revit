@@ -24,6 +24,7 @@ namespace RevoBIM.Redline.Core
             ["info"] = ("0", v => v is "0" or "1"), ["printer"] = ("", v => true), ["print_paper"] = ("", v => true), ["print_size"] = ("fit", v => v == "fit" || double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= 1000),
             ["debug"] = ("1", v => v is "0" or "1"), ["window"] = ("", v => v == "" || v.Split(',') is { Length: 4 } p && p.All(n => double.TryParse(n, System.Globalization.CultureInfo.InvariantCulture, out _))),
             ["panel"] = ("210", v => int.TryParse(v, out var n) && n is >= 0 and <= 800), ["cache_mb"] = ("1024", v => int.TryParse(v, out var n) && n is >= 64 and <= 16384), ["paper_level"] = ("18", v => int.TryParse(v, out var n) && n is >= 0 and <= 80),
+            ["ortho"] = ("0", v => v is "0" or "1"), ["polar"] = ("0", v => v is "0" or "1"), ["polar_step"] = ("45", v => v is "90" or "45" or "30" or "22.5" or "15" or "10" or "5"), ["comments_by"] = ("person", v => v is "person" or "date" or "page"),
             ["author"] = ("", v => v.Length <= 80), ["keep_tool"] = ("0", v => v is "0" or "1"), ["mark_colour"] = ("DC1F1F", Hex), ["mark_light"] = ("FFD400", Hex), ["mark_fill"] = ("0", v => v is "0" or "1"),
             ["mark_width"] = ("2", v => In(v, 0.1, 50)), ["mark_size"] = ("14", v => In(v, 2, 300)), ["mark_solid"] = ("1", v => In(v, 0.05, 1)),
         };

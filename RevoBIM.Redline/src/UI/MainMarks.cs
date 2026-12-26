@@ -15,9 +15,6 @@ using RevoBIM.Redline.Core;
 
 namespace RevoBIM.Redline.UI
 {
-    /// <summary>One line in the list of markups. Id is null for another program's.</summary>
-    sealed record MarkRow(string Title, string Below, string? Id, OtherMark? Other);
-
     /// <summary>The drawing tools: the strip beside the drawing, the bar above it, the list, saving.</summary>
     sealed partial class MainWindow
     {
@@ -36,13 +33,26 @@ namespace RevoBIM.Redline.UI
             (MarkKind.Pen, Key.P, "Pen", "M1,10 C4,1 6,14 9,6 C10,3 12,5 14,4", "Pen. Draw freehand."),
             (MarkKind.Highlight, Key.H, "Highlight", "M1,14 H14 M4,8 L10,1 L13,4 L7,11 H4 Z", "Highlight"),
         ];
+        static readonly (Modify? Kind, Key Key, string Name, string Icon, string Tip)[] Drafting =
+        [
+            (Modify.Move, Key.M, "Move", "M7.5,1 V14 M1,7.5 H14 M5.5,3 L7.5,1 L9.5,3 M5.5,12 L7.5,14 L9.5,12 M3,5.5 L1,7.5 L3,9.5 M12,5.5 L14,7.5 L12,9.5", "Move: pick, base point, second point (M)"),
+            (Modify.Copy, Key.C, "Copy", "M1,1 H10 V10 H1 Z M5,12 V14 H14 V5 H12", "Copy: pick, base point, then each place (Shift+C)"),
+            (Modify.Rotate, Key.R, "Rotate markup", "M12,4 A6,6 0 1 0 13.5,9 M12.5,0.5 V4.5 H8.5", "Rotate: pick, centre, then an angle (Shift+R)"),
+            (Modify.Scale, Key.S, "Scale", "M1,8 H7 V14 H1 Z M5,1 H14 V10 M8,7 L12,3 M9,3 H12 V6", "Scale: pick, base point, then type a scale (Shift+S)"),
+            (Modify.Mirror, Key.M, "Mirror", "M7.5,0 V3 M7.5,6 V9 M7.5,12 V15 M5,3 V12 H0.5 Z M10,3 V12 H14.5 Z", "Mirror: pick, then two points of the mirror line (Shift+M)"),
+            (Modify.Offset, Key.O, "Offset", "M1,14 V7 A6,6 0 0 1 7,1 H14 M6,14 V9 A3,3 0 0 1 9,6 H14", "Offset: click a markup, then where it goes, or type mm on paper (Shift+O)"),
+            (Modify.Trim, Key.T, "Trim", "M10,0 V15 M0,7.5 H6 M12.5,5.5 L15,9.5 M15,5.5 L12.5,9.5", "Trim: click the part to take out, between markups that cross (Shift+T)"),
+            (Modify.Extend, Key.E, "Extend", "M14,0 V15 M0,7.5 H11 M8,4.5 L11,7.5 L8,10.5", "Extend: click near an end to lengthen it to the next markup (Shift+E)"),
+            (null, Key.J, "Join", "M1,13 L7.5,4 L14,13 M9,2.5 A1.5,1.5 0 1 1 6,2.5 A1.5,1.5 0 1 1 9,2.5 Z", "Join: makes one polyline of picked lines whose ends touch (Shift+J)"),
+        ];
+        static readonly string[] Steps = ["90", "45", "30", "22.5", "15", "10", "5"];
         static readonly (string Name, string Hex)[] Colours = [("Red", "DC1F1F"), ("Orange", "E87A12"), ("Yellow", "FFD400"), ("Green", "2E9E45"), ("Blue", "1B72BE"), ("Purple", "8A3FC0"), ("Black", "000000")];
         static readonly double[] Widths = [0.5, 1, 2, 3, 5, 8], Sizes = [6, 8, 10, 14, 18, 24, 36, 48], Solid = [1, 0.75, 0.5, 0.4, 0.25];
         const double Bumps = 0.6; // a cloud's bumps against the letter size
 
         readonly Dictionary<string, ToggleButton> _tools = []; readonly List<(ToggleButton Button, Rgb Colour)> _swatches = []; readonly ComboBox _width = new(), _solid = new(), _size = new(); readonly CheckBox _fill = new() { Content = "Fill" }, _keep = new() { Content = "Keep tool" };
         readonly TextBox _comment = new() { Width = 190, MaxLines = 1, Padding = new Thickness(8, 4, 8, 4), Tag = "Comment", MaxLength = 4000 }; readonly System.Windows.Controls.Canvas _above = new() { ClipToBounds = true }; readonly DispatcherTimer _keeping = new() { Interval = TimeSpan.FromSeconds(4) };
-        Button _save = null!, _saveAs = null!, _undo = null!, _redo = null!; Border _bar = null!, _toolStrip = null!; bool _showing, _shutting; string? _commentFor; static List<Markup> _copied = []; (TextBox Box, Markup Mark, DocTab Tab)? _entry;
+        readonly ToggleButton _ortho = new() { Content = "Ortho" }, _polar = new() { Content = "Polar" }; readonly ComboBox _step = new() { Width = 74, Height = 24, FontSize = 12, Margin = new Thickness(0, 0, 14, 0), ToolTip = "The angles Polar holds to" }; readonly TextBlock _hint = Ui.Text("", "TextFill", 12.5); Button _save = null!, _saveAs = null!, _undo = null!, _redo = null!; Border _bar = null!, _toolStrip = null!; bool _showing, _shutting; string? _commentFor; static List<Markup> _copied = []; (TextBox Box, Markup Mark, DocTab Tab)? _entry;
         /// <summary>Asks whether to save. The bench answers for itself.</summary>
         internal Func<string, Answer>? AskSave { get; set; }
 
@@ -65,14 +75,22 @@ namespace RevoBIM.Redline.UI
             var g = new Grid(); g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); g.RowDefinitions.Add(new RowDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); g.ColumnDefinitions.Add(new ColumnDefinition()); W.Get<Border>("CanvasHost").Child = g;
             void Put(UIElement e, int row, int column, int span = 1) { Grid.SetRow(e, row); Grid.SetColumn(e, column); Grid.SetColumnSpan(e, span); g.Children.Add(e); }
             var line = new WrapPanel(); _bar = new Border { Child = line, Padding = new Thickness(8, 4, 8, 0) }; _bar.SetResourceReference(Border.BackgroundProperty, "CardFill"); Put(_bar, 0, 0, 2);
-            var tools = new WrapPanel { Orientation = Orientation.Vertical }; _toolStrip = new Border { Child = tools, Padding = new Thickness(5, 5, 5, 0) }; _toolStrip.SetResourceReference(Border.BackgroundProperty, "StripFill"); Put(_toolStrip, 1, 0); Put(Canvas, 1, 1); Put(_above, 1, 1);
+            var tools = new WrapPanel { Orientation = Orientation.Vertical }; var drafting = new WrapPanel { Orientation = Orientation.Vertical }; var both = new StackPanel { Orientation = Orientation.Horizontal, Children = { tools, drafting } }; _toolStrip = new Border { Child = both, Padding = new Thickness(5, 5, 1, 0) }; _toolStrip.SetResourceReference(Border.BackgroundProperty, "StripFill"); Put(_toolStrip, 1, 0); Put(Canvas, 1, 1); Put(_above, 1, 1);
+            var ask = new Border { Child = _hint, Padding = new Thickness(10, 5, 10, 6), Margin = new Thickness(12), CornerRadius = new CornerRadius(5), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false, Visibility = Visibility.Collapsed }; ask.SetResourceReference(Border.BackgroundProperty, "CardFill"); ask.SetResourceReference(Border.BorderBrushProperty, "BlueFill"); Put(ask, 1, 1);
+            Canvas.Hinted += () => { _hint.Text = Canvas.Prompt; ask.Visibility = Canvas.Prompt == "" ? Visibility.Collapsed : Visibility.Visible; };
 
             static FrameworkElement Icon(string data) { var g = Ui.Glyph(data); g.HorizontalAlignment = HorizontalAlignment.Center; g.VerticalAlignment = VerticalAlignment.Center; return new Grid { Width = 28, Height = 26, Children = { g } }; }
             foreach (var t in Tools)
             {
-                var b = new ToggleButton { Content = Icon(t.Icon), ToolTip = $"{t.Tip} ({t.Key})", Width = 32, Height = 30, Padding = new Thickness(0), Margin = new Thickness(0, 0, 0, 4), Focusable = false }; System.Windows.Automation.AutomationProperties.SetName(b, t.Name);
+                var b = new ToggleButton { Content = Icon(t.Icon), ToolTip = $"{t.Tip} ({t.Key})", Width = 32, Height = 30, Padding = new Thickness(0), Margin = new Thickness(0, 0, 4, 4), Focusable = false }; System.Windows.Automation.AutomationProperties.SetName(b, t.Name);
                 b.SetResourceReference(FrameworkElement.StyleProperty, "ToolStyle"); b.Click += (s, e) => { Canvas.Tool = t.Kind; ShowTool(); Canvas.Focus(); }; tools.Children.Add(b); _tools[t.Name] = b;
             }
+            foreach (var t in Drafting)
+            {
+                var b = new ToggleButton { Content = Icon(t.Icon), ToolTip = t.Tip, Width = 32, Height = 30, Padding = new Thickness(0), Margin = new Thickness(0, 0, 4, 4), Focusable = false }; System.Windows.Automation.AutomationProperties.SetName(b, t.Name);
+                b.SetResourceReference(FrameworkElement.StyleProperty, "ToolStyle"); b.Click += (s, e) => { Draft(t.Kind); ShowTool(); Canvas.Focus(); }; drafting.Children.Add(b); _tools[t.Name] = b;
+            }
+            Angles();
 
             void Add(FrameworkElement e, double after = 6) { e.Margin = new Thickness(0, 0, after, 4); e.VerticalAlignment = VerticalAlignment.Center; line.Children.Add(e); }
             Button Do(string text, Action click, string tip) { var b = Ui.Button(text, "ButtonStyle", () => { FinishWords(true); click(); }, tip); b.Height = 28; b.FontSize = 12; return b; }
@@ -94,7 +112,7 @@ namespace RevoBIM.Redline.UI
             _comment.ToolTip = "A note kept with the picked markup. Other PDF programs show it too."; _comment.LostKeyboardFocus += (s, e) => Commented(); _comment.KeyDown += (s, e) => { if (e.Key == Key.Enter) { Commented(); Canvas.Focus(); e.Handled = true; } }; Add(_comment, 0);
 
             Canvas.Template = Fresh; Canvas.ToolChanged += ShowTool; Canvas.Picked += ShowPicked; Canvas.Edited += MarksChanged; Canvas.Told += s => Say(s, true); Canvas.Words += AskWords; Canvas.Moved += PlaceEntry; _keeping.Tick += (s, e) => Keep();
-            var list = W.Get<ListBox>("MarkupRows"); list.SelectionChanged += (s, e) => { if (!_showing && list.SelectedItem is MarkRow r) ShowRow(r); }; W.Get<TextBox>("MarkupFilter").TextChanged += (s, e) => MarkupList(); W.Closing += Closing; ShowTool(); ShowPicked();
+            var list = W.Get<ListBox>("MarkupRows"); list.SelectionChanged += (s, e) => { if (!_showing && list.SelectedItem is CommentRow r) ShowRow(r); }; W.Get<TextBox>("MarkupFilter").TextChanged += (s, e) => MarkupList(); W.Closing += Closing; CommentTools(); ShowTool(); ShowPicked();
         }
 
         List<Markup> Chosen => Tab is { } t ? t.Marks.Now.Where(m => t.Picked.Contains(m.Id)).ToList() : [];
@@ -105,7 +123,23 @@ namespace RevoBIM.Redline.UI
             _settings.Save(); ShowPicked();
         }
 
-        void ShowTool() { foreach (var t in Tools) _tools[t.Name].IsChecked = Canvas.Tool == t.Kind; ShowPicked(); }
+        void ShowTool() { foreach (var t in Tools) _tools[t.Name].IsChecked = Canvas.Tool == t.Kind && Canvas.Doing == null; foreach (var t in Drafting) _tools[t.Name].IsChecked = t.Kind != null && Canvas.Doing == t.Kind; ShowPicked(); }
+
+        void Draft(Modify? k) { FinishWords(true); if (k is not { } kind) Canvas.Join(); else if (Canvas.Doing == kind) Canvas.Stop(); else Canvas.Start(kind); }
+
+        /// <summary>Ortho, Polar and its angle, at the bottom of the window.</summary>
+        void Angles()
+        {
+            var foot = W.Get<StackPanel>("FooterRight"); var at = 0; foreach (var (b, key, tip) in new[] { (_ortho, "ortho", "Lines and moves go straight across or up and down (F8)"), (_polar, "polar", "Lines and moves catch on set angles when they come near (F10)") })
+            {
+                b.SetResourceReference(FrameworkElement.StyleProperty, "ToolStyle"); b.Height = 24; b.FontSize = 12; b.Margin = new Thickness(0, 0, 6, 0); b.Focusable = false; b.VerticalAlignment = VerticalAlignment.Center; b.ToolTip = tip; b.Click += (s, e) => Hold(key); foot.Children.Insert(at++, b);
+            }
+            foreach (var s in Steps) _step.Items.Add(s + "\u00b0"); _step.SelectedIndex = Math.Max(0, Array.IndexOf(Steps, _settings["polar_step"])); _step.VerticalAlignment = VerticalAlignment.Center; foot.Children.Insert(at, _step);
+            _step.SelectionChanged += (s, e) => { _settings["polar_step"] = Steps[_step.SelectedIndex]; _settings.Save(); Canvas.PolarStep = Number("polar_step"); }; Canvas.PolarStep = Number("polar_step"); Canvas.Polar = _settings["polar"] == "1"; Canvas.Ortho = _settings["ortho"] == "1"; Held();
+        }
+
+        internal void Hold(string which) { if (which == "ortho") Canvas.Ortho = !Canvas.Ortho; else Canvas.Polar = !Canvas.Polar; _settings["ortho"] = Canvas.Ortho ? "1" : "0"; _settings["polar"] = Canvas.Polar ? "1" : "0"; _settings.Save(); Held(); }
+        void Held() { _ortho.IsChecked = Canvas.Ortho; _polar.IsChecked = Canvas.Polar; }
 
         /// <summary>The bar shows the picked markup, or what the next one will be.</summary>
         void ShowPicked()
@@ -114,7 +148,7 @@ namespace RevoBIM.Redline.UI
             foreach (var (b, c) in _swatches) b.IsChecked = Hex(c) == Hex(m.Colour); _width.SelectedIndex = Array.FindIndex(Widths, w => Math.Abs(w - m.Width) < 0.01); var size = m.Kind == MarkKind.Cloud ? m.Size / Bumps : m.Size; _size.SelectedIndex = Array.FindIndex(Sizes, s => Math.Abs(s - size) < 0.01); _solid.SelectedIndex = Array.FindIndex(Solid, s => Math.Abs(s - m.Opacity) < 0.01);
             _width.IsEnabled = m.Kind is not (MarkKind.Highlight or MarkKind.Text); _size.IsEnabled = m.Wordy || m.Kind == MarkKind.Cloud; _fill.IsEnabled = m.Fillable; _fill.IsChecked = m.Fill != null;
             var one = had.Count == 1 && !had[0].Wordy ? had[0] : null; _commentFor = one?.Id; _comment.Text = one?.Comment ?? ""; _comment.IsEnabled = one != null;
-            var list = W.Get<ListBox>("MarkupRows"); list.SelectedItem = had.Count == 1 ? list.Items.Cast<MarkRow>().FirstOrDefault(r => r.Id == had[0].Id) : null; _showing = false;
+            var list = W.Get<ListBox>("MarkupRows"); list.SelectedItem = had.Count == 1 ? list.Items.Cast<CommentRow>().FirstOrDefault(r => r.Id == had[0].Id) : null; _showing = false;
         }
 
         void Commented()
@@ -137,28 +171,7 @@ namespace RevoBIM.Redline.UI
             _undo.ToolTip = "Undo " + (t?.Marks.CanUndo?.ToLowerInvariant() ?? "") + " (Ctrl+Z)"; _redo.ToolTip = "Redo " + (t?.Marks.CanRedo?.ToLowerInvariant() ?? "") + " (Ctrl+Y)"; foreach (var b in _tools.Values) b.IsEnabled = t is { CanMark: true }; Tabs();
         }
 
-        internal void Back(bool undo) { if (Tab is not { } t || Canvas.Busy) { Canvas.StepBack(); return; } var did = undo ? t.Marks.Undo() : t.Marks.Redo(); if (did == null) return; MarksChanged(); ShowPicked(); Say((undo ? "Undone: " : "Done again: ") + did.ToLowerInvariant()); }
-
-        // ---- the list ----
-
-        void MarkupList()
-        {
-            var words = W.Get<TextBox>("MarkupFilter").Text.Trim(); var t = Tab; var rows = new List<MarkRow>(); string Line(params string[] parts) => string.Join(", ", parts.Where(p => p != ""));
-            if (t != null)
-            {
-                foreach (var m in t.Marks.Now.OrderBy(m => m.Page)) { var said = (m.Wordy ? m.Words : m.Comment).Replace("\n", " "); rows.Add(new MarkRow(said == "" ? m.Kind.ToString() : said, Line("Page " + (m.Page + 1), m.Kind.ToString(), m.Author), m.Id, null)); }
-                foreach (var o in t.Others) rows.Add(new MarkRow(o.Comment == "" ? o.Kind : o.Comment.Replace("\r", " ").Replace("\n", " "), Line("Page " + (o.Page + 1), o.Kind, o.Author, "from another program"), null, o));
-            }
-            var all = rows.Count; if (words != "") rows = rows.Where(r => (r.Title + " " + r.Below).Contains(words, StringComparison.CurrentCultureIgnoreCase)).ToList(); var was = _showing; _showing = true; W.Get<ListBox>("MarkupRows").ItemsSource = rows; _showing = was;
-            _sides["Markups"].Content = all > 0 ? $"Markups ({all})" : "Markups"; W.Get<TextBox>("MarkupFilter").Visibility = all > 0 ? Visibility.Visible : Visibility.Collapsed;
-            Empty("NoMarkups", t == null ? "" : !t.CanMark ? t.Why : all == 0 ? "No markups yet. Choose a tool beside the drawing, such as Cloud (C)." : "");
-        }
-
-        void ShowRow(MarkRow r)
-        {
-            if (Tab is not { } t) return; if (r.Other is { } o) { Canvas.Pick(); t.Shown = o; Canvas.ShowBox(o.Page, o.Box); return; }
-            if (t.Marks.Now.FirstOrDefault(m => m.Id == r.Id) is not { } m) return; Canvas.ShowBox(m.Page, Shape.Of(m, t.Doc.Transform(m.Page, 0).Rotate).Bounds); Canvas.Pick(m.Id);
-        }
+        internal void Back(bool undo) { if (Tab is not { } t || Canvas.Busy) { Canvas.StepBack(); return; } if (Canvas.Doing is Modify.Move or Modify.Rotate or Modify.Scale or Modify.Mirror) Canvas.Stop(); var did = undo ? t.Marks.Undo() : t.Marks.Redo(); if (did == null) return; MarksChanged(); ShowPicked(); Say((undo ? "Undone: " : "Done again: ") + did.ToLowerInvariant()); }
 
         // ---- typing words ----
 
@@ -176,7 +189,7 @@ namespace RevoBIM.Redline.UI
 
         internal void FinishWords(bool keep)
         {
-            if (_entry is not { } e) return; _entry = null; var words = e.Box.Text; _above.Children.Remove(e.Box); if (!keep) return; Canvas.Write(e.Tab, e.Mark, words); ShowState();
+            if (_entry is not { } e) return; _entry = null; var words = e.Box.Text; if (e.Box.IsKeyboardFocusWithin) Canvas.Focus(); _above.Children.Remove(e.Box); if (!keep) return; Canvas.Write(e.Tab, e.Mark, words); ShowState();
             if (Lettering.Missing(words) is { Length: > 0 } odd) Say($"These letters can't be saved in a PDF markup and will show as ?: {odd}", true);
         }
 
@@ -188,19 +201,22 @@ namespace RevoBIM.Redline.UI
             var mods = Keyboard.Modifiers; var ctrl = mods == ModifierKeys.Control;
             if (_entry != null) { if (key == Key.Escape) { FinishWords(false); Canvas.Focus(); return true; } if (ctrl && key == Key.Enter) { FinishWords(true); Canvas.Focus(); return true; } if (!(ctrl && key == Key.S)) return false; FinishWords(true); }
             if (Tab is not { } t) return false; if (key == Key.S && ctrl) { Commented(); _ = Save(t); return true; } if (key == Key.S && mods == (ModifierKeys.Control | ModifierKeys.Shift)) { Commented(); _ = SaveAs(t); return true; }
+            if (key == Key.F8 && mods == ModifierKeys.None) { Hold("ortho"); return true; } if (key == Key.F10 && mods == ModifierKeys.None) { Hold("polar"); return true; }
             if (Keyboard.FocusedElement is TextBox) return false;
             if (ctrl) switch (key)
             {
                 case Key.Z: Back(true); return true; case Key.Y: Back(false); return true;
                 case Key.C: if (Chosen.Count > 0) { _copied = Chosen; Say(_copied.Count == 1 ? "1 markup copied" : _copied.Count + " markups copied"); } return true;
                 case Key.V: Paste(_copied); return true; case Key.D: Paste(Chosen); return true;
-                case Key.A: if (t.CanMark) { Canvas.Tool = null; Canvas.Pick(t.Marks.Now.Where(m => m.Page == t.Page).Select(m => m.Id).ToArray()); } return true;
+                case Key.A: if (t.CanMark) { Canvas.Tool = null; Canvas.Pick(t.Marks.Now.Where(m => m.Page == t.Page && !t.HiddenOurs.Contains(m.Id)).Select(m => m.Id).ToArray()); } return true;
                 default: return false;
             }
-            if (key == Key.Escape) { if (Canvas.ZoomWindow) return false; if (Canvas.Busy) Canvas.Forget(); else if (Canvas.Tool != null) Canvas.Tool = null; else if (t.Picked.Count > 0) Canvas.Pick(); else return false; return true; }
+            if (key == Key.Escape) { if (Canvas.ZoomWindow) return false; if (Canvas.Doing != null) Canvas.Stop(); else if (Canvas.Busy) Canvas.Forget(); else if (Canvas.Tool != null) Canvas.Tool = null; else if (t.Picked.Count > 0) Canvas.Pick(); else return false; return true; }
+            if (mods is ModifierKeys.None or ModifierKeys.Shift && Canvas.Type(key, mods == ModifierKeys.Shift)) return true;
+            if (mods == ModifierKeys.Shift) { var i = Array.FindIndex(Drafting, x => x.Key == key && x.Kind != Modify.Move); if (i < 0) return false; Draft(Drafting[i].Kind); return true; }
             if (mods != ModifierKeys.None) return false;
-            if (key == Key.Delete || key == Key.Back) { if (Canvas.Busy) Canvas.StepBack(); else if (t.Picked.Count > 0) { t.Marks.Remove(t.Picked.ToList()); MarksChanged(); ShowPicked(); } return true; }
-            if (key == Key.Enter && Canvas.Busy) { Canvas.Finish(); return true; }
+            if (key == Key.Delete || key == Key.Back) { if (Canvas.Doing != null) return true; if (Canvas.Busy) Canvas.StepBack(); else if (t.Picked.Count > 0) { t.Marks.Remove(t.Picked.ToList()); MarksChanged(); ShowPicked(); } return true; }
+            if (key is Key.Enter or Key.Space && (Canvas.Busy || Canvas.Doing != null)) { Canvas.Enter(); return true; } if (key == Key.M) { Draft(Modify.Move); return true; }
             var at = Array.FindIndex(Tools, x => x.Key == key); if (at < 0) return false; Canvas.Tool = Tools[at].Kind; return true;
         }
 
@@ -217,7 +233,7 @@ namespace RevoBIM.Redline.UI
             if (t.Doc is not IMarkupStore store) return;
             try
             {
-                var clock = Stopwatch.StartNew(); var look = t.Doc.Look; var read = await Task.Run(store.ReadMarkups); t.Marks.Begin(read.Ours); t.Others = read.Others; t.CanMark = true; Log.Write($"markups of {Path.GetFileName(t.Doc.Path)}: {read.Ours.Count} of ours, {read.Others.Count} others, {clock.ElapsedMilliseconds} ms");
+                var clock = Stopwatch.StartNew(); var look = t.Doc.Look; var read = await Task.Run(store.ReadMarkups); t.Marks.Begin(read.Ours); t.Others = read.Others; t.Replies = read.Replies; t.CanMark = true; Log.Write($"markups of {Path.GetFileName(t.Doc.Path)}: {read.Ours.Count} of ours, {read.Others.Count} others, {clock.ElapsedMilliseconds} ms");
                 if (Recovery.Read(t.Doc.Path) is { } kept && !kept.Select(MarkJson.Write).SequenceEqual(read.Ours.Select(MarkJson.Write))) { t.Marks.Do("Put back unsaved markups", kept.Where(m => m.Page < t.Doc.PageCount)); t.Kept = t.Marks.Now; Say("Markups you had not saved last time were put back. Ctrl+Z takes them out again."); }
                 if (t == Tab) { ShowState(); MarkupList(); if (t.Doc.Look != look) { Canvas.Settle(); foreach (PageThumb p in _pages.Items) p.Again(); } Canvas.Again(); }
             }

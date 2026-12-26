@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0, 26 December 2026
+
+Drafting tools and a comments panel.
+
+- Move, Copy, Rotate, Scale, Mirror, Offset, Trim, Extend and Join, for markups. They ask for each step beside the drawing. Trim, Extend and Offset work on lines and shapes, not on the drawing itself.
+- Ortho (F8) and Polar (F10, 5 to 90 degrees). Type 50, 50<30 or 30,20 for an exact length, in mm on paper.
+- A box dragged to the right picks what is wholly inside, to the left whatever it touches. In Select, hold Shift to drag one.
+- The Markups list is now Comments: every comment in the PDF, from any program, with who, when, replies and status, by person, date or page. Tick boxes show or hide one, a group or all, on screen and in prints; the file is not changed. Export makes a table for Excel.
+- Replies made in other programs are kept when one of our markups is changed.
+- New icon: a red R. Desktop shortcut in the installer.
+
 ## 0.3.0, 26 December 2026
 
 Drawing tools, and a new canvas.

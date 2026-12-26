@@ -28,10 +28,11 @@ namespace RevoBIM.Redline.Core
         public bool Fillable => Kind is MarkKind.Rectangle or MarkKind.Ellipse or MarkKind.Polygon or MarkKind.Cloud || Wordy;
     }
 
+    /// <param name="Index">Its place in the page's list, for switching it off.</param>
     /// <summary>A markup some other program put in the file. Shown as the file draws it, and left alone.</summary>
-    public sealed record OtherMark(int Page, string Kind, string Author, string Comment, Rect Box);
+    public sealed record OtherMark(int Page, int Index, string Kind, string Author, string Comment, Rect Box, DateTime? When, string Status, List<Reply> Replies);
 
-    public sealed record MarksRead(List<Markup> Ours, List<OtherMark> Others);
+    public sealed record MarksRead(List<Markup> Ours, List<OtherMark> Others, Dictionary<string, List<Reply>> Replies);
 
     public interface IMarkupStore
     {
@@ -39,7 +40,9 @@ namespace RevoBIM.Redline.Core
         MarksRead ReadMarkups();
         /// <summary>Checks the new file before it takes the old one's place, and keeps the old one. The drawing is then the file at that path.</summary>
         void SaveMarkups(IReadOnlyList<Markup> marks, string path);
-        /// <summary>A copy in memory with the markups in it, as saved, for printing.</summary>
+        /// <summary>Leaves these markups of other programs out of the picture, and out of prints. The file is not changed.</summary>
+        void HideOthers(IReadOnlyCollection<(int Page, int Index)> which);
+        /// <summary>A copy in memory with the markups in it, for printing, without the ones that are hidden.</summary>
         IReviewDocument With(IReadOnlyList<Markup> marks);
     }
 

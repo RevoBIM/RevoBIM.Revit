@@ -231,7 +231,7 @@ namespace RevoBIM.Redline.UI
 
         void Keys(object sender, KeyEventArgs e)
         {
-            if (e.Handled) return; if (MarkKeys(e.Key)) { e.Handled = true; return; } if (_entry != null) return;
+            if (e.Handled) return; if (MarkKeys(e.Key == Key.System && e.SystemKey == Key.F10 ? Key.F10 : e.Key)) { e.Handled = true; return; } if (_entry != null) return;
             var ctrl = Keyboard.Modifiers == ModifierKeys.Control; var none = Keyboard.Modifiers == ModifierKeys.None; var typing = Keyboard.FocusedElement is TextBox; var done = true;
             switch (e.Key)
             {
