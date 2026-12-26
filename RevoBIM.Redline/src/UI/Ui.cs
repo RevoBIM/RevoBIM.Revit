@@ -38,7 +38,7 @@ namespace RevoBIM.Redline.UI
         public static System.Windows.Shapes.Path Glyph(string data, string? brush = null)
         {
             var p = new System.Windows.Shapes.Path { Data = Geometry.Parse(data) }; p.SetResourceReference(FrameworkElement.StyleProperty, "GlyphStyle");
-            if (brush != null) p.SetResourceReference(Shape.StrokeProperty, brush);
+            if (brush != null) p.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, brush);
             return p;
         }
 

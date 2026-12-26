@@ -1,6 +1,14 @@
 # Progress
 
-**Phase 1 (viewer) is built: version 0.2.0, for Drew to try.** Phase 2 has not been started. Phase 0 is done; see `PHASE0-REPORT.md`.
+**The markup tools of Phase 3 are built: version 0.3.0, for Drew to try.** Drew asked for them, and for a faster canvas, before Phase 2 (saved dark copies), which has not been started. Phases 0 and 1 are done; see `PHASE0-REPORT.md`.
+
+## Phase 3, part 1
+
+Done: eleven tools, properties, undo, copy and paste, the Markups list, Save and Save as with checks and backups, recovery, printing with markups, the canvas on the graphics card, several PDF engines.
+
+Not built: palette, stamps, symbols, measuring, statuses and replies, changing another program's markups.
+
+Not tried: the frame rate on a lit screen (the screen was off when it was built, and Windows then shows 4 frames a second whatever the program; the app logs the real figure), changing one of our markups in PDF-XChange or Bluebeam, the tools by hand with a real mouse.
 
 ## Phase 1
 
@@ -9,6 +17,11 @@ Done: house window, theme, shrink, canvas, tiles, tabs, page strip, recent files
 Not tried: a paper print on a real printer, a real drawing with layers or bookmarks (the bench makes its own), the button inside Revit, the installer run through.
 
 ## Decisions
+
+- 26 December 2026: rule 6 now reads one worker for each loaded copy of PDFium. A screen of tiles took 176/79/63/80 ms with one engine and 118/48/31/15 ms with six (m2000, at four zooms); 411/191/96/63 against 276/112/32/31 (a0-riser). Each copy adds 8 MB on disk.
+- Our own markups carry a private copy of themselves (`/RevoBIMMark`) and a seal. If another program has moved or changed one, the seal no longer fits and it is left as that program drew it.
+- The window draws markups itself, so they are taken out of the copy that PDFium draws. Prints use a copy with them in.
+- The window and the PDF writer both draw from `Core\MarkShape.cs`, and a check compares the two pictures.
 
 - 26 December 2026, Drew: the name is RevoBIM Redline. PDFsharp may be added.
 - 26 December 2026, Drew: start Phase 1, going with the five spec changes in `PHASE0-REPORT.md` until seen on screen. `SPEC.md` has them.
@@ -34,7 +47,7 @@ Not tried: a paper print on a real printer, a real drawing with layers or bookma
 - `VectorItem` is in `src\Pdf`. It has to move to `src\Core` before the palette is built, since shared tools must not know the file type.
 - A symbol placed as a stamp still leaves out its white masks (spec change 3). To change with the palette.
 - Forms that borrow their page's resources, mesh shadings, Lab colours and blend modes other than Normal take the overlay route.
-- Signed PDFs are a warning in Info; nothing is saved yet that could break one. Markups inside a dark copy that would be lost on dark paper are not lifted yet. Both belong to Phase 2.
+- Signed PDFs are a warning in Info; saving into one is refused, and Save as makes a copy. Markups inside a dark copy that would be lost on dark paper are not lifted yet. Both belong to Phase 2.
 - Some bench checks have no deliberate break of their own.
 
 ## Running the proofs

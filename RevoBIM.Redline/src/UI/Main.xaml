@@ -72,6 +72,17 @@
               <TreeView.ItemTemplate><HierarchicalDataTemplate ItemsSource="{Binding Children}"><TextBlock Text="{Binding Title}" FontSize="12.5"/></HierarchicalDataTemplate></TreeView.ItemTemplate>
             </TreeView>
           </Grid>
+          <DockPanel x:Name="MarkupsPanel" Margin="8,8,0,8">
+            <TextBox x:Name="MarkupFilter" DockPanel.Dock="Top" Tag="Find a markup" MaxLines="1" Padding="8,4" Margin="0,0,8,6"/>
+            <TextBlock x:Name="NoMarkups" DockPanel.Dock="Top" Foreground="{DynamicResource MutedFill}" TextWrapping="Wrap" Margin="4"/>
+            <ListBox x:Name="MarkupRows" Background="Transparent" BorderThickness="0" VirtualizingPanel.IsVirtualizing="True">
+              <ListBox.Template><ControlTemplate TargetType="ListBox"><ScrollViewer Focusable="False" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer></ControlTemplate></ListBox.Template>
+              <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+                <Border x:Name="B" CornerRadius="4" Padding="8,5" Margin="0,0,6,2" Background="Transparent" Cursor="Hand"><ContentPresenter/></Border>
+                <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource HoverFill}"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource SelectFill}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
+              <ListBox.ItemTemplate><DataTemplate><StackPanel ToolTip="{Binding Title}"><TextBlock Text="{Binding Title}" FontSize="12.5" Foreground="{DynamicResource TextFill}" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Below}" FontSize="11.5" Foreground="{DynamicResource TextFill}" TextTrimming="CharacterEllipsis"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
           <DockPanel x:Name="LayersPanel" Margin="8,8,0,8">
             <StackPanel x:Name="LayerTools" DockPanel.Dock="Top" Margin="0,0,8,6"><TextBox x:Name="LayerFilter" Tag="Find a layer" MaxLines="1" Padding="8,4" Margin="0,0,0,6"/><StackPanel x:Name="LayerButtons" Orientation="Horizontal"/></StackPanel>
             <TextBlock x:Name="NoLayers" DockPanel.Dock="Top" Foreground="{DynamicResource MutedFill}" TextWrapping="Wrap" Margin="4"/>

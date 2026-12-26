@@ -8,23 +8,36 @@ using RevoBIM.Redline.Core;
 namespace RevoBIM.Redline.Pdf
 {
     /// <summary>A PDF as the rest of the app sees it.</summary>
-    public sealed class PdfReview : IReviewDocument, ITextSource, IDetails, ILayers
+    public sealed class PdfReview : IReviewDocument, ITextSource, IDetails, ILayers, IMarkupStore
     {
-        readonly byte[] _bytes; volatile PdfFile _file; readonly Size[] _sizes; readonly Dictionary<int, (Rect Box, int Rotate)> _boxes = []; readonly object _swap = new(); bool _closed; volatile int _look;
-        public string Path { get; }
+        byte[] _bytes; byte[]? _plain; IReadOnlyCollection<int>? _shown; volatile PdfFile _file; volatile PdfPages? _pages; readonly Size[] _sizes; readonly Dictionary<int, (Rect Box, int Rotate)> _boxes = []; readonly object _swap = new(); bool _closed; volatile int _look;
+        public string Path { get; private set; }
         public int PageCount => _sizes.Length;
         public int Look => _look;
 
         /// <summary>Reads the file, so not on the UI thread.</summary>
-        public PdfReview(string path)
+        public PdfReview(string path) : this(path, File.ReadAllBytes(path)) { }
+
+        PdfReview(string path, byte[] bytes)
         {
-            Path = path; _bytes = File.ReadAllBytes(path); _file = new PdfFile(_bytes);
+            Path = path; _bytes = bytes; _file = new PdfFile(_bytes);
             try { _sizes = _file.Sizes(); if (_sizes.Length == 0) throw new InvalidDataException("This PDF has no pages."); } catch { _file.Dispose(); throw; }
+            if (PdfPainter.Count > 0) _pages = new PdfPages(_bytes);
         }
 
         public Size PageSize(int page) => _sizes[page];
 
-        public Raster Draw(int page, int turn, double scale, int x, int y, int width, int height) => _file.OnPage(page, p =>
+        public Raster Draw(int page, int turn, double scale, int x, int y, int width, int height)
+        {
+            if (_pages is not { } pages || Single) return Alone(page, turn, scale, x, y, width, height);
+            return PdfPainter.With(pages, page, (painter, p) => { lock (_boxes) if (!_boxes.ContainsKey(page)) _boxes[page] = painter.Box(p); return painter.Draw(p, scale, x, y, width, height, turn); });
+        }
+
+        /// <summary>The bench sets this, to time one engine against several.</summary>
+        internal static bool Single { get; set; }
+
+        /// <summary>For when the copies of the engine are missing.</summary>
+        Raster Alone(int page, int turn, double scale, int x, int y, int width, int height) => _file.OnPage(page, p =>
         {
             lock (_boxes) if (!_boxes.ContainsKey(page)) _boxes[page] = PdfFile.Box(p);
             return PdfFile.Draw(p, scale, x, y, width, height, true, turn);
@@ -68,17 +81,42 @@ namespace RevoBIM.Redline.Pdf
             facts.Add(("Layers", layers.Count.ToString())); return new Details(facts, about.Bookmarks, layers, warnings);
         }
 
-        public void ShowLayers(IReadOnlyCollection<int> shown)
+        public void ShowLayers(IReadOnlyCollection<int> shown) { lock (_change) { Use(PdfDetails.With(_plain ?? _bytes, shown)); _shown = shown; } }
+
+        // ---- markups ----
+
+        readonly object _change = new();
+
+        public MarksRead ReadMarkups()
         {
-            var next = new PdfFile(PdfDetails.With(_bytes, shown)); PdfFile old;
+            lock (_change) { var (found, without) = PdfMarks.Read(_bytes); _plain = without ?? _bytes; if (without != null) Use(_shown == null ? without : PdfDetails.With(without, _shown)); return found; }
+        }
+
+        public void SaveMarkups(IReadOnlyList<Markup> marks, string path)
+        {
+            lock (_change)
+            {
+                var plain = _plain ?? throw new InvalidOperationException("The markups in this drawing have not been read yet."); var over = string.Equals(path, Path, StringComparison.OrdinalIgnoreCase);
+                if (over && _file.Signed) throw new InvalidOperationException("This drawing is signed, and saving into it would break the signature. Use Save as.");
+                if (over && File.Exists(path) && !File.ReadAllBytes(path).AsSpan().SequenceEqual(_bytes)) throw new IOException("This file has been changed by something else since it was opened. Use Save as, so that neither version is lost.");
+                var made = PdfMarks.With(plain, marks); PdfMarks.Check(plain, made, marks); PdfMarks.Put(path, made); _bytes = made; Path = path;
+            }
+        }
+
+        public IReviewDocument With(IReadOnlyList<Markup> marks) { lock (_change) { var made = PdfMarks.With(_plain ?? _bytes, marks); return new PdfReview(Path, _shown == null ? made : PdfDetails.With(made, _shown)); } }
+
+        /// <summary>Draws from another copy of the same drawing from now on.</summary>
+        void Use(byte[] bytes)
+        {
+            var next = new PdfFile(bytes); PdfFile old; PdfPages? oldPages;
             lock (_swap)
             {
                 if (_closed || next.PageCount != PageCount) { next.Dispose(); ObjectDisposedException.ThrowIf(_closed, this); throw new InvalidDataException("The layers of this drawing can't be switched."); }
-                old = _file; _file = next; _look++; // in this order: a tile for the new look must come from the new copy
+                old = _file; oldPages = _pages; _file = next; if (oldPages != null) _pages = new PdfPages(bytes); _look++; // in this order: a tile for the new look must come from the new copy
             }
-            old.Dispose();
+            old.Dispose(); oldPages?.Dispose();
         }
 
-        public void Dispose() { lock (_swap) { _closed = true; _file.Dispose(); } }
+        public void Dispose() { lock (_swap) { _closed = true; _file.Dispose(); _pages?.Dispose(); } }
     }
 }

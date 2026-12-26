@@ -33,7 +33,7 @@ Part of the `RevoBIM.Revit` repository, in its own folder `RevoBIM.Redline\`, li
 3. **Never show a measurement without a set scale.** Say "Not calibrated".
 4. **Shared tools don't know the file type.** Markup, palette, snip, measure, compare and issue code never uses PDFium, PDFsharp or ACadSharp types.
 5. **Tools work in document coordinates, as `double`.** Screen pixels are never saved.
-6. **PDFium is not thread-safe.** Every call goes through one worker, never the UI thread.
+6. **PDFium is not thread-safe.** Every call goes through a worker, never the UI thread. Each loaded copy of the library has one worker of its own: `pdfium.dll` reads, `engines\pdfium1..6.dll` only draw tiles (`Pdf\PdfPainters.cs`).
 7. **Dark paper on screen never changes the file.** Colours are changed for display only. Saved markup colours stay as picked.
 8. **A palette item holds only what was snipped.** Never store the whole page clipped to a box; the rest of the drawing would still be inside it.
 9. **Licences:** MIT, BSD, Apache-2.0 and Ms-PL only. No GPL or AGPL, which rules out Greenshot source, MuPDF, iText and LibreDWG. List every dependency in `THIRD-PARTY-NOTICES.md`.

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0, 26 December 2026
+
+Drawing tools, and a new canvas.
+
+- Tools beside the drawing: cloud, arrow, callout, text, line, rectangle, ellipse, polyline, polygon, pen and highlight, each with a letter key. Colour, line width, text size, opacity, fill and a comment. Pick, move, reshape, copy, paste, undo and redo.
+- A Markups list beside the pages, with other programs' markups in it too. Those are shown and kept, not changed.
+- Save and Save as write standard PDF markups. The new file is checked against the drawing before it takes its place, and the old one is kept in Redline\Backups. Unsaved markups are put back after a crash.
+- Prints include the markups, saved or not.
+- Moving and zooming no longer draw the page again: finished tiles stay on the graphics card and only their place changes. The wheel glides. Up to six copies of the PDF engine draw tiles side by side.
+- The debug log has the real frame rate after each move.
+
 ## 0.2.0, 26 December 2026
 
 The viewer is finished. No markups yet.

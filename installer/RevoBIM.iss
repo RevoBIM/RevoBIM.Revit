@@ -100,7 +100,7 @@ Name: "catalogue\hotkey"; Description: "Keyboard shortcut: {#CatalogueHotKeyText
 ; A silent install leaves it out with /TASKS="shortcuts,catalogue,!recipes".
 Name: "recipes"; Description: "Install the Revit Family Recipes app (family request form, and recipes from datasheets)"; GroupDescription: "RevoBIM Windows apps"
 ; The Redline button in Revit opens this app. Unticking removes it; its settings are kept.
-Name: "redline"; Description: "Install RevoBIM Redline (look through PDF drawings and print them to scale)"; GroupDescription: "RevoBIM Windows apps"
+Name: "redline"; Description: "Install RevoBIM Redline (look through PDF drawings, mark them up and print to scale)"; GroupDescription: "RevoBIM Windows apps"
 ; Ticked by default, with a Start menu shortcut each. The converter opens the viewer, so they go together. Unticking removes both.
 ; A silent install leaves them out with /TASKS="shortcuts,!ifcapps".
 Name: "ifcapps"; Description: "Install the RevoBIM IFC Converter (IFC to Revit) and RevoBIM Revit Viewer (3D) apps"; GroupDescription: "RevoBIM Windows apps"
@@ -160,7 +160,7 @@ Name: "{userprograms}\RevoBIM Revit Viewer"; Filename: "{app}\RevitViewerApp\Rev
 Name: "{userprograms}\RevoBIM Night Shift"; Filename: "{app}\NightShiftApp\RevoBIM.NightShift.exe"; WorkingDir: "{app}\NightShiftApp"; Comment: "Open Revit models at a set time and run routines on them"; Tasks: nightshift
 
 Name: "{userprograms}\Revit Family Recipes"; Filename: "{app}\FamilyRecipesApp\RevitFamilyRecipes.exe"; WorkingDir: "{app}\FamilyRecipesApp"; Comment: "Turn datasheets and symbols into family recipes"; Tasks: recipes
-Name: "{userprograms}\RevoBIM Redline"; Filename: "{app}\RedlineApp\Redline.exe"; WorkingDir: "{app}\RedlineApp"; Comment: "Look through PDF drawings and print them to scale"; Tasks: redline
+Name: "{userprograms}\RevoBIM Redline"; Filename: "{app}\RedlineApp\Redline.exe"; WorkingDir: "{app}\RedlineApp"; Comment: "Look through PDF drawings, mark them up and print to scale"; Tasks: redline
 
 [InstallDelete]
 ; Revit Family Recipes: an earlier copy goes first, whether it is updated or was unticked. A discipline list the user

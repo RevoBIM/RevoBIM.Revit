@@ -18,6 +18,15 @@ namespace RevoBIM.Redline.Core
         double PageZoom => Math.Min((Width - 24) / PageWidth, (Height - 24) / PageHeight);
         double Least => Math.Max(0.002, Math.Min(PageZoom, 1) / 2);
 
+        public Viewport Copy() => (Viewport)MemberwiseClone();
+
+        /// <summary>Part of the way to another view of the same page; 1 is all of it. A point that is in the same place in both stays there all the way.</summary>
+        public void Toward(Viewport to, double part)
+        {
+            Fit = to.Fit; if (part >= 1 || Math.Abs(to.Zoom / Zoom - 1) < 0.0015 && Math.Abs(to.X - X) < 0.3 && Math.Abs(to.Y - Y) < 0.3) { Zoom = to.Zoom; X = to.X; Y = to.Y; return; }
+            var z = Zoom * Math.Pow(to.Zoom / Zoom, part); var along = Math.Abs(to.Zoom / Zoom - 1) < 0.0015 ? part : (z - Zoom) / (to.Zoom - Zoom); X += (to.X - X) * along; Y += (to.Y - Y) * along; Zoom = z;
+        }
+
         public void SetPage(Size size) { PageWidth = Math.Max(1, size.Width); PageHeight = Math.Max(1, size.Height); Refit(); }
 
         public void SetView(double width, double height)

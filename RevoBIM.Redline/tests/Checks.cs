@@ -43,6 +43,7 @@ namespace RevoBIM.Redline.Tests
             Group("markups", Markups);
             Group("snip", Snips);
             Group("view", Views); Group("settings", SettingsFile); Group("screen colours", Maps); Group("palettes", Palettes); Group("review", Reviews); Group("tiles", Tiles); Group("window", RealWindow); Group("reading", Reading); Group("print plan", Plans); Group("on paper", OnPaper); Group("over", Over);
+            Group("shapes", Shapes); Group("saving", Saving); Group("safe", Safe); Group("painters", Painters); Group("ways", Ways); Group("tools", ToolsInWindow);
             Group("bad files", () =>
             {
                 var half = TinyPdf.Page("0 0 200 200", "0 g").Take(60).ToArray();
@@ -156,15 +157,42 @@ namespace RevoBIM.Redline.Tests
 
         static bool Near(string a, string b) => Enumerable.Range(0, 3).All(i => Math.Abs(Convert.ToInt32(a.Substring(1 + i * 2, 2), 16) - Convert.ToInt32(b.Substring(1 + i * 2, 2), 16)) <= 1);
 
-        const string Rule = "Core\\ColourRule.cs", Turn = "Core\\PageTransform.cs", Reader = "Pdf\\ContentReader.cs", Paint = "Pdf\\Recolour.cs", Copy = "Pdf\\DarkCopy.cs", Marks = "Pdf\\AnnotationWriter.cs", Snip = "Pdf\\VectorSnip.cs", Port = "Core\\Viewport.cs", Store = "UI\\TileStore.cs", Plan = "Core\\PrintPlan.cs", Press = "UI\\Printing.cs", More = "Pdf\\PdfDetails.cs", Review = "Pdf\\PdfReview.cs", Side = "UI\\MainPanels.cs";
+        const string Rule = "Core\\ColourRule.cs", Turn = "Core\\PageTransform.cs", Reader = "Pdf\\ContentReader.cs", Paint = "Pdf\\Recolour.cs", Copy = "Pdf\\DarkCopy.cs", Marks = "Pdf\\AnnotationWriter.cs", Form_ = "Core\\MarkShape.cs", List_ = "Core\\Markup.cs", Kept = "Pdf\\PdfMarks.cs", Many = "Pdf\\PdfPainters.cs", Hand = "UI\\CanvasMarks.cs", Bar = "UI\\MainMarks.cs", Snip = "Pdf\\VectorSnip.cs", Port = "Core\\Viewport.cs", Store = "UI\\TileStore.cs", Plan = "Core\\PrintPlan.cs", Press = "UI\\Printing.cs", More = "Pdf\\PdfDetails.cs", Review = "Pdf\\PdfReview.cs", Side = "UI\\MainPanels.cs";
         static readonly (string File, string Find, string Put, string Check)[] Breaks =
         [
+            (Form_, "if (inside && f.Inside != null) return true;", "if (inside) return true;", "an empty box is picked by its edge only"),
+            (Form_, "Handles(m)[(handle + 2) % 4], to] };\n            if (m.Kind != MarkKind.Pen)", "Handles(m)[(handle + 1) % 4], to] };\n            if (m.Kind != MarkKind.Pen)", "a corner stretches against the opposite one"),
+            (Form_, "Math.PI / 4)) * Math.PI / 4", "Math.PI / 9)) * Math.PI / 9", "Shift gives 45 degree steps"),
+            (Form_, "if (far > worst)", "if (far < worst)", "a pen line keeps only the points that matter"),
+            (Form_, "722, 278, 500, 667", "722, 978, 500, 667", "the letter widths are right"),
+            (Form_, "while (line.Length > 1 && Width(line, size) > width)", "while (false)", "words wrap inside the box"),
+            (List_, "!ReferenceEquals(Now, _saved)", "_past.Count >= 0", "undoing to what was saved counts as saved"),
+            (List_, "_future.Clear(); Now = list;", "Now = list;", "a new step ends redo"),
+            (List_, "if (!(k.W is >= 0 and <= 200)", "if (!(k.W is >= -99 and <= 200)", "a damaged markup is refused"),
+            (Kept, "list.Elements.RemoveAt(n--); continue;", "continue;", "they are taken out of the picture at 0"),
+            (Kept, "&& d.Elements.GetString(Seal) == Now(d)", "", "one that another program moved is left as it drew it"),
+            (Kept, "File.Copy(path, Path.Combine(folder", "_ = (path, Path.Combine(folder", "the file as it was is kept"),
+            (Kept, ".SequenceEqual(b.RenderWhole(i, scale, false).Pixels)) Wrong", ".IsEmpty) Wrong", "a save that changed the drawing is stopped"),
+            (Kept, "|| d.Elements.ContainsKey(\"/IRT\")", "|| true", "another program's markup is listed at 0"),
+            (Review, "!File.ReadAllBytes(path).AsSpan().SequenceEqual(_bytes)", "false", "a file changed by someone else is not overwritten"),
+            (Review, "if (over && _file.Signed)", "if (over && _file.Signed && false)", "a signed drawing is only saved as a copy"),
+            (Review, "var made = PdfMarks.With(_plain ?? _bytes, marks); return", "var made = PdfMarks.With(_plain ?? _bytes, []); return", "a print has the markups the window draws itself"),
+            (Many, "ObjectDisposedException.ThrowIf(pages.Closed, pages);", "if (pages.Closed) throw new InvalidOperationException();", "closing while tiles are drawn is safe"),
+            (Port, "(z - Zoom) / (to.Zoom - Zoom); X +=", "part; X +=", "a glide keeps the point under the cursor still"),
+            (Marks, "'C' => P(t.A) + P(t.B) + P(t.C) + \"c \"", "'C' => P(t.C) + \"l \"", "a saved markup looks the same as on screen"),
+            (Hand, "MarkEdit.Move(m, to - _movedFrom)", "m", "dragging a markup moves it"),
+            (Hand, "if (_first && still && tool != MarkKind.Text) return;", "", "two clicks make an arrow"),
+            (Hand, "if (words == \"\" || had", "if (had", "no words make no markup"),
+            (Bar, "if (a == Answer.Cancel) return false;", "if (a == Answer.Cancel) return true;", "Cancel keeps the drawing open"),
+            (Bar, "Recovery.Write(t.Doc.Path, t.Marks.Now);", "", "unsaved markups go to the recovery file"),
+            (Bar, "if (Recovery.Read(t.Doc.Path) is { } kept &&", "if (Recovery.Read(\"none\") is { } kept &&", "markups lost in a crash are put back"),
+            (Bar, "if (!Open_.Any(t => t.Marks.Dirty)) return;", "if (Open_.Count > 0) return;", "closing the window asks too"),
             (More, "if (State(group) is { Length: > 0 } own) return own != \"/OFF\";", "", "layers are listed as drawn"),
             (More, "config.Elements[\"/OFF\"] = off;", "", "layers switch both ways"),
             (More, "g.Elements.Remove(\"/Usage\");", "", "layers switch both ways"),
             (More, "fonts.RemoveWhere(Known);", "", "a font Windows has is no warning"),
             (More, "SelectMany(o => Inside(o, 0))", "OfType<PdfDictionary>()", "a missing font is a warning"),
-            (Review, "_file = next; _look++;", "_file = next;", "each switch is a new look"),
+            (Review, "_pages = new PdfPages(bytes); _look++;", "_pages = new PdfPages(bytes);", "each switch is a new look"),
             ("Pdf\\Pdfium.cs", "Below(b, depth + 1, ref left)", "[]", "bookmarks keep their tree"),
             (Plan, "Math.Max(margin.Left, margin.Right)", "0", "fit stays inside the margins"),
             (Plan, "5000 / percent).ToString(", "50 * percent).ToString(", "the new scale is told"),
@@ -198,8 +226,8 @@ namespace RevoBIM.Redline.Tests
             (Copy, "if (doc.Internals.Catalog.Elements.ContainsKey(Tag))", "if (doc.PageCount == 0)", "a dark copy is not inverted again"),
             (Copy, "StringComparison.OrdinalIgnoreCase", "StringComparison.Ordinal", "the original can't be the target"),
             (Copy, "1 - (double)ok / white", "0", "white paper is noticed"),
-            (Marks, "area > 0 ? corners.ToList()", "area < 0 ? corners.ToList()", "cloud bumps face out at 0"),
-            (Marks, "90 => new Vector(-y, x)", "90 => new Vector(x, y)", "a symbol is upright at 90"),
+            (Form_, "area > 0 ? corners.ToList()", "area < 0 ? corners.ToList()", "cloud bumps face out at 0"),
+            (Form_, "90 => new Vector(-y, x)", "90 => new Vector(x, y)", "a symbol is upright at 90"),
             (Snip, "if (box.Contains(bounds)) keep", "if (box.IntersectsWith(bounds)) keep", "nothing from outside is kept"),
             (Snip, "if (clips.Count > 0 && stroke == 0", "if (clips.Count > 99 && stroke == 0", "a clipped box takes the clip's shape"),
             (Snip, "tm.D * size", "tm.D", "a letter keeps its height"),
@@ -217,7 +245,7 @@ namespace RevoBIM.Redline.Tests
             ("Core\\PaperMap.cs", "Math.Max(_level, 255 - r)", "(255 - r)", "full invert stops at the paper"),
             ("Pdf\\PdfReview.cs", "b.Rotate + turn * 90", "b.Rotate", "a turned view and its transform agree"),
             ("Pdf\\PdfReview.cs", "new Point(l, b), new Point(r, t)", "new Point(l, 0), new Point(r, t)", "a word is found where it is"),
-            ("Pdf\\Pdfium.cs", "page, -x, -y, w, h, turn", "page, -x - (x > 0 ? 1 : 0), -y, w, h, turn", "tiles meet at view turn 0"),
+            (Many, "page, -x, -y, w, h, turn", "page, -x - (x > 0 ? 1 : 0), -y, w, h, turn", "tiles meet at view turn 0"),
             (Store, "Put(plain, picture); }", "}", "changing paper doesn't draw the page again"),
             (Store, "while (Bytes > _limit", "while (Bytes > _limit * 99", "the tile limit is kept"),
             (Store, "foreach (var n in _have.Values.Where(n => n.Value.Key.Doc == doc).ToList()) Drop(n);", "", "closing a drawing frees its tiles"),
@@ -226,7 +254,7 @@ namespace RevoBIM.Redline.Tests
             ("UI\\Main.xaml", "<ListBox x:Name=\"Pages\" Background=\"{DynamicResource CardFill}\"", "<ListBox x:Name=\"Pages\" Background=\"White\"", "nothing is white on dark paper"),
             ("UI\\MainWindow.cs", "problems.Add(Path.GetFileName(file) + \": \" + ex.Message);", "", "a broken file is reported"),
             ("UI\\MainWindow.cs", "{ _typed.Stop(); _ = Look(); };\n", "{ _typed.Stop(); };\n", "search fills the count"),
-            ("UI\\DrawingCanvas.cs", "if (Tab.View.Zoom == before) Ask(); else { _settle.Stop(); _settle.Start(); Moved?.Invoke(); }", "Ask();", "sharp tiles follow the wheel"),
+            ("UI\\DrawingCanvas.cs", "change(_goal); _settle.Stop(); _settle.Start();", "change(_goal);", "sharp tiles follow the wheel"),
             ("UI\\Ui.cs", "_window.Height = _header.ActualHeight; }", "}", "shrinking leaves the bar"),
             ("Pdf\\Pdfium.cs", "throw new InvalidDataException(Native.FPDF_GetLastError()", "throw new Exception(Native.FPDF_GetLastError()", "bad files"),
         ];
@@ -240,7 +268,7 @@ namespace RevoBIM.Redline.Tests
                 var i = new ProcessStartInfo(exe, args) { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true }; i.Environment["MSBUILDDISABLENODEREUSE"] = "1";
                 using var p = Process.Start(i)!; var text = p.StandardOutput.ReadToEnd(); p.WaitForExit(); return (p.ExitCode, text);
             }
-            var lanes = Math.Clamp(Environment.ProcessorCount / 4, 2, 6);
+            var lanes = Math.Clamp(Environment.ProcessorCount / 3, 2, 8);
             try
             {
                 Parallel.ForEach(Enumerable.Range(0, lanes), new ParallelOptions { MaxDegreeOfParallelism = lanes }, lane =>

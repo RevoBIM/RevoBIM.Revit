@@ -30,11 +30,11 @@ namespace RevoBIM.Redline.UI
 
         public long Limit { set { lock (_gate) { _limit = value; Trim(); } } }
 
-        public TileStore(long limitBytes)
+        public TileStore(long limitBytes, int threads = 0)
         {
             _limit = limitBytes;
-            // Two, so that one can recolour while the other draws.
-            for (var i = 0; i < 2; i++) new Thread(Run) { IsBackground = true, Name = "Tiles " + i }.Start();
+            // One for each painter, and one more so that dark paper can be made while they are all drawing.
+            if (threads < 1) threads = Math.Max(2, Pdf.PdfPainter.Count + 1); for (var i = 0; i < threads; i++) new Thread(Run) { IsBackground = true, Name = "Tiles " + i, Priority = ThreadPriority.BelowNormal }.Start();
         }
 
         public BitmapSource? Get(TileKey key)

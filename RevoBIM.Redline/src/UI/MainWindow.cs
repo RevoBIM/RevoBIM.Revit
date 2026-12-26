@@ -50,7 +50,7 @@ namespace RevoBIM.Redline.UI
         public MainWindow(Settings settings)
         {
             _settings = settings; W = Ui.Load<Window>("Main.xaml"); Frame = new Chrome(W, settings);
-            _store = new TileStore(long.Parse(settings["cache_mb"]) * 1024 * 1024); Canvas = new DrawingCanvas(_store); W.Get<Border>("CanvasHost").Child = Canvas;
+            _store = new TileStore(long.Parse(settings["cache_mb"]) * 1024 * 1024); Canvas = new DrawingCanvas(_store);
             _status = W.Get<TextBlock>("Status"); _found = W.Get<TextBlock>("Found"); _search = W.Get<TextBox>("Search"); _pages = W.Get<ListBox>("Pages"); _tabs = W.Get<StackPanel>("Tabs"); _pagesColumn = W.Get<ColumnDefinition>("PagesColumn");
 
             var left = W.Get<StackPanel>("ToolsLeft"); var right = W.Get<StackPanel>("ToolsRight");
@@ -60,15 +60,15 @@ namespace RevoBIM.Redline.UI
 
             Add(left, Tool("Open", Choose, "Open PDFs (Ctrl+O)"), false); Add(left, Tool("Print", () => PrintDialog()?.W.ShowDialog(), "Print to scale (Ctrl+P)"));
             _strip = Switch("Panel", "Show or hide pages, bookmarks and layers on the left"); _strip.IsChecked = settings["panel"] != "0"; _strip.Click += (s, e) => Strip(); Add(left, _strip);
-            Add(left, Tool("Fit page", () => Canvas.Change(v => v.SetFit(FitMode.Page)), "Show the whole page (Ctrl+0, or double-click the wheel)"));
-            Add(left, Tool("Fit width", () => Canvas.Change(v => v.SetFit(FitMode.Width)), "Fill the width (Ctrl+2)"));
+            Add(left, Tool("Fit page", () => Canvas.Glide(v => v.SetFit(FitMode.Page)), "Show the whole page (Ctrl+0, or double-click the wheel)"));
+            Add(left, Tool("Fit width", () => Canvas.Glide(v => v.SetFit(FitMode.Width)), "Fill the width (Ctrl+2)"));
             _window = Switch("Zoom window", "Drag a box to zoom to it (Z)"); _window.Click += (s, e) => Canvas.ZoomWindow = _window.IsChecked == true; Canvas.ZoomWindowEnded += () => _window.IsChecked = false; Add(left, _window);
-            Add(left, Tool("Rotate", () => { if (Tab != null) Canvas.Go(Tab.Page, Tab.Turn + 1); }, "Turn the view a quarter turn (Ctrl+R). The file isn't changed."));
+            Add(left, Tool("Rotate", () => { FinishWords(true); if (Tab != null) Canvas.Go(Tab.Page, Tab.Turn + 1); }, "Turn the view a quarter turn (Ctrl+R). The file isn't changed."));
             Add(left, Tool("\u2039", () => Step(-1), "Previous page (Page Up)")); Add(left, _page); Add(left, _of); Add(left, Tool("\u203a", () => Step(1), "Next page (Page Down)")); _zoom.MinWidth = 60; _zoom.Margin = new Thickness(8, 0, 1, 0); Add(left, _zoom);
 
             _invert = Tool("", () => { settings["invert"] = settings["invert"] == "1" ? "0" : "1"; Repaper(); }, "Keep colours: red stays red. Full invert: every colour becomes its opposite."); Add(right, _invert);
             _paper = Tool("", NextPaper, "Original, Dark or Follow theme (Ctrl+I). Only the screen changes, never the file."); Add(right, _paper);
-            _info = Switch("Info", "Properties and warnings"); _info.IsChecked = settings["info"] == "1"; _info.Click += (s, e) => ShowInfo(); Add(right, _info); Add(right, Tool("Settings", () => new SettingsWindow(this, settings).W.ShowDialog(), "Window colours, paper and memory"), false); Panels();
+            _info = Switch("Info", "Properties and warnings"); _info.IsChecked = settings["info"] == "1"; _info.Click += (s, e) => ShowInfo(); Add(right, _info); Add(right, Tool("Settings", () => new SettingsWindow(this, settings).W.ShowDialog(), "Window colours, paper, memory and your name"), false); Panels(); MarkTools();
             var find = W.Get<StackPanel>("SearchButtons"); foreach (var b in new[] { Ui.Button("\u2039", "QuietStyle", () => Hop(-1), "Previous result (Shift+F3)"), Ui.Button("\u203a", "QuietStyle", () => Hop(1), "Next result (F3 or Enter)") }) find.Children.Add(b);
 
             _page.KeyDown += (s, e) => { if (e.Key != Key.Enter || Tab == null) return; if (int.TryParse(_page.Text, out var n)) Canvas.Go(n - 1, Tab.Turn); Place(); Canvas.Focus(); e.Handled = true; }; _page.LostKeyboardFocus += (s, e) => Place();
@@ -117,7 +117,7 @@ namespace RevoBIM.Redline.UI
                     Say("Opening " + Path.GetFileName(file) + "...");
                     if (Path.GetExtension(file).ToLowerInvariant() is ".dwg" or ".dxf") throw new InvalidDataException("DWG and DXF drawings can't be opened yet.");
                     var doc = await Task.Run(() => new PdfReview(file)); last = new DocTab(doc); last.Go(0, 0); Open_.Add(last); _settings.Used(file);
-                    Log.Write($"opened {file}: {doc.PageCount} pages, first {doc.PageSize(0).Width / 72 * 25.4:0} x {doc.PageSize(0).Height / 72 * 25.4:0} mm, {clock.ElapsedMilliseconds} ms"); Select(last); _ = ReadDetails(last);
+                    Log.Write($"opened {file}: {doc.PageCount} pages, first {doc.PageSize(0).Width / 72 * 25.4:0} x {doc.PageSize(0).Height / 72 * 25.4:0} mm, {clock.ElapsedMilliseconds} ms"); Select(last); _ = ReadDetails(last); _ = ReadMarks(last);
                 }
                 catch (Exception ex) { Log.Error("open " + file, ex); problems.Add(Path.GetFileName(file) + ": " + ex.Message); }
                 finally { _opening.Remove(file); }
@@ -127,10 +127,13 @@ namespace RevoBIM.Redline.UI
             if (problems.Count > 0) Say("Not opened: " + string.Join("   ", problems), true); else if (last != null) Say(Path.GetFileName(last.Doc.Path) + (last.Doc.PageCount == 1 ? ", 1 page" : $", {last.Doc.PageCount} pages"));
         }
 
-        public void Close(DocTab tab)
+        public void Close(DocTab tab) => _ = CloseTab(tab);
+
+        async Task CloseTab(DocTab tab)
         {
+            FinishWords(true); Commented(); if (tab.Saving) { Say("Still saving. Close it again in a moment."); return; } if (!await Settled(tab) || !Open_.Contains(tab)) return;
             var at = Open_.IndexOf(tab); Open_.Remove(tab); if (tab == Tab) Select(Open_.Count == 0 ? null : Open_[Math.Min(at, Open_.Count - 1)]); else Tabs();
-            _store.Forget(tab.Doc); Task.Run(tab.Doc.Dispose); Say("Closed " + Path.GetFileName(tab.Doc.Path));
+            _store.Forget(tab.Doc); _ = Task.Run(tab.Doc.Dispose); Say("Closed " + Path.GetFileName(tab.Doc.Path));
         }
 
         void Closed()
@@ -141,7 +144,7 @@ namespace RevoBIM.Redline.UI
 
         public void Select(DocTab? tab)
         {
-            _searching?.Cancel(); Canvas.Show(tab); Tabs(); var any = tab != null;
+            _searching?.Cancel(); FinishWords(true); Commented(); _commentFor = null; if (tab != Tab) Canvas.Tool = null; Canvas.Show(tab); ShowState(); ShowPicked(); _bar.Visibility = _toolStrip.Visibility = tab == null ? Visibility.Collapsed : Visibility.Visible; var any = tab != null;
             foreach (var e in _needDoc) e.IsEnabled = any;
             W.Get<Border>("StartPage").Visibility = any ? Visibility.Collapsed : Visibility.Visible; W.Get<Border>("TabRow").Visibility = any ? Visibility.Visible : Visibility.Collapsed;
             _filling = true; _pages.ItemsSource = tab == null ? null : Enumerable.Range(0, tab.Doc.PageCount).Select(i => new PageThumb(tab, i, _store, Canvas)).ToList(); _search.Text = tab?.Words ?? ""; _filling = false;
@@ -153,7 +156,7 @@ namespace RevoBIM.Redline.UI
             _tabs.Children.Clear();
             foreach (var t in Open_)
             {
-                var row = new StackPanel { Orientation = Orientation.Horizontal }; var name = Ui.Text(Path.GetFileName(t.Doc.Path)); name.MaxWidth = 260; name.TextTrimming = TextTrimming.CharacterEllipsis; row.Children.Add(name);
+                var row = new StackPanel { Orientation = Orientation.Horizontal }; var name = Ui.Text(Path.GetFileName(t.Doc.Path) + (t.Marks.Dirty ? " *" : "")); name.MaxWidth = 260; name.TextTrimming = TextTrimming.CharacterEllipsis; row.Children.Add(name);
                 var shut = Ui.Button(Ui.Glyph("M0,0 L7,7 M7,0 L0,7"), "QuietStyle", () => Close(t), "Close (Ctrl+W)"); shut.Height = 22; shut.Padding = new Thickness(6, 0, 6, 0); shut.Margin = new Thickness(6, 0, -4, 0); row.Children.Add(shut);
                 var b = new ToggleButton { Content = row, IsChecked = t == Tab, ToolTip = t.Doc.Path, Focusable = false }; b.SetResourceReference(FrameworkElement.StyleProperty, "ToolStyle"); b.Margin = new Thickness(0, 0, 6, 0);
                 b.Click += (s, e) => { if (t == Tab) b.IsChecked = true; else if (Open_.Contains(t)) Select(t); }; b.PreviewMouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle) { Close(t); e.Handled = true; } }; _tabs.Children.Add(b);
@@ -205,14 +208,14 @@ namespace RevoBIM.Redline.UI
         internal async Task Look()
         {
             _searching?.Cancel(); if (Tab is not { Doc: ITextSource source } tab) return;
-            var stop = _searching = new CancellationTokenSource(); var words = _search.Text.Trim(); tab.Words = words; tab.Hits = []; tab.Hit = -1; Canvas.InvalidateVisual(); if (words == "") { Count(); return; }
+            var stop = _searching = new CancellationTokenSource(); var words = _search.Text.Trim(); tab.Words = words; tab.Hits = []; tab.Hit = -1; Canvas.Again(); if (words == "") { Count(); return; }
             var clock = Stopwatch.StartNew(); int start = tab.Page, pages = tab.Doc.PageCount;
             try
             {
                 for (var i = 0; i < pages; i++)
                 {
                     _found.Text = $"Page {i + 1} of {pages}, {tab.Hits.Count} found"; var n = i; var hits = await Task.Run(() => source.Find(n, words)); if (stop.IsCancellationRequested) return;
-                    tab.Hits.AddRange(hits); if (tab.Hit < 0 && i >= start && hits.Count > 0) Canvas.ShowHit(tab.Hits.Count - hits.Count); else if (hits.Count > 0) Canvas.InvalidateVisual();
+                    tab.Hits.AddRange(hits); if (tab.Hit < 0 && i >= start && hits.Count > 0) Canvas.ShowHit(tab.Hits.Count - hits.Count); else if (hits.Count > 0) Canvas.Again();
                 }
                 if (tab.Hit < 0 && tab.Hits.Count > 0) Canvas.ShowHit(0);
                 Log.Write($"search over {pages} pages: {tab.Hits.Count} found, {clock.ElapsedMilliseconds} ms"); Count();
@@ -228,7 +231,7 @@ namespace RevoBIM.Redline.UI
 
         void Keys(object sender, KeyEventArgs e)
         {
-            if (e.Handled) return;
+            if (e.Handled) return; if (MarkKeys(e.Key)) { e.Handled = true; return; } if (_entry != null) return;
             var ctrl = Keyboard.Modifiers == ModifierKeys.Control; var none = Keyboard.Modifiers == ModifierKeys.None; var typing = Keyboard.FocusedElement is TextBox; var done = true;
             switch (e.Key)
             {
@@ -239,10 +242,10 @@ namespace RevoBIM.Redline.UI
                 case Key.I when ctrl: NextPaper(); break;
                 case Key.F when ctrl: _search.Focus(); _search.SelectAll(); break;
                 case Key.R when ctrl: if (Tab != null) Canvas.Go(Tab.Page, Tab.Turn + 1); break;
-                case Key.D0 or Key.NumPad0 when ctrl: Canvas.Change(v => v.SetFit(FitMode.Page)); break;
-                case Key.D2 or Key.NumPad2 when ctrl: Canvas.Change(v => v.SetFit(FitMode.Width)); break;
-                case Key.OemPlus or Key.Add when ctrl: Canvas.Change(v => v.ZoomAt(v.Width / 2, v.Height / 2, 1.25)); break;
-                case Key.OemMinus or Key.Subtract when ctrl: Canvas.Change(v => v.ZoomAt(v.Width / 2, v.Height / 2, 0.8)); break;
+                case Key.D0 or Key.NumPad0 when ctrl: Canvas.Glide(v => v.SetFit(FitMode.Page)); break;
+                case Key.D2 or Key.NumPad2 when ctrl: Canvas.Glide(v => v.SetFit(FitMode.Width)); break;
+                case Key.OemPlus or Key.Add when ctrl: Canvas.Glide(v => v.ZoomAt(v.Width / 2, v.Height / 2, 1.25)); break;
+                case Key.OemMinus or Key.Subtract when ctrl: Canvas.Glide(v => v.ZoomAt(v.Width / 2, v.Height / 2, 0.8)); break;
                 case Key.F3: Hop(Keyboard.Modifiers == ModifierKeys.Shift ? -1 : 1); break;
                 case Key.PageUp: Step(-1); break;
                 case Key.PageDown: Step(1); break;

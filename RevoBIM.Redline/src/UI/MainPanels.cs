@@ -29,7 +29,7 @@ namespace RevoBIM.Redline.UI
         void Panels()
         {
             var tabs = W.Get<WrapPanel>("SideTabs");
-            foreach (var name in new[] { "Pages", "Bookmarks", "Layers" })
+            foreach (var name in new[] { "Pages", "Bookmarks", "Layers", "Markups" })
             {
                 var b = new ToggleButton { Content = name }; b.SetResourceReference(FrameworkElement.StyleProperty, "ToolStyle"); b.Height = 26; b.FontSize = 12; b.Padding = new Thickness(6, 0, 6, 0); b.Margin = new Thickness(0, 0, 4, 4); b.Click += (s, e) => Side(name); tabs.Children.Add(b); _sides[name] = b;
             }
@@ -42,7 +42,7 @@ namespace RevoBIM.Redline.UI
             _switch.Tick += (s, e) => { _switch.Stop(); _ = SwitchLayers(); };
         }
 
-        internal void Side(string name) { _side = name; foreach (var (n, b) in _sides) b.IsChecked = n == name; W.Get<ListBox>("Pages").Visibility = name == "Pages" ? Visibility.Visible : Visibility.Collapsed; W.Get<Grid>("MarksPanel").Visibility = name == "Bookmarks" ? Visibility.Visible : Visibility.Collapsed; W.Get<DockPanel>("LayersPanel").Visibility = name == "Layers" ? Visibility.Visible : Visibility.Collapsed; }
+        internal void Side(string name) { _side = name; foreach (var (n, b) in _sides) b.IsChecked = n == name; W.Get<ListBox>("Pages").Visibility = name == "Pages" ? Visibility.Visible : Visibility.Collapsed; W.Get<Grid>("MarksPanel").Visibility = name == "Bookmarks" ? Visibility.Visible : Visibility.Collapsed; W.Get<DockPanel>("LayersPanel").Visibility = name == "Layers" ? Visibility.Visible : Visibility.Collapsed; W.Get<DockPanel>("MarkupsPanel").Visibility = name == "Markups" ? Visibility.Visible : Visibility.Collapsed; }
 
         async Task ReadDetails(DocTab tab)
         {
@@ -59,7 +59,7 @@ namespace RevoBIM.Redline.UI
         /// <summary>Fills the panels for the drawing on show.</summary>
         void Details()
         {
-            var d = Tab?.Details; W.Get<TreeView>("Marks").ItemsSource = d?.Bookmarks; Empty("NoMarks", d == null ? "Reading..." : d.Bookmarks.Count == 0 ? "This drawing has no bookmarks." : ""); LayerList(); Info();
+            var d = Tab?.Details; W.Get<TreeView>("Marks").ItemsSource = d?.Bookmarks; Empty("NoMarks", d == null ? "Reading..." : d.Bookmarks.Count == 0 ? "This drawing has no bookmarks." : ""); LayerList(); MarkupList(); Info();
             _sides["Bookmarks"].Content = "Bookmarks"; _sides["Layers"].Content = d is { Layers.Count: > 0 } ? $"Layers ({d.Layers.Count})" : "Layers";
         }
 
@@ -108,7 +108,13 @@ namespace RevoBIM.Redline.UI
         // ---- windows over this one ----
 
         internal void Limit() => _store.Limit = long.Parse(_settings["cache_mb"]) << 20;
-        internal PrintWindow? PrintDialog() => Tab == null ? null : new PrintWindow(this, Tab, _settings, _store, _settings["invert"] == "1" ? Paper.Inverted : Paper.Dark, Canvas.Level);
+        /// <summary>Markups are printed as they are now, saved or not, from a copy in memory.</summary>
+        internal PrintWindow? PrintDialog()
+        {
+            FinishWords(true); if (Tab is not { } t) return null; var doc = t.Doc;
+            if (t.Marks.Now.Count > 0 && doc is IMarkupStore store) try { System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait; doc = store.With(t.Marks.Now); } catch (Exception ex) { Log.Error("print", ex); Say("The markups could not be got ready for printing: " + ex.Message, true); return null; } finally { System.Windows.Input.Mouse.OverrideCursor = null; }
+            var w = new PrintWindow(this, doc, t.Page, _settings, _store, _settings["invert"] == "1" ? Paper.Inverted : Paper.Dark, Canvas.Level); if (doc != t.Doc) w.W.Closed += (s, e) => { _store.Forget(doc); Task.Run(doc.Dispose); }; return w;
+        }
 
         /// <summary>The frame of the window over this one, while there is one.</summary>
         internal Chrome? Over;

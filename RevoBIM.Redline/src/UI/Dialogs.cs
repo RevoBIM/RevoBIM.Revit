@@ -19,10 +19,12 @@ namespace RevoBIM.Redline.UI
         public Window W { get; } protected FrameworkElement Body { get; } protected Settings Settings { get; }
         readonly TextBlock _note;
 
-        protected Dialog(string heading, string layout, double width, MainWindow owner, Settings settings)
+        protected Dialog(string heading, string layout, double width, MainWindow owner, Settings settings) : this(heading, Ui.Load<FrameworkElement>(layout), width, owner, settings) { }
+
+        protected Dialog(string heading, FrameworkElement body, double width, MainWindow owner, Settings settings)
         {
             Settings = settings; W = Ui.Load<Window>("Dialog.xaml"); W.Title = AppInfo.Name + " - " + heading; W.Width = width; W.Get<TextBlock>("Heading").Text = heading; _note = W.Get<TextBlock>("Note");
-            Body = Ui.Load<FrameworkElement>(layout); W.Get<Border>("Body").Child = Body; owner.Over = new Chrome(W, settings, owner.Frame); W.Closed += (s, e) => owner.Over = null;
+            Body = body; W.Get<Border>("Body").Child = Body; owner.Over = new Chrome(W, settings, owner.Frame); W.Closed += (s, e) => owner.Over = null;
             // Centring on a shrunk owner would put it off the bottom of the screen.
             if (owner.W.IsVisible) W.Owner = owner.W; W.WindowStartupLocation = W.Owner != null && !owner.Frame.Parked ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;
         }
@@ -30,6 +32,22 @@ namespace RevoBIM.Redline.UI
         protected Button AddButton(string text, string style, Action click) { var b = Ui.Button(text, style, click); b.Margin = new Thickness(8, 0, 0, 0); W.Get<StackPanel>("Buttons").Children.Add(b); return b; }
         protected void Note(string text, bool bad = false) { _note.Text = text; _note.SetResourceReference(TextBlock.ForegroundProperty, bad ? "RedFill" : "TextFill"); }
         protected ComboBox Combo(string name) => Body.Get<ComboBox>(name);
+    }
+
+    enum Answer { Cancel, Save, Leave }
+
+    /// <summary>Asked when a drawing with unsaved markups is closed.</summary>
+    sealed class AskWindow : Dialog
+    {
+        public Answer Answer { get; private set; }
+
+        public AskWindow(MainWindow owner, Settings settings, string name) : base("Save the markups?", Words(name), 460, owner, settings)
+        {
+            void End(Answer a) { Answer = a; W.Close(); }
+            AddButton("Cancel", "ButtonStyle", () => End(Answer.Cancel)).IsCancel = true; AddButton("Don't save", "ButtonStyle", () => End(Answer.Leave)); AddButton("Save", "BlueStyle", () => End(Answer.Save)).IsDefault = true;
+        }
+
+        static TextBlock Words(string name) { var t = Ui.Text(name + " has markups that have not been saved."); t.TextWrapping = TextWrapping.Wrap; return t; }
     }
 
     /// <summary>Every change shows at once in the window behind.</summary>
@@ -46,6 +64,7 @@ namespace RevoBIM.Redline.UI
             Choice("Paper", "paper", owner.Repaper, ("original", "Original"), ("dark", "Dark"), ("follow", "Follow the window colours"));
             Choice("Invert", "invert", owner.Repaper, ("0", "Keep colours: red stays red"), ("1", "Full invert: every colour becomes its opposite"));
             Choice("Memory", "cache_mb", owner.Limit, ("512", "512 MB"), ("1024", "1 GB"), ("2048", "2 GB"), ("4096", "4 GB")); if (Combo("Memory").SelectedIndex == 0 && settings["cache_mb"] != "512") Combo("Memory").SelectedIndex = -1; // a value typed into the file
+            var name = Body.Get<TextBox>("Author"); name.Text = settings["author"] is { Length: > 0 } a ? a : Environment.UserName; name.TextChanged += (s, e) => { settings["author"] = name.Text.Trim(); settings.Save(); };
             var dark = Body.Get<Slider>("Dark"); void Show() { var v = (byte)dark.Value; Body.Get<Border>("Swatch").Background = new SolidColorBrush(Color.FromRgb(v, v, v)); Body.Get<TextBlock>("Level").Text = $"{v}-{v}-{v}"; }
             dark.Value = int.Parse(settings["paper_level"]); Show(); dark.ValueChanged += (s, e) => { settings["paper_level"] = ((int)dark.Value).ToString(); Show(); owner.Repaper(); };
             Note("Changes are kept as you make them."); var close = AddButton("Close", "BlueStyle", W.Close); close.IsDefault = close.IsCancel = true;
@@ -54,15 +73,15 @@ namespace RevoBIM.Redline.UI
 
     sealed class PrintWindow : Dialog
     {
-        readonly DocTab _tab; readonly TileStore _store; readonly MainWindow _owner; readonly Paper _dark; readonly int _level; readonly Button _print, _close; readonly TextBox _pages, _percent, _copies; CancellationTokenSource? _running; int _asked; bool _filling;
+        readonly IReviewDocument _doc; readonly int _page; readonly TileStore _store; readonly MainWindow _owner; readonly Paper _dark; readonly int _level; readonly Button _print, _close; readonly TextBox _pages, _percent, _copies; CancellationTokenSource? _running; int _asked; bool _filling;
         List<PrintPaper> _papers = []; string _printer = "";
 
-        public PrintWindow(MainWindow owner, DocTab tab, Settings settings, TileStore store, Paper dark, int level) : base("Print", "Print.xaml", 780, owner, settings)
+        public PrintWindow(MainWindow owner, IReviewDocument doc, int page, Settings settings, TileStore store, Paper dark, int level) : base("Print", "Print.xaml", 780, owner, settings)
         {
-            _owner = owner; _tab = tab; _store = store; _dark = dark; _level = level; _pages = Body.Get<TextBox>("Pages"); _percent = Body.Get<TextBox>("Percent"); _copies = Body.Get<TextBox>("Copies"); _pages.Text = tab.Doc.PageCount == 1 ? "1" : "1-" + tab.Doc.PageCount;
+            _owner = owner; _doc = doc; _page = page; _store = store; _dark = dark; _level = level; _pages = Body.Get<TextBox>("Pages"); _percent = Body.Get<TextBox>("Percent"); _copies = Body.Get<TextBox>("Copies"); _pages.Text = doc.PageCount == 1 ? "1" : "1-" + doc.PageCount;
             foreach (var t in new[] { "Fit inside the margins", "Actual size, 100%", "Half size, 50% (A1 to A3)", "Quarter size, 25%", "Other" }) Combo("Size").Items.Add(t);
             var had = settings["print_size"]; Combo("Size").SelectedIndex = had switch { "fit" => 0, "100" => 1, "50" => 2, "25" => 3, _ => 4 }; _percent.Text = had == "fit" ? "50" : had;
-            var quick = Body.Get<StackPanel>("Quick"); foreach (var (text, pages) in new[] { ("All pages", _pages.Text), ("This page", (tab.Page + 1).ToString()) }) { var b = Ui.Button(text, "ButtonStyle", () => _pages.Text = pages); b.Height = 28; b.Margin = new Thickness(0, 0, 8, 0); quick.Children.Add(b); }
+            var quick = Body.Get<StackPanel>("Quick"); foreach (var (text, pages) in new[] { ("All pages", _pages.Text), ("This page", (page + 1).ToString()) }) { var b = Ui.Button(text, "ButtonStyle", () => _pages.Text = pages); b.Height = 28; b.Margin = new Thickness(0, 0, 8, 0); quick.Children.Add(b); }
             _close = AddButton("Close", "ButtonStyle", () => { if (_running != null) { _running.Cancel(); Note("Stopping..."); } else W.Close(); }); _close.IsCancel = true; _print = AddButton("Print", "BlueStyle", () => _ = Print()); _print.IsDefault = true;
             Combo("Printer").SelectionChanged += (s, e) => _ = AskPrinter(); Combo("Paper").SelectionChanged += (s, e) => Work(); Combo("Size").SelectionChanged += (s, e) => Work();
             foreach (var t in new[] { _pages, _percent, _copies }) t.TextChanged += (s, e) => Work(); Body.Get<CheckBox>("Dark").Click += (s, e) => Work(); W.Closing += (s, e) => { if (_running != null) { _running.Cancel(); e.Cancel = true; } };
@@ -87,7 +106,7 @@ namespace RevoBIM.Redline.UI
             {
                 var papers = await Task.Run(() => Printing.Papers(name)); if (mine != _asked) return; if (papers.Count == 0) { Note("This printer gives no paper sizes.", true); return; }
                 _papers = papers; _printer = name; _filling = true; foreach (var p in papers) Combo("Paper").Items.Add($"{p.Name}  ({p.Mm.Width:0} x {p.Mm.Height:0} mm)");
-                var s = _tab.Doc.PageSize(_tab.Page); var sheet = Sheets.Name(Sheets.Mm(s.Width), Sheets.Mm(s.Height)).Split(' ')[0]; int Find(string iso) => iso == "" ? -1 : papers.FindIndex(p => Sheets.Name(p.Mm.Width, p.Mm.Height).Split(' ')[0] == iso);
+                var s = _doc.PageSize(_page); var sheet = Sheets.Name(Sheets.Mm(s.Width), Sheets.Mm(s.Height)).Split(' ')[0]; int Find(string iso) => iso == "" ? -1 : papers.FindIndex(p => Sheets.Name(p.Mm.Width, p.Mm.Height).Split(' ')[0] == iso);
                 var last = papers.FindIndex(p => p.Name == Settings["print_paper"]); Combo("Paper").SelectedIndex = new[] { last, Find(sheet), Find("A3"), Find("A4"), 0 }.First(i => i >= 0); _filling = false; Note(""); Work();
             }
             catch (Exception ex) { if (mine != _asked) return; _filling = false; Log.Error("printer " + name, ex); Note(name + ": " + ex.Message, true); }
@@ -97,11 +116,11 @@ namespace RevoBIM.Redline.UI
         internal PrintJob? Job(out string why)
         {
             var at = Combo("Paper").SelectedIndex; why = ""; if (at < 0 || at >= _papers.Count) return null;
-            if (PrintPlan.Pages(_pages.Text, _tab.Doc.PageCount) is not { } pages) { why = $"Pages: type numbers from 1 to {_tab.Doc.PageCount}, such as 1-3, 7."; return null; }
+            if (PrintPlan.Pages(_pages.Text, _doc.PageCount) is not { } pages) { why = $"Pages: type numbers from 1 to {_doc.PageCount}, such as 1-3, 7."; return null; }
             if (!int.TryParse(_copies.Text, out var copies) || copies is < 1 or > 99) { why = "Copies: type a number from 1 to 99."; return null; }
             double? percent = Combo("Size").SelectedIndex switch { 0 => null, 1 => 100, 2 => 50, 3 => 25, _ => double.TryParse(_percent.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var p) && p is >= 1 and <= 1000 ? p : -1 };
             if (percent < 0) { why = "Size: type a percentage from 1 to 1000."; return null; }
-            return new PrintJob(_tab.Doc, pages, _printer, _papers[at], percent, copies, Body.Get<CheckBox>("Dark").IsChecked == true ? _dark : Paper.Original, _level);
+            return new PrintJob(_doc, pages, _printer, _papers[at], percent, copies, Body.Get<CheckBox>("Dark").IsChecked == true ? _dark : Paper.Original, _level);
         }
 
         void Work()

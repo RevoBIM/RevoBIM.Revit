@@ -149,6 +149,8 @@ namespace RevoBIM.Redline.Pdf
             return n;
         }
 
+        internal bool Signed => PdfWorker.Do(() => _doc != IntPtr.Zero && Native.FPDF_GetSignatureCount(_doc) > 0);
+
         internal (List<(string Name, string Value)> Facts, List<Bookmark> Bookmarks, List<string> Warnings) About() => PdfWorker.Do(() =>
         {
             ObjectDisposedException.ThrowIf(_doc == IntPtr.Zero, this); var facts = new List<(string, string)>(); var warnings = new List<string>();

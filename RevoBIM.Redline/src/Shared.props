@@ -19,6 +19,13 @@
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)UI\*.xaml" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)Assets\icon.png" LogicalName="icon.png" />
     <None Include="$(Bundled)pdfium.dll" CopyToOutputDirectory="PreserveNewest" Link="pdfium.dll" />
+    <!-- PDFium does one thing at a time. Each copy is a library of its own, so they can draw side by side (Pdf\PdfPainters.cs). -->
+    <None Include="$(Bundled)pdfium.dll" CopyToOutputDirectory="PreserveNewest" Link="engines\pdfium1.dll" />
+    <None Include="$(Bundled)pdfium.dll" CopyToOutputDirectory="PreserveNewest" Link="engines\pdfium2.dll" />
+    <None Include="$(Bundled)pdfium.dll" CopyToOutputDirectory="PreserveNewest" Link="engines\pdfium3.dll" />
+    <None Include="$(Bundled)pdfium.dll" CopyToOutputDirectory="PreserveNewest" Link="engines\pdfium4.dll" />
+    <None Include="$(Bundled)pdfium.dll" CopyToOutputDirectory="PreserveNewest" Link="engines\pdfium5.dll" />
+    <None Include="$(Bundled)pdfium.dll" CopyToOutputDirectory="PreserveNewest" Link="engines\pdfium6.dll" />
     <None Include="$(Bundled)pdfium-LICENSES.txt" CopyToOutputDirectory="PreserveNewest" Link="pdfium-LICENSES.txt" />
     <None Include="$(Bundled)ACadSharp-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="ACadSharp-LICENSE.txt" />
   </ItemGroup>

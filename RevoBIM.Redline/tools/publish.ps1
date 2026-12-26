@@ -29,7 +29,7 @@ if ($LASTEXITCODE -ne 0) { throw 'RevoBIM Redline bench failed' }
 if (Test-Path $out) { Remove-Item $out -Recurse -Force -Confirm:$false }
 dotnet publish (Join-Path $root 'src\Redline.csproj') -c Release -r win-x64 --self-contained true -o $out --nologo -v q
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
-foreach ($name in 'Redline.exe', 'Redline.dll', 'ACadSharp.dll', 'PdfSharp.dll', 'pdfium.dll', 'coreclr.dll', 'THIRD-PARTY-NOTICES.md', 'pdfium-LICENSES.txt', 'ACadSharp-LICENSE.txt') {
+foreach ($name in 'Redline.exe', 'Redline.dll', 'ACadSharp.dll', 'PdfSharp.dll', 'pdfium.dll', 'engines\pdfium1.dll', 'engines\pdfium6.dll', 'coreclr.dll', 'THIRD-PARTY-NOTICES.md', 'pdfium-LICENSES.txt', 'ACadSharp-LICENSE.txt') {
     if (-not (Test-Path (Join-Path $out $name))) { throw "Expected $name was not published" }
 }
 Write-Host "Published RevoBIM Redline $((Get-Item (Join-Path $out 'Redline.exe')).VersionInfo.ProductVersion) -> $out"
