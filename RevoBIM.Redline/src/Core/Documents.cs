@@ -12,6 +12,8 @@ namespace RevoBIM.Redline.Core
     {
         string Path { get; }
         int PageCount { get; }
+        /// <summary>Goes up each time the same page would be drawn differently, as when a layer is switched off. Finished tiles are kept by it.</summary>
+        int Look { get; }
         /// <summary>Points, as seen before the view is turned.</summary>
         Size PageSize(int page);
         /// <param name="turn">Quarter turns of the view, clockwise, on top of the page's own.</param>
@@ -26,5 +28,25 @@ namespace RevoBIM.Redline.Core
     public interface ITextSource
     {
         List<TextHit> Find(int page, string words);
+    }
+
+    /// <summary>Page is -1 when it leads nowhere in this drawing.</summary>
+    public sealed record Bookmark(string Title, int Page, List<Bookmark> Children);
+
+    /// <summary>Locked: the file asks for it not to be switched.</summary>
+    public sealed record Layer(int Index, string Name, bool Shown, bool Locked);
+
+    public sealed record Details(List<(string Name, string Value)> Facts, List<Bookmark> Bookmarks, List<Layer> Layers, List<string> Warnings);
+
+    public interface IDetails
+    {
+        /// <summary>Reads through the whole file, so it can take a while on a big one.</summary>
+        Details Read();
+    }
+
+    public interface ILayers
+    {
+        /// <summary>Changes what is drawn. The file is not changed.</summary>
+        void ShowLayers(IReadOnlyCollection<int> shown);
     }
 }

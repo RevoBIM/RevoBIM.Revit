@@ -149,6 +149,36 @@ namespace RevoBIM.Redline.Pdf
             return n;
         }
 
+        internal (List<(string Name, string Value)> Facts, List<Bookmark> Bookmarks, List<string> Warnings) About() => PdfWorker.Do(() =>
+        {
+            ObjectDisposedException.ThrowIf(_doc == IntPtr.Zero, this); var facts = new List<(string, string)>(); var warnings = new List<string>();
+            foreach (var key in new[] { "Title", "Subject", "Author", "Keywords", "Creator", "Producer" }) facts.Add((key == "Creator" ? "Made in" : key == "Producer" ? "Made by" : key, Words((b, n) => Native.FPDF_GetMetaText(_doc, key, b, n))));
+            if (Native.FPDF_GetFileVersion(_doc, out var v) != 0) facts.Add(("PDF version", $"{v / 10}.{v % 10}"));
+            if (Native.FPDF_GetSignatureCount(_doc) is > 0 and var signed) warnings.Add($"Signed ({signed}). Saving into this file would break the signature.");
+            if (Native.FPDF_GetSecurityHandlerRevision(_doc) >= 0) warnings.Add("Protected. Its owner has limited what may be done with it.");
+            if (Native.FPDF_GetFormType(_doc) is 2 or 3) warnings.Add("It holds an XFA form, which can't be shown.");
+            if (Native.FPDFDoc_GetAttachmentCount(_doc) is > 0 and var files) warnings.Add($"{files} file{(files == 1 ? " is" : "s are")} attached inside it. They aren't opened.");
+            if (Native.FPDFDoc_GetJavaScriptActionCount(_doc) > 0) warnings.Add("It contains scripts. They are never run.");
+            var left = 20000; return (facts, Below(IntPtr.Zero, 0, ref left), warnings);
+        });
+
+        static string Words(Func<byte[]?, uint, uint> read)
+        {
+            var n = read(null, 0); if (n is < 4 or > 200000) return ""; var b = new byte[n]; read(b, n); return System.Text.Encoding.Unicode.GetString(b, 0, (int)n - 2).Trim('\0', ' ', '\r', '\n');
+        }
+
+        /// <summary>A damaged file can point a list back at itself, so both depth and number are limited.</summary>
+        List<Bookmark> Below(IntPtr parent, int depth, ref int left)
+        {
+            var list = new List<Bookmark>(); if (depth > 32) return list;
+            for (var b = Native.FPDFBookmark_GetFirstChild(_doc, parent); b != IntPtr.Zero && left-- > 0; b = Native.FPDFBookmark_GetNextSibling(_doc, b))
+            {
+                var to = Native.FPDFBookmark_GetDest(_doc, b); if (to == IntPtr.Zero && Native.FPDFBookmark_GetAction(b) is var act && act != IntPtr.Zero) to = Native.FPDFAction_GetDest(_doc, act);
+                var mark = b; var page = to == IntPtr.Zero ? -1 : Native.FPDFDest_GetDestPageIndex(_doc, to); list.Add(new Bookmark(Words((x, n) => Native.FPDFBookmark_GetTitle(mark, x, n)), page < PageCount ? page : -1, Below(b, depth + 1, ref left)));
+            }
+            return list;
+        }
+
         public void Dispose()
         {
             if (_doc == IntPtr.Zero) return;
@@ -186,6 +216,18 @@ namespace RevoBIM.Redline.Pdf
         [DllImport(Dll)] public static extern void FPDF_RenderPageBitmap(IntPtr bmp, IntPtr page, int x, int y, int w, int h, int rotate, int flags);
         [DllImport(Dll)] public static extern int FPDF_GetPageSizeByIndexF(IntPtr doc, int index, out FsSize size);
         [DllImport(Dll)] public static extern int FPDF_GetPageBoundingBox(IntPtr page, out FsRect rect);
+        [DllImport(Dll)] public static extern uint FPDF_GetMetaText(IntPtr doc, [MarshalAs(UnmanagedType.LPStr)] string tag, byte[]? buffer, uint length);
+        [DllImport(Dll)] public static extern int FPDF_GetFileVersion(IntPtr doc, out int version);
+        [DllImport(Dll)] public static extern int FPDF_GetSignatureCount(IntPtr doc);
+        [DllImport(Dll)] public static extern int FPDF_GetSecurityHandlerRevision(IntPtr doc);
+        [DllImport(Dll)] public static extern int FPDF_GetFormType(IntPtr doc);
+        [DllImport(Dll)] public static extern int FPDFDoc_GetAttachmentCount(IntPtr doc);
+        [DllImport(Dll)] public static extern int FPDFDoc_GetJavaScriptActionCount(IntPtr doc);
+        [DllImport(Dll)] public static extern uint FPDFBookmark_GetTitle(IntPtr bookmark, byte[]? buffer, uint length);
+        [DllImport(Dll)] public static extern IntPtr FPDFBookmark_GetDest(IntPtr doc, IntPtr bookmark);
+        [DllImport(Dll)] public static extern IntPtr FPDFBookmark_GetAction(IntPtr bookmark);
+        [DllImport(Dll)] public static extern IntPtr FPDFAction_GetDest(IntPtr doc, IntPtr action);
+        [DllImport(Dll)] public static extern int FPDFDest_GetDestPageIndex(IntPtr doc, IntPtr dest);
         [DllImport(Dll)] public static extern int FPDFPage_GetRotation(IntPtr page);
         [DllImport(Dll)] public static extern IntPtr FPDFText_FindStart(IntPtr text, byte[] words, uint flags, int start);
         [DllImport(Dll)] public static extern int FPDFText_FindNext(IntPtr find);

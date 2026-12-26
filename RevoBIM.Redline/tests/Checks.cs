@@ -42,7 +42,7 @@ namespace RevoBIM.Redline.Tests
             Group("dark copy", Dark);
             Group("markups", Markups);
             Group("snip", Snips);
-            Group("view", Views); Group("settings", SettingsFile); Group("screen colours", Maps); Group("palettes", Palettes); Group("review", Reviews); Group("tiles", Tiles); Group("window", RealWindow);
+            Group("view", Views); Group("settings", SettingsFile); Group("screen colours", Maps); Group("palettes", Palettes); Group("review", Reviews); Group("tiles", Tiles); Group("window", RealWindow); Group("reading", Reading); Group("print plan", Plans); Group("on paper", OnPaper); Group("over", Over);
             Group("bad files", () =>
             {
                 var half = TinyPdf.Page("0 0 200 200", "0 g").Take(60).ToArray();
@@ -156,9 +156,26 @@ namespace RevoBIM.Redline.Tests
 
         static bool Near(string a, string b) => Enumerable.Range(0, 3).All(i => Math.Abs(Convert.ToInt32(a.Substring(1 + i * 2, 2), 16) - Convert.ToInt32(b.Substring(1 + i * 2, 2), 16)) <= 1);
 
-        const string Rule = "Core\\ColourRule.cs", Turn = "Core\\PageTransform.cs", Reader = "Pdf\\ContentReader.cs", Paint = "Pdf\\Recolour.cs", Copy = "Pdf\\DarkCopy.cs", Marks = "Pdf\\AnnotationWriter.cs", Snip = "Pdf\\VectorSnip.cs", Port = "Core\\Viewport.cs", Store = "UI\\TileStore.cs";
+        const string Rule = "Core\\ColourRule.cs", Turn = "Core\\PageTransform.cs", Reader = "Pdf\\ContentReader.cs", Paint = "Pdf\\Recolour.cs", Copy = "Pdf\\DarkCopy.cs", Marks = "Pdf\\AnnotationWriter.cs", Snip = "Pdf\\VectorSnip.cs", Port = "Core\\Viewport.cs", Store = "UI\\TileStore.cs", Plan = "Core\\PrintPlan.cs", Press = "UI\\Printing.cs", More = "Pdf\\PdfDetails.cs", Review = "Pdf\\PdfReview.cs", Side = "UI\\MainPanels.cs";
         static readonly (string File, string Find, string Put, string Check)[] Breaks =
         [
+            (More, "if (State(group) is { Length: > 0 } own) return own != \"/OFF\";", "", "layers are listed as drawn"),
+            (More, "config.Elements[\"/OFF\"] = off;", "", "layers switch both ways"),
+            (More, "g.Elements.Remove(\"/Usage\");", "", "layers switch both ways"),
+            (More, "fonts.RemoveWhere(Known);", "", "a font Windows has is no warning"),
+            (More, "SelectMany(o => Inside(o, 0))", "OfType<PdfDictionary>()", "a missing font is a warning"),
+            (Review, "_file = next; _look++;", "_file = next;", "each switch is a new look"),
+            ("Pdf\\Pdfium.cs", "Below(b, depth + 1, ref left)", "[]", "bookmarks keep their tree"),
+            (Plan, "Math.Max(margin.Left, margin.Right)", "0", "fit stays inside the margins"),
+            (Plan, "5000 / percent).ToString(", "50 * percent).ToString(", "the new scale is told"),
+            (Plan, "a > count || b > count", "a > count", "page lists are read"),
+            (Plan, "w > paper.Width + 1 ||", "w > paper.Width + 9999 ||", "full size is cut on a small sheet"),
+            (Press, "/ 25.4 * dx - ox", "/ 25.4 * dx", "a print is true to size at 300 dots, 47 in"),
+            (Press, "r = (int)Math.Round(left + (x + tw) * kx)", "r = (int)Math.Round(left + (x + tw) * kx) - 1", "no gaps where pieces of a print meet at 400 dots"),
+            (Side, "_switch.Stop(); _switch.Start(); }", "_ = SwitchLayers(tab); }", "several ticks are one change"),
+            (Side, "Canvas.Go(b.Page, Tab.Turn)", "Canvas.Go(0, Tab.Turn)", "a bookmark goes to its page"),
+            ("UI\\Dialogs.cs", "Show(); owner.Repaper(); };", "Show(); };", "the paper level is used at once"),
+            (Store, "Recolour(picture, key.Paper, key.Level)", "Recolour(picture, key.Paper, 18)", "the page takes the new level"),
             (Rule, "l = paper + (1 - paper) * (1 - l);", "l = 1 - l;", "colour table #121212"),
             (Rule, "< 4.5) l =", "< 1.5) l =", "coloured lines read on dark paper"),
             (Rule, "ToRgb(h, l, s)) < 3)", "ToRgb(h, l, s)) < 1)", "white reads on pale fills"),

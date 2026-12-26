@@ -1,6 +1,10 @@
 <Project>
   <!-- What the app and its bench both need. The selftest builds a copy elsewhere and says where the repository is with -p:Repo=. -->
   <PropertyGroup>
+    <!-- Only for System.Drawing.Printing. The windows are all WPF. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <NoWarn>$(NoWarn);WFO0003;WFAC010</NoWarn>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Repo Condition="'$(Repo)' == ''">$(MSBuildThisFileDirectory)..\..\</Repo>
     <Bundled>$(Repo)RevoBIM.FamilyRecipes\src\Native\</Bundled>
   </PropertyGroup>

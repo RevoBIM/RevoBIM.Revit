@@ -94,20 +94,21 @@ namespace RevoBIM.Redline.UI
     sealed class Chrome
     {
         const string Down = "M1,1 L6,6 L11,1 M1,11 H11", Up = "M1,10 L6,5 L11,10 M1,0 H11", Square = "M0,0 H10 V10 H0 Z", Cross = "M0,0 L10,10 M10,0 L0,10";
-        readonly Window _window; readonly Border _header; readonly StackPanel _right; readonly Button _shrink;
+        readonly Window _window; readonly Border _header; readonly StackPanel _right; readonly Button _shrink; readonly Chrome? _owner;
         readonly DispatcherTimer _timer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(15) };
-        Rect _open, _before; double _from, _to, _minHeight; long _start; bool _full, _sliding; ResizeMode _resize;
+        Rect _open, _before; double _from, _to, _minHeight; long _start; bool _full, _sliding; ResizeMode _resize; SizeToContent _size;
         public bool Parked { get; private set; }
         /// <summary>Where the window is when it is neither shrunk nor full screen.</summary>
         public Rect Normal => _full ? _before : Parked || _sliding ? _open : Now;
         Rect Now => new(_window.Left, _window.Top, _window.ActualWidth, _window.ActualHeight);
 
-        public Chrome(Window window, Settings settings)
+        /// <param name="owner">For a window over another. It keeps its size, and takes the one below down with it.</param>
+        public Chrome(Window window, Settings settings, Chrome? owner = null)
         {
-            _window = window; _header = window.Get<Border>("Header"); _right = window.Get<StackPanel>("HeaderRight");
+            _owner = owner; if (owner != null) window.ResizeMode = ResizeMode.NoResize; _window = window; _header = window.Get<Border>("Header"); _right = window.Get<StackPanel>("HeaderRight");
             window.WindowStyle = WindowStyle.None; window.FontFamily = new FontFamily("Segoe UI"); window.UseLayoutRounding = true; window.Icon = Ui.Logo(); window.Get<Image>("Logo").Source = window.Icon;
             TextOptions.SetTextFormattingMode(window, TextFormattingMode.Display);
-            System.Windows.Shell.WindowChrome.SetWindowChrome(window, new System.Windows.Shell.WindowChrome { CaptionHeight = 0, ResizeBorderThickness = new Thickness(6), GlassFrameThickness = new Thickness(0), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
+            System.Windows.Shell.WindowChrome.SetWindowChrome(window, new System.Windows.Shell.WindowChrome { CaptionHeight = 0, ResizeBorderThickness = new Thickness(owner == null ? 6 : 0), GlassFrameThickness = new Thickness(0), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
             window.SourceInitialized += (s, e) => { var round = 2; _ = DwmSetWindowAttribute(new WindowInteropHelper(window).Handle, 33, ref round, 4); }; // Windows 11 rounds the corners; Windows 10 says no and keeps them square
 
             Button theme = null!; void Name() => theme.Content = settings["theme"] switch { "dark" => "Dark", "light" => "Light", _ => "Auto" };
@@ -116,7 +117,7 @@ namespace RevoBIM.Redline.UI
             _shrink = Ui.Button(Ui.Glyph(Down), "ChromeStyle", Toggle, "Shrink to the taskbar (Ctrl+Shift+H)");
             var close = Ui.Button(Ui.Glyph(Cross), "ChromeStyle", window.Close, "Close");
             close.MouseEnter += (s, e) => close.SetResourceReference(Control.BackgroundProperty, "RedFill"); close.MouseLeave += (s, e) => close.Background = Brushes.Transparent;
-            foreach (var x in new UIElement[] { theme, version, _shrink, Ui.Button(Ui.Glyph(Square), "ChromeStyle", FullScreen, "Full screen (F11)"), close }) _right.Children.Add(x);
+            foreach (var x in new UIElement[] { theme, version, _shrink }) _right.Children.Add(x); if (owner == null) _right.Children.Add(Ui.Button(Ui.Glyph(Square), "ChromeStyle", FullScreen, "Full screen (F11)")); _right.Children.Add(close);
             window.Closed += (s, e) => { Theme.Changed -= Name; _timer.Stop(); };
 
             _header.MouseLeftButtonDown += (s, e) =>
@@ -132,6 +133,7 @@ namespace RevoBIM.Redline.UI
             };
             _timer.Tick += (s, e) => Tick();
 
+            if (owner != null) return; // the logo of a window over another does nothing
             // The house easter egg: three slow clicks on RevoBIM.
             var clicks = new SlowClickCounter(); window.Get<FrameworkElement>("LogoText").PreviewMouseLeftButtonDown += (s, e) => { if (clicks.Click(e.Timestamp)) { e.Handled = true; Arcade(); } };
         }
@@ -149,7 +151,7 @@ namespace RevoBIM.Redline.UI
 
         public void FullScreen()
         {
-            if (Parked || _sliding) return;
+            if (Parked || _sliding || _owner != null) return;
             var to = _before; if (!_full) { _before = Now; to = WorkArea(_window); }
             _full = !_full; _window.Left = to.Left; _window.Top = to.Top; _window.Width = to.Width; _window.Height = to.Height;
         }
@@ -157,9 +159,9 @@ namespace RevoBIM.Redline.UI
         /// <summary>The window keeps its height while it slides and is cut to the bar once down, so nothing is laid out again on the way.</summary>
         public void Toggle()
         {
-            if (_sliding) return;
+            if (_sliding) return; if (_owner is { _sliding: false } o && o.Parked == Parked) o.Toggle();
             var area = WorkArea(_window); _from = _window.Top;
-            if (!Parked) { _open = Now; _minHeight = _window.MinHeight; _resize = _window.ResizeMode; _window.ResizeMode = ResizeMode.NoResize; _to = Drawer.Shut(area, _header.ActualHeight); }
+            if (!Parked) { _open = Now; _minHeight = _window.MinHeight; _resize = _window.ResizeMode; _size = _window.SizeToContent; _window.SizeToContent = SizeToContent.Manual; _window.ResizeMode = ResizeMode.NoResize; _to = Drawer.Shut(area, _header.ActualHeight); }
             else { var at = Drawer.Open(area, _open, _window.Left); _open.Location = at; _window.Left = at.X; _window.Height = _open.Height; _to = at.Y; }
             _sliding = true; _start = Stopwatch.GetTimestamp(); _timer.Start();
         }
@@ -168,7 +170,7 @@ namespace RevoBIM.Redline.UI
         {
             var t = Math.Min(1, Stopwatch.GetElapsedTime(_start).TotalSeconds / 0.28); _window.Top = _from + (_to - _from) * (1 - Math.Pow(1 - t, 3)); if (t < 1) return;
             _timer.Stop(); _sliding = false; Parked = !Parked; _window.Top = _to;
-            if (Parked) { _window.MinHeight = 0; _window.Height = _header.ActualHeight; } else { _window.MinHeight = _minHeight; _window.ResizeMode = _resize; }
+            if (Parked) { _window.MinHeight = 0; _window.Height = _header.ActualHeight; } else { _window.MinHeight = _minHeight; _window.ResizeMode = _resize; _window.SizeToContent = _size; }
             _window.Topmost = Parked; _shrink.Content = Parked ? Ui.Glyph(Up, "GreenFill") : Ui.Glyph(Down); _shrink.ToolTip = Parked ? "Open again" : "Shrink to the taskbar (Ctrl+Shift+H)";
             foreach (UIElement c in _right.Children) if (c != _shrink) c.Visibility = Parked ? Visibility.Collapsed : Visibility.Visible;
         }

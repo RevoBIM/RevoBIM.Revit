@@ -1,0 +1,26 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="24"/><ColumnDefinition/></Grid.ColumnDefinitions>
+  <StackPanel x:Name="Choices">
+    <TextBlock Text="Printer" Style="{DynamicResource LabelStyle}"/>
+    <ComboBox x:Name="Printer" Margin="0,0,0,12"/>
+    <TextBlock Text="Paper" Style="{DynamicResource LabelStyle}"/>
+    <ComboBox x:Name="Paper" Margin="0,0,0,12"/>
+    <TextBlock Text="Size" Style="{DynamicResource LabelStyle}"/>
+    <DockPanel Margin="0,0,0,12">
+      <StackPanel x:Name="Other" DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0"><TextBox x:Name="Percent" Width="60" MaxLines="1" Padding="6,4"/><TextBlock Text="%" Foreground="{DynamicResource TextFill}" VerticalAlignment="Center" Margin="5,0,0,0"/></StackPanel>
+      <ComboBox x:Name="Size"/>
+    </DockPanel>
+    <Grid Margin="0,0,0,14">
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions>
+      <StackPanel><TextBlock Text="Pages, such as 1-3, 7" Style="{DynamicResource LabelStyle}"/><TextBox x:Name="Pages" MaxLines="1" Padding="8,5"/></StackPanel>
+      <StackPanel Grid.Column="2"><TextBlock Text="Copies" Style="{DynamicResource LabelStyle}"/><TextBox x:Name="Copies" Text="1" MaxLines="1" Padding="8,5"/></StackPanel>
+    </Grid>
+    <StackPanel x:Name="Quick" Orientation="Horizontal" Margin="0,0,0,14"/>
+    <CheckBox x:Name="Dark" Content="Print on dark paper colours" FontSize="13"/>
+    <TextBlock Text="Off, the drawing prints in its own colours whatever the screen shows." TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedFill}" Margin="26,4,0,0"/>
+  </StackPanel>
+  <DockPanel Grid.Column="2">
+    <TextBlock x:Name="Result" DockPanel.Dock="Bottom" MinHeight="54" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource TextFill}" Margin="0,10,0,0"/>
+    <Border Background="{DynamicResource DeskFill}" CornerRadius="5" Height="340" ClipToBounds="True"><Border x:Name="Preview" Margin="14"/></Border>
+  </DockPanel>
+</Grid>

@@ -80,6 +80,8 @@ namespace RevoBIM.Redline.Tests
             var only = args.FirstOrDefault(a => a.StartsWith("only="))?[5..] ?? ""; var part = int.Parse(args.FirstOrDefault(a => a.StartsWith("part="))?[5..] ?? "0"); var samples = Path.Combine(root, "samples", "private"); var outDir = Path.Combine(samples, "out");
             if (args.Length == 0) return Checks.Run();
             if (args.Contains("--selftest")) return Checks.Selftest(root);
+            if (args.Contains("print")) PrintProof.Run(samples, Path.Combine(outDir, "print"), only);
+            if (args.Contains("panels")) Panels.Run(samples, Path.Combine(outDir, "panels"));
             if (args.Contains("window")) Tour.Run(samples, Path.Combine(outDir, "window"), only);
             if (args.Contains("survey")) Survey.Run(samples, Path.Combine(outDir, "survey"));
             if (args.Contains("dark")) Prove.Dark(samples, Path.Combine(outDir, "dark"), only);

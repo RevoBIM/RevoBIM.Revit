@@ -88,6 +88,15 @@ if (-not $SkipBuild) {
 foreach ($file in 'RevitFamilyRecipes.exe', 'pdfium.dll', 'coreclr.dll') {
     if (-not (Test-Path (Join-Path $root "RevoBIM.FamilyRecipes\publish\$file"))) { throw "Revit Family Recipes is not complete, $file is missing (run without -SkipBuild)" }
 }
+# RevoBIM Redline (optional, a task of its own in the wizard), checked in the same way.
+if (-not $SkipBuild) {
+    Write-Host 'Publishing RevoBIM Redline'
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'RevoBIM.Redline\tools\publish.ps1')
+    if ($LASTEXITCODE -ne 0) { throw 'RevoBIM Redline publish failed' }
+}
+foreach ($file in 'Redline.exe', 'pdfium.dll', 'coreclr.dll') {
+    if (-not (Test-Path (Join-Path $root "RevoBIM.Redline\publish\$file"))) { throw "RevoBIM Redline is not complete, $file is missing (run without -SkipBuild)" }
+}
 
 # Installer artwork (icon + wizard images) from installer\make-assets.ps1
 & (Join-Path $PSScriptRoot 'make-assets.ps1')

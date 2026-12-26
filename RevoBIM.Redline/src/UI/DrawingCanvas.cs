@@ -17,6 +17,8 @@ namespace RevoBIM.Redline.UI
         public string Words = ""; public List<TextHit> Hits = []; public int Hit = -1;
         /// <summary>The scales of the sharp tiles on show, and of the ones they are replacing.</summary>
         internal double Sharp, Before;
+        /// <summary>Null until the file has been read through.</summary>
+        internal Details? Details; internal List<LayerRow>? Rows; internal HashSet<int>? ShownNow; internal readonly List<string> Troubles = [];
 
         public void Go(int page, int turn)
         {
@@ -43,7 +45,11 @@ namespace RevoBIM.Redline.UI
         }
 
         double Dots => VisualTreeHelper.GetDpi(this).DpiScaleX;
-        public Paper Paper { get => _paper; set { _paper = value; Ask(); InvalidateVisual(); } }
+        public Paper Paper => _paper;
+        /// <summary>How light dark paper is, 0 to 255.</summary>
+        public int Level { get; private set; } = 18;
+        public void SetPaper(Paper paper, int level) { _paper = paper; Level = level; Ask(); InvalidateVisual(); }
+        TileKey Key(DocTab t, double scale, int x, int y) => new(t.Doc, t.Doc.Look, t.Page, t.Turn, scale, x, y, _paper, _paper == Paper.Original ? 0 : Level);
         public bool ZoomWindow { get => _zoomWindow; set { _zoomWindow = value; Cursor = value ? Cursors.Cross : null; if (!value) { _band = null; _from = null; InvalidateVisual(); } } }
 
         public void Show(DocTab? tab) { Tab = tab; tab?.View.SetView(ActualWidth, ActualHeight); Settle(); Moved?.Invoke(); }
@@ -63,12 +69,12 @@ namespace RevoBIM.Redline.UI
             Ask(); InvalidateVisual();
         }
 
-        TileKey Whole(DocTab t) { var s = t.Doc.PageSize(t.Page); return new TileKey(t.Doc, t.Page, t.Turn, Rough / Math.Max(s.Width, s.Height), -1, 0, _paper); }
+        TileKey Whole(DocTab t) { var s = t.Doc.PageSize(t.Page); return Key(t, Rough / Math.Max(s.Width, s.Height), -1, 0); }
 
         IEnumerable<TileKey> Tiles(DocTab t, double scale, int ring)
         {
             var (w, h) = TileStore.Pixels(t.Doc, t.Page, t.Turn, scale);
-            return t.View.Tiles(scale, ring).Where(p => p.X * Viewport.Tile < w && p.Y * Viewport.Tile < h).Select(p => new TileKey(t.Doc, t.Page, t.Turn, scale, p.X, p.Y, _paper));
+            return t.View.Tiles(scale, ring).Where(p => p.X * Viewport.Tile < w && p.Y * Viewport.Tile < h).Select(p => Key(t, scale, p.X, p.Y));
         }
 
         void Ask()
@@ -85,8 +91,9 @@ namespace RevoBIM.Redline.UI
         {
             d.DrawRectangle(Theme.Brush("DeskFill"), null, new Rect(RenderSize)); if (Tab is not { } t) return;
             var v = t.View; var dots = Dots; double x0 = Math.Round(v.X * dots) / dots, y0 = Math.Round(v.Y * dots) / dots; var page = new Rect(x0, y0, v.PageWidth * v.Zoom, v.PageHeight * v.Zoom);
-            var level = (byte)Store.PaperLevel; d.DrawRectangle(_paper == Paper.Original ? Brushes.White : new SolidColorBrush(Color.FromRgb(level, level, level)), null, page);
-            if (Store.Get(Whole(t)) is { } whole) d.DrawImage(whole, page);
+            var level = (byte)Level; d.DrawRectangle(_paper == Paper.Original ? Brushes.White : new SolidColorBrush(Color.FromRgb(level, level, level)), null, page);
+            var rough = Whole(t); // just after a layer is switched the page as it was is better than blank paper
+            if ((Store.Get(rough) ?? Store.Get(rough with { Look = rough.Look - 1 })) is { } whole) d.DrawImage(whole, page);
             foreach (var scale in new[] { t.Before, t.Sharp })
                 if (scale > 0) foreach (var k in Tiles(t, scale, 0))
                     if (Store.Get(k) is { } p) { var unit = v.Zoom / scale; d.DrawImage(p, new Rect(x0 + k.X * Viewport.Tile * unit, y0 + k.Y * Viewport.Tile * unit, p.PixelWidth * unit, p.PixelHeight * unit)); }

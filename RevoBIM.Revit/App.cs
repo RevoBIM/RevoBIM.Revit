@@ -1412,7 +1412,7 @@ namespace RevoBIM
             sheetTools.AddItem(revisionManager);
             var sheetToolsDropdown = new PulldownButtonData("RevoBIM_SheetTools", "Sheet\nTools")
             {
-                ToolTip = "Sheet tools: Auto RevCloud, Callout to 3D and Floors to 3D.",
+                ToolTip = "Sheet tools: Auto RevCloud, Callout to 3D, Floors to 3D and Redline.",
                 LargeImage = Icon("SheetToolsFolder", 32),
                 Image = Icon("SheetToolsFolder", 16),
             };
@@ -1450,6 +1450,16 @@ namespace RevoBIM
                 AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
                 LargeImage = Icon("FloorsTo3D", 32),
                 Image = Icon("FloorsTo3D", 16),
+            });
+            // Redline (new, not in pyRevit): opens the RevoBIM Redline app (RevoBIM.Redline\), installed beside the add-in.
+            sheetToolsButton?.AddPushButton(new PushButtonData(
+                "RevoBIM_Redline", "Redline", dll, typeof(Commands.RedlineCommand).FullName)
+            {
+                ToolTip = "Opens RevoBIM Redline, for looking through PDF drawings outside Revit: tabs, search, bookmarks and " +
+                          "layers, dark paper, and printing to scale.\n\nIf it is already open, it comes to the front.",
+                AvailabilityClassName = typeof(Commands.AlwaysAvailable).FullName,
+                LargeImage = Icon("Redline", 32),
+                Image = Icon("Redline", 16),
             });
 
             // --- Schematic (pyRevit: Schematic.panel)

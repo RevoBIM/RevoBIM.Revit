@@ -8,16 +8,17 @@ using RevoBIM.Redline.Core;
 namespace RevoBIM.Redline.Pdf
 {
     /// <summary>A PDF as the rest of the app sees it.</summary>
-    public sealed class PdfReview : IReviewDocument, ITextSource
+    public sealed class PdfReview : IReviewDocument, ITextSource, IDetails, ILayers
     {
-        readonly PdfFile _file; readonly Size[] _sizes; readonly Dictionary<int, (Rect Box, int Rotate)> _boxes = [];
+        readonly byte[] _bytes; volatile PdfFile _file; readonly Size[] _sizes; readonly Dictionary<int, (Rect Box, int Rotate)> _boxes = []; readonly object _swap = new(); bool _closed; volatile int _look;
         public string Path { get; }
         public int PageCount => _sizes.Length;
+        public int Look => _look;
 
         /// <summary>Reads the file, so not on the UI thread.</summary>
         public PdfReview(string path)
         {
-            Path = path; _file = new PdfFile(path);
+            Path = path; _bytes = File.ReadAllBytes(path); _file = new PdfFile(_bytes);
             try { _sizes = _file.Sizes(); if (_sizes.Length == 0) throw new InvalidDataException("This PDF has no pages."); } catch { _file.Dispose(); throw; }
         }
 
@@ -54,6 +55,30 @@ namespace RevoBIM.Redline.Pdf
             return hits;
         });
 
-        public void Dispose() => _file.Dispose();
+        public Details Read()
+        {
+            var facts = new List<(string, string)>(); var layers = new List<Layer>(); var warnings = new List<string>(); var info = new FileInfo(Path);
+            facts.Add(("File", System.IO.Path.GetFileName(Path))); facts.Add(("Folder", System.IO.Path.GetDirectoryName(Path) ?? "")); facts.Add(("Size", _bytes.Length < 1048576 ? $"{_bytes.Length / 1024.0:0} KB" : $"{_bytes.Length / 1048576.0:0.0} MB"));
+            if (info.Exists) facts.Add(("Changed", info.LastWriteTime.ToString("d MMM yyyy HH:mm")));
+            var about = _file.About(); foreach (var (name, value) in about.Facts) if (value != "") facts.Add((name, value)); facts.Add(("Pages", PageCount.ToString()));
+            var sizes = _sizes.Select(s => { double w = Sheets.Mm(s.Width), h = Sheets.Mm(s.Height); return Sheets.Name(w, h) is { Length: > 0 } iso ? iso : $"{w:0} x {h:0} mm"; }).GroupBy(s => s).ToList(); if (PageCount > 1) facts.Add(("Sheets", string.Join(", ", sizes.Take(6).Select(g => $"{g.Count()} x {g.Key}")) + (sizes.Count > 6 ? "..." : "")));
+            warnings.AddRange(about.Warnings);
+            try { PdfDetails.Read(_bytes, layers, warnings); }
+            catch (Exception ex) { Log.Error("details of " + Path, ex); warnings.Add("The layers and fonts could not be read, so they aren't listed here. The drawing itself is shown as normal."); }
+            facts.Add(("Layers", layers.Count.ToString())); return new Details(facts, about.Bookmarks, layers, warnings);
+        }
+
+        public void ShowLayers(IReadOnlyCollection<int> shown)
+        {
+            var next = new PdfFile(PdfDetails.With(_bytes, shown)); PdfFile old;
+            lock (_swap)
+            {
+                if (_closed || next.PageCount != PageCount) { next.Dispose(); ObjectDisposedException.ThrowIf(_closed, this); throw new InvalidDataException("The layers of this drawing can't be switched."); }
+                old = _file; _file = next; _look++; // in this order: a tile for the new look must come from the new copy
+            }
+            old.Dispose();
+        }
+
+        public void Dispose() { lock (_swap) { _closed = true; _file.Dispose(); } }
     }
 }

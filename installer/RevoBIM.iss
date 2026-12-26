@@ -23,6 +23,8 @@
 #define NightShiftDir  "..\RevoBIM.NightShift\publish"
 ; The Revit Family Recipes app (optional, the "recipes" task), with .NET inside it: published by build-installer.ps1
 #define RecipesDir     "..\RevoBIM.FamilyRecipes\publish"
+; The RevoBIM Redline app (optional, the "redline" task), with .NET inside it: published by build-installer.ps1
+#define RedlineDir     "..\RevoBIM.Redline\publish"
 ; The Windows keyboard shortcut that opens the app (the "catalogue\hotkey" task): as [Icons] wants it, and as shown.
 #define CatalogueHotKey     "ctrl+alt+f"
 #define CatalogueHotKeyText "Ctrl+Alt+F"
@@ -97,6 +99,8 @@ Name: "catalogue\hotkey"; Description: "Keyboard shortcut: {#CatalogueHotKeyText
 ; without it that button opens a checklist email. Unticking removes the app; its families and recipes are kept.
 ; A silent install leaves it out with /TASKS="shortcuts,catalogue,!recipes".
 Name: "recipes"; Description: "Install the Revit Family Recipes app (family request form, and recipes from datasheets)"; GroupDescription: "RevoBIM Windows apps"
+; The Redline button in Revit opens this app. Unticking removes it; its settings are kept.
+Name: "redline"; Description: "Install RevoBIM Redline (look through PDF drawings and print them to scale)"; GroupDescription: "RevoBIM Windows apps"
 ; Ticked by default, with a Start menu shortcut each. The converter opens the viewer, so they go together. Unticking removes both.
 ; A silent install leaves them out with /TASKS="shortcuts,!ifcapps".
 Name: "ifcapps"; Description: "Install the RevoBIM IFC Converter (IFC to Revit) and RevoBIM Revit Viewer (3D) apps"; GroupDescription: "RevoBIM Windows apps"
@@ -135,6 +139,8 @@ Source: "{#NightShiftDir}\RevoBIM.NightShift.exe.config"; DestDir: "{app}\NightS
 ; The Revit Family Recipes app: the whole published folder, .NET included. Its families, recipes and requests
 ; (%AppData%\RevoBIM\RevitFamilyRecipes, Family requests) are never touched here.
 Source: "{#RecipesDir}\*"; DestDir: "{app}\FamilyRecipesApp"; Excludes: "*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: recipes
+; RevoBIM Redline: the whole published folder, .NET included. Its settings (%AppData%\RevoBIM\redline.txt) are never touched here.
+Source: "{#RedlineDir}\*"; DestDir: "{app}\RedlineApp"; Excludes: "*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: redline
 ; Tool icons for the "What is included" page (wizard only, not installed). The list is generated from
 ; installer\tools.txt by make-assets.ps1.
 #include "assets\tools_files.inc"
@@ -154,12 +160,16 @@ Name: "{userprograms}\RevoBIM Revit Viewer"; Filename: "{app}\RevitViewerApp\Rev
 Name: "{userprograms}\RevoBIM Night Shift"; Filename: "{app}\NightShiftApp\RevoBIM.NightShift.exe"; WorkingDir: "{app}\NightShiftApp"; Comment: "Open Revit models at a set time and run routines on them"; Tasks: nightshift
 
 Name: "{userprograms}\Revit Family Recipes"; Filename: "{app}\FamilyRecipesApp\RevitFamilyRecipes.exe"; WorkingDir: "{app}\FamilyRecipesApp"; Comment: "Turn datasheets and symbols into family recipes"; Tasks: recipes
+Name: "{userprograms}\RevoBIM Redline"; Filename: "{app}\RedlineApp\Redline.exe"; WorkingDir: "{app}\RedlineApp"; Comment: "Look through PDF drawings and print them to scale"; Tasks: redline
 
 [InstallDelete]
 ; Revit Family Recipes: an earlier copy goes first, whether it is updated or was unticked. A discipline list the user
 ; changed is put back beside the new one (KeepDisciplines).
 Type: filesandordirs; Name: "{app}\FamilyRecipesApp"
 Type: files; Name: "{userprograms}\Revit Family Recipes.lnk"; Tasks: not recipes
+; RevoBIM Redline: an earlier copy goes first, whether it is updated or was unticked.
+Type: filesandordirs; Name: "{app}\RedlineApp"
+Type: files; Name: "{userprograms}\RevoBIM Redline.lnk"; Tasks: not redline
 ; The IFC Converter and Revit Viewer: an earlier copy goes first, whether they are updated or were unticked.
 Type: filesandordirs; Name: "{app}\IfcConverterApp"
 Type: filesandordirs; Name: "{app}\RevitViewerApp"
@@ -197,6 +207,7 @@ Type: filesandordirs; Name: "{app}\2027"
 Type: filesandordirs; Name: "{app}\ArcadeApp"
 Type: filesandordirs; Name: "{app}\NightShiftApp"
 Type: filesandordirs; Name: "{app}\FamilyRecipesApp"
+Type: filesandordirs; Name: "{app}\RedlineApp"
 Type: filesandordirs; Name: "{app}\CatalogueApp"
 Type: filesandordirs; Name: "{app}\IfcConverterApp"
 Type: filesandordirs; Name: "{app}\RevitViewerApp"
@@ -397,7 +408,7 @@ var
   Rtf: AnsiString;
   ListTop, ListH: Integer;
 begin
-  ListH := ScaleY(180);  // two headings and seven rows: keyboard shortcuts; Family Catalogue app and its two shortcuts; Family Recipes; IFC apps; Night Shift
+  ListH := ScaleY(200);  // two headings and eight rows: keyboard shortcuts; Family Catalogue app and its two shortcuts; Family Recipes; Redline; IFC apps; Night Shift
   ListTop := WizardForm.TasksList.Top;
   Rich := TRichEditViewer.Create(WizardForm);
   Rich.Parent := WizardForm.TasksList.Parent;
@@ -517,6 +528,8 @@ begin
   end;
   if WizardIsTaskSelected('recipes') then
     Result := Result + NewLine + NewLine + 'Revit Family Recipes app, with a Start menu shortcut';
+  if WizardIsTaskSelected('redline') then
+    Result := Result + NewLine + NewLine + 'RevoBIM Redline app, with a Start menu shortcut';
   if WizardIsTaskSelected('ifcapps') then
     Result := Result + NewLine + NewLine + 'RevoBIM IFC Converter and RevoBIM Revit Viewer apps, with Start menu shortcuts';
   if WizardIsTaskSelected('nightshift') then

@@ -1,0 +1,24 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        SizeToContent="Height" ShowInTaskbar="False" Background="{DynamicResource WindowFill}">
+  <Border BorderThickness="1" BorderBrush="{DynamicResource FrameFill}">
+    <DockPanel>
+      <Border x:Name="Header" DockPanel.Dock="Top" Height="50" Background="{DynamicResource BarFill}">
+        <DockPanel Margin="14,0,8,0">
+          <Image x:Name="Logo" Width="28" Height="28" Margin="0,0,10,0"/>
+          <StackPanel x:Name="HeaderRight" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"/>
+          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left">
+            <TextBlock Text="RevoBIM" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource BlueFill}" LineHeight="20" LineStackingStrategy="BlockLineHeight"/>
+            <TextBlock x:Name="Heading" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource OrangeFill}" LineHeight="16" LineStackingStrategy="BlockLineHeight"/>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+      <Border DockPanel.Dock="Bottom" Background="{DynamicResource BarFill}" Padding="16,9">
+        <DockPanel>
+          <StackPanel x:Name="Buttons" DockPanel.Dock="Right" Orientation="Horizontal"/>
+          <TextBlock x:Name="Note" Foreground="{DynamicResource TextFill}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
+        </DockPanel>
+      </Border>
+      <Border x:Name="Body" Padding="20,18"/>
+    </DockPanel>
+  </Border>
+</Window>

@@ -12,13 +12,14 @@ namespace RevoBIM.Redline
         [STAThread]
         static void Main(string[] args)
         {
+            if (OneWindow.Pass(args)) return;
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             try
             {
                 var settings = new Settings(Path.Combine(AppInfo.Home, "redline.txt")); Log.On = settings["debug"] == "1"; Log.Start();
                 Theme.Start(settings["theme"]); var main = new MainWindow(settings);
                 app.DispatcherUnhandledException += (s, e) => { Log.Error("unhandled", e.Exception); main.Say("Something went wrong: " + e.Exception.Message, true); e.Handled = true; };
-                main.W.Loaded += (s, e) => _ = main.Open(args);
+                main.W.Loaded += (s, e) => { _ = main.Open(args); OneWindow.Listen(files => main.W.Dispatcher.BeginInvoke(() => { main.Front(); _ = main.Open(files); })); };
                 app.Run(main.W);
             }
             catch (Exception ex)

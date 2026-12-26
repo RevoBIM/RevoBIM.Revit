@@ -39,7 +39,7 @@ namespace RevoBIM.Redline.Tests
         static void SettingsFile()
         {
             var path = Path.Combine(AppInfo.Home, "settings-check.txt"); File.WriteAllLines(path, ["version=1", "theme=purple", "paper = dark", "rubbish", "=x", "panel=-5", "later=kept", @"recent=C:\a=b\one.pdf"]);
-            var s = new Settings(path); Is("a damaged setting falls back alone", s["theme"] == "follow" && s["paper"] == "dark" && s["panel"] == "190");
+            var s = new Settings(path); Is("a damaged setting falls back alone", s["theme"] == "follow" && s["paper"] == "dark" && s["panel"] == "210");
             Is("a file name with = survives", s.Recent.SequenceEqual([@"C:\a=b\one.pdf"])); s.Used(@"c:\A=B\ONE.pdf"); Is("a file is listed once", s.Recent.Count == 1); for (var i = 0; i < 20; i++) s.Used(i + ".pdf"); s["theme"] = "light"; s.Save();
             var again = new Settings(path); Is("settings are read back", again["theme"] == "light" && again.Recent.Count == 12 && again.Recent[0] == "19.pdf"); Is("a newer version's settings are kept", File.ReadAllLines(path).Contains("later=kept"));
         }
@@ -87,7 +87,7 @@ namespace RevoBIM.Redline.Tests
 
         sealed class FakeDoc : IReviewDocument
         {
-            public int Draws; public string Path => "fake"; public int PageCount => 2; public Size PageSize(int page) => new(2048, 1024); public PageTransform Transform(int page, int turn) => new(0, 0, 2048, 1024, turn * 90); public void Dispose() { }
+            public int Draws; public string Path => "fake"; public int PageCount => 2; public int Look => 0; public Size PageSize(int page) => new(2048, 1024); public PageTransform Transform(int page, int turn) => new(0, 0, 2048, 1024, turn * 90); public void Dispose() { }
             public Raster Draw(int page, int turn, double scale, int x, int y, int width, int height) { if (page == 1 && x == 0) throw new InvalidDataException("bad tile"); Interlocked.Increment(ref Draws); return new Raster(width, height, Enumerable.Repeat((byte)255, width * height * 4).ToArray()); }
         }
 
@@ -95,12 +95,12 @@ namespace RevoBIM.Redline.Tests
 
         static void Tiles()
         {
-            var doc = new FakeDoc(); using var store = new TileStore(100L << 20, 18); List<TileKey> Keys(int page, Paper paper) => Enumerable.Range(0, 8).Select(i => new TileKey(doc, page, 0, 1, i % 4, i / 4, paper)).ToList();
+            var doc = new FakeDoc(); using var store = new TileStore(100L << 20); List<TileKey> Keys(int page, Paper paper) => Enumerable.Range(0, 8).Select(i => new TileKey(doc, 0, page, 0, 1, i % 4, i / 4, paper, paper == Paper.Original ? 0 : 18)).ToList();
             store.Want(Keys(0, Paper.Original)); var came = Wait(() => store.Idle); store.Want(Keys(0, Paper.Dark)); came &= Wait(() => store.Idle); Is("all tiles come", came && Keys(0, Paper.Dark).All(k => store.Get(k) != null));
             Is("changing paper doesn't draw the page again", doc.Draws == 8, doc.Draws + " draws"); Is("dark tiles are dark", store.Get(Keys(0, Paper.Dark)[0]) is { } d && At(d, 5, 5) == (18, 18, 18));
             var failed = 0; store.Failed += (k, ex) => Interlocked.Increment(ref failed); store.Want(Keys(1, Paper.Original)); Is("a tile that fails doesn't stop the others", Wait(() => store.Idle) && Wait(() => failed == 2) && Keys(1, Paper.Original).Count(k => store.Get(k) != null) == 6, failed + " failed");
             store.Forget(doc); Is("closing a drawing frees its tiles", store.Bytes == 0, store.Bytes.ToString());
-            using var small = new TileStore(3L << 20, 18); small.Want(Keys(0, Paper.Original)); Wait(() => doc.Draws >= 20, 3000); small.Want([]); Wait(() => small.Idle); Is("the tile limit is kept", small.Bytes is > 0 and <= 3L << 20, small.Bytes.ToString());
+            using var small = new TileStore(3L << 20); small.Want(Keys(0, Paper.Original)); Wait(() => doc.Draws >= 20, 3000); small.Want([]); Wait(() => small.Idle); Is("the tile limit is kept", small.Bytes is > 0 and <= 3L << 20, small.Bytes.ToString());
         }
 
         /// <summary>Runs the window's own message loop until something is true.</summary>
@@ -156,6 +156,7 @@ namespace RevoBIM.Redline.Tests
             {
                 var name = Path.GetFileNameWithoutExtension(file); long Time(Action a) { var c = Stopwatch.StartNew(); a(); var ok = Checks.Pump(() => m.Canvas.Complete, 30000); return ok ? c.ElapsedMilliseconds : -1; }
                 var clock = Stopwatch.StartNew(); var open = m.Open([file]); Checks.Pump(() => open.IsCompleted && m.Canvas.Complete, 30000); var first = clock.ElapsedMilliseconds; Checks.Pump(() => false, 1500); Survey.Png(Checks.Picture(m.W), Path.Combine(to, name + "_dark.png"));
+                Checks.Pump(() => m.Canvas.Tab?.Details != null, 30000);
                 var original = Time(m.NextPaper); var v = m.Canvas.Tab!.View; var zoomed = Time(() => m.Canvas.Change(x => x.ZoomAt(x.Width * 0.4, x.Height * 0.4, 6))); var dark = Time(m.NextPaper); Checks.Pump(() => false, 200); Survey.Png(Checks.Picture(m.W), Path.Combine(to, name + "_zoomed.png"));
                 var deep = Time(() => m.Canvas.Change(x => x.ZoomAt(x.Width * 0.4, x.Height * 0.4, 1000))); var pan = 0.0; m.Canvas.Change(x => x.SetFit(FitMode.Width)); Checks.Pump(() => m.Canvas.Complete, 30000);
                 for (var i = 0; i < 100; i++) { var c = Stopwatch.StartNew(); m.Canvas.Change(x => x.Pan(0, -4)); m.W.UpdateLayout(); pan = Math.Max(pan, c.Elapsed.TotalMilliseconds); }

@@ -10,8 +10,8 @@ namespace RevoBIM.Redline.UI
 {
     enum Paper { Original, Dark, Inverted }
 
-    /// <summary>One piece of a page at one scale. X of -1 is the whole page, drawn small, to show at once while the sharp pieces come.</summary>
-    readonly record struct TileKey(IReviewDocument Doc, int Page, int Turn, double Scale, int X, int Y, Paper Paper);
+    /// <summary>One piece of a page at one scale. X of -1 is the whole page, drawn small, to show at once while the sharp pieces come. Level is how light dark paper is, 0 to 255, and 0 for the original.</summary>
+    readonly record struct TileKey(IReviewDocument Doc, int Look, int Page, int Turn, double Scale, int X, int Y, Paper Paper, int Level);
 
     /// <summary>
     /// Draws tiles away from the window and keeps the ones last used, up to a limit. Each paper has its own copy, and dark ones are made from
@@ -21,19 +21,18 @@ namespace RevoBIM.Redline.UI
     {
         sealed record Entry(TileKey Key, BitmapSource Picture, long Bytes);
         readonly object _gate = new(); readonly Dictionary<TileKey, LinkedListNode<Entry>> _have = []; readonly LinkedList<Entry> _byUse = []; readonly HashSet<TileKey> _busy = [], _failed = [];
-        readonly long _limit; readonly double _level; List<TileKey> _want = []; bool _stop;
+        long _limit; List<TileKey> _want = []; bool _stop;
         public long Bytes { get; private set; }
         /// <summary>Pages drawn by the document, not counting ones made from a tile already held.</summary>
         public int Drawn { get; private set; }
         /// <summary>Both are raised on a worker thread.</summary>
         public event Action? Ready; public event Action<TileKey, Exception>? Failed;
 
-        /// <summary>How light dark paper is, 0 to 255.</summary>
-        public int PaperLevel { get; }
+        public long Limit { set { lock (_gate) { _limit = value; Trim(); } } }
 
-        public TileStore(long limitBytes, int paperLevel)
+        public TileStore(long limitBytes)
         {
-            _limit = limitBytes; PaperLevel = paperLevel; _level = paperLevel / 255.0;
+            _limit = limitBytes;
             // Two, so that one can recolour while the other draws.
             for (var i = 0; i < 2; i++) new Thread(Run) { IsBackground = true, Name = "Tiles " + i }.Start();
         }
@@ -64,10 +63,11 @@ namespace RevoBIM.Redline.UI
             lock (_gate)
             {
                 if (_have.ContainsKey(key)) return;
-                var bytes = (long)picture.PixelWidth * picture.PixelHeight * 4; _have[key] = _byUse.AddFirst(new Entry(key, picture, bytes)); Bytes += bytes;
-                while (Bytes > _limit && _byUse.Count > 1) Drop(_byUse.Last!);
+                var bytes = (long)picture.PixelWidth * picture.PixelHeight * 4; _have[key] = _byUse.AddFirst(new Entry(key, picture, bytes)); Bytes += bytes; Trim();
             }
         }
+
+        void Trim() { while (Bytes > _limit && _byUse.Count > 1) Drop(_byUse.Last!); }
 
         void Run()
         {
@@ -87,9 +87,9 @@ namespace RevoBIM.Redline.UI
                 Exception? wrong = null;
                 try
                 {
-                    var plain = key with { Paper = Paper.Original }; var picture = Get(plain);
+                    var plain = key with { Paper = Paper.Original, Level = 0 }; var picture = Get(plain);
                     if (picture == null) { picture = Draw(plain); lock (_gate) Drawn++; Put(plain, picture); }
-                    if (key.Paper != Paper.Original) Put(key, Recolour(picture, key.Paper, _level));
+                    if (key.Paper != Paper.Original) Put(key, Recolour(picture, key.Paper, key.Level));
                 }
                 catch (Exception ex) { wrong = ex; } // a damaged page must not take the thread with it
                 lock (_gate) { _busy.Remove(key); if (wrong != null) _failed.Add(key); }
@@ -111,17 +111,17 @@ namespace RevoBIM.Redline.UI
 
         static BitmapSource Picture(Raster r) { var b = BitmapSource.Create(r.Width, r.Height, 96, 96, PixelFormats.Bgr32, null, r.Pixels, r.Width * 4); b.Freeze(); return b; }
 
-        static BitmapSource Recolour(BitmapSource from, Paper paper, double level)
+        static BitmapSource Recolour(BitmapSource from, Paper paper, int level)
         {
-            var p = new byte[from.PixelWidth * from.PixelHeight * 4]; from.CopyPixels(p, from.PixelWidth * 4, 0); PaperMap.For(level, paper == Paper.Inverted).Apply(p, 4);
+            var p = new byte[from.PixelWidth * from.PixelHeight * 4]; from.CopyPixels(p, from.PixelWidth * 4, 0); PaperMap.For(level / 255.0, paper == Paper.Inverted).Apply(p, 4);
             return Picture(new Raster(from.PixelWidth, from.PixelHeight, p));
         }
 
         /// <summary>A small picture of a whole page, not kept here. Blocks.</summary>
-        public BitmapSource Small(IReviewDocument doc, int page, int turn, double longest, Paper paper)
+        public BitmapSource Small(IReviewDocument doc, int page, int turn, double longest, Paper paper, int level)
         {
-            var s = doc.PageSize(page); var plain = Draw(new TileKey(doc, page, turn, longest / Math.Max(s.Width, s.Height), -1, 0, Paper.Original));
-            return paper == Paper.Original ? plain : Recolour(plain, paper, _level);
+            var s = doc.PageSize(page); var plain = Draw(new TileKey(doc, doc.Look, page, turn, longest / Math.Max(s.Width, s.Height), -1, 0, Paper.Original, 0));
+            return paper == Paper.Original ? plain : Recolour(plain, paper, level);
         }
 
         public void Dispose() { lock (_gate) { _stop = true; Monitor.PulseAll(_gate); } }
