@@ -1,0 +1,227 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+using PdfSharp.Pdf.IO;
+using RevoBIM.Redline.Core;
+using RevoBIM.Redline.Pdf;
+
+namespace RevoBIM.Redline.Tests
+{
+    /// <summary>Checks that need no real drawing. Each is broken on purpose by Selftest, which fails if the check does not notice.</summary>
+    static class Checks
+    {
+        static int _bad; static readonly HashSet<string> Names = [];
+        static void Is(string name, bool good, string found = "") { Names.Add(name); if (good) return; _bad++; Console.WriteLine("FAIL " + name + (found == "" ? "" : ": " + found)); }
+        static void Group(string name, Action body) { try { body(); } catch (Exception ex) { Names.Add(name); _bad++; Console.WriteLine("FAIL " + name + ": " + ex.Message); } }
+        static bool Throws<T>(Action a) where T : Exception { try { a(); return false; } catch (T) { return true; } }
+
+        const string FormBody = "0 g 10 10 20 20 re f 1 0 0 rg";
+        static readonly string Form = $"<</Type/XObject/Subtype/Form/BBox[0 0 50 50]/Resources<<>>/Length {FormBody.Length}>>\nstream\n{FormBody}\nendstream";
+        static (byte R, byte G, byte B) At(Raster r, int x, int y) { var i = (y * r.Width + x) * 4; return (r.Pixels[i + 2], r.Pixels[i + 1], r.Pixels[i]); }
+        static string Show((byte, byte, byte) c) => c.ToString();
+        static bool Close((byte R, byte G, byte B) a, int r, int g, int b) => Math.Abs(a.R - r) <= 2 && Math.Abs(a.G - g) <= 2 && Math.Abs(a.B - b) <= 2;
+        static bool Red((byte R, byte G, byte B) c) => c.R > 200 && c.G < 200;
+
+        static Raster DarkOf(string content, string resources, out DarkPage page, params string[] objects)
+        {
+            var made = DarkCopy.Make(TinyPdf.Page("0 0 200 200", content, "", resources, objects), "x.pdf", DarkMode.KeepColours, ColourRule.DefaultPaper, out var pages);
+            page = pages[0]; using var f = new PdfFile(made); return f.RenderWhole(0, 1);
+        }
+
+        public static int Run()
+        {
+            Group("colour rule", Colours);
+            Group("page transform", Transforms);
+            Group("instructions", Instructions);
+            Group("dark copy", Dark);
+            Group("markups", Markups);
+            Group("snip", Snips);
+            Group("bad files", () =>
+            {
+                var half = TinyPdf.Page("0 0 200 200", "0 g").Take(60).ToArray();
+                foreach (var (name, bytes) in new[] { ("an empty file", new byte[1]), ("a picture named as a PDF", new byte[] { 0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10 }), ("half a file", half) })
+                    Is(name + " gives an error", Throws<InvalidDataException>(() => new PdfFile(bytes).Dispose()));
+            });
+            Console.WriteLine(_bad == 0 ? $"All {Names.Count} checks passed" : $"{_bad} of {Names.Count} checks failed");
+            return _bad == 0 ? 0 : 1;
+        }
+
+        static void Colours()
+        {
+            foreach (var (c, want) in new[] { (Rgb.From(0, 0, 0), "#FFFFFF"), (Rgb.From(255, 255, 255), "#121212"), (Rgb.From(255, 0, 0), "#FF1212"), (Rgb.From(0, 0, 255), "#6969FF"), (Rgb.From(0, 128, 0), "#88FF88"), (Rgb.From(255, 128, 0), "#FF8812"), (Rgb.From(128, 128, 128), "#888888") })
+                Is("colour table " + want, Near(ColourRule.Map(c).Hex, want), ColourRule.Map(c).Hex);
+            var paper = new Rgb(ColourRule.DefaultPaper, ColourRule.DefaultPaper, ColourRule.DefaultPaper); var white = new Rgb(1, 1, 1); double line = 99, fill = 99;
+            for (var r = 0; r <= 255; r += 15) for (var g = 0; g <= 255; g += 15) for (var b = 0; b <= 255; b += 15)
+            {
+                var c = Rgb.From(r, g, b); double max = Math.Max(c.R, Math.Max(c.G, c.B)), min = Math.Min(c.R, Math.Min(c.G, c.B)), l = (max + min) / 2;
+                var s = max == min ? 0 : l <= 0.5 ? (max - min) / (max + min) : (max - min) / (2 - max - min);
+                if (s > 0.16) line = Math.Min(line, ColourRule.Contrast(ColourRule.Map(c), paper));
+                if (l > 0.61) fill = Math.Min(fill, ColourRule.Contrast(white, ColourRule.Map(c, use: ColourUse.Fill)));
+            }
+            Is("coloured lines read on dark paper", line >= 4.49, line.ToString("0.00"));
+            Is("white reads on pale fills", fill >= 2.99, fill.ToString("0.00"));
+        }
+
+        static void Transforms()
+        {
+            foreach (var turn in new[] { 0, 90, 180, 270 })
+            {
+                var t = new PageTransform(30, 50, 330, 250, turn); using var f = new PdfFile(TinyPdf.Page("0 0 400 300", "0 g", $"/CropBox[30 50 330 250]/Rotate {turn}")); var size = f.Size(0); var worst = 0.0;
+                foreach (var (x, y) in new[] { (30.0, 50.0), (330, 50), (100, 220), (301, 77) })
+                {
+                    var v = t.ToView(x, y); var p = t.ToPage(v.X, v.Y);
+                    var (dx, dy) = f.OnPage(0, h => { Native.FPDF_PageToDevice(h, 0, 0, (int)size.Width * 10, (int)size.Height * 10, 0, x, y, out var a, out var b); return (a / 10.0, b / 10.0); });
+                    worst = new[] { worst, Math.Abs(p.X - x), Math.Abs(p.Y - y), Math.Abs(dx - v.X), Math.Abs(dy - v.Y) }.Max();
+                }
+                Is($"transform agrees with PDFium at {turn}", worst < 0.11 && Math.Abs(t.Width - size.Width) < 0.01 && Math.Abs(t.Height - size.Height) < 0.01, worst.ToString("0.00"));
+            }
+        }
+
+        static void Instructions()
+        {
+            var names = string.Join(" ", ContentReader.Read(Encoding.Latin1.GetBytes("BT (a\\) (b) c) Tj ET % note\n[1 (x]) <41>] TJ BI /W 4 /H 1 /BPC 8 /CS/G ID a EI\u00ff b\nEI 1 0 0 rg /P <</A [1 2]>> BDC")).Select(o => o.Name));
+            Is("instructions are split", names == "BT Tj ET TJ BI rg BDC", names);
+            foreach (var broken in new[] { "(abc", "[1 2", "1 2", "BI /W 1 ID abc", ") f" }) Is("damaged instructions are refused " + broken, Throws<InvalidDataException>(() => ContentReader.Read(Encoding.Latin1.GetBytes(broken))));
+        }
+
+        static void Dark()
+        {
+            var r = DarkOf("4 w 20 100 m 180 100 l S 1 0 0 RG 20 60 m 180 60 l S", "", out var p);
+            Is("a line with no colour set becomes white", Close(At(r, 100, 100), 255, 255, 255), Show(At(r, 100, 100)));
+            Is("red stays red", Close(At(r, 100, 140), 255, 18, 18), Show(At(r, 100, 140)));
+            Is("the paper is dark", Close(At(r, 100, 20), 18, 18, 18), Show(At(r, 100, 20)));
+            Is("the normal route is recolour", p.Route == DarkRoute.Recolour, p.Note);
+            r = DarkOf("/F Do q 1 0 0 1 100 0 cm /F Do Q", "/XObject<</F 5 0 R>>", out _, Form);
+            Is("a form used twice is changed once", Close(At(r, 20, 180), 255, 255, 255) && Close(At(r, 120, 180), 255, 255, 255), Show(At(r, 20, 180)));
+            r = DarkOf("q 1 0 0 rg Q 20 20 50 50 re f", "", out _); Is("a restored colour is restored", Close(At(r, 40, 160), 255, 255, 255), Show(At(r, 40, 160)));
+            r = DarkOf("1 1 0.4 rg 20 20 50 50 re f", "", out _); Is("a pale fill is kept low", At(r, 40, 160).R is > 60 and < 165, Show(At(r, 40, 160)));
+            r = DarkOf("1 0 0 rg q 40 0 0 40 20 20 cm BI /W 1 /H 1 /IM true /BPC 1 ID \0\nEI Q", "", out _); Is("a mask picture takes the colour", Close(At(r, 40, 160), 255, 18, 18), Show(At(r, 40, 160)));
+            r = DarkOf("/S cs 1 scn 20 20 50 50 re f", "/ColorSpace<</S[/Separation/Red/DeviceRGB<</FunctionType 2/Domain[0 1]/C0[1 1 1]/C1[1 0 0]/N 1>>]>>", out p);
+            Is("a spot colour is followed", Close(At(r, 40, 160), 255, 18, 18), Show(At(r, 40, 160)) + p.Note);
+            r = DarkOf("0 0 0 1 k 20 20 50 50 re f", "", out _); Is("CMYK black becomes near white", At(r, 40, 160).R > 200, Show(At(r, 40, 160)));
+            r = DarkOf("/M gs 1 1 0 rg 20 20 50 50 re f", "/ExtGState<</M<</BM/Multiply>>>>", out p);
+            Is("a multiply blend takes the overlay", p.Route == DarkRoute.Overlay && p.Note.Contains("Multiply") && Close(At(r, 100, 20), 18, 18, 18), p.Route + p.Note);
+            r = DarkOf("Q Q 20 20 50 50 re f q", "", out _); Is("unbalanced pages stay on the paper", Close(At(r, 40, 160), 255, 255, 255) && Close(At(r, 150, 50), 18, 18, 18), Show(At(r, 40, 160)));
+
+            // Two tiles of one view. The right one has no white edge of its own.
+            static string Tile(char c) => "<</Type/XObject/Subtype/Image/BitsPerComponent 8/ColorSpace/DeviceRGB/Width 4/Height 4/Length 48>>\nstream\n" + new string(c, 48) + "\nendstream";
+            const string touching = "q 80 0 0 80 20 20 cm /A Do Q q 80 0 0 80 100 20 cm /B Do Q", apart = "q 80 0 0 80 20 20 cm /A Do Q q 60 0 0 80 120 20 cm /B Do Q", list = "/XObject<</A 5 0 R/B 6 0 R>>";
+            r = DarkOf(touching, list, out _, Tile('\u00ff'), Tile('\u00d0'));
+            Is("a picture on white goes dark", Close(At(r, 60, 140), 18, 18, 18), Show(At(r, 60, 140))); Is("a touching tile follows it", At(r, 140, 140).R < 100, Show(At(r, 140, 140)));
+            r = DarkOf(apart, list, out p, Tile('\u00ff'), Tile('\u00d0')); Is("a photograph is left alone", Close(At(r, 150, 140), 208, 208, 208) && p.Pictures == 1, Show(At(r, 150, 140)));
+
+            var plain = TinyPdf.Page("0 0 200 200", "20 20 50 50 re f"); Is("white paper is noticed", DarkCopy.WhiteLeft(plain, plain, ColourRule.DefaultPaper)[0] > 0.9);
+            var once = DarkCopy.Make(plain, "x.pdf", DarkMode.FullInvert, ColourRule.DefaultPaper, out _);
+            Is("a dark copy is not inverted again", Throws<InvalidDataException>(() => DarkCopy.Make(once, "x.pdf", DarkMode.FullInvert, ColourRule.DefaultPaper, out _)));
+            var same = Path.Combine(Path.GetTempPath(), "redline-" + Guid.NewGuid() + ".pdf"); File.WriteAllBytes(same, plain);
+            try
+            {
+                Is("the original can't be the target", Throws<InvalidOperationException>(() => DarkCopy.Save(same, same.ToUpperInvariant(), DarkMode.KeepColours)));
+                Is("the original is untouched", File.ReadAllBytes(same).SequenceEqual(plain));
+            }
+            finally { File.Delete(same); }
+        }
+
+        static void Markups()
+        {
+            foreach (var turn in new[] { 0, 90, 180, 270 })
+            {
+                using var doc = PdfReader.Open(new MemoryStream(TinyPdf.Page("0 0 400 300", "0 g", $"/CropBox[30 50 330 250]/Rotate {turn}")), PdfDocumentOpenMode.Modify); var page = doc.Pages[0];
+                var t = new PageTransform(30, 50, 330, 250, page.Rotate); Point P(double x, double y) { var q = t.ToPage(x, y); return new Point(q.X, q.Y); }
+                var bar = new VectorItem([new VectorPath([new Seg('m', new Point(-20, 5)), new Seg('l', new Point(20, 5)), new Seg('l', new Point(20, 10)), new Seg('l', new Point(-20, 10)), new Seg('h')], new Rgb(0, 0, 1), false, null, 0, 0, 0, [], [])], 40, 20, []);
+                var w = new AnnotationWriter(doc, page, "Bench"); w.Cloud([P(20, 20), P(80, 20), P(80, 80), P(20, 80)], new Rgb(1, 0, 0), 2, 5, "x"); w.Symbol(bar, P(140, 100), 1, "Bar");
+                using var to = new MemoryStream(); doc.Save(to, false); using var f = new PdfFile(to.ToArray()); var r = f.RenderWhole(0, 1);
+                int outside = Enumerable.Range(20, 60).Count(x => Red(At(r, x, 16))), inside = Enumerable.Range(26, 48).Count(x => Red(At(r, x, 25)));
+                Is($"cloud bumps face out at {turn}", outside > 20 && inside == 0, outside + " out, " + inside + " in");
+                Is($"a symbol is upright at {turn}", Close(At(r, 140, 92), 0, 0, 255) && Close(At(r, 125, 92), 0, 0, 255) && Close(At(r, 140, 108), 255, 255, 255), Show(At(r, 140, 92)));
+            }
+        }
+
+        static void Snips()
+        {
+            using var f = new PdfFile(TinyPdf.Page("0 0 200 200", "50 50 m 90 90 l S 10 70 m 190 70 l S q 60 60 m 80 60 l 70 80 l h W n 55 55 40 40 re f Q 2 w 100 100 5 5 re S")); var item = VectorSnip.Lift(f, 0, new Rect(45, 45, 50, 50));
+            Is("a line crossing the edge is left out", item.Paths.Count == 2 && item.Notes.Any(n => n.Contains("crossed")), item.Paths.Count + " pieces");
+            Is("nothing from outside is kept", item.Paths.SelectMany(p => p.Points.Concat(p.Clips.SelectMany(c => c.SelectMany(s => s.Points)))).All(p => Math.Abs(p.X) <= 25 && Math.Abs(p.Y) <= 25) && item.Width <= 50, item.Width.ToString("0"));
+            Is("a clipped box takes the clip's shape", item.Paths.Count(p => p.Fill != null && p.Points.Distinct().Count() == 3 && p.Clips.Count == 0) == 1, string.Join(",", item.Paths.Select(p => p.Points.Count())));
+            using var words = new PdfFile(TinyPdf.Page("0 0 200 200", "BT /F 20 Tf 50 50 Td (H) Tj ET", "", "/Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>"));
+            item = VectorSnip.Lift(words, 0, new Rect(40, 40, 60, 60)); Is("a letter keeps its height", item.Height is > 13 and < 16, item.Height.ToString("0.00"));
+        }
+
+        static bool Near(string a, string b) => Enumerable.Range(0, 3).All(i => Math.Abs(Convert.ToInt32(a.Substring(1 + i * 2, 2), 16) - Convert.ToInt32(b.Substring(1 + i * 2, 2), 16)) <= 1);
+
+        const string Rule = "Core\\ColourRule.cs", Turn = "Core\\PageTransform.cs", Reader = "Pdf\\ContentReader.cs", Paint = "Pdf\\Recolour.cs", Copy = "Pdf\\DarkCopy.cs", Marks = "Pdf\\AnnotationWriter.cs", Snip = "Pdf\\VectorSnip.cs";
+        static readonly (string File, string Find, string Put, string Check)[] Breaks =
+        [
+            (Rule, "l = paper + (1 - paper) * (1 - l);", "l = 1 - l;", "colour table #121212"),
+            (Rule, "< 4.5) l =", "< 1.5) l =", "coloured lines read on dark paper"),
+            (Rule, "ToRgb(h, l, s)) < 3)", "ToRgb(h, l, s)) < 1)", "white reads on pale fills"),
+            (Turn, "90 => (y - bottom, x - left)", "90 => (top - y, x - left)", "transform agrees with PDFium at 90"),
+            (Turn, "270 => (top - y, right - x)", "270 => (top - y, x - left)", "transform agrees with PDFium at 270"),
+            (Turn, "180 => (right - x, y - bottom)", "180 => (right - x, y)", "transform agrees with PDFium at 180"),
+            (Turn, "_ => (x - left, top - y)", "_ => (x, top - y)", "transform agrees with PDFium at 0"),
+            (Reader, "if (s[i] == '\\\\') { i++; continue; }", "", "instructions"),
+            (Reader, "if (args.Count > 0) throw", "if (args.Count > 99) throw", "damaged instructions are refused 1 2"),
+            (Paint, "null), [0]);\n            return Rewrite(", "null), [1]);\n            return Rewrite(", "a line with no colour set becomes white"),
+            (Paint, "if (stack.Count > 0) { state = stack.Pop(); Line(\"Q\"); }", "if (stack.Count > 0) { stack.Pop(); Line(\"Q\"); }", "a restored colour is restored"),
+            (Paint, "case \"f\" or \"F\" or \"f*\": Fill(ColourUse.Fill); break;", "case \"f\" or \"F\" or \"f*\": Fill(ColourUse.Line); break;", "a pale fill is kept low"),
+            (Paint, "copy.Elements[\"/Resources\"] = Resources(had);\n        });\n\n        PdfDictionary Pattern", "copy.Elements[\"/Resources\"] = Resources(had); PdfItems.Refill(copy, PdfItems.Bytes(f));\n        });\n\n        PdfDictionary Pattern", "a form used twice is changed once"),
+            (Paint, "true\")) Fill(ColourUse.Line);", "true\")) { }", "a mask picture takes the colour"),
+            (Paint, "throw new NotConvertible(\"blend mode \" + n)", "break", "a multiply blend takes the overlay"),
+            (Paint, "if (stack.Count > 0) { state = stack.Pop(); Line(\"Q\"); }", "if (stack.Count > 0) state = stack.Pop(); Line(\"Q\");", "unbalanced pages stay on the paper"),
+            (Paint, "            Follow(content, resources);", "", "a touching tile follows it"),
+            (Paint, "v => under.To(tint(v))", "v => new Rgb(0, 0, 0)", "a spot colour is followed"),
+            ("Pdf\\Pictures.cs", "return plain * 4 >=", "return plain * 4 >= 0 *", "a photograph is left alone"),
+            (Copy, "if (doc.Internals.Catalog.Elements.ContainsKey(Tag))", "if (doc.PageCount == 0)", "a dark copy is not inverted again"),
+            (Copy, "StringComparison.OrdinalIgnoreCase", "StringComparison.Ordinal", "the original can't be the target"),
+            (Copy, "1 - (double)ok / white", "0", "white paper is noticed"),
+            (Marks, "area > 0 ? corners.ToList()", "area < 0 ? corners.ToList()", "cloud bumps face out at 0"),
+            (Marks, "90 => new Vector(-y, x)", "90 => new Vector(x, y)", "a symbol is upright at 90"),
+            (Snip, "if (box.Contains(bounds)) keep", "if (box.IntersectsWith(bounds)) keep", "nothing from outside is kept"),
+            (Snip, "if (clips.Count > 0 && stroke == 0", "if (clips.Count > 99 && stroke == 0", "a clipped box takes the clip's shape"),
+            (Snip, "tm.D * size", "tm.D", "a letter keeps its height"),
+            ("Pdf\\Pdfium.cs", "throw new InvalidDataException(Native.FPDF_GetLastError()", "throw new Exception(Native.FPDF_GetLastError()", "bad files"),
+        ];
+
+        /// <summary>Breaks the code one way at a time in a copy and makes sure the right check fails. Three copies are worked on at once.</summary>
+        public static int Selftest(string root)
+        {
+            var place = Path.Combine(Path.GetTempPath(), "redline-selftest-" + Guid.NewGuid().ToString("N")[..8]); var bad = new ConcurrentBag<string>(); var bundled = Path.Combine(Path.GetDirectoryName(root.TrimEnd('\\'))!, "RevoBIM.FamilyRecipes", "src", "Native");
+            static (int, string) Go(string exe, string args)
+            {
+                var i = new ProcessStartInfo(exe, args) { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true }; i.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+                using var p = Process.Start(i)!; var text = p.StandardOutput.ReadToEnd(); p.WaitForExit(); return (p.ExitCode, text);
+            }
+            try
+            {
+                Parallel.ForEach(Enumerable.Range(0, 3), lane =>
+                {
+                    var home = Path.Combine(place, "lane" + lane);
+                    foreach (var part in new[] { "src", "tests" }) foreach (var file in Directory.GetFiles(Path.Combine(root, part), "*.cs*", SearchOption.AllDirectories).Where(f => !f.Contains("\\bin\\") && !f.Contains("\\obj\\")))
+                    { var to = Path.Combine(home, Path.GetRelativePath(root, file)); Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.WriteAllText(to, File.ReadAllText(file).Replace("\r\n", "\n")); }
+                    for (var n = lane; n < Breaks.Length; n += 3)
+                    {
+                        var b = Breaks[n]; var path = Path.Combine(home, "src", b.File); var before = File.ReadAllText(path); if (!before.Contains(b.Find)) { bad.Add("nothing to break in " + b.File + ": " + b.Find); continue; }
+                        File.WriteAllText(path, before.Replace(b.Find, b.Put)); var (code, text) = Go("dotnet", $"build \"{Path.Combine(home, "tests", "Bench.csproj")}\" -v q --nologo -m:1 -p:Bundled=\"{bundled}\"");
+                        if (code != 0) bad.Add("does not build when broken: " + b.Check + " " + text.Split('\n').FirstOrDefault(l => l.Contains("error")));
+                        else
+                        {
+                            (code, text) = Go(Path.Combine(home, "tests", "bin", "Debug", "net10.0-windows10.0.19041.0", "RedlineBench.exe"), "");
+                            if (code == 0 || !text.Split('\n').Any(l => l.StartsWith("FAIL " + b.Check))) bad.Add("not noticed: " + b.Check + " | " + text.Trim().Replace("\n", " / "));
+                        }
+                        File.WriteAllText(path, before);
+                    }
+                });
+            }
+            finally { try { Directory.Delete(place, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.WriteLine("Left behind: " + place); } }
+            foreach (var b in bad) Console.WriteLine("SELFTEST " + b);
+            Console.WriteLine(bad.IsEmpty ? $"Selftest passed: all {Breaks.Length} breaks were noticed" : $"Selftest failed: {bad.Count} of {Breaks.Length}");
+            return bad.IsEmpty ? 0 : 1;
+        }
+    }
+}

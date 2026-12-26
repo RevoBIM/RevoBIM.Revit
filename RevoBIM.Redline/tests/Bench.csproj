@@ -1,0 +1,30 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <UseWPF>true</UseWPF>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <PlatformTarget>x64</PlatformTarget>
+    <RootNamespace>RevoBIM.Redline.Tests</RootNamespace>
+    <AssemblyName>RedlineBench</AssemblyName>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <!-- One copy of the bundled DLLs, shared with Family Recipes. The selftest builds elsewhere and says where they are. -->
+    <Bundled Condition="'$(Bundled)' == ''">..\..\RevoBIM.FamilyRecipes\src\Native</Bundled>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Markup and dark copies. MIT. -->
+    <PackageReference Include="PDFsharp" Version="6.2.4" />
+    <Reference Include="ACadSharp"><HintPath>$(Bundled)\ACadSharp.dll</HintPath></Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The tool's own source, compiled in, so the checks run against exactly what ships. -->
+    <Compile Include="..\src\**\*.cs" Exclude="..\src\bin\**;..\src\obj\**" LinkBase="src" />
+    <None Include="$(Bundled)\pdfium.dll" CopyToOutputDirectory="PreserveNewest" Link="pdfium.dll" />
+  </ItemGroup>
+</Project>

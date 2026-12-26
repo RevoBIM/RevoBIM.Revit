@@ -1,0 +1,209 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows;
+using System.Windows.Media;
+
+namespace RevoBIM.Redline.Pdf
+{
+    /// <summary>
+    /// PDFium is not thread-safe, so one thread owns it. Everything that touches the library is posted here; nothing else may call it.
+    /// </summary>
+    public static class PdfWorker
+    {
+        static readonly BlockingCollection<Action> Queue = new();
+        static readonly Thread Owner = Begin();
+
+        static Thread Begin()
+        {
+            var t = new Thread(() => { Native.FPDF_InitLibrary(); foreach (var job in Queue.GetConsumingEnumerable()) job(); }) { IsBackground = true, Name = "PDFium" };
+            t.Start();
+            return t;
+        }
+
+        public static T Do<T>(Func<T> work)
+        {
+            if (Thread.CurrentThread == Owner) return work();
+            var done = new System.Threading.Tasks.TaskCompletionSource<T>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+            Queue.Add(() => { try { done.SetResult(work()); } catch (Exception ex) { done.SetException(ex); } });
+            return done.Task.GetAwaiter().GetResult();
+        }
+
+        public static void Do(Action work) => Do(() => { work(); return 0; });
+    }
+
+    /// <summary>Pixels as BGRx, top row first.</summary>
+    public sealed record Raster(int Width, int Height, byte[] Pixels);
+
+    /// <summary>An open PDF. The bytes are held in memory, so the file on disk is never locked.</summary>
+    public sealed class PdfFile : IDisposable
+    {
+        GCHandle _pin; IntPtr _doc;
+        public int PageCount { get; }
+
+        public PdfFile(string path) : this(File.ReadAllBytes(path)) { }
+
+        public PdfFile(byte[] bytes)
+        {
+            _pin = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+            try
+            {
+                PageCount = PdfWorker.Do(() =>
+                {
+                    _doc = Native.FPDF_LoadMemDocument64(_pin.AddrOfPinnedObject(), (UIntPtr)(ulong)bytes.Length, null);
+                    if (_doc == IntPtr.Zero) throw new InvalidDataException(Native.FPDF_GetLastError() == 4 ? "This PDF needs a password." : "This PDF could not be opened.");
+                    return Native.FPDF_GetPageCount(_doc);
+                });
+            }
+            catch { _pin.Free(); throw; }
+        }
+
+        internal IntPtr Handle => _doc;
+
+        public T OnPage<T>(int index, Func<IntPtr, T> use) => PdfWorker.Do(() =>
+        {
+            ObjectDisposedException.ThrowIf(_doc == IntPtr.Zero, this);
+            var page = Native.FPDF_LoadPage(_doc, index);
+            if (page == IntPtr.Zero) throw new InvalidDataException("Page " + (index + 1) + " could not be read.");
+            try { return use(page); } finally { Native.FPDF_ClosePage(page); }
+        });
+
+        /// <summary>Size as it is seen, after rotation, in points.</summary>
+        public Size Size(int index) => OnPage(index, p => new Size(Native.FPDF_GetPageWidthF(p), Native.FPDF_GetPageHeightF(p)));
+
+        /// <summary>Part of the page as seen, at a scale in pixels per point. x and y are the tile's top left in pixels of the whole page.</summary>
+        public Raster Render(int index, double scale, int x, int y, int width, int height, bool markups = true) => OnPage(index, page => Draw(page, scale, x, y, width, height, markups));
+
+        public Raster RenderWhole(int index, double scale, bool markups = true) => OnPage(index, page =>
+            Draw(page, scale, 0, 0, Math.Max(1, (int)Math.Round(Native.FPDF_GetPageWidthF(page) * scale)), Math.Max(1, (int)Math.Round(Native.FPDF_GetPageHeightF(page) * scale)), markups));
+
+        internal static Raster Draw(IntPtr page, double scale, int x, int y, int width, int height, bool markups)
+        {
+            var pixels = new byte[checked(width * 4 * height)];
+            var pin = GCHandle.Alloc(pixels, GCHandleType.Pinned); var bmp = IntPtr.Zero;
+            try
+            {
+                bmp = Native.FPDFBitmap_CreateEx(width, height, 3, pin.AddrOfPinnedObject(), width * 4);
+                if (bmp == IntPtr.Zero) throw new OutOfMemoryException("No memory for a drawing tile.");
+                Native.FPDFBitmap_FillRect(bmp, 0, 0, width, height, 0xFFFFFFFF);
+                int w = Math.Max(1, (int)Math.Round(Native.FPDF_GetPageWidthF(page) * scale)), h = Math.Max(1, (int)Math.Round(Native.FPDF_GetPageHeightF(page) * scale));
+                Native.FPDF_RenderPageBitmap(bmp, page, -x, -y, w, h, 0, markups ? 1 : 0); // no LCD text: its coloured fringes would be recoloured too
+            }
+            finally { if (bmp != IntPtr.Zero) Native.FPDFBitmap_Destroy(bmp); pin.Free(); }
+            return new Raster(width, height, pixels);
+        }
+
+        public string Text(int index) => OnPage(index, page =>
+        {
+            var text = Native.FPDFText_LoadPage(page);
+            if (text == IntPtr.Zero) return "";
+            try
+            {
+                var n = Native.FPDFText_CountChars(text); if (n <= 0) return "";
+                var buffer = new byte[(n + 1) * 2]; var got = Native.FPDFText_GetText(text, 0, n, buffer);
+                return System.Text.Encoding.Unicode.GetString(buffer, 0, Math.Max(0, got - 1) * 2);
+            }
+            finally { Native.FPDFText_ClosePage(text); }
+        });
+
+        /// <summary>PDFium's numbers for the kinds of annotation on the page, in order.</summary>
+        public List<int> Annotations(int index) => OnPage(index, page =>
+        {
+            var kinds = new List<int>();
+            for (var i = 0; i < Native.FPDFPage_GetAnnotCount(page); i++)
+            {
+                var a = Native.FPDFPage_GetAnnot(page, i); if (a == IntPtr.Zero) { kinds.Add(0); continue; }
+                kinds.Add(Native.FPDFAnnot_GetSubtype(a)); Native.FPDFPage_CloseAnnot(a);
+            }
+            return kinds;
+        });
+
+        public int Bookmarks() => PdfWorker.Do(() => Count(IntPtr.Zero, 0));
+        int Count(IntPtr parent, int depth)
+        {
+            var n = 0; if (depth > 32) return 0;
+            for (var b = Native.FPDFBookmark_GetFirstChild(_doc, parent); b != IntPtr.Zero && n < 100000; b = Native.FPDFBookmark_GetNextSibling(_doc, b)) n += 1 + Count(b, depth + 1);
+            return n;
+        }
+
+        public void Dispose()
+        {
+            if (_doc == IntPtr.Zero) return;
+            PdfWorker.Do(() => Native.FPDF_CloseDocument(_doc));
+            _doc = IntPtr.Zero; _pin.Free();
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct FsMatrix
+    {
+        public float A, B, C, D, E, F;
+        public readonly Matrix ToMatrix() => new(A, B, C, D, E, F);
+    }
+
+    static class Native
+    {
+        const string Dll = "pdfium.dll";
+        [DllImport(Dll)] public static extern void FPDF_InitLibrary();
+        [DllImport(Dll)] public static extern IntPtr FPDF_LoadMemDocument64(IntPtr data, UIntPtr size, string? password);
+        [DllImport(Dll)] public static extern void FPDF_CloseDocument(IntPtr doc);
+        [DllImport(Dll)] public static extern uint FPDF_GetLastError();
+        [DllImport(Dll)] public static extern int FPDF_GetPageCount(IntPtr doc);
+        [DllImport(Dll)] public static extern IntPtr FPDF_LoadPage(IntPtr doc, int index);
+        [DllImport(Dll)] public static extern void FPDF_ClosePage(IntPtr page);
+        [DllImport(Dll)] public static extern float FPDF_GetPageWidthF(IntPtr page);
+        [DllImport(Dll)] public static extern float FPDF_GetPageHeightF(IntPtr page);
+        [DllImport(Dll)] public static extern IntPtr FPDFBitmap_CreateEx(int w, int h, int format, IntPtr scan0, int stride);
+        [DllImport(Dll)] public static extern void FPDFBitmap_FillRect(IntPtr bmp, int l, int t, int w, int h, uint colour);
+        [DllImport(Dll)] public static extern void FPDFBitmap_Destroy(IntPtr bmp);
+        [DllImport(Dll)] public static extern void FPDF_RenderPageBitmap(IntPtr bmp, IntPtr page, int x, int y, int w, int h, int rotate, int flags);
+        [DllImport(Dll)] public static extern IntPtr FPDFText_LoadPage(IntPtr page);
+        [DllImport(Dll)] public static extern void FPDFText_ClosePage(IntPtr text);
+        [DllImport(Dll)] public static extern int FPDFText_CountChars(IntPtr text);
+        [DllImport(Dll)] public static extern int FPDFText_GetText(IntPtr text, int start, int count, byte[] buffer);
+        [DllImport(Dll)] public static extern uint FPDFText_GetUnicode(IntPtr text, int index);
+        [DllImport(Dll)] public static extern IntPtr FPDFText_GetTextObject(IntPtr text, int index);
+        [DllImport(Dll)] public static extern int FPDFText_GetMatrix(IntPtr text, int index, out FsMatrix m);
+        [DllImport(Dll)] public static extern int FPDFText_GetCharOrigin(IntPtr text, int index, out double x, out double y);
+        [DllImport(Dll)] public static extern int FPDFTextObj_GetFontSize(IntPtr obj, out float size);
+        [DllImport(Dll)] public static extern IntPtr FPDFTextObj_GetFont(IntPtr obj);
+        [DllImport(Dll)] public static extern int FPDFTextObj_GetTextRenderMode(IntPtr obj);
+        [DllImport(Dll)] public static extern IntPtr FPDFFont_GetGlyphPath(IntPtr font, uint glyph, float size);
+        [DllImport(Dll)] public static extern int FPDFGlyphPath_CountGlyphSegments(IntPtr path);
+        [DllImport(Dll)] public static extern IntPtr FPDFGlyphPath_GetGlyphPathSegment(IntPtr path, int index);
+        [DllImport(Dll)] public static extern int FPDFPage_GetAnnotCount(IntPtr page);
+        [DllImport(Dll)] public static extern IntPtr FPDFPage_GetAnnot(IntPtr page, int index);
+        [DllImport(Dll)] public static extern void FPDFPage_CloseAnnot(IntPtr annot);
+        [DllImport(Dll)] public static extern int FPDFAnnot_GetSubtype(IntPtr annot);
+        [DllImport(Dll)] public static extern IntPtr FPDFBookmark_GetFirstChild(IntPtr doc, IntPtr parent);
+        [DllImport(Dll)] public static extern IntPtr FPDFBookmark_GetNextSibling(IntPtr doc, IntPtr bookmark);
+        [DllImport(Dll)] public static extern int FPDFPage_CountObjects(IntPtr page);
+        [DllImport(Dll)] public static extern IntPtr FPDFPage_GetObject(IntPtr page, int index);
+        [DllImport(Dll)] public static extern int FPDFFormObj_CountObjects(IntPtr form);
+        [DllImport(Dll)] public static extern IntPtr FPDFFormObj_GetObject(IntPtr form, uint index);
+        [DllImport(Dll)] public static extern int FPDFPageObj_GetType(IntPtr obj);
+        [DllImport(Dll)] public static extern int FPDFPageObj_GetMatrix(IntPtr obj, out FsMatrix m);
+        [DllImport(Dll)] public static extern int FPDFPageObj_GetBounds(IntPtr obj, out float l, out float b, out float r, out float t);
+        [DllImport(Dll)] public static extern int FPDFPageObj_GetFillColor(IntPtr obj, out uint r, out uint g, out uint b, out uint a);
+        [DllImport(Dll)] public static extern int FPDFPageObj_GetStrokeColor(IntPtr obj, out uint r, out uint g, out uint b, out uint a);
+        [DllImport(Dll)] public static extern int FPDFPageObj_GetStrokeWidth(IntPtr obj, out float width);
+        [DllImport(Dll)] public static extern int FPDFPageObj_GetLineCap(IntPtr obj);
+        [DllImport(Dll)] public static extern int FPDFPageObj_GetLineJoin(IntPtr obj);
+        [DllImport(Dll)] public static extern int FPDFPageObj_GetDashCount(IntPtr obj);
+        [DllImport(Dll)] public static extern int FPDFPageObj_GetDashArray(IntPtr obj, float[] dashes, UIntPtr count);
+        [DllImport(Dll)] public static extern IntPtr FPDFPageObj_GetClipPath(IntPtr obj);
+        [DllImport(Dll)] public static extern int FPDFClipPath_CountPaths(IntPtr clip);
+        [DllImport(Dll)] public static extern int FPDFClipPath_CountPathSegments(IntPtr clip, int path);
+        [DllImport(Dll)] public static extern IntPtr FPDFClipPath_GetPathSegment(IntPtr clip, int path, int index);
+        [DllImport(Dll)] public static extern int FPDF_PageToDevice(IntPtr page, int x, int y, int w, int h, int rotate, double px, double py, out int dx, out int dy);
+        [DllImport(Dll)] public static extern int FPDFPath_CountSegments(IntPtr path);
+        [DllImport(Dll)] public static extern IntPtr FPDFPath_GetPathSegment(IntPtr path, int index);
+        [DllImport(Dll)] public static extern int FPDFPath_GetDrawMode(IntPtr path, out int fill, out int stroke);
+        [DllImport(Dll)] public static extern int FPDFPathSegment_GetPoint(IntPtr seg, out float x, out float y);
+        [DllImport(Dll)] public static extern int FPDFPathSegment_GetType(IntPtr seg);
+        [DllImport(Dll)] public static extern int FPDFPathSegment_GetClose(IntPtr seg);
+    }
+}
