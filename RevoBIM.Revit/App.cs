@@ -843,6 +843,17 @@ namespace RevoBIM
                 Image = Icon("LegendCreator", 16),
             };
 
+            var legendScaler = new PushButtonData(
+                "RevoBIM_LegendScaler", "Legend\nScaler", dll, typeof(Commands.LegendScalerCommand).FullName)
+            {
+                ToolTip = "Change the scale of a legend or drafting view and keep its layout. Text, symbols and families stay " +
+                          "where they were on paper, text boxes keep their width, lines and filled regions are resized to suit, " +
+                          "and the view keeps its place on its sheets.",
+                AvailabilityClassName = typeof(Commands.ProjectDocumentAvailability).FullName,
+                LargeImage = Icon("LegendScaler", 32),
+                Image = Icon("LegendScaler", 16),
+            };
+
             var worksetManagement = new PushButtonData(
                 "RevoBIM_WorksetManagement", "Workset\nManagement", dll, typeof(Commands.WorksetManagementCommand).FullName)
             {
@@ -1159,6 +1170,7 @@ namespace RevoBIM
                 Image = Icon("DataLink", 16),
             });
             management.AddItem(legendCreator);
+            management.AddItem(legendScaler);
             var familyFindReplace = new PushButtonData(
                 "RevoBIM_FamilyFindReplace", "Family Find\n& Replace", dll, typeof(Commands.FamilyFindReplaceCommand).FullName)
             {

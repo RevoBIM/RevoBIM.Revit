@@ -14,7 +14,9 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- The tool's own source, compiled in, so the checks run against exactly what ships. -->
-    <Compile Include="$(LegendScaler)\LsPlan.cs;$(LegendScaler)\LsPins.cs;$(LegendScaler)\LsText.cs" LinkBase="LegendScaler\src" />
+    <Compile Include="$(LegendScaler)\Ls*.cs" LinkBase="LegendScaler\src" />
+    <!-- Its reader and scaler run on the small Revit in LegendScaler\FakeRevit.cs, through the add-in's own transaction helpers. -->
+    <Compile Include="..\RevoBIM.Revit\Helpers\RevoTransaction.cs;..\RevoBIM.Revit\Helpers\RevoFailures.cs;..\RevoBIM.Revit\Helpers\ModelGuard.cs" LinkBase="Helpers" />
     <EmbeddedResource Include="LegendScaler\expected-results.json" LogicalName="legend-scaler.json" />
   </ItemGroup>
 </Project>

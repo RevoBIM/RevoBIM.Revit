@@ -802,7 +802,7 @@ namespace RevoBIM.Tools.RayCast
         /// </summary>
         private static void MoveAll(Document doc, List<Plan> moving, RcLog log, RcResult result)
         {
-            var failures = new RcFailures();
+            var failures = new RevoFailures();
             bool committed = false;
             using (var t = new Transaction(doc, "RevoBIM Ray Cast - move " + moving.Count + " element" + (moving.Count == 1 ? "" : "s")))
             {
@@ -820,7 +820,7 @@ namespace RevoBIM.Tools.RayCast
                 foreach (Plan p in moving)
                 {
                     if (p.Row.State == "red") continue;
-                    var one = new RcFailures();
+                    var one = new RevoFailures();
                     using (var t = new Transaction(doc, "RevoBIM Ray Cast - move " + p.Id.Value))
                     {
                         Quiet(t, one);
@@ -913,10 +913,10 @@ namespace RevoBIM.Tools.RayCast
             }
         }
 
-        private static void Quiet(Transaction t, RcFailures failures)
+        private static void Quiet(Transaction t, RevoFailures failures)
         {
             FailureHandlingOptions o = t.GetFailureHandlingOptions();
-            o.SetFailuresPreprocessor(failures ?? new RcFailures());
+            o.SetFailuresPreprocessor(failures ?? new RevoFailures());
             o.SetClearAfterRollback(true);
             o.SetForcedModalHandling(false);
             t.SetFailureHandlingOptions(o);
@@ -1272,39 +1272,6 @@ namespace RevoBIM.Tools.RayCast
         {
             if (p == null) return "?";
             return "(" + Math.Round(p.X * RcCore.MmPerFoot) + ", " + Math.Round(p.Y * RcCore.MmPerFoot) + ", " + Math.Round(p.Z * RcCore.MmPerFoot) + ")";
-        }
-    }
-
-    /// <summary>Clears warnings; collects errors and rolls back, so the caller can say why.</summary>
-    internal sealed class RcFailures : IFailuresPreprocessor
-    {
-        public readonly List<string> Errors = new List<string>();
-        public int Warnings;
-
-        public FailureProcessingResult PreprocessFailures(FailuresAccessor accessor)
-        {
-            bool error = false;
-            foreach (FailureMessageAccessor m in accessor.GetFailureMessages())
-            {
-                if (m.GetSeverity() == FailureSeverity.Warning)
-                {
-                    accessor.DeleteWarning(m);
-                    Warnings++;
-                }
-                else
-                {
-                    error = true;
-                    try
-                    {
-                        Errors.Add(m.GetDescriptionText());
-                    }
-                    catch (Exception)
-                    {
-                        Errors.Add("an error");
-                    }
-                }
-            }
-            return error ? FailureProcessingResult.ProceedWithRollBack : FailureProcessingResult.Continue;
         }
     }
 }

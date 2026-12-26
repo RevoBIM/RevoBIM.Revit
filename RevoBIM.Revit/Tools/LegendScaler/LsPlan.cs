@@ -153,6 +153,8 @@ namespace RevoBIM.Tools.LegendScaler
         public List<List<LsPoint>> Strokes = new List<List<LsPoint>>();
         /// <summary>The elements a dimension measures.</summary>
         public List<long> Refs = new List<long>();
+        /// <summary>A dimension with a straight line, which can be brought across square to itself.</summary>
+        public bool Straight;
         /// <summary>Never joined to its neighbours (legend components).</summary>
         public bool Loose;
         /// <summary>A wall or pipe legend component's Host Length, else null.</summary>

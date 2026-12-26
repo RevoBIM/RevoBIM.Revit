@@ -37,6 +37,7 @@ namespace RevoBIM.Tests
         private static int Main()
         {
             LegendScalerTests.Run();
+            EngineTests.Run();
             return Check.Report();
         }
     }

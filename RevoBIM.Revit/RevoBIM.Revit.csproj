@@ -37,7 +37,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.193.0</Version>
+    <Version>0.194.0</Version>
     <!-- REVIT2024, REVIT2025 ... for the few places the API differs between versions -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <!-- bin\<Configuration>\<framework>\ per version, so the builds never overwrite each other -->
@@ -401,6 +401,11 @@
     <Page Remove="UI\FloorsTo3D\Layouts\**" />
     <None Remove="UI\FloorsTo3D\Layouts\**" />
     <EmbeddedResource Include="UI\FloorsTo3D\Layouts\*.xaml" LogicalName="RevoBIM.UI.FloorsTo3D.Layouts.%(Filename)%(Extension)" />
+  <!-- Legend Scaler layouts: the pyRevit ones (window, "Happy with the change?" bar, theme) with the house chrome's element names,
+       loaded at runtime by UI\LegendScaler\LsWindow.cs. Embedded as RevoBIM.UI.LegendScaler.Layouts.<file>. -->
+    <Page Remove="UI\LegendScaler\Layouts\**" />
+    <None Remove="UI\LegendScaler\Layouts\**" />
+    <EmbeddedResource Include="UI\LegendScaler\Layouts\*.xaml" LogicalName="RevoBIM.UI.LegendScaler.Layouts.%(Filename)%(Extension)" />
   <!-- Project Template Builder layout, loaded at runtime by UI\TemplateBuilder\TbWindow.cs. It uses Ray Cast's Theme.xaml. -->
     <Page Remove="UI\TemplateBuilder\Layouts\**" />
     <None Remove="UI\TemplateBuilder\Layouts\**" />

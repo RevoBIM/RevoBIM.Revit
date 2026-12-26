@@ -34,7 +34,53 @@ $breaks = @(
     @('LsText.cs', 'oldScale > newScale ?', 'oldScale < newScale ?'),
     @('LsText.cs', 'for (int n = 2;', 'for (int n = 1;'),
     @('LsText.cs', '.LastOrDefault(', '.FirstOrDefault('),
-    @('LsText.cs', 'kept.Add(last);', '')
+    @('LsText.cs', 'kept.Add(last);', ''),
+    @('LsScaler.cs', 'swapped.ContainsKey(i.Value) ? swapped[i.Value] : i', 'i'),
+    @('LsScaler.cs', 'if (node.Pinned) group.Pinned = true;', ''),
+    @('LsScaler.cs', 'name = node.Name;', 'name = node.Name + "x";'),
+    @('LsScaler.cs', 'if (options.FreeTemplate) view.ViewTemplateId = ElementId.InvalidElementId;
+                Probe();', 'Probe();'),
+    @('LsScaler.cs', '                Probe();', ''),
+    @('LsScaler.cs', 'List<long> pinned = Unpin();', 'var pinned = new List<long>();'),
+    @('LsScaler.cs', 'foreach (Action relock in locks) Quiet("locking a dimension", relock);', ''),
+    @('LsScaler.cs', 'Quiet("pinning", () =>', 'if (false) Quiet("pinning", () =>'),
+    @('LsScaler.cs', '                Restack(order);', ''),
+    @('LsScaler.cs', '                Leaders();
+                TextWidths', '                TextWidths'),
+    @('LsScaler.cs', 'part.RollBack();
+            }
+            doc.Regenerate();', 'part.Commit();
+            }
+            doc.Regenerate();'),
+    @('LsScaler.cs', 'if (family.Pins.Holds(placed)) return placed;', 'return placed;'),
+    @('LsScaler.cs', 'return told == null ? (bool?)null : told.AsInteger() == 1;', 'return false;'),
+    @('LsScaler.cs', 'image.Width * factor', 'image.Width * plan.K'),
+    @('LsScaler.cs', 'if (!IsResized(item)) throw', 'if (false) throw'),
+    @('LsScaler.cs', '&& !reading.Ids.ContainsKey(o.Id.Value)', '&& false'),
+    @('LsScaler.cs', 'if (rescaled.Contains(element.GetTypeId().Value) && IsResized(item)) return;', ''),
+    @('LsScaler.cs', 'light > 60 && light < 705', 'false'),
+    @('LsScaler.cs', 'LsText.FreeName(name, GroupNames())', 'name'),
+    @('LsScaler.cs', '            CopyValues(old, now);', ''),
+    @('LsScaler.cs', '            SetEdgeStyles(now, styles);', ''),
+    @('LsScaler.cs', 'view.SetElementOverrides(now.Id, view.GetElementOverrides(old.Id));', ''),
+    @('LsScaler.cs', 'if (old.IsHidden(view))', 'if (false)'),
+    @('LsScaler.cs', 'if (old.IsMasking)', 'if (false)'),
+    @('LsScaler.cs', 'probed.TryGetValue(item.Key, out first) && first != null ?', 'probed.TryGetValue(item.Key, out first) && false ?'),
+    @('LsScaler.cs', 'double off = gap.X * across.X', 'double off = -gap.X * across.X - 2 * gap.Y * across.Y'),
+    @('LsScaler.cs', 'if (elbows.Count > 0 && tag', 'if (false && tag'),
+    @('LsScaler.cs', 'if (!optional.Contains(id.Value)) throw new Refused(why);', ''),
+    @('LsScaler.cs', 'if (why == null) continue;', ''),
+    @('LsScaler.cs', 'if (pinned) port.Pinned = true;', ''),
+    @('LsScaler.cs', 'throw new Refused("Revit said: "', 'log.Add("Revit said: "'),
+    @('LsScaler.cs', 'if (corners == null) return;', 'return;'),
+    @('LsReader.cs', 'new FilteredElementCollector(doc).OwnedByView(view.Id), new', 'new FilteredElementCollector(doc, view.Id), new'),
+    @('LsReader.cs', 'foreach (View where in new[] { view, null })', 'foreach (View where in new[] { view })'),
+    @('LsReader.cs', 'if (note.LeaderCount == 0)', 'if (true)'),
+    @('LsReader.cs', 'return value > 0 && shows ?', 'return value > 0 ?'),
+    @('LsReader.cs', 'Math.Abs(solid.Volume) > 1e-9', 'false'),
+    @('LsReader.cs', '!ModelGuard.IsSame(shot.Doc, uidoc.Document)', 'false'),
+    @('LsReader.cs', '&& !free.Contains(i.Value)', '&& free.Contains(i.Value)'),
+    @('LsReader.cs', 'var port = element as Viewport;', 'Viewport port = null;')
 )
 
 function Start-Checks($name, $break) {
@@ -44,7 +90,8 @@ function Start-Checks($name, $break) {
     Copy-Item (Join-Path $source 'Ls*.cs') $code
     if ($break) {
         $file = Join-Path $code $break[0]
-        $text = [IO.File]::ReadAllText($file)
+        $text = [IO.File]::ReadAllText($file).Replace("`r`n", "`n")
+        $break = @($break[0], $break[1].Replace("`r`n", "`n"), $break[2])
         $at = $text.IndexOf($break[1], [StringComparison]::Ordinal)
         if ($at -lt 0) { return [pscustomobject]@{ Break = $break; Process = $null; Log = $null } }
         [IO.File]::WriteAllText($file, $text.Remove($at, $break[1].Length).Insert($at, $break[2]))

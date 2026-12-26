@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="RevoBIM Legend Scaler" SizeToContent="WidthAndHeight" ResizeMode="NoResize"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        WindowStartupLocation="Manual" ShowInTaskbar="False" UseLayoutRounding="True"
+        FontFamily="Segoe UI" TextOptions.TextFormattingMode="Display">
+  <Border x:Name="AskBar" Background="{DynamicResource Bar}" BorderBrush="{DynamicResource Green}"
+          BorderThickness="1.5" CornerRadius="8" Padding="18,12,12,12">
+    <StackPanel Orientation="Horizontal">
+      <StackPanel VerticalAlignment="Center" Margin="0,0,22,0" MaxWidth="380">
+        <TextBlock Text="Happy with the change?" Foreground="{DynamicResource Text}" FontSize="15"
+                   FontWeight="SemiBold"/>
+        <TextBlock x:Name="AskDetail" Style="{DynamicResource Quiet}" Margin="0,2,0,0"/>
+        <TextBlock x:Name="AskNote" Foreground="{DynamicResource Orange}" FontSize="12"
+                   TextWrapping="Wrap" Margin="0,3,0,0" Visibility="Collapsed"/>
+      </StackPanel>
+      <Button x:Name="ChangeBtn" Content="Change" Style="{DynamicResource PlainBtn}" Height="34"
+              Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="Open Legend Scaler again"/>
+      <Button x:Name="ConfirmBtn" Content="Confirm" Style="{DynamicResource RunBtnLook}"
+              VerticalAlignment="Center" ToolTip="Keep it and close Legend Scaler"/>
+    </StackPanel>
+  </Border>
+</Window>

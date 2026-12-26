@@ -287,6 +287,10 @@ namespace RevoBIM.Helpers
         public bool Sliding;
         public bool Busy;
         public WindowDrawer Owner;
+        /// <summary>Called when a slide has finished: true when the window is now the bar, false when it is open again.</summary>
+        public Action<bool> Landed;
+        /// <summary>Where the top of the parked bar is.</summary>
+        public double ParkedTop { get { return parkedTop; } }
 
         /// <summary>The snake_case layouts: header_bar, body, shrink_btn, shrink_glyph, expand_glyph, grips, root_grid.</summary>
         public WindowDrawer(ChromeConfig config, Window window, Func<string, FrameworkElement> find)
@@ -506,6 +510,7 @@ namespace RevoBIM.Helpers
             catch (Exception)
             {
             }
+            if (Landed != null) Landed(true);
         }
 
         public void Expand(bool instant = false)
@@ -588,6 +593,7 @@ namespace RevoBIM.Helpers
             }
             // opened again from the bar: the size it had may no longer fit the monitor it is on now
             ScreenFit.Refit(window);
+            if (Landed != null) Landed(false);
         }
 
         /// <summary>Window closing: free the slot, bring a parked owner back.</summary>
