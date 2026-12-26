@@ -10,9 +10,9 @@ namespace RevoBIM.Tools.TemplateBuilder
     public static class TbCore
     {
         public const string ToolName = "Project Template Builder";
-        public const string Version = "1.0.0";
-        /// <summary>The first add-in that knows a template job. An older one would open as an ordinary Revit.</summary>
-        public static readonly Version FirstAddin = new Version(0, 192, 0);
+        public const string Version = "1.1.0";
+        /// <summary>The first add-in that knows every part of a template job. An older one would leave out what it does not know.</summary>
+        public static readonly Version FirstAddin = new Version(0, 193, 0);
         public const int FirstYear = 2024, LastYear = 2027;
     }
 

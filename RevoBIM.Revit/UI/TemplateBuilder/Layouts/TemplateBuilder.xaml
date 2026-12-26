@@ -1,10 +1,10 @@
 <!-- Project Template Builder on the house chrome (Helpers\RevoChrome.cs ThemedWindow). The theme is Ray Cast's Theme.xaml.
-     One window: the pages (Build, Settings, Preview, Confirm, Report) and the prompt over them are panels shown in turn by
+     One window: the pages (Build, Clean up settings, Preview, Confirm, Report) and the prompt over them are panels shown in turn by
      UI\TemplateBuilder\TbWindow.cs, so every prompt shrinks with the window. -->
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="RevoBIM Project Template Builder"
-        Width="1280" Height="800" MinWidth="1040" MinHeight="620"
+        Width="1360" Height="860" MinWidth="1180" MinHeight="660"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen" ShowInTaskbar="False"
         FontFamily="Segoe UI" FontSize="12.5" SnapsToDevicePixels="True">
@@ -88,30 +88,261 @@
                         <Setter Property="TextWrapping" Value="Wrap"/>
                         <Setter Property="VerticalAlignment" Value="Center"/>
                     </Style>
+                    <!-- Model Cleanup's own look, for the parts Ray Cast's theme has no style for. -->
+                    <Style x:Key="Section" TargetType="{x:Type TextBlock}">
+                        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                        <Setter Property="FontWeight" Value="SemiBold"/>
+                        <Setter Property="FontSize" Value="13"/>
+                        <Setter Property="VerticalAlignment" Value="Center"/>
+                    </Style>
+                    <Style x:Key="BarBlue" TargetType="{x:Type Border}">
+                        <Setter Property="Width" Value="4"/>
+                        <Setter Property="Height" Value="14"/>
+                        <Setter Property="CornerRadius" Value="2"/>
+                        <Setter Property="Margin" Value="0,0,8,0"/>
+                        <Setter Property="Background" Value="{DynamicResource BlueBrush}"/>
+                    </Style>
+                    <Style x:Key="BarOrange" TargetType="{x:Type Border}" BasedOn="{StaticResource BarBlue}">
+                        <Setter Property="Background" Value="{DynamicResource OrangeBrush}"/>
+                    </Style>
+                    <Style x:Key="Hint" TargetType="{x:Type TextBlock}">
+                        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+                        <Setter Property="IsHitTestVisible" Value="False"/>
+                        <Setter Property="VerticalAlignment" Value="Center"/>
+                        <Setter Property="Margin" Value="10,0,0,0"/>
+                    </Style>
+                    <Style x:Key="RetainText" TargetType="{x:Type TextBlock}">
+                        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                        <Style.Triggers>
+                            <Trigger Property="Tag" Value="top">
+                                <Setter Property="Foreground" Value="{DynamicResource BlueBrush}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                            <Trigger Property="Tag" Value="folder">
+                                <Setter Property="Foreground" Value="{DynamicResource OrangeBrush}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                    <Style x:Key="TriCheck" TargetType="{x:Type CheckBox}">
+                        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Setter Property="Focusable" Value="False"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="{x:Type CheckBox}">
+                                    <DockPanel Background="Transparent">
+                                        <Border x:Name="Box" Width="16" Height="16" CornerRadius="3" BorderThickness="1" DockPanel.Dock="Left" VerticalAlignment="Center"
+                                                BorderBrush="{DynamicResource EdgeBrush}" Background="{DynamicResource FieldBrush}">
+                                            <Path x:Name="Tick" Data="M 3 7.5 L 6.5 11 L 12.5 4" StrokeThickness="2" Stroke="{DynamicResource OnAccentBrush}" Visibility="Collapsed"/>
+                                        </Border>
+                                        <ContentPresenter Margin="7,0,0,0" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource BlueBrush}"/>
+                                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource BlueBrush}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsChecked" Value="{x:Null}">
+                                            <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                                            <Setter TargetName="Tick" Property="Data" Value="M 3.5 7 L 10.5 7"/>
+                                            <Setter TargetName="Tick" Property="Stroke" Value="{DynamicResource BlueBrush}"/>
+                                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource BlueBrush}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource BlueBrush}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter Property="Opacity" Value="0.45"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                    <Style x:Key="LineTab" TargetType="{x:Type RadioButton}">
+                        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+                        <Setter Property="FontSize" Value="13"/>
+                        <Setter Property="FontWeight" Value="SemiBold"/>
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Setter Property="Focusable" Value="False"/>
+                        <Setter Property="Margin" Value="0,0,18,-1"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="{x:Type RadioButton}">
+                                    <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,3" Padding="2,2,2,6">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource OrangeBrush}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                    <Style x:Key="BtnRed" TargetType="{x:Type Button}">
+                        <Setter Property="Foreground" Value="{DynamicResource RedBrush}"/>
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Setter Property="Focusable" Value="False"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="{x:Type Button}">
+                                    <Border x:Name="Bd" Background="Transparent" BorderBrush="{DynamicResource RedBrush}" BorderThickness="1" CornerRadius="4" Padding="12,5">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RedWashBrush}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter Property="Opacity" Value="0.4"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                    <Style x:Key="StepButton" TargetType="{x:Type Button}">
+                        <Setter Property="Background" Value="{DynamicResource BlueWashBrush}"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource BlueBrush}"/>
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Setter Property="Focusable" Value="False"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="{x:Type Button}">
+                                    <Grid x:Name="Root" MinHeight="104">
+                                        <Border CornerRadius="8" BorderThickness="2" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"/>
+                                        <Border x:Name="Glow" CornerRadius="8" Background="{DynamicResource OnAccentBrush}" Opacity="0"/>
+                                        <ContentPresenter Margin="16,12" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Glow" Property="Opacity" Value="0.07"/>
+                                        </Trigger>
+                                        <Trigger Property="IsPressed" Value="True">
+                                            <Setter TargetName="Glow" Property="Opacity" Value="0.14"/>
+                                        </Trigger>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter TargetName="Root" Property="Opacity" Value="0.5"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                    <Style x:Key="StepNumber" TargetType="{x:Type Border}">
+                        <Setter Property="DockPanel.Dock" Value="Left"/>
+                        <Setter Property="Width" Value="40"/>
+                        <Setter Property="Height" Value="40"/>
+                        <Setter Property="CornerRadius" Value="20"/>
+                        <Setter Property="VerticalAlignment" Value="Top"/>
+                        <Setter Property="Margin" Value="0,0,12,0"/>
+                        <Setter Property="Background" Value="{DynamicResource BlueBrush}"/>
+                    </Style>
+                    <Style x:Key="StepNumberText" TargetType="{x:Type TextBlock}">
+                        <Setter Property="FontSize" Value="20"/>
+                        <Setter Property="FontWeight" Value="Bold"/>
+                        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/>
+                        <Setter Property="HorizontalAlignment" Value="Center"/>
+                        <Setter Property="VerticalAlignment" Value="Center"/>
+                    </Style>
+                    <Style x:Key="StepTitle" TargetType="{x:Type TextBlock}">
+                        <Setter Property="FontSize" Value="17"/>
+                        <Setter Property="FontWeight" Value="SemiBold"/>
+                        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                    </Style>
                 </Grid.Resources>
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <StackPanel x:Name="Tabs" Orientation="Horizontal" Margin="0,0,0,4">
-                    <RadioButton x:Name="BuildTab" GroupName="Page" Style="{DynamicResource DirTile}" Content="   Build   " IsChecked="True"/>
-                    <RadioButton x:Name="SettingsTab" GroupName="Page" Style="{DynamicResource DirTile}" Content="   What to keep and remove   "/>
-                    <RadioButton x:Name="PreviewTab" GroupName="Page" Style="{DynamicResource DirTile}" Content="   Preview   "/>
-                </StackPanel>
+                <DockPanel x:Name="Tabs" Margin="0,0,0,4">
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                        <RadioButton x:Name="BuildTab" GroupName="Page" Style="{DynamicResource DirTile}" Content="   Build   " IsChecked="True"/>
+                        <RadioButton x:Name="SettingsTab" GroupName="Page" Style="{DynamicResource DirTile}" Content="   Clean up settings   "/>
+                        <RadioButton x:Name="PreviewTab" GroupName="Page" Style="{DynamicResource DirTile}" Content="   Preview   "/>
+                    </StackPanel>
+                    <TextBlock x:Name="SetNote" Style="{StaticResource Quiet}" HorizontalAlignment="Right" TextAlignment="Right" Margin="16,0,2,4"/>
+                </DockPanel>
 
-                <!-- ====== Build ====== -->
-                <ScrollViewer x:Name="BuildPage" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <!-- ====== the settings template, over every page as in Model Cleanup ====== -->
+                <Border x:Name="SetBar" Grid.Row="1" Style="{StaticResource Card}" Padding="12,8">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Style="{StaticResource BarOrange}"/>
+                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource Section}" Text="Settings template" Margin="0,0,12,0"/>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+                            <Button x:Name="SaveButton" Style="{DynamicResource BtnGreen}" Content="Save" Margin="0,0,6,0" ToolTip="Keep these settings in the main file, under this name"/>
+                            <Button x:Name="ImportButton" Style="{DynamicResource BtnGhost}" Content="Load from file" Margin="0,0,6,0" ToolTip="Add a settings template someone sent you"/>
+                            <Button x:Name="ExportButton" Style="{DynamicResource BtnGhost}" Content="Save to file" Margin="0,0,6,0" ToolTip="Save this settings template to a file you can keep or send on"/>
+                            <Button x:Name="SaveAsButton" Style="{DynamicResource BtnGhost}" Content="Save as new template" Margin="0,0,6,0"/>
+                            <Button x:Name="RenameButton" Style="{DynamicResource BtnGhost}" Content="Rename" Margin="0,0,6,0"/>
+                            <Button x:Name="DefaultButton" Style="{DynamicResource BtnGhost}" Content="Make default" Margin="0,0,6,0" ToolTip="Open with these settings for everyone who uses this main file"/>
+                            <Button x:Name="DeleteButton" Style="{StaticResource BtnRed}" Content="Delete template"/>
+                        </StackPanel>
+                        <ComboBox x:Name="SetCombo" MaxWidth="380" HorizontalAlignment="Stretch" ToolTip="The saved settings to use. They are kept in the main file"/>
+                    </DockPanel>
+                </Border>
+
+                <!-- ====== Build: the three steps, and what they work with ====== -->
+                <ScrollViewer x:Name="BuildPage" Grid.Row="2" VerticalScrollBarVisibility="Auto">
                     <Grid Margin="0,0,4,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="12"/>
-                            <ColumnDefinition Width="1.25*"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="10"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <Button x:Name="SyncButton" Grid.Column="0" Style="{StaticResource StepButton}">
+                            <DockPanel>
+                                <Border x:Name="SyncNumber" Style="{StaticResource StepNumber}"><TextBlock x:Name="SyncNumberText" Text="1" Style="{StaticResource StepNumberText}"/></Border>
+                                <StackPanel>
+                                    <TextBlock x:Name="SyncTitle" Text="Sync Main File" Style="{StaticResource StepTitle}"/>
+                                    <TextBlock x:Name="SyncSub" Style="{StaticResource Quiet}" Margin="0,3,0,0" Text="The templates are made from the saved file, so it has to be up to date first."/>
+                                    <TextBlock x:Name="SyncBadge" FontWeight="SemiBold" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Button>
+                        <Button x:Name="TestButton" Grid.Column="2" Style="{StaticResource StepButton}">
+                            <DockPanel>
+                                <Border x:Name="TestNumber" Style="{StaticResource StepNumber}"><TextBlock x:Name="TestNumberText" Text="2" Style="{StaticResource StepNumberText}"/></Border>
+                                <StackPanel>
+                                    <TextBlock Text="Test Build" Style="{StaticResource StepTitle}"/>
+                                    <TextBlock Style="{StaticResource Quiet}" Margin="0,3,0,0" Text="Cleans a copy and makes and checks every year ticked. Nothing is published and the main file is not touched."/>
+                                    <TextBlock x:Name="TestBadge" FontWeight="SemiBold" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Button>
+                        <Button x:Name="BuildButton" Grid.Column="4" Style="{StaticResource StepButton}">
+                            <DockPanel>
+                                <Border x:Name="BuildNumber" Style="{StaticResource StepNumber}"><TextBlock x:Name="BuildNumberText" Text="3" Style="{StaticResource StepNumberText}"/></Border>
+                                <StackPanel>
+                                    <TextBlock Text="Build and Publish" Style="{StaticResource StepTitle}"/>
+                                    <TextBlock Style="{StaticResource Quiet}" Margin="0,3,0,0" Text="The same again, then replaces the masters once every year has passed and writes the version to the main file."/>
+                                    <TextBlock x:Name="BuildBadge" FontWeight="SemiBold" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Button>
+
+                        <StackPanel Grid.Row="2" Grid.Column="0">
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource Head}" Text="Main file"/>
+                                    <DockPanel Margin="0,0,0,6"><Border Style="{StaticResource BarBlue}"/><TextBlock Style="{StaticResource Section}" Text="Main file"/></DockPanel>
                                     <TextBlock x:Name="MainName" Style="{StaticResource Plain}" FontSize="15" FontWeight="SemiBold"/>
                                     <TextBlock x:Name="MainFacts" Style="{StaticResource Quiet}" Margin="0,4,0,0"/>
                                     <TextBlock x:Name="MainLast" Style="{StaticResource Quiet}" Margin="0,2,0,0"/>
@@ -121,52 +352,37 @@
                             </Border>
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource Head}" Text="Settings"/>
-                                    <ComboBox x:Name="SetCombo" ToolTip="The saved settings to use. They are kept in the main file"/>
-                                    <WrapPanel Margin="0,8,0,0">
-                                        <Button x:Name="SaveButton" Style="{DynamicResource BtnBlue}" Content="Save" Margin="0,0,6,6"/>
-                                        <Button x:Name="SaveAsButton" Style="{DynamicResource BtnGhost}" Content="Save as" Margin="0,0,6,6"/>
-                                        <Button x:Name="RenameButton" Style="{DynamicResource BtnGhost}" Content="Rename" Margin="0,0,6,6"/>
-                                        <Button x:Name="DeleteButton" Style="{DynamicResource BtnGhost}" Content="Delete" Margin="0,0,6,6"/>
-                                        <Button x:Name="DefaultButton" Style="{DynamicResource BtnGhost}" Content="Make default" Margin="0,0,6,6" ToolTip="Open with these settings for everyone who uses this main file"/>
-                                        <Button x:Name="ExportButton" Style="{DynamicResource BtnGhost}" Content="Export" Margin="0,0,6,6" ToolTip="Write these settings to a file"/>
-                                        <Button x:Name="ImportButton" Style="{DynamicResource BtnGhost}" Content="Import" Margin="0,0,6,6" ToolTip="Add settings from a file"/>
-                                    </WrapPanel>
-                                    <TextBlock x:Name="SetNote" Style="{StaticResource Quiet}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource Card}">
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource Head}" Text="Years"/>
+                                    <DockPanel Margin="0,0,0,6"><Border Style="{StaticResource BarBlue}"/><TextBlock Style="{StaticResource Section}" Text="Revit versions"/></DockPanel>
                                     <StackPanel x:Name="YearList"/>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
-                        <StackPanel Grid.Column="2">
+
+                        <StackPanel Grid.Row="2" Grid.Column="2">
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource Head}" Text="Version"/>
+                                    <DockPanel Margin="0,0,0,6"><Border Style="{StaticResource BarOrange}"/><TextBlock Style="{StaticResource Section}" Text="Template version"/></DockPanel>
                                     <DockPanel>
-                                        <TextBlock Style="{StaticResource Plain}" Text="Kept in" Width="90"/>
+                                        <TextBlock Style="{StaticResource Plain}" Text="Kept in" Width="74"/>
                                         <Button x:Name="ParameterButton" DockPanel.Dock="Right" Style="{DynamicResource BtnGhost}" Content="Choose"/>
                                         <TextBlock x:Name="ParameterText" Style="{StaticResource Plain}" FontWeight="SemiBold"/>
                                     </DockPanel>
                                     <DockPanel Margin="0,8,0,8">
-                                        <TextBlock Style="{StaticResource Plain}" Text="Now" Width="90"/>
+                                        <TextBlock Style="{StaticResource Plain}" Text="Now" Width="74"/>
                                         <TextBlock x:Name="NowText" Style="{StaticResource Plain}" FontSize="15"/>
                                     </DockPanel>
                                     <DockPanel>
-                                        <TextBlock Style="{StaticResource Plain}" Text="Next" Width="90"/>
+                                        <TextBlock Style="{StaticResource Plain}" Text="Next" Width="74" VerticalAlignment="Top" Margin="0,7,0,0"/>
                                         <WrapPanel>
                                             <RadioButton x:Name="V_next" GroupName="V" Style="{DynamicResource DirTile}" IsChecked="True"><TextBlock x:Name="V_nextText" Text="Next"/></RadioButton>
                                             <RadioButton x:Name="V_main" GroupName="V" Style="{DynamicResource DirTile}"><TextBlock x:Name="V_mainText" Text="Next main version"/></RadioButton>
                                             <RadioButton x:Name="V_same" GroupName="V" Style="{DynamicResource DirTile}" ToolTip="To publish again after a failed or mistaken run"><TextBlock x:Name="V_sameText" Text="Same"/></RadioButton>
                                             <RadioButton x:Name="V_type" GroupName="V" Style="{DynamicResource DirTile}" Content="Type it"/>
-                                            <TextBox x:Name="TypedBox" Width="120" Margin="0,0,6,6"/>
+                                            <TextBox x:Name="TypedBox" Width="110" Margin="0,0,6,6"/>
                                         </WrapPanel>
                                     </DockPanel>
                                     <DockPanel Margin="0,4,0,0">
-                                        <TextBlock Style="{StaticResource Plain}" Text="Also write" Width="90"/>
+                                        <TextBlock Style="{StaticResource Plain}" Text="Also write" Width="74"/>
                                         <WrapPanel>
                                             <Button x:Name="DateButton" Style="{DynamicResource BtnGhost}" Margin="0,0,6,0" ToolTip="Write the date to a second Project Information parameter"/>
                                             <Button x:Name="PublisherButton" Style="{DynamicResource BtnGhost}" ToolTip="Write your Revit user name to a third Project Information parameter"/>
@@ -176,27 +392,37 @@
                             </Border>
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource Head}" Text="Masters"/>
+                                    <DockPanel Margin="0,0,0,6"><Border Style="{StaticResource BarOrange}"/><TextBlock Style="{StaticResource Section}" Text="Masters"/></DockPanel>
                                     <DockPanel>
-                                        <TextBlock Style="{StaticResource Plain}" Text="Folder" Width="90"/>
+                                        <TextBlock Style="{StaticResource Plain}" Text="Folder" Width="74"/>
                                         <Button x:Name="BrowseButton" DockPanel.Dock="Right" Style="{DynamicResource BtnGhost}" Content="Browse" Margin="8,0,0,0"/>
                                         <TextBox x:Name="FolderBox"/>
                                     </DockPanel>
                                     <DockPanel Margin="0,8,0,0">
-                                        <TextBlock Style="{StaticResource Plain}" Text="File name" Width="90"/>
+                                        <TextBlock Style="{StaticResource Plain}" Text="File name" Width="74"/>
                                         <TextBox x:Name="PatternBox" ToolTip="{}{year}, {version}, {project} and {date} are filled in. Leave out {version} for names that stay the same with every publish"/>
                                     </DockPanel>
-                                    <TextBlock x:Name="NamesText" Style="{StaticResource Quiet}" Margin="90,6,0,0"/>
+                                    <TextBlock x:Name="NamesText" Style="{StaticResource Quiet}" Margin="74,6,0,0"/>
                                     <DockPanel Margin="0,8,0,0">
-                                        <TextBlock Style="{StaticResource Plain}" Text="Keep" Width="90"/>
+                                        <TextBlock Style="{StaticResource Plain}" Text="Keep" Width="74"/>
                                         <TextBox x:Name="KeepBox" Width="44" DockPanel.Dock="Left"/>
                                         <TextBlock Style="{StaticResource Quiet}" Margin="8,0,0,0" Text="previous set(s) on this PC, as a way back"/>
                                     </DockPanel>
                                 </StackPanel>
                             </Border>
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="2" Grid.Column="4">
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource Head}" Text="What will go"/>
+                                    <DockPanel Margin="0,0,0,6"><Border Style="{StaticResource BarBlue}"/><TextBlock Style="{StaticResource Section}" Text="What the build will do"/></DockPanel>
+                                    <StackPanel x:Name="PlanList"/>
+                                    <TextBlock Style="{StaticResource Quiet}" Margin="0,8,0,0" Text="It runs in the background, one Revit at a time, while you carry on in this one. Keep this Revit open until it is done."/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6"><Border Style="{StaticResource BarOrange}"/><TextBlock Style="{StaticResource Section}" Text="What Clean up will remove"/></DockPanel>
                                     <TextBlock x:Name="GoingText" Style="{StaticResource Plain}"/>
                                 </StackPanel>
                             </Border>
@@ -204,105 +430,309 @@
                     </Grid>
                 </ScrollViewer>
 
-                <!-- ====== Settings ====== -->
-                <Grid x:Name="SettingsPage" Grid.Row="1" Visibility="Collapsed">
+                <!-- ====== Clean up settings, laid out as Model Cleanup's Export Settings ====== -->
+                <Grid x:Name="SettingsPage" Grid.Row="2" Visibility="Collapsed">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="330"/>
-                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="236"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="306"/>
+                        <ColumnDefinition Width="10"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource Card}" Margin="0" Padding="6">
-                        <ListBox x:Name="CategoryList" Style="{DynamicResource PickList}" ScrollViewer.VerticalScrollBarVisibility="Auto">
-                            <ListBox.GroupStyle>
-                                <GroupStyle>
-                                    <GroupStyle.HeaderTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource BlueBrush}" FontWeight="SemiBold" Margin="8,10,0,3"/>
-                                        </DataTemplate>
-                                    </GroupStyle.HeaderTemplate>
-                                </GroupStyle>
-                            </ListBox.GroupStyle>
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel>
-                                        <DockPanel>
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding NewText}" Foreground="{DynamicResource GreenBrush}" FontWeight="SemiBold" Margin="8,0,0,0"/>
-                                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
-                                        </DockPanel>
-                                        <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextTrimming="CharacterEllipsis"/>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                    </Border>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8"><Border Style="{StaticResource BarBlue}"/><TextBlock Style="{StaticResource Section}" Text="Detach and save"/></DockPanel>
+                                    <TextBlock Style="{StaticResource Quiet}" Text="Works on a detached copy with its worksets discarded: a Revit template cannot have them."/>
+                                    <CheckBox x:Name="AuditCheck" Content="Audit when opening the copy" Margin="0,10,0,4"/>
+                                    <CheckBox x:Name="CompactCheck" Content="Compact when saving" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8"><Border Style="{StaticResource BarOrange}"/><TextBlock Style="{StaticResource Section}" Text="Result"/></DockPanel>
+                                    <TextBlock x:Name="ResultText" Style="{StaticResource Plain}"/>
+                                    <Button x:Name="SeeButton" Style="{DynamicResource BtnGhost}" Content="See the full list" Margin="0,10,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8"><Border Style="{StaticResource BarBlue}"/><TextBlock Style="{StaticResource Section}" Text="Always kept"/></DockPanel>
+                                    <TextBlock x:Name="AlwaysText" Style="{StaticResource Quiet}"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
                     <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,6"><Border Style="{StaticResource BarBlue}"/><TextBlock Style="{StaticResource Section}" Text="Clean up"/></DockPanel>
+                                <StackPanel x:Name="CleanList"/>
+                                <TextBlock Style="{StaticResource Quiet}" Text="Keep views whose name contains (; between words)" Margin="0,10,0,3"/>
+                                <TextBox x:Name="KeepWordsBox"/>
+                                <CheckBox x:Name="PurgeCheck" Style="{StaticResource TriCheck}" Content="Purge unused elements" Margin="0,12,0,4"/>
+                                <DockPanel>
+                                    <TextBox x:Name="PassesBox" DockPanel.Dock="Right" Width="60"/>
+                                    <TextBlock Style="{StaticResource Quiet}" Text="Purge passes, after sheets and views (1 to 10)" Margin="0,0,8,0"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+
+                    <Border Grid.Column="4" Style="{StaticResource Card}" Margin="0">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
-                            <DockPanel LastChildFill="False">
-                                <TextBlock x:Name="CategoryName" Style="{StaticResource Head}" FontSize="15" DockPanel.Dock="Left" Margin="0" VerticalAlignment="Center"/>
-                                <ComboBox x:Name="ModeCombo" Width="180" DockPanel.Dock="Left" Margin="14,0,0,0"/>
-                                <TextBlock x:Name="CategoryNote" Style="{StaticResource Quiet}" DockPanel.Dock="Left" Margin="12,0,0,0"/>
-                            </DockPanel>
-                            <DockPanel x:Name="ItemTools" Grid.Row="1" Margin="0,8,0,8">
-                                <Button x:Name="TickNoneButton" DockPanel.Dock="Right" Style="{DynamicResource BtnGhost}" Content="Untick shown" Margin="6,0,0,0"/>
-                                <Button x:Name="TickAllButton" DockPanel.Dock="Right" Style="{DynamicResource BtnGhost}" Content="Tick shown" Margin="8,0,0,0"/>
-                                <TextBox x:Name="ItemSearch" ToolTip="Search. The tick buttons, on folders too, act on what the search is showing"/>
-                            </DockPanel>
-                            <DataGrid x:Name="ItemTable" Grid.Row="2" Style="{DynamicResource ResizeGrid}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
-                                      CanUserReorderColumns="False" CanUserResizeRows="False" SelectionMode="Extended" EnableRowVirtualization="True"
-                                      VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.HorizontalScrollBarVisibility="Auto">
-                                <DataGrid.GroupStyle>
-                                    <GroupStyle>
-                                        <GroupStyle.HeaderTemplate>
+                            <Border BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="0,0,0,1" Margin="0,0,0,10">
+                                <WrapPanel>
+                                    <RadioButton x:Name="PurgeTab" GroupName="Right" Style="{StaticResource LineTab}" Content="Categories to purge" IsChecked="True"/>
+                                    <RadioButton x:Name="ViewTab" GroupName="Right" Style="{StaticResource LineTab}" Content="Views to retain"/>
+                                    <RadioButton x:Name="SheetTab" GroupName="Right" Style="{StaticResource LineTab}" Content="Sheets to retain"/>
+                                    <RadioButton x:Name="ItemTab" GroupName="Right" Style="{StaticResource LineTab}" Content="Item by item"/>
+                                    <RadioButton x:Name="FieldTab" GroupName="Right" Style="{StaticResource LineTab}" Content="Project Information"/>
+                                </WrapPanel>
+                            </Border>
+
+                            <!-- categories to purge -->
+                            <Grid x:Name="PurgePanel" Grid.Row="1">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <DockPanel Margin="0,0,0,8">
+                                    <Button x:Name="RescanButton" DockPanel.Dock="Right" Style="{DynamicResource BtnGhost}" Content="Rescan model" VerticalAlignment="Top" Margin="10,0,0,0"/>
+                                    <TextBlock Style="{StaticResource Quiet}" Text="Unused elements in the ticked categories go in every purge pass. With nothing modelled, most families in a template count as unused, so tick a category only if new projects do not need what is in it."/>
+                                </DockPanel>
+                                <DockPanel Grid.Row="1" Margin="0,0,0,8">
+                                    <CheckBox x:Name="ShowUsedCheck" DockPanel.Dock="Right" Content="Show used" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                    <Button x:Name="PurgeNoneButton" DockPanel.Dock="Right" Style="{DynamicResource BtnGhost}" Content="None" Margin="6,0,0,0"/>
+                                    <Button x:Name="PurgeAllButton" DockPanel.Dock="Right" Style="{DynamicResource BtnGhost}" Content="All" Margin="8,0,0,0"/>
+                                    <Grid>
+                                        <TextBox x:Name="PurgeSearch"/>
+                                        <TextBlock x:Name="PurgeSearchHint" Style="{StaticResource Hint}" Text="Search categories"/>
+                                    </Grid>
+                                </DockPanel>
+                                <Grid Grid.Row="2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="4*" MinWidth="220"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="5*" MinWidth="240"/>
+                                    </Grid.ColumnDefinitions>
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Top" Background="{DynamicResource BarBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1,1,1,0" Padding="9,6,24,6">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="54"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Category" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"/>
+                                                <TextBlock Grid.Column="1" Text="Unused" FontWeight="SemiBold" TextAlignment="Right" Foreground="{DynamicResource OrangeBrush}"/>
+                                                <TextBlock x:Name="UsedHead" Grid.Column="2" Width="54" Text="Used" FontWeight="SemiBold" TextAlignment="Right" Foreground="{DynamicResource GreenBrush}" Visibility="Collapsed"/>
+                                            </Grid>
+                                        </Border>
+                                        <Border Background="{DynamicResource FieldBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1">
+                                            <ListBox x:Name="PurgeList" Style="{DynamicResource PickList}" ScrollViewer.VerticalScrollBarVisibility="Visible" VirtualizingPanel.VirtualizationMode="Recycling">
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="54"/>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <CheckBox Style="{StaticResource TriCheck}" IsChecked="{Binding On, Mode=TwoWay}" ToolTip="{Binding Name}"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/></CheckBox>
+                                                            <TextBlock Grid.Column="1" Text="{Binding Unused}" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource OrangeBrush}"/>
+                                                            <TextBlock Grid.Column="2" Width="54" Text="{Binding Used}" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource GreenBrush}"
+                                                                       Visibility="{Binding Visibility, ElementName=UsedHead}"/>
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                        </Border>
+                                    </DockPanel>
+                                    <DockPanel Grid.Column="2">
+                                        <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+                                            <TextBox x:Name="ElementSearch"/>
+                                            <TextBlock x:Name="ElementSearchHint" Style="{StaticResource Hint}" Text="Search elements in the picked category"/>
+                                        </Grid>
+                                        <DataGrid x:Name="ElementTable" Style="{DynamicResource ResizeGrid}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeRows="False"
+                                                  EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                                            <DataGrid.Columns>
+                                                <DataGridTemplateColumn Header="Keep" Width="52" MinWidth="52" SortMemberPath="Ticked">
+                                                    <DataGridTemplateColumn.CellTemplate>
+                                                        <DataTemplate><CheckBox IsChecked="{Binding Ticked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" ToolTip="Keep this one even though it is unused"/></DataTemplate>
+                                                    </DataGridTemplateColumn.CellTemplate>
+                                                </DataGridTemplateColumn>
+                                                <DataGridTextColumn Header="Element" Binding="{Binding Name, Mode=OneWay}" Width="3*" MinWidth="120" IsReadOnly="True"/>
+                                                <DataGridTextColumn Header="Status" Binding="{Binding UsedText, Mode=OneWay}" Width="72" IsReadOnly="True"/>
+                                                <DataGridTextColumn Header="Id" Binding="{Binding IdText, Mode=OneWay}" Width="78" IsReadOnly="True"/>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                    </DockPanel>
+                                </Grid>
+                                <TextBlock x:Name="PurgeText" Grid.Row="3" Style="{StaticResource Quiet}" Margin="0,8,0,0"/>
+                            </Grid>
+
+                            <!-- views or sheets to retain: one panel, filled for whichever tab is on -->
+                            <Grid x:Name="RetainPanel" Grid.Row="1" Visibility="Collapsed">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock x:Name="RetainHint" Style="{StaticResource Quiet}" Margin="0,0,0,8"/>
+                                <StackPanel Grid.Row="1" Margin="0,0,0,8">
+                                    <Grid Margin="0,0,0,6">
+                                        <TextBox x:Name="RetainSearch"/>
+                                        <TextBlock x:Name="RetainSearchHint" Style="{StaticResource Hint}"/>
+                                    </Grid>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="RetainAllButton" Style="{DynamicResource BtnGhost}" Content="Retain shown" Margin="0,0,6,0"/>
+                                        <Button x:Name="RetainNoneButton" Style="{DynamicResource BtnGhost}" Content="Clear shown" Margin="0,0,6,0"/>
+                                        <Button x:Name="RetainFoldButton" Style="{DynamicResource BtnGhost}" Content="Collapse all" Margin="0,0,6,0"/>
+                                        <Button x:Name="RetainOnlyButton" Style="{DynamicResource BtnGhost}" Content="Retained only" ToolTip="Show only what is ticked to retain"/>
+                                    </StackPanel>
+                                </StackPanel>
+                                <Border Grid.Row="2" Background="{DynamicResource FieldBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1">
+                                    <ListBox x:Name="RetainList" Style="{DynamicResource PickList}" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                        <ListBox.ItemTemplate>
                                             <DataTemplate>
-                                                <DockPanel LastChildFill="False" Background="{DynamicResource BarBrush}">
-                                                    <TextBlock Text="{Binding Name}" Foreground="{DynamicResource BlueBrush}" FontWeight="SemiBold" Margin="10,5,6,5" VerticalAlignment="Center"/>
-                                                    <TextBlock Text="{Binding ItemCount}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                                    <Button Tag="tick" Style="{DynamicResource BtnGhost}" Content="Tick" Padding="8,1" FontSize="11" Margin="0,2,4,2"/>
-                                                    <Button Tag="untick" Style="{DynamicResource BtnGhost}" Content="Untick" Padding="8,1" FontSize="11" Margin="0,2"/>
+                                                <DockPanel Margin="{Binding Indent}">
+                                                    <Button Style="{DynamicResource BtnChrome}" Width="18" Height="18" Padding="0" Margin="0,0,4,0" Visibility="{Binding ArrowShown}">
+                                                        <ContentControl Style="{DynamicResource Chevron}" Tag="{Binding Arrow}"/>
+                                                    </Button>
+                                                    <CheckBox Style="{StaticResource TriCheck}" IsChecked="{Binding On, Mode=TwoWay}">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Label}" Tag="{Binding Kind}" Style="{StaticResource RetainText}"/>
+                                                            <TextBlock Text="{Binding Note}" Foreground="{DynamicResource GreenBrush}" Margin="10,0,0,0"/>
+                                                        </StackPanel>
+                                                    </CheckBox>
                                                 </DockPanel>
                                             </DataTemplate>
-                                        </GroupStyle.HeaderTemplate>
-                                    </GroupStyle>
-                                </DataGrid.GroupStyle>
-                                <DataGrid.Columns>
-                                    <DataGridTemplateColumn Header="Tick" Width="56" MinWidth="56" SortMemberPath="Ticked">
-                                        <DataGridTemplateColumn.CellTemplate>
-                                            <DataTemplate><CheckBox IsChecked="{Binding Ticked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center"/></DataTemplate>
-                                        </DataGridTemplateColumn.CellTemplate>
-                                    </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="Name" Binding="{Binding Name, Mode=OneWay}" Width="3*" MinWidth="160" IsReadOnly="True"/>
-                                    <DataGridTextColumn Header="" Binding="{Binding NewText, Mode=OneWay}" Width="56" IsReadOnly="True"/>
-                                    <DataGridTextColumn Header="In use" Binding="{Binding UsedText, Mode=OneWay}" Width="80" IsReadOnly="True"/>
-                                    <DataGridTextColumn Header="What happens" Binding="{Binding Outcome, Mode=OneWay}" Width="2*" MinWidth="110" IsReadOnly="True"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                            <DataGrid x:Name="FieldTable" Grid.Row="2" Visibility="Collapsed" Style="{DynamicResource ResizeGrid}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeRows="False">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="Field" Binding="{Binding Name, Mode=OneWay}" Width="2*" IsReadOnly="True"/>
-                                    <DataGridTextColumn Header="Now" Binding="{Binding Now, Mode=OneWay}" Width="2*" IsReadOnly="True"/>
-                                    <DataGridTemplateColumn Header="In the masters" Width="130">
-                                        <DataGridTemplateColumn.CellTemplate>
-                                            <DataTemplate><ComboBox ItemsSource="{Binding Actions}" SelectedItem="{Binding Action, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="6,0"/></DataTemplate>
-                                        </DataGridTemplateColumn.CellTemplate>
-                                    </DataGridTemplateColumn>
-                                    <DataGridTemplateColumn Header="Set to" Width="2*">
-                                        <DataGridTemplateColumn.CellTemplate>
-                                            <DataTemplate><TextBox Text="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanType}" Margin="6,0"/></DataTemplate>
-                                        </DataGridTemplateColumn.CellTemplate>
-                                    </DataGridTemplateColumn>
-                                </DataGrid.Columns>
-                            </DataGrid>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Border>
+                                <TextBlock x:Name="RetainText" Grid.Row="3" Style="{StaticResource Quiet}" Margin="0,8,0,0"/>
+                            </Grid>
+
+                            <!-- every category, item by item -->
+                            <Grid x:Name="ItemPanel" Grid.Row="1" Visibility="Collapsed">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="4*" MinWidth="210"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="7*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Background="{DynamicResource FieldBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1">
+                                    <ListBox x:Name="CategoryList" Style="{DynamicResource PickList}" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                        <ListBox.GroupStyle>
+                                            <GroupStyle>
+                                                <GroupStyle.HeaderTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource BlueBrush}" FontWeight="SemiBold" Margin="8,10,0,3"/>
+                                                    </DataTemplate>
+                                                </GroupStyle.HeaderTemplate>
+                                            </GroupStyle>
+                                        </ListBox.GroupStyle>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding NewText}" Foreground="{DynamicResource GreenBrush}" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                    </DockPanel>
+                                                    <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Border>
+                                <Grid Grid.Column="2">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <ComboBox x:Name="ModeCombo" Width="150" DockPanel.Dock="Right" Margin="10,0,0,0"/>
+                                            <TextBlock x:Name="CategoryName" Style="{StaticResource Section}" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                        <TextBlock x:Name="CategoryNote" Style="{StaticResource Quiet}" Margin="0,6,0,0"/>
+                                    </StackPanel>
+                                    <DockPanel Grid.Row="1" Margin="0,8,0,8">
+                                        <Button x:Name="TickNoneButton" DockPanel.Dock="Right" Style="{DynamicResource BtnGhost}" Content="Untick shown" Margin="6,0,0,0"/>
+                                        <Button x:Name="TickAllButton" DockPanel.Dock="Right" Style="{DynamicResource BtnGhost}" Content="Tick shown" Margin="8,0,0,0"/>
+                                        <Grid>
+                                            <TextBox x:Name="ItemSearch" ToolTip="The tick buttons, on folders too, act on what the search is showing"/>
+                                            <TextBlock x:Name="ItemSearchHint" Style="{StaticResource Hint}" Text="Search"/>
+                                        </Grid>
+                                    </DockPanel>
+                                    <DataGrid x:Name="ItemTable" Grid.Row="2" Style="{DynamicResource ResizeGrid}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                                              CanUserReorderColumns="False" CanUserResizeRows="False" SelectionMode="Extended" EnableRowVirtualization="True"
+                                              VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                                        <DataGrid.GroupStyle>
+                                            <GroupStyle>
+                                                <GroupStyle.HeaderTemplate>
+                                                    <DataTemplate>
+                                                        <DockPanel LastChildFill="False" Background="{DynamicResource BarBrush}">
+                                                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource BlueBrush}" FontWeight="SemiBold" Margin="10,5,6,5" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="{Binding ItemCount}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                            <Button Tag="tick" Style="{DynamicResource BtnGhost}" Content="Tick" Padding="8,1" FontSize="11" Margin="0,2,4,2"/>
+                                                            <Button Tag="untick" Style="{DynamicResource BtnGhost}" Content="Untick" Padding="8,1" FontSize="11" Margin="0,2"/>
+                                                        </DockPanel>
+                                                    </DataTemplate>
+                                                </GroupStyle.HeaderTemplate>
+                                            </GroupStyle>
+                                        </DataGrid.GroupStyle>
+                                        <DataGrid.Columns>
+                                            <DataGridTemplateColumn Header="Tick" Width="50" MinWidth="50" SortMemberPath="Ticked">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate><CheckBox IsChecked="{Binding Ticked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center"/></DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTextColumn Header="Name" Binding="{Binding Name, Mode=OneWay}" Width="3*" MinWidth="130" IsReadOnly="True"/>
+                                            <DataGridTextColumn Header="" Binding="{Binding NewText, Mode=OneWay}" Width="44" IsReadOnly="True"/>
+                                            <DataGridTextColumn Header="In use" Binding="{Binding UsedText, Mode=OneWay}" Width="68" IsReadOnly="True"/>
+                                            <DataGridTextColumn Header="What happens" Binding="{Binding Outcome, Mode=OneWay}" Width="2*" MinWidth="100" IsReadOnly="True"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </Grid>
+                            </Grid>
+
+                            <!-- project information -->
+                            <DockPanel x:Name="FieldPanel" Grid.Row="1" Visibility="Collapsed">
+                                <TextBlock DockPanel.Dock="Top" Style="{StaticResource Quiet}" Margin="0,0,0,8" Text="What each Project Information field holds in the masters. The version, and the date and publisher if they are on, are written after these."/>
+                                <DataGrid x:Name="FieldTable" Style="{DynamicResource ResizeGrid}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeRows="False">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Field" Binding="{Binding Name, Mode=OneWay}" Width="2*" IsReadOnly="True"/>
+                                        <DataGridTextColumn Header="Now" Binding="{Binding Now, Mode=OneWay}" Width="2*" IsReadOnly="True"/>
+                                        <DataGridTemplateColumn Header="In the masters" Width="120">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate><ComboBox ItemsSource="{Binding Actions}" SelectedItem="{Binding Action, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="6,0"/></DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTemplateColumn Header="Set to" Width="2*">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate><TextBox Text="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanType}" Margin="6,0"/></DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </DockPanel>
                         </Grid>
                     </Border>
                 </Grid>
 
                 <!-- ====== Preview ====== -->
-                <Border x:Name="PreviewPage" Grid.Row="1" Style="{StaticResource Card}" Margin="0" Visibility="Collapsed">
+                <Border x:Name="PreviewPage" Grid.Row="2" Style="{StaticResource Card}" Margin="0" Visibility="Collapsed">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -328,7 +758,7 @@
                 </Border>
 
                 <!-- ====== Confirm, and the report ====== -->
-                <Border x:Name="ConfirmPage" Grid.Row="1" Grid.RowSpan="1" Style="{StaticResource Card}" Margin="0" Visibility="Collapsed">
+                <Border x:Name="ConfirmPage" Grid.Row="2" Style="{StaticResource Card}" Margin="0" Visibility="Collapsed">
                     <DockPanel>
                         <TextBlock x:Name="ConfirmHead" DockPanel.Dock="Top" Style="{StaticResource Head}" FontSize="17"/>
                         <DockPanel DockPanel.Dock="Bottom" LastChildFill="False" Margin="0,10,0,0">
@@ -338,7 +768,7 @@
                         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="ConfirmList" Margin="0,0,8,0"/></ScrollViewer>
                     </DockPanel>
                 </Border>
-                <Border x:Name="ReportPage" Grid.Row="1" Style="{StaticResource Card}" Margin="0" Visibility="Collapsed">
+                <Border x:Name="ReportPage" Grid.Row="2" Style="{StaticResource Card}" Margin="0" Visibility="Collapsed">
                     <DockPanel>
                         <TextBlock x:Name="ReportHead" DockPanel.Dock="Top" Style="{StaticResource Head}" FontSize="17" TextWrapping="Wrap"/>
                         <WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,10,0,0">
@@ -348,12 +778,37 @@
                             <Button x:Name="CancelButton" Style="{DynamicResource BtnGhost}" Content="Cancel" Margin="8,0,0,0"/>
                             <Button x:Name="DoneButton" Style="{DynamicResource BtnGhost}" Content="Back to Build" Margin="8,0,0,0"/>
                         </WrapPanel>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="ReportList" Margin="0,0,8,0"/></ScrollViewer>
+                        <Grid Margin="0,6,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="3*"/>
+                            </Grid.ColumnDefinitions>
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6"><Border Style="{StaticResource BarBlue}"/><TextBlock Style="{StaticResource Section}" Text="Steps"/></DockPanel>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="RoutineList" Margin="0,0,8,0"/></ScrollViewer>
+                            </DockPanel>
+                            <Grid Grid.Column="2">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="3*"/>
+                                    <RowDefinition Height="10"/>
+                                    <RowDefinition Height="2*"/>
+                                </Grid.RowDefinitions>
+                                <DockPanel>
+                                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,2"><Border Style="{StaticResource BarOrange}"/><TextBlock Style="{StaticResource Section}" Text="Checks"/></DockPanel>
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="ReportList" Margin="0,0,8,0"/></ScrollViewer>
+                                </DockPanel>
+                                <DockPanel Grid.Row="2">
+                                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6"><Border Style="{StaticResource BarOrange}"/><TextBlock Style="{StaticResource Section}" Text="Run log"/></DockPanel>
+                                    <TextBox x:Name="LogBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="11.5"/>
+                                </DockPanel>
+                            </Grid>
+                        </Grid>
                     </DockPanel>
                 </Border>
 
                 <!-- ====== the prompt, over whichever page is showing ====== -->
-                <Grid x:Name="AskPanel" Grid.RowSpan="2" Visibility="Collapsed" Margin="-12,-10,-12,-10">
+                <Grid x:Name="AskPanel" Grid.RowSpan="3" Visibility="Collapsed" Margin="-12,-10,-12,-10">
                     <Border Background="{DynamicResource BgBrush}" Opacity="0.82"/>
                     <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BlueBrush}" BorderThickness="1" CornerRadius="6" Padding="20,16"
                             HorizontalAlignment="Center" VerticalAlignment="Center" Width="520">
@@ -368,24 +823,29 @@
                 </Grid>
             </Grid>
 
-            <!-- ============== progress, thick, along the bottom ============== -->
-            <Grid x:Name="ProgressHost" Grid.Row="2" Height="26" Visibility="Collapsed" Background="{DynamicResource FieldBrush}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="ProgressDone" Width="0*"/>
-                    <ColumnDefinition x:Name="ProgressLeft" Width="1*"/>
-                </Grid.ColumnDefinitions>
-                <Border Background="{DynamicResource GreenBrush}"/>
-                <TextBlock x:Name="ProgressText" Grid.ColumnSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
-            </Grid>
-
+            <!-- ============== progress, thick and rounded, as in Model Cleanup ============== -->
+            <Border x:Name="ProgressHost" Grid.Row="2" Background="{DynamicResource BarBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="0,1,0,0" Padding="14,10,14,2" Visibility="Collapsed">
+                <StackPanel>
+                    <Grid Height="24">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="ProgressDone" Width="0*" MinWidth="24"/>
+                            <ColumnDefinition x:Name="ProgressLeft" Width="1*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.ColumnSpan="2" CornerRadius="12" Background="{DynamicResource FieldBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1"/>
+                        <Border CornerRadius="12" Background="{DynamicResource BlueBrush}"/>
+                        <TextBlock x:Name="ProgressText" Grid.ColumnSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+                    </Grid>
+                    <DockPanel Margin="4,6,4,0">
+                        <TextBlock x:Name="ProgressEta" DockPanel.Dock="Right" Margin="16,0,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                        <TextBlock x:Name="ProgressStage" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextBrush}"/>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
             <!-- ============== footer ============== -->
             <Border Grid.Row="3" Background="{DynamicResource BarBrush}" CornerRadius="0,0,6,6" Padding="12,8">
                 <DockPanel LastChildFill="True">
                     <CheckBox x:Name="DebugCheck" DockPanel.Dock="Left" Content="Debug" VerticalAlignment="Center" ToolTip="Write every step to %APPDATA%\RevoBIM\template_builder_debug.txt"/>
                     <Button x:Name="CopyDebugButton" DockPanel.Dock="Left" Style="{DynamicResource BtnGhost}" Content="Copy debug" Margin="10,0,0,0" Padding="10,4"/>
-                    <Button x:Name="BuildButton" DockPanel.Dock="Right" Style="{DynamicResource BtnGreen}" Padding="22,6" MinWidth="140" Margin="8,0,0,0" Content="Build templates"/>
-                    <Button x:Name="TestButton" DockPanel.Dock="Right" Style="{DynamicResource BtnGhost}" Padding="16,6" Content="Test build"
-                            ToolTip="Build and check every ticked year without publishing: the masters folder and the main file are not touched"/>
                     <TextBlock x:Name="StatusText" Margin="14,0,14,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}"/>
                 </DockPanel>
             </Border>

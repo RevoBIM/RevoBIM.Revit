@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using System.Runtime.Serialization;
+using RevoBIM.Tools.ModelCleanup;
 
 namespace RevoBIM.Tools.TemplateBuilder
 {
@@ -42,6 +43,7 @@ namespace RevoBIM.Tools.TemplateBuilder
         public string Why = "";
 
         // For the window.
+        public string IdText { get { return Ids.Count == 1 ? Ids[0].ToString() : ""; } }
         public string UsedText { get { return Used ? "Used" : "Unused"; } }
         public string NewText { get { return IsNew ? "New" : ""; } }
         public string Outcome { get { return Remove ? "Remove" : Why.Length > 0 ? "Keep: " + Why : "Keep"; } }
@@ -90,6 +92,8 @@ namespace RevoBIM.Tools.TemplateBuilder
         public List<TbParameter> Parameters = new List<TbParameter>();
         /// <summary>What always stays, for the preview.</summary>
         public List<string> AlwaysKept = new List<string>();
+        /// <summary>From the settings: views named with one of these stay.</summary>
+        public List<string> KeepWords = new List<string>();
 
         public IEnumerable<TbItem> Items { get { return Categories.SelectMany(c => c.Items); } }
     }
@@ -100,19 +104,23 @@ namespace RevoBIM.Tools.TemplateBuilder
         /// <summary>Puts saved settings onto the project as it is now. An item is found by its id, then by its name.</summary>
         public static void Apply(TbProject project, TbSettings settings)
         {
+            project.KeepWords = McuCore.SplitWords(settings == null ? TbSettings.StartWords : settings.KeepWords);
             foreach (TbCategory category in project.Categories)
             {
                 TbCategorySetting saved = settings == null ? null : settings.For(category.Key);
-                category.Mode = saved == null || !category.Modes.Contains(saved.Mode) ? category.Start : saved.Mode;
+                category.Mode = saved != null && category.Modes.Contains(saved.Mode) ? saved.Mode
+                    : saved == null && settings != null && settings.Purge && TbClean.CanPurge(category) ? TbMode.RemoveUnused : category.Start;
                 if (saved == null)
                 {
                     foreach (TbItem item in category.Items)
                     {
                         item.IsNew = false;
-                        item.Ticked = category.Mode == TbMode.KeepTicked;
+                        item.Ticked = MeansKeep(category.Mode);
                     }
                     continue;
                 }
+                // Keep all with nothing listed is saved for every item ticked, to keep the settings small.
+                bool every = category.Mode == TbMode.KeepAll && saved.Ticked.Count == 0;
                 var present = new HashSet<string>(category.Items.Select(i => i.Uid));
                 var uids = new HashSet<string>(saved.Ticked.Select(p => p.Uid));
                 // By name only for a pick whose element has gone, so a new item that took over an old name is not ticked twice.
@@ -121,7 +129,7 @@ namespace RevoBIM.Tools.TemplateBuilder
                 foreach (TbItem item in category.Items)
                 {
                     bool byName = keys.Contains(item.Key);
-                    item.Ticked = uids.Contains(item.Uid) || byName;
+                    item.Ticked = every || uids.Contains(item.Uid) || byName;
                     item.IsNew = !byName && !known.Contains(TbJson.Hash(item.Uid));
                 }
             }
@@ -140,7 +148,7 @@ namespace RevoBIM.Tools.TemplateBuilder
                 bool first = saved == null;
                 if (first) settings.Categories.Add(saved = new TbCategorySetting { Key = category.Key });
                 saved.Mode = category.Mode;
-                saved.Ticked = category.Items.Where(i => i.Ticked).Select(i => new TbPick { Uid = i.Uid, Key = i.Key }).ToList();
+                saved.Ticked = category.Items.Where(i => i.Ticked && (category.Mode != TbMode.KeepAll || category.Items.Any(other => !other.Ticked))).Select(i => new TbPick { Uid = i.Uid, Key = i.Key }).ToList();
                 if (seen || first) saved.Known = category.Items.Select(i => TbJson.Hash(i.Uid)).ToList();
             }
         }
@@ -166,6 +174,11 @@ namespace RevoBIM.Tools.TemplateBuilder
                 {
                     item.Remove = item.Locked.Length == 0 && Removes(category.Mode, item);
                     item.Why = item.Locked;
+                    if (item.Remove && category.Key.StartsWith("view:", StringComparison.Ordinal) && McuCore.HasKeepWord(item.Name, project.KeepWords))
+                    {
+                        item.Remove = false;
+                        item.Why = "a word in its name";
+                    }
                     byUid[item.Uid] = item;
                 }
             var kept = new Queue<TbItem>(byUid.Values.Where(i => !i.Remove));
@@ -189,12 +202,17 @@ namespace RevoBIM.Tools.TemplateBuilder
             return project.Categories.Where(c => c.Mode == TbMode.KeepTicked).SelectMany(c => c.Items).Where(i => i.IsNew && i.Remove).ToList();
         }
 
+        /// <summary>In these two a tick means the item stays, so the ticks are carried from one to the other.</summary>
+        private static bool MeansKeep(string mode) { return mode == TbMode.KeepTicked || mode == TbMode.KeepAll; }
+
         /// <summary>Changing the mode never turns ticks that meant keep into ticks that mean remove.</summary>
         public static void SetMode(TbCategory category, string mode)
         {
             if (category.Mode == mode) return;
+            bool carried = MeansKeep(category.Mode) && MeansKeep(mode);
             category.Mode = mode;
-            foreach (TbItem item in category.Items) item.Ticked = mode == TbMode.KeepTicked;
+            if (carried) return;
+            foreach (TbItem item in category.Items) item.Ticked = MeansKeep(mode);
         }
     }
 }

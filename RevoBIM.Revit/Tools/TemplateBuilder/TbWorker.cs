@@ -20,6 +20,7 @@ namespace RevoBIM.Tools.TemplateBuilder
         private static TbStatus status;
         private static Action<string> log;
         private static readonly List<string> Warnings = new List<string>();
+        private static bool compact = true;
         private static readonly Stopwatch SinceWrite = Stopwatch.StartNew();
 
         /// <summary>Called by NsWorker for each warning before it clears them, so an upgrade's are all in the report.</summary>
@@ -38,6 +39,7 @@ namespace RevoBIM.Tools.TemplateBuilder
                 TbJob job = TbJob.Read(folder);
                 if (job == null) throw new InvalidDataException("The job could not be read");
                 log(TbCore.ToolName + " " + TbCore.Version + ", " + job.Kind + ", " + job.Source + " -> " + job.Out);
+                compact = job.Settings.Compact;
                 TbStrip.RequireStaging(job.Source, job.Staging);
                 TbStrip.RequireStaging(job.Out, job.Staging);
                 if (uiapp.Application.VersionNumber != job.Year.ToString()) throw new InvalidOperationException("This is Revit " + uiapp.Application.VersionNumber + ", not " + job.Year);
@@ -60,7 +62,7 @@ namespace RevoBIM.Tools.TemplateBuilder
         private static void Build(UIApplication uiapp, TbJob job)
         {
             Say("Opening the copy", 0.02);
-            var options = new OpenOptions();
+            var options = new OpenOptions { Audit = job.Settings.Audit };
             if (job.Workshared) options.DetachFromCentralOption = DetachFromCentralOption.DetachAndDiscardWorksets;
             Document doc = uiapp.Application.OpenDocumentFile(ModelPathUtils.ConvertUserVisiblePathToModelPath(job.Source), options);
             try
@@ -157,7 +159,8 @@ namespace RevoBIM.Tools.TemplateBuilder
             Check(TbCheck.Green, "Saved to .rte from the saved project, and Revit starts a new project from it");
         }
 
-        private static SaveAsOptions Saving() { return new SaveAsOptions { OverwriteExistingFile = true, Compact = true, MaximumBackups = 1 }; }
+        private static SaveAsOptions Saving() { return new SaveAsOptions { OverwriteExistingFile = true, Compact = compact, MaximumBackups = 1 }; }
+
         /// <summary>The only sure test of a template: Revit starts a new project from it. "" when it does.</summary>
         private static string Refused(UIApplication uiapp, string path)
         {

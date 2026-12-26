@@ -13,8 +13,6 @@ namespace RevoBIM.Tools.TemplateBuilder
     /// </summary>
     public sealed class TbStrip
     {
-        private const int Passes = 4;
-
         private readonly Document doc;
         private readonly TbJob job;
         private readonly Action<string, double> say;
@@ -56,9 +54,11 @@ namespace RevoBIM.Tools.TemplateBuilder
             foreach (TbItem item in project.Items.Where(i => !i.Remove && agreed.Contains(i.Uid))) log("in the preview, but kept: " + item.Name + " " + item.Why);
             Take(project, 0.0, 0.75);
 
-            for (int pass = 2; pass <= Passes && project.Categories.Any(c => c.Mode == TbMode.RemoveUnused); pass++)
+            int passes = job.Settings.Passes;
+            double each = 0.25 / Math.Max(1, passes - 1);
+            for (int pass = 2; pass <= passes && project.Categories.Any(c => c.Mode == TbMode.RemoveUnused); pass++)
             {
-                say("Looking for what is unused now, pass " + pass, 0.75 + 0.05 * pass);
+                say("Looking for what is unused now, pass " + pass + " of " + passes, 0.75 + each * (pass - 2));
                 TbProject again = TbScan.Read(doc, log);
                 TbPlan.Apply(again, job.Settings);
                 foreach (TbCategory category in again.Categories)
@@ -67,7 +67,7 @@ namespace RevoBIM.Tools.TemplateBuilder
                 log("unused pass " + pass + ": " + found);
                 if (found == 0) break;
                 int before = Removed.Count;
-                Take(again, 0.75 + 0.05 * pass, 0.05);
+                Take(again, 0.75 + each * (pass - 2), each);
                 LaterFound += Removed.Count - before;
             }
         }

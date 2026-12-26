@@ -15,7 +15,9 @@ using System.Windows.Threading;
 using Autodesk.Revit.UI;
 using RevoBIM.Helpers;
 using RevoBIM.Tools.FilterManager;
+using RevoBIM.Tools.ModelCleanup;
 using RevoBIM.Tools.TemplateBuilder;
+using RevoBIM.UI.ModelCleanup;
 
 using Button = System.Windows.Controls.Button;
 using CheckBox = System.Windows.Controls.CheckBox;
@@ -32,24 +34,16 @@ namespace RevoBIM.UI.TemplateBuilder
 {
     internal static class TbUi
     {
-        private static readonly Dictionary<string, string> Dark = new Dictionary<string, string>
+        /// <summary>Model Cleanup's colours under the names Ray Cast's theme uses.</summary>
+        private static Dictionary<string, string> From(Dictionary<string, string> palette, string redWash)
         {
-            { "BgBrush", "#3B4453" }, { "CardBrush", "#333B49" }, { "FieldBrush", "#2C3440" }, { "BarBrush", "#222933" },
-            { "EdgeBrush", "#515C6B" }, { "WindowEdgeBrush", "#5C6878" }, { "TextBrush", "#F5F5F5" }, { "MutedBrush", "#9DA5B0" },
-            { "BlueBrush", "#4FA3E3" }, { "OrangeBrush", "#E8912D" }, { "GreenBrush", "#3FA75A" }, { "GreenHoverBrush", "#4EC06D" },
-            { "RedBrush", "#D9534F" }, { "SelectBrush", "#2D5B80" }, { "HoverBrush", "#414B5A" }, { "OrangeWashBrush", "#665341" },
-            { "GreenWashBrush", "#365942" }, { "RedWashBrush", "#61424B" }, { "BlueWashBrush", "#3A556F" }, { "OnAccentBrush", "#FFFFFF" },
-        };
+            return new Dictionary<string, string>(palette)
+            {
+                { "BlueWashBrush", palette["BlueSoftBrush"] }, { "GreenWashBrush", palette["GreenSoftBrush"] }, { "OrangeWashBrush", palette["OrangeSoftBrush"] }, { "RedWashBrush", redWash },
+            };
+        }
 
-        private static readonly Dictionary<string, string> Light = new Dictionary<string, string>
-        {
-            { "BgBrush", "#F3F3F5" }, { "CardBrush", "#FFFFFF" }, { "FieldBrush", "#FAFAFB" }, { "BarBrush", "#E6E6EA" },
-            { "EdgeBrush", "#C9C9CF" }, { "WindowEdgeBrush", "#B5B5BC" }, { "TextBrush", "#1E1E22" }, { "MutedBrush", "#6A6A72" },
-            { "BlueBrush", "#1B72BE" }, { "OrangeBrush", "#B96A12" }, { "GreenBrush", "#2E8546" }, { "GreenHoverBrush", "#379B53" },
-            { "RedBrush", "#C0392B" }, { "SelectBrush", "#CFE3F5" }, { "HoverBrush", "#ECECF0" }, { "OrangeWashBrush", "#FBEBD6" },
-            { "GreenWashBrush", "#DDF1E2" }, { "RedWashBrush", "#F8DCDA" }, { "BlueWashBrush", "#DCEAF8" }, { "OnAccentBrush", "#FFFFFF" },
-        };
-
+        private static readonly Dictionary<string, string> Dark = From(McuTheme.Dark, "#5A3B42"), Light = From(McuTheme.Light, "#F8DCDA");
         public static readonly ChromeConfig Config = new ChromeConfig
         {
             LayoutPrefix = "RevoBIM.UI.",
@@ -68,12 +62,10 @@ namespace RevoBIM.UI.TemplateBuilder
     /// to TbMain; the build itself is TbRun, off Revit's thread, which a timer looks in on. Pages and prompts are all in this one
     /// window, so all of them shrink with it.
     /// </summary>
-    internal sealed class TbWindow : ThemedWindow
+    internal sealed partial class TbWindow : ThemedWindow
     {
         public static TbWindow Current;
         public bool Closed { get; private set; }
-
-        private const string Fields = "Project Information";
 
         private sealed class CategoryRow
         {
@@ -160,6 +152,7 @@ namespace RevoBIM.UI.TemplateBuilder
             Find<CheckBox>("DebugCheck").IsChecked = TbLog.ToFile;
             // A column is not in the window's tree, so its cell style cannot be looked up from the layout.
             Style("ItemTable", null, "CellText", "CellStrong", "CellMuted", "CellState");
+            Style("ElementTable", null, "CellText", "CellMuted", "CellMuted");
             Style("FieldTable", "CellText", "CellMuted", null, null);
             Style("PreviewTable", "CellMuted", "CellText", "CellMuted", "CellState");
             foreach (string text in new[] { "Going", "Staying", "Everything" }) Find<ComboBox>("ShowCombo").Items.Add(text);
@@ -213,14 +206,13 @@ namespace RevoBIM.UI.TemplateBuilder
             foreach (string page in new[] { "Build", "Settings", "Preview", "Confirm", "Report" }) Show(page + "Page", page == name);
             bool working = name == "Confirm" || name == "Report";
             Show("Tabs", !working);
-            Show("BuildButton", !working);
-            Show("TestButton", !working);
+            Show("SetBar", !working);
         }
 
         private void SetBusy(bool value)
         {
             busy = value;
-            foreach (string name in new[] { "BuildButton", "TestButton", "SaveButton", "SaveAsButton", "RenameButton", "DeleteButton", "DefaultButton", "ImportButton", "GoButton", "RetryButton", "AgainButton" }) Find<Button>(name).IsEnabled = !value;
+            foreach (string name in new[] { "BuildButton", "TestButton", "SaveButton", "SaveAsButton", "RenameButton", "DeleteButton", "DefaultButton", "ImportButton", "SyncButton", "RescanButton", "GoButton", "RetryButton", "AgainButton" }) Find<Button>(name).IsEnabled = !value;
             Win.Cursor = value ? Cursors.Wait : null;
         }
 
@@ -326,6 +318,7 @@ namespace RevoBIM.UI.TemplateBuilder
 
         private void Take(TbMain.Reading reading)
         {
+            if (project != null && project.Stamp != reading.Project.Stamp) tested = "";
             project = reading.Project;
             source = reading.Source;
             if (reading.StoreProblem != storeProblem) TbLog.Add("settings: " + (reading.StoreProblem.Length > 0 ? reading.StoreProblem : "read"));
@@ -343,6 +336,8 @@ namespace RevoBIM.UI.TemplateBuilder
         {
             settings = from == null ? new TbSettings { Years = years.Where(y => y.Problem.Length == 0).Select(y => y.Year).ToList() } : from.Copy();
             dirty = false;
+            tested = "";
+            purgeLeftOut.Clear();
             TbPlan.Apply(project, settings);
             Fill();
         }
@@ -365,6 +360,7 @@ namespace RevoBIM.UI.TemplateBuilder
                 foreach (TbCategory category in project.Categories)
                     foreach (TbItem item in category.Items) item.Toggled = Toggled;
                 ShowCategories(null);
+                FillClean();
             }
             finally { filling = false; }
             Refresh();
@@ -374,6 +370,7 @@ namespace RevoBIM.UI.TemplateBuilder
         {
             if (filling) return;
             dirty = true;
+            tested = "";
             Refresh();
         }
 
@@ -389,11 +386,13 @@ namespace RevoBIM.UI.TemplateBuilder
         private void Decided()
         {
             dirty = true;
+            tested = "";
             TbPlan.Decide(project);
             var row = Find<ListBox>("CategoryList").SelectedItem as CategoryRow;
             ShowCategories(row == null ? null : row.Category);
             // Not a refresh of the whole view: that would throw away the check box under the mouse.
-            if (row != null && row.Category != null) foreach (TbItem item in row.Category.Items) item.Changed();
+            if (row != null) foreach (TbItem item in row.Category.Items) item.Changed();
+            RefreshClean();
             Refresh();
         }
 
@@ -451,6 +450,8 @@ namespace RevoBIM.UI.TemplateBuilder
             SetText("GoingText", (going.Count == 0 ? "Nothing: the masters will hold everything in the main file." : string.Join("\n", going.Select(c => c.Name + ": " + c.Going.ToString("N0") + " of " + c.Items.Count.ToString("N0")))) +
                                  (fresh > 0 ? "\n\n" + Count(fresh, "item") + " new since these settings were saved" : ""));
             SetText("SetNote", storeProblem.Length > 0 ? storeProblem + "." : dirty ? "Changed since they were saved. A build uses what is on the screen." : store.Sets.Count == 0 ? "Nothing is saved in this file yet." : "");
+            PaintSteps();
+            DrawSteps("PlanList", Steps(null));
         }
 
         private string NameOf(int year) { return TbNames.Make(settings.Pattern, year, NextVersion(), project.Title, DateTime.Now); }
@@ -522,20 +523,18 @@ namespace RevoBIM.UI.TemplateBuilder
         {
             var list = Find<ListBox>("CategoryList");
             var old = list.SelectedItem as CategoryRow;
-            string key = selected != null ? selected.Key : old != null && old.Category == null ? Fields : old != null ? old.Category.Key : null;
+            string key = selected != null ? selected.Key : old != null ? old.Category.Key : null;
             List<CategoryRow> rows = project.Categories.Select(c => new CategoryRow
             {
                 Category = c, Group = c.Group, Name = c.Name, NewText = c.NewCount > 0 ? c.NewCount + " new" : "",
                 Detail = TbMode.Text(c.Mode) + "   " + (c.Going == 0 ? c.Items.Count.ToString("N0") + " stay" : c.Going.ToString("N0") + " of " + c.Items.Count.ToString("N0") + " go"),
             }).ToList();
-            int set = settings.Fields.Count(f => f.Action != TbField.Keep);
-            rows.Add(new CategoryRow { Group = Fields, Name = "Fields", NewText = "", Detail = set == 0 ? "All kept" : Count(set, "field") + " cleared or set" });
             var view = new ListCollectionView(rows);
             view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));
             bool before = filling;
             filling = true;
             list.ItemsSource = view;
-            list.SelectedItem = rows.FirstOrDefault(r => (r.Category == null ? Fields : r.Category.Key) == key) ?? rows[0];
+            list.SelectedItem = rows.FirstOrDefault(r => r.Category.Key == key) ?? rows.FirstOrDefault();
             filling = before;
             if (selected == null) ShowItems();
         }
@@ -544,23 +543,7 @@ namespace RevoBIM.UI.TemplateBuilder
         {
             var row = Find<ListBox>("CategoryList").SelectedItem as CategoryRow;
             if (row == null) return;
-            bool fields = row.Category == null;
-            Show("ItemTable", !fields);
-            Show("FieldTable", fields);
-            Show("ItemTools", !fields);
-            Show("ModeCombo", !fields);
-            SetText("CategoryName", fields ? Fields : row.Name);
-            SetText("CategoryNote", fields ? "The version, and the date and publisher if they are on, are written after these." : "");
-            if (fields)
-            {
-                Find<DataGrid>("FieldTable").ItemsSource = project.Parameters.Where(p => !p.ReadOnly && p.Name != settings.VersionParameter).Select(p =>
-                {
-                    TbField field = settings.Fields.FirstOrDefault(f => f.Name == p.Name);
-                    if (field == null) settings.Fields.Add(field = new TbField { Name = p.Name });
-                    return new FieldRow { Field = field, Now = p.Value, Changed = Changed };
-                }).ToList();
-                return;
-            }
+            SetText("CategoryName", row.Name);
             bool before = filling;
             filling = true;
             var modes = Find<ComboBox>("ModeCombo");
@@ -636,7 +619,8 @@ namespace RevoBIM.UI.TemplateBuilder
 
         // ---------------------------------------------------------- checks before a build
 
-        private void Start(bool trial)
+        /// <summary>Why a build cannot start, or "".</summary>
+        private string Wrong()
         {
             List<TbYear> ticked = Ticked();
             TbParameter parameter = VersionParameter;
@@ -653,6 +637,13 @@ namespace RevoBIM.UI.TemplateBuilder
                 TbParameter other = project.Parameters.FirstOrDefault(p => p.Name == name);
                 if (other == null || other.ReadOnly || other.Whole) wrong = "\"" + name + "\" cannot be written with a date or a name. Choose another or switch it off";
             }
+            return wrong;
+        }
+
+        private void Start(bool trial)
+        {
+            List<TbYear> ticked = Ticked();
+            string next = NextVersion(), wrong = Wrong();
             if (wrong.Length > 0)
             {
                 Find<RadioButton>("BuildTab").IsChecked = true;
@@ -775,6 +766,8 @@ namespace RevoBIM.UI.TemplateBuilder
             List<TbCategory> going = project.Categories.Where(c => c.Going > 0).ToList();
             if (going.Count == 0) Line(list, "Nothing");
             foreach (TbCategory category in going) Line(list, category.Name + ": " + category.Going.ToString("N0") + " of " + category.Items.Count.ToString("N0"));
+            if (project.Categories.Any(c => TbClean.CanPurge(c) && c.Mode == TbMode.RemoveUnused))
+                Line(list, "Purging is on. Once the modelled elements have gone, the families and types they used count as unused too, so more will go than is counted here. The report lists what is left.", "Orange");
             Line(list, "The main file itself is not touched" + (trial ? "." : ", but for its version once the masters are published."), "Muted");
 
             var leave = new Dictionary<string, CheckBox>();
@@ -844,6 +837,7 @@ namespace RevoBIM.UI.TemplateBuilder
                 run = job;
                 ended = false;
                 versionWritten = false;
+                clock.Start();
                 TbRun.ClearOld();
                 TbLog.Add("run: " + string.Join(", ", job.Years.Select(y => y.Year + " " + y.State)) + ", version " + job.Job.OldVersion + " -> " + job.Job.NewVersion + ", " + job.Job.Remove.Count + " items go, " + (job.Publish == null ? "test build" : "publish to " + job.Publish.Folder));
                 job.Start();
@@ -852,6 +846,8 @@ namespace RevoBIM.UI.TemplateBuilder
                 ShowRun();
             });
         }
+
+        private readonly McuCore.ProgressClock clock = new McuCore.ProgressClock();
 
         private void ShowRun()
         {
@@ -865,10 +861,17 @@ namespace RevoBIM.UI.TemplateBuilder
                 double part = Math.Max(0, Math.Min(1, run.Part));
                 ((ColumnDefinition)Win.FindName("ProgressDone")).Width = new GridLength(part, GridUnitType.Star);
                 ((ColumnDefinition)Win.FindName("ProgressLeft")).Width = new GridLength(1 - part, GridUnitType.Star);
-                SetText("ProgressText", run.Stage + "   " + part.ToString("P0"));
+                clock.Update(part);
+                SetText("ProgressText", clock.Percent() + "%");
+                SetText("ProgressStage", run.Stage);
+                SetText("ProgressEta", McuCore.ProgressLine(clock));
                 SetText("ReportHead", run.Cancelled ? "Cancelling" : run.Publish == null ? "Test build" : "Building version " + run.Job.NewVersion);
             }
             ShowReport();
+            DrawSteps("RoutineList", Steps(run));
+            var log = Find<TextBox>("LogBox");
+            string lines = run.LogText;
+            if (log.Text != lines) { log.Text = lines; log.ScrollToEnd(); }
             if (running || ended) return;
             ended = true;
             timer.Stop();
@@ -920,7 +923,11 @@ namespace RevoBIM.UI.TemplateBuilder
             Show("AgainButton", false);
             Show("DoneButton", true);
             if (!good) SetText("ReportHead", run.Error);
-            else if (trial) SetText("ReportHead", "Test build passed. Nothing was published and the main file is unchanged");
+            else if (trial)
+            {
+                tested = run.Job.NewVersion;
+                SetText("ReportHead", "Test build passed. Nothing was published and the main file is unchanged");
+            }
             else
             {
                 SetText("ReportHead", "Version " + run.Job.NewVersion + " is published. Writing it to the main file");
@@ -941,6 +948,7 @@ namespace RevoBIM.UI.TemplateBuilder
             }, result =>
             {
                 versionWritten = true;
+                DrawSteps("RoutineList", Steps(done));
                 Take((TbMain.Reading)result);
                 TbPlan.Apply(project, settings);
                 bool unsaved = dirty;
@@ -984,7 +992,7 @@ namespace RevoBIM.UI.TemplateBuilder
                 Find<RadioButton>(page + "Tab").Checked += (s, a) => Guard("page", () =>
                 {
                     Page(name);
-                    if (name == "Settings") ShowCategories(null);
+                    if (name == "Settings") ShowRight();
                     if (name == "Preview") ShowPreview();
                 });
             }
@@ -1067,7 +1075,7 @@ namespace RevoBIM.UI.TemplateBuilder
             {
                 var item = Find<ComboBox>("ModeCombo").SelectedItem as ComboBoxItem;
                 var row = Find<ListBox>("CategoryList").SelectedItem as CategoryRow;
-                if (filling || item == null || row == null || row.Category == null) return;
+                if (filling || item == null || row == null) return;
                 ticking = true;
                 try { TbPlan.SetMode(row.Category, (string)item.Tag); }
                 finally { ticking = false; }
@@ -1084,6 +1092,7 @@ namespace RevoBIM.UI.TemplateBuilder
                 if (group != null && Find("TickAllButton").IsEnabled) Tick(InGroup(group), (string)button.Tag == "tick");
             })));
 
+            WireClean();
             Find<TextBox>("PreviewSearch").TextChanged += (s, a) => Guard("search", ShowPreview);
             Find<ComboBox>("ShowCombo").SelectionChanged += (s, a) => Guard("show", () => { if (project != null) ShowPreview(); });
             On("ExcelButton", Excel);

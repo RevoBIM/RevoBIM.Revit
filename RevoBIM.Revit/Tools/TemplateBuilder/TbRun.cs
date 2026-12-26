@@ -71,6 +71,8 @@ namespace RevoBIM.Tools.TemplateBuilder
         public const string Waiting = "waiting", Working = "working", Passed = "passed", Failed = "failed";
         public int Year;
         public string Exe = "", Name = "", State = Waiting, Error = "";
+        public DateTime Began;
+        public TimeSpan Took;
         public List<TbCheck> Checks = new List<TbCheck>();
     }
 
@@ -105,6 +107,13 @@ namespace RevoBIM.Tools.TemplateBuilder
         private readonly object gate = new object();
         private Process process;
         private bool publishing;
+        private readonly List<string> lines = new List<string>();
+
+        /// <summary>The main file has been copied into staging.</summary>
+        public bool Copied { get; private set; }
+        public bool Publishing { get { return publishing; } }
+        /// <summary>What it did and when, for the window.</summary>
+        public string LogText { get { lock (lines) return string.Join("\r\n", lines); } }
 
         public static string StagingRoot { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevoBIM", "TemplateBuilder", "Staging"); } }
 
@@ -171,10 +180,12 @@ namespace RevoBIM.Tools.TemplateBuilder
                 if (first.State != TbYearRun.Passed)
                 {
                     foreach (TbYearRun year in Years) { year.State = TbYearRun.Waiting; year.Checks.Clear(); year.Error = ""; }
+                    Copied = false;
                     Say("Copying the main file", 0);
                     Directory.CreateDirectory(Staging);
                     Copy(Source, Path.Combine(Staging, "main.rvt"));
                     TbJson.Save(Path.Combine(Staging, "main.json"), Facts);
+                    Copied = true;
                 }
                 for (int i = 0; i < Years.Count && !Cancelled; i++)
                 {
@@ -211,7 +222,7 @@ namespace RevoBIM.Tools.TemplateBuilder
             finally
             {
                 publishing = false;
-                if (Error.Length > 0) TbLog.Add("ended: " + Error);
+                if (Error.Length > 0) { TbLog.Add("ended: " + Error); Note(Error); }
                 Running = false;
             }
         }
@@ -221,7 +232,10 @@ namespace RevoBIM.Tools.TemplateBuilder
             Stage = stage;
             Part = part;
             TbLog.Add(stage);
+            Note(stage);
         }
+
+        private void Note(string text) { lock (lines) lines.Add(DateTime.Now.ToString("HH:mm:ss") + "  " + text); }
 
         /// <summary>Read while Revit has it open. If it was saved meanwhile the copy may be half of each, so it is taken again.</summary>
         private void Copy(string from, string to)
@@ -246,11 +260,14 @@ namespace RevoBIM.Tools.TemplateBuilder
             }
         }
 
+        public static string Spell(TimeSpan time) { return time.TotalMinutes < 1 ? (int)time.TotalSeconds + " s" : (int)time.TotalMinutes + " min " + time.Seconds + " s"; }
+
         private void One(TbYearRun year, int index, TbYearRun first)
         {
             double from = 0.03 + 0.92 * index / Years.Count, share = 0.92 / Years.Count;
             string folder = Path.Combine(Staging, year.Year.ToString());
             year.State = TbYearRun.Working;
+            year.Began = DateTime.Now;
             year.Error = "";
             year.Checks = new List<TbCheck>();
             try
@@ -283,7 +300,9 @@ namespace RevoBIM.Tools.TemplateBuilder
             finally
             {
                 lock (gate) Kill();
+                year.Took = DateTime.Now - year.Began;
                 year.State = year.Error.Length == 0 && !Cancelled ? TbYearRun.Passed : TbYearRun.Failed;
+                Note("Revit " + year.Year + ": " + (year.State == TbYearRun.Passed ? "saved and checked, " : "failed after ") + Spell(year.Took));
                 foreach (TbCheck check in year.Checks)
                 {
                     TbLog.Add("  " + check.Level + ": " + check.Text);

@@ -179,6 +179,10 @@ namespace RevoBIM.Tools.TemplateBuilder
                 if (uid.Length > 0) list.Add(uid);
             };
             foreach (ImageInstance image in All<ImageInstance>()) onView(image.OwnerViewId, UidOf(image.GetTypeId()));
+            // A sheet that stays keeps what is placed on it.
+            foreach (ViewSheet sheet in All<ViewSheet>())
+                foreach (ElementId placed in Try(() => sheet.GetAllPlacedViews(), new HashSet<ElementId>())) onView(sheet.Id, UidOf(placed));
+            foreach (ScheduleSheetInstance schedule in All<ScheduleSheetInstance>()) onView(schedule.OwnerViewId, UidOf(schedule.ScheduleId));
             foreach (Element element in new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_TitleBlocks).WhereElementIsNotElementType())
             {
                 var block = element as FamilyInstance;

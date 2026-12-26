@@ -78,6 +78,16 @@ namespace RevoBIM.Tools.TemplateBuilder
         [DataMember(Order = 8)] public string Pattern = TbNames.Start;
         [DataMember(Order = 9)] public List<int> Years = new List<int>();
         [DataMember(Order = 10)] public int KeepPrevious = 1;
+        /// <summary>Views with one of these words in the name stay, whatever is ticked.</summary>
+        [DataMember(Order = 11)] public string KeepWords = StartWords;
+        /// <summary>A category that turns up later is purged too, as in Model Cleanup.</summary>
+        [DataMember(Order = 12)] public bool Purge;
+        [DataMember(Order = 13)] public int Passes = StartPasses;
+        [DataMember(Order = 14)] public bool Audit;
+        [DataMember(Order = 15)] public bool Compact = true;
+
+        public const string StartWords = "KEEP;Starting";
+        public const int StartPasses = 4;
 
         [OnDeserialized]
         private void Fill(StreamingContext context)
@@ -93,10 +103,12 @@ namespace RevoBIM.Tools.TemplateBuilder
             Pattern = string.IsNullOrWhiteSpace(Pattern) ? TbNames.Start : Pattern;
             Years = Years ?? new List<int>();
             KeepPrevious = Math.Max(0, Math.Min(20, KeepPrevious));
+            KeepWords = KeepWords ?? "";
+            Passes = Math.Max(1, Math.Min(10, Passes));
         }
 
         [OnDeserializing]
-        private void Before(StreamingContext context) { KeepPrevious = 1; }
+        private void Before(StreamingContext context) { KeepPrevious = 1; KeepWords = StartWords; Passes = StartPasses; Compact = true; }
 
         public TbCategorySetting For(string key) { return Categories.FirstOrDefault(c => c.Key == key); }
 
