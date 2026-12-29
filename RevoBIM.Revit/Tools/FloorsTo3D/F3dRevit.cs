@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
 using RevoBIM.Helpers;
 using RevoBIM.Tools.CalloutTo3D;
+using RevoBIM.Tools.ModelCleanup;
 
 namespace RevoBIM.Tools.FloorsTo3D
 {
@@ -21,14 +23,19 @@ namespace RevoBIM.Tools.FloorsTo3D
                 .OrderBy(l => l.Mm).ToList();
             Dictionary<long, F3dLevel> levels = project.Levels.ToDictionary(l => l.Id);
 
+            BrowserOrganization browser = McuModel.BrowserOrg(doc, false);
+            if (browser != null) project.BrowserName = McuModel.OrganisationName(browser);
             foreach (ViewPlan plan in new FilteredElementCollector(doc).OfClass(typeof(ViewPlan)).Cast<ViewPlan>())
             {
                 if (plan.IsTemplate) continue;
                 string kind = Kind(plan.ViewType);
                 Level level = plan.GenLevel;
                 if (kind == null || level == null || !levels.ContainsKey(level.Id.Value)) continue;
+                List<string> folders = McuModel.BrowserFolders(browser, plan.Id).Select(f => f.Length == 0 ? "???" : f).ToList();
+                if (folders.Count == 0) folders.Add(kind + "s");
                 project.Views.Add(new F3dView
                 {
+                    Folders = folders,
                     Id = plan.Id.Value, Name = plan.Name, Kind = kind, Level = levels[level.Id.Value], Cropped = plan.CropBoxActive,
                     Dependent = plan.GetPrimaryViewId() != ElementId.InvalidElementId, On = selected.Contains(plan.Id),
                 });
@@ -36,15 +43,60 @@ namespace RevoBIM.Tools.FloorsTo3D
             project.Views = project.Views.OrderBy(v => v.Level.Mm).ThenBy(v => v.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
 
             List<View3D> views3D = new FilteredElementCollector(doc).OfClass(typeof(View3D)).Cast<View3D>().ToList();
-            project.Names3D = views3D.Where(v => !v.IsTemplate).Select(v => v.Name).ToList();
+            project.Names3D = Names(views3D);
             project.Templates.Add(new F3dTemplate { Name = "No view template" });
             project.Templates.AddRange(views3D.Where(v => v.IsTemplate).Select(v => new F3dTemplate { Id = v.Id.Value, Name = v.Name })
                                               .OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase));
 
             F3dLog.Add(doc.Title + ": " + project.Levels.Count + " levels, " + project.Views.Count + " plan views, " + project.Names3D.Count + " 3D views, "
                        + (project.Templates.Count - 1) + " 3D view templates");
+            F3dLog.Add("browser organisation: " + project.BrowserName);
+            foreach (IGrouping<string, F3dView> g in project.Views.GroupBy(v => string.Join(" > ", v.Folders))) F3dLog.Add("folder: " + g.Key + " (" + g.Count() + ")");
             foreach (F3dLevel l in project.Levels) F3dLog.Add("level: " + l.Name + " at " + F3dCore.Mm(l.Mm) + " mm (shown " + F3dCore.Mm(l.ShownMm) + ")");
             return project;
+        }
+
+        private static List<string> Names(IEnumerable<View3D> views) { return views.Where(v => !v.IsTemplate).Select(v => v.Name).ToList(); }
+
+        /// <summary>
+        /// The window stays open while Revit is used, so what a box and a name depend on is read again before anything is made:
+        /// the levels' names and heights, and the 3D view names in use.
+        /// </summary>
+        public static void Reread(Document doc, F3dProject project)
+        {
+            foreach (F3dLevel known in project.Levels)
+            {
+                var level = doc.GetElement(RevitCompat.Id(known.Id)) as Level;
+                known.Gone = level == null;
+                if (level == null) continue;
+                known.Name = level.Name;
+                known.Mm = level.ProjectElevation * Mm;
+                known.ShownMm = level.Elevation * Mm;
+            }
+            project.Levels.Sort((a, b) => a.Mm.CompareTo(b.Mm));
+            project.Names3D = Names(new FilteredElementCollector(doc).OfClass(typeof(View3D)).Cast<View3D>());
+        }
+
+        /// <summary>Opens the views, the first one last so it is the one left in front. Returns how many opened.</summary>
+        public static int Open(UIDocument uidoc, IList<long> ids)
+        {
+            int opened = 0;
+            foreach (long id in ids.Reverse())
+            {
+                var view = uidoc.Document.GetElement(RevitCompat.Id(id)) as View;
+                if (view == null) continue;   // deleted or undone since
+                try
+                {
+                    uidoc.ActiveView = view;
+                    opened++;
+                }
+                catch (Exception err)
+                {
+                    F3dLog.Add("could not open " + view.Name + ": " + err.Message);
+                }
+            }
+            F3dLog.Add("opened " + opened + " of " + ids.Count + " views");
+            return opened;
         }
 
         private static string Kind(ViewType type)
@@ -83,7 +135,9 @@ namespace RevoBIM.Tools.FloorsTo3D
                         {
                             CropFrame frame = null;
                             var plan = doc.GetElement(RevitCompat.Id(row.View.Id)) as ViewPlan;
-                            if (options.Extent == F3dOptions.Crop && plan != null && plan.CropBoxActive) frame = C3dGeom.GetCropFrame(plan);
+                            if (plan == null) throw new InvalidOperationException("the plan view is not in the project any more");
+                            if (row.BottomLevel.Gone || row.TopLevel.Gone) throw new InvalidOperationException("a level it is measured from is not in the project any more");
+                            if (options.Extent == F3dOptions.Crop && plan.CropBoxActive) frame = C3dGeom.GetCropFrame(plan);
                             if (frame == null) frame = model ?? (model = ModelFrame(doc));
                             made[row] = MakeOne(doc, row, type, frame, options);
                             step.Commit();

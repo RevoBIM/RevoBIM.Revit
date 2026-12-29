@@ -17,7 +17,7 @@ namespace RevoBIM.Tools.FloorsTo3D
     public static class F3dCore
     {
         public const string ToolName = "Floors to 3D";
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
         public const double MmPerFoot = 304.8;
         /// <summary>A section box thinner than this (mm) is taken as a mistake.</summary>
         public const double MinHeightMm = 10.0;
@@ -169,6 +169,39 @@ namespace RevoBIM.Tools.FloorsTo3D
         }
     }
 
+    /// <summary>
+    /// The list on the left: the views in one run, or under the folders the Project Browser puts them in. Folders come before
+    /// the views beside them; views keep level order. A folder object is reused, so it stays shut or open.
+    /// </summary>
+    public static class F3dTree
+    {
+        /// <param name="all">Open every folder, whatever the user shut (a search is on).</param>
+        public static List<object> Build(IList<F3dView> views, bool grouped, IDictionary<string, F3dFolder> folders, bool all)
+        {
+            var items = new List<object>();
+            if (grouped) Add(items, views, 0, "", folders, all);
+            else
+                foreach (F3dView view in views) { view.Depth = 0; items.Add(view); }
+            return items;
+        }
+
+        private static void Add(List<object> items, IList<F3dView> views, int depth, string path, IDictionary<string, F3dFolder> folders, bool all)
+        {
+            foreach (IGrouping<string, F3dView> group in views.Where(v => v.Folders.Count > depth)
+                                                              .GroupBy(v => v.Folders[depth]).OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase))
+            {
+                string key = path + "\n" + group.Key;
+                F3dFolder folder;
+                if (!folders.TryGetValue(key, out folder)) folders.Add(key, folder = new F3dFolder { Name = group.Key, Depth = depth });
+                folder.Views = group.ToList();
+                folder.ShownOpen = all || folder.Open;
+                items.Add(folder);
+                if (folder.ShownOpen) Add(items, folder.Views, depth + 1, key, folders, all);
+            }
+            foreach (F3dView view in views.Where(v => v.Folders.Count <= depth)) { view.Depth = depth; items.Add(view); }
+        }
+    }
+
     public enum F3dPlan { None, Create, Update }
 
     public sealed class F3dLevel
@@ -179,6 +212,8 @@ namespace RevoBIM.Tools.FloorsTo3D
         public double Mm;
         /// <summary>The elevation Revit shows for the level (its type may measure from the survey point).</summary>
         public double ShownMm;
+        /// <summary>Deleted from the project since the window opened.</summary>
+        public bool Gone;
 
         public override string ToString() { return Name; }
     }
@@ -201,6 +236,8 @@ namespace RevoBIM.Tools.FloorsTo3D
         /// <summary>"No view template" first, then the project's 3D view templates.</summary>
         public List<F3dTemplate> Templates = new List<F3dTemplate>();
         public List<string> Names3D = new List<string>();
+        /// <summary>The Project Browser's way of grouping views, by name; empty when it could not be read.</summary>
+        public string BrowserName = "";
     }
 
     public abstract class F3dNotify : INotifyPropertyChanged
@@ -215,9 +252,57 @@ namespace RevoBIM.Tools.FloorsTo3D
         }
     }
 
-    /// <summary>A plan view in the list on the left.</summary>
-    public sealed class F3dView : F3dNotify
+    /// <summary>A line of the list on the left, set in by how deep it sits.</summary>
+    public abstract class F3dItem : F3dNotify
     {
+        private int depth;
+
+        public int Depth
+        {
+            get { return depth; }
+            set { if (depth != value) { depth = value; Raise("Indent"); } }
+        }
+
+        /// <summary>The line's margin, as XAML writes one.</summary>
+        public string Indent { get { return (Depth * 14).ToString(CultureInfo.InvariantCulture) + ",3,4,3"; } }
+    }
+
+    /// <summary>A Project Browser folder in the list, with the listed views in it and in the folders under it.</summary>
+    public sealed class F3dFolder : F3dItem
+    {
+        private bool shownOpen = true;
+
+        /// <summary>What the user chose; <see cref="ShownOpen"/> is what the list shows (a search opens every folder).</summary>
+        public bool Open = true;
+        public List<F3dView> Views = new List<F3dView>();
+        /// <summary>Ticks or unticks these views as one change.</summary>
+        public Action<List<F3dView>, bool> Set;
+
+        public string Name { get; set; }
+        public string Count { get { int on = Views.Count(v => v.On); return on == 0 ? Views.Count.ToString(CultureInfo.InvariantCulture) : on + " of " + Views.Count; } }
+        public string Chevron { get { return shownOpen ? "" : "shut"; } }
+
+        public bool ShownOpen
+        {
+            get { return shownOpen; }
+            set { if (shownOpen != value) { shownOpen = value; Raise("Chevron"); } }
+        }
+
+        /// <summary>Ticked when every view in it is. A click ticks them all, or unticks them when all are.</summary>
+        public bool On
+        {
+            get { return Views.Count > 0 && Views.All(v => v.On); }
+            set { if (Set != null) Set(Views, !On); }
+        }
+
+        public void Recount() { Raise("On", "Count"); }
+    }
+
+    /// <summary>A plan view in the list on the left.</summary>
+    public sealed class F3dView : F3dItem
+    {
+        /// <summary>The Project Browser folders it sits in, outermost first.</summary>
+        public List<string> Folders = new List<string>();
         public long Id;
         public F3dLevel Level;
         public bool Cropped, Dependent;
@@ -370,6 +455,7 @@ namespace RevoBIM.Tools.FloorsTo3D
             { "level_gap_mm", "1500" },
             { "no_level_above_mm", "4000" },
             { "template", "" },
+            { "group_by", "browser" },
         };
 
         private static Dictionary<string, string> values = new Dictionary<string, string>(Defaults);

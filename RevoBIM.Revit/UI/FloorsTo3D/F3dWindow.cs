@@ -9,6 +9,7 @@ using System.Windows.Media;
 using RevoBIM.Helpers;
 using RevoBIM.Tools.FloorsTo3D;
 
+using CheckBox = System.Windows.Controls.CheckBox;
 using Clipboard = System.Windows.Clipboard;
 using ComboBox = System.Windows.Controls.ComboBox;
 using ListBox = System.Windows.Controls.ListBox;
@@ -50,8 +51,9 @@ namespace RevoBIM.UI.FloorsTo3D
     }
 
     /// <summary>
-    /// The Floors to 3D window, shown modal. Left: the plan views to tick. Right: the settings every row follows, and a row
-    /// per 3D view where any of them can be changed. It knows nothing of Revit: <c>make</c> does the work.
+    /// The Floors to 3D window. Left: the plan views to tick, in the Project Browser's folders. Right: the settings every row
+    /// follows, and a row per 3D view where any of them can be changed. It knows nothing of Revit: <c>make</c> and
+    /// <c>open</c> (F3dHost.cs) send the work there and call back with null, or with what went wrong.
     /// </summary>
     internal sealed class F3dWindow : ThemedWindow
     {
@@ -62,7 +64,13 @@ namespace RevoBIM.UI.FloorsTo3D
         }
 
         private readonly F3dProject project;
-        private readonly Action<IList<F3dRow>, F3dOptions> make;
+        private readonly Action<IList<F3dRow>, F3dOptions, Action<string>> make;
+        private readonly Action<List<long>, Action<string>> open;
+        /// <summary>The lines of the list on the left: folders and views.</summary>
+        private readonly ObservableCollection<object> lines = new ObservableCollection<object>();
+        private readonly Dictionary<string, F3dFolder> folders = new Dictionary<string, F3dFolder>();
+        /// <summary>The views the search leaves, those in shut folders included.</summary>
+        private List<F3dView> shown = new List<F3dView>();
         private readonly ObservableCollection<F3dRow> rows = new ObservableCollection<F3dRow>();
         private readonly DataGrid grid;
         private readonly ListBox list;
@@ -70,13 +78,14 @@ namespace RevoBIM.UI.FloorsTo3D
         /// <summary>Set while the window itself changes several things, so the table is worked out once at the end.</summary>
         private bool filling;
 
-        /// <summary>The 3D view to open once the window has closed; 0 for none.</summary>
-        public long OpenId { get; private set; }
+        /// <summary>The window has gone; the host lets go of it.</summary>
+        public Action Gone;
 
-        public F3dWindow(F3dProject project, Action<IList<F3dRow>, F3dOptions> make) : base(F3dUi.Config, "FloorsTo3D.Layouts.FloorsTo3D.xaml")
+        public F3dWindow(F3dProject project, Action<IList<F3dRow>, F3dOptions, Action<string>> make, Action<List<long>, Action<string>> open) : base(F3dUi.Config, "FloorsTo3D.Layouts.FloorsTo3D.xaml")
         {
             this.project = project;
             this.make = make;
+            this.open = open;
             grid = Find<DataGrid>("Table");
             list = Find<ListBox>("ViewList");
             SetText("ModelText", project.Title);
@@ -85,6 +94,8 @@ namespace RevoBIM.UI.FloorsTo3D
             filling = true;
             FillSettings();
             grid.ItemsSource = rows;
+            list.ItemTemplateSelector = new LineTemplates { Folder = (DataTemplate)list.Resources["FolderLine"], View = (DataTemplate)list.Resources["ViewLine"] };
+            list.ItemsSource = lines;
             foreach (F3dView view in project.Views) view.Toggled = ViewsChanged;
             Wire();
             filling = false;
@@ -124,6 +135,18 @@ namespace RevoBIM.UI.FloorsTo3D
             kind.Items.Add("All plan views");
             foreach (string name in project.Views.Select(v => v.Kind).Distinct().OrderBy(k => k)) kind.Items.Add(name);
             kind.SelectedIndex = 0;
+
+            var group = Find<ComboBox>("GroupCombo");
+            group.Items.Add(new Choice { Key = "browser", Text = project.BrowserName.Length == 0 ? "Project Browser" : "Project Browser: " + project.BrowserName });
+            group.Items.Add(new Choice { Key = "none", Text = "Nothing (level order)" });
+            group.SelectedIndex = F3dSettings.Get("group_by") == "none" ? 1 : 0;
+            group.ToolTip = group.SelectedItem.ToString();
+            group.SelectionChanged += (s, a) =>
+            {
+                F3dSettings.Set("group_by", ((Choice)group.SelectedItem).Key);
+                group.ToolTip = group.SelectedItem.ToString();
+                ShowList();
+            };
         }
 
         private void Fill(string combo, string setting, params string[] keysAndTexts)
@@ -168,19 +191,42 @@ namespace RevoBIM.UI.FloorsTo3D
 
         // ---------------------------------------------------------- the views and the table
 
+        private sealed class LineTemplates : DataTemplateSelector
+        {
+            public DataTemplate Folder, View;
+            public override DataTemplate SelectTemplate(object item, DependencyObject container) { return item is F3dFolder ? Folder : View; }
+        }
+
+        /// <summary>The views the search and the kind leave, in folders or not. Only what changed is moved, so the list keeps its place.</summary>
         private void ShowList()
         {
             string kind = Find<ComboBox>("KindCombo").SelectedIndex > 0 ? (string)Find<ComboBox>("KindCombo").SelectedItem : null;
             string term = Find<TextBox>("SearchBox").Text;
-            List<F3dView> shown = project.Views.Where(v => (kind == null || v.Kind == kind) && RevoChrome.MatchesText(v.Name + " " + v.Detail, term)).ToList();
-            list.ItemsSource = shown;
+            shown = project.Views.Where(v => (kind == null || v.Kind == kind)
+                                             && RevoChrome.MatchesText(v.Name + " " + v.Detail + " " + string.Join(" ", v.Folders), term)).ToList();
+            List<object> want = F3dTree.Build(shown, F3dSettings.Get("group_by") == "browser", folders, term.Trim().Length > 0);
+            var keep = new HashSet<object>(want);
+            for (int i = lines.Count - 1; i >= 0; i--)
+                if (!keep.Contains(lines[i])) lines.RemoveAt(i);
+            for (int i = 0; i < want.Count; i++)
+            {
+                if (i < lines.Count && ReferenceEquals(lines[i], want[i])) continue;
+                int at = lines.IndexOf(want[i]);
+                if (at >= 0) lines.Move(at, i);
+                else lines.Insert(i, want[i]);
+            }
+            foreach (F3dFolder folder in folders.Values)
+            {
+                folder.Set = (views, on) => Tick(() => views.ForEach(v => v.On = on));
+                folder.Recount();
+            }
             Find("ListHint").Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        private void Tick(Action<List<F3dView>> change)
+        private void Tick(Action change)
         {
             filling = true;
-            try { change(((IEnumerable<F3dView>)list.ItemsSource).ToList()); }
+            try { change(); }
             finally { filling = false; }
             ViewsChanged();
         }
@@ -194,6 +240,7 @@ namespace RevoBIM.UI.FloorsTo3D
             for (int i = 0; i < on.Count; i++)
                 if (i >= rows.Count || rows[i].View != on[i]) rows.Insert(i, new F3dRow(on[i], project) { Changed = Refresh });
             SetText("PickedText", on.Count == 0 ? "" : on.Count + " ticked");
+            foreach (F3dFolder folder in folders.Values) folder.Recount();
             Refresh();
         }
 
@@ -215,8 +262,7 @@ namespace RevoBIM.UI.FloorsTo3D
 
         private void ShowOpen()
         {
-            var row = grid.SelectedItem as F3dRow;
-            Find("OpenButton").IsEnabled = row != null && row.Done;
+            Find("OpenButton").IsEnabled = rows.Any(r => r.Done);
         }
 
         private void SetStatus(string text, string colour)
@@ -232,9 +278,9 @@ namespace RevoBIM.UI.FloorsTo3D
         {
             Find<TextBox>("SearchBox").TextChanged += (s, a) => ShowList();
             Find<ComboBox>("KindCombo").SelectionChanged += (s, a) => ShowList();
-            On("TickAllButton", () => Tick(shown => shown.ForEach(v => v.On = true)));
-            On("TickNoneButton", () => Tick(shown => shown.ForEach(v => v.On = false)));
-            On("OnePerFloorButton", () => Tick(shown =>
+            On("TickAllButton", () => Tick(() => shown.ForEach(v => v.On = true)));
+            On("TickNoneButton", () => Tick(() => shown.ForEach(v => v.On = false)));
+            On("OnePerFloorButton", () => Tick(() =>
             {
                 foreach (IGrouping<F3dLevel, F3dView> floor in shown.GroupBy(v => v.Level))
                     if (!project.Views.Any(v => v.On && v.Level == floor.Key)) F3dCore.BestOfFloor(floor).On = true;
@@ -244,14 +290,14 @@ namespace RevoBIM.UI.FloorsTo3D
                 foreach (F3dRow row in rows) row.Reset();
                 Refresh();
             });
-            On("OpenButton", OpenSelected);
+            On("OpenButton", () => AskOpen(rows.Where(r => r.Done).ToList(), "3D views made here"));
+            list.PreviewMouseLeftButtonUp += OnListClick;
             On("CreateButton", Create);
             On("CopyDebugButton", () =>
             {
                 Clipboard.SetText(F3dLog.Text());
                 SetStatus("Debug log copied", "Muted");
             });
-            grid.SelectionChanged += (s, a) => ShowOpen();
             grid.PreviewMouseWheel += OnTableWheel;
         }
 
@@ -271,41 +317,77 @@ namespace RevoBIM.UI.FloorsTo3D
             };
         }
 
+        /// <summary>A click on a folder's name opens or shuts it; its tick box is its own.</summary>
+        private void OnListClick(object sender, MouseButtonEventArgs args)
+        {
+            for (DependencyObject at = args.OriginalSource as Visual; at != null && at != list; at = VisualTreeHelper.GetParent(at))
+            {
+                if (at is CheckBox) return;
+                var head = at as Border;
+                var folder = head == null || head.Style == null || head.Style != Win.TryFindResource("SectionHead") ? null : head.DataContext as F3dFolder;
+                if (folder == null) continue;
+                folder.Open = !folder.Open;
+                ShowList();
+                args.Handled = true;
+                return;
+            }
+        }
+
+        // ---------------------------------------------------------- work sent to Revit
+
+        /// <summary>Revit has been asked for something: nothing here may change until it answers.</summary>
+        public void SetBusy(bool busy)
+        {
+            Find("body").IsEnabled = !busy;
+            if (busy) Find("CreateButton").IsEnabled = false;
+            Win.Cursor = busy ? Cursors.Wait : null;
+        }
+
+        /// <summary>Revit did not take the request, or what it was asked failed: say so, and let the user press again.</summary>
+        public void Failed(string why)
+        {
+            Refresh();
+            SetStatus(why, "Red");
+        }
+
         private void Create()
         {
             Refresh();
             F3dSettings.Save();
             F3dLog.Add("create: " + F3dSettings.Describe());
-            Mouse.OverrideCursor = Cursors.Wait;
-            try { make(rows, options); }
-            finally { Mouse.OverrideCursor = null; }
-
-            int made = 0, failed = 0;
-            foreach (F3dRow row in rows)
+            var before = new HashSet<F3dRow>(rows.Where(r => r.Done));
+            SetStatus("Making the 3D views...", "Muted");
+            make(rows, options, error =>
             {
-                if (row.Plan == F3dPlan.None) continue;
-                if (!row.Done) { failed++; continue; }
-                made++;
-                if (row.Plan == F3dPlan.Create) project.Names3D.Add(row.FinalName);
-                row.Plan = F3dPlan.None;   // done: not counted again by the next Create
-            }
-            // no Refresh here: it would write over the reasons the failed rows now show
-            Find("CreateButton").IsEnabled = failed > 0;
-            SetText("CreateLabel", failed > 0 ? "Try again" : "Create 3D views");
-            if (grid.SelectedItem == null) grid.SelectedItem = rows.FirstOrDefault(r => r.Done);
-            ShowOpen();
-            SetStatus(made + (made == 1 ? " 3D view" : " 3D views") + " made" + (failed > 0 ? ", " + failed + " refused - see Status" : ". Tick more floors, or close"),
-                      failed > 0 ? "Orange" : "Green");
+                if (error != null) Failed(error);
+                else Made(rows.Where(r => r.Done && !before.Contains(r)).ToList());
+            });
         }
 
-        private void OpenSelected()
+        private void Made(List<F3dRow> made)
         {
-            var row = grid.SelectedItem as F3dRow;
-            if (row == null || !row.Done) return;
-            OpenId = row.MadeId;
-            Win.Close();
+            // no Refresh here: it would write over the reasons the refused rows now show
+            int refused = rows.Count(r => !r.Done && r.Plan != F3dPlan.None);
+            project.Names3D.AddRange(made.Select(r => r.FinalName));
+            Find("CreateButton").IsEnabled = refused > 0;
+            SetText("CreateLabel", refused > 0 ? "Try again" : "Create 3D views");
+            ShowOpen();
+            string count = made.Count + (made.Count == 1 ? " 3D view" : " 3D views") + " made";
+            SetStatus(count + (refused > 0 ? ", " + refused + " refused - see Status" : ""), refused > 0 ? "Orange" : "Green");
+            if (made.Count > 0) AskOpen(made, count);
         }
 
+        private void AskOpen(List<F3dRow> made, string title)
+        {
+            List<long> ids = new F3dOpenWindow(this, title, made).Ask();
+            if (ids.Count == 0) return;
+            string was = Find<TextBlock>("StatusText").Text;
+            open(ids, error =>
+            {
+                if (error != null) SetStatus(error, "Red");
+                else SetStatus(was + (was.Length > 0 ? ", " : "") + ids.Count + " opened", "Green");
+            });
+        }
         /// <summary>The wheel scrolls the table; over a closed list it would otherwise change that row's level or template unseen.</summary>
         private void OnTableWheel(object sender, MouseWheelEventArgs args)
         {
@@ -332,7 +414,61 @@ namespace RevoBIM.UI.FloorsTo3D
         protected override void OnClosed()
         {
             F3dSettings.Save();
+            if (Gone != null) Gone();
             F3dLog.Write();
+        }
+    }
+
+    /// <summary>Asks which of the new 3D views to open, all ticked to start with.</summary>
+    internal sealed class F3dOpenWindow : ThemedWindow
+    {
+        private sealed class Line : F3dNotify
+        {
+            private bool on = true;
+            public long Id;
+            public Action Toggled;
+            public string Name { get; set; }
+            public bool On { get { return on; } set { on = value; Raise("On"); if (Toggled != null) Toggled(); } }
+        }
+
+        private readonly List<Line> lines;
+        private bool yes;
+
+        public F3dOpenWindow(ThemedWindow owner, string title, IEnumerable<F3dRow> rows) : base(F3dUi.Config, "FloorsTo3D.Layouts.OpenViews.xaml", owner)
+        {
+            lines = rows.Select(r => new Line { Id = r.MadeId, Name = r.Name, Toggled = Count }).ToList();
+            SetText("TitleText", title);
+            Find<ItemsControl>("NewViews").ItemsSource = lines;
+            Find<Button>("LaterButton").Click += (s, a) => Win.Close();
+            Find<Button>("NoneButton").Click += (s, a) =>
+            {
+                bool all = lines.All(l => !l.On);
+                lines.ForEach(l => l.On = all);
+            };
+            Find<Button>("OpenViewsButton").Click += (s, a) => { yes = true; Win.Close(); };
+            Count();
+        }
+
+        /// <summary>The views to open; none when the user said not now.</summary>
+        public List<long> Ask()
+        {
+            Win.ShowDialog();
+            return yes ? lines.Where(l => l.On).Select(l => l.Id).ToList() : new List<long>();
+        }
+
+        private void Count()
+        {
+            int n = lines.Count(l => l.On);
+            SetText("OpenLabel", n == 1 ? "Open 1 view" : "Open " + n + " views");
+            Find("OpenViewsButton").IsEnabled = n > 0;
+            Find<Button>("NoneButton").Content = n == 0 ? "Tick all" : "Untick all";
+        }
+
+        protected override void OnKey(KeyEventArgs args, Key key, bool ctrl, bool shift)
+        {
+            if (key != Key.Escape) return;
+            args.Handled = true;
+            Win.Close();
         }
     }
 }

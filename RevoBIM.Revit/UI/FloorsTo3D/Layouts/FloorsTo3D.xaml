@@ -37,6 +37,8 @@
                         <Border Width="12" Height="10" BorderThickness="1.5"
                                 BorderBrush="{DynamicResource MutedBrush}"/>
                     </Button>
+                    <Button x:Name="shrink_btn" DockPanel.Dock="Right" Style="{DynamicResource BtnShrink}"
+                            Content="" VerticalAlignment="Center" Margin="0,0,2,0"/>
                     <TextBlock x:Name="version_text" DockPanel.Dock="Right" FontSize="11" Margin="10,0,8,0"
                                VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
                     <Button x:Name="theme_btn" DockPanel.Dock="Right" Style="{DynamicResource BtnChip}"
@@ -75,6 +77,10 @@
                         </DockPanel>
                         <TextBox x:Name="SearchBox" DockPanel.Dock="Top" Tag="Search views and levels" Margin="0,0,0,6"/>
                         <ComboBox x:Name="KindCombo" DockPanel.Dock="Top" Margin="0,0,0,6"/>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                            <TextBlock Text="Group by" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+                            <ComboBox x:Name="GroupCombo"/>
+                        </DockPanel>
                         <UniformGrid DockPanel.Dock="Top" Columns="3" Margin="0,0,0,8">
                             <Button x:Name="OnePerFloorButton" Style="{DynamicResource BtnGhost}" Content="One a floor" Padding="4,4" Margin="0,0,4,0"
                                     ToolTip="Tick one listed view for each level that has none ticked"/>
@@ -96,16 +102,28 @@
                                         </Setter>
                                     </Style>
                                 </ListBox.ItemContainerStyle>
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <CheckBox IsChecked="{Binding On, Mode=TwoWay}" Margin="0,3,4,3" ToolTip="{Binding Name}">
+                                <ListBox.Resources>
+                                    <DataTemplate x:Key="FolderLine">
+                                        <DockPanel Margin="{Binding Indent, Mode=OneWay}">
+                                            <CheckBox DockPanel.Dock="Left" IsChecked="{Binding On, Mode=TwoWay}" Margin="0,2,0,2" ToolTip="Tick or untick every listed view in this folder"/>
+                                            <Border Style="{DynamicResource SectionHead}">
+                                                <DockPanel>
+                                                    <ContentControl DockPanel.Dock="Left" Style="{DynamicResource Chevron}" Tag="{Binding Chevron, Mode=OneWay}" Width="14" VerticalAlignment="Center"/>
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Count, Mode=OneWay}" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+                                                    <TextBlock Text="{Binding Name, Mode=OneWay}" Margin="4,0,0,0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/>
+                                                </DockPanel>
+                                            </Border>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                    <DataTemplate x:Key="ViewLine">
+                                        <CheckBox IsChecked="{Binding On, Mode=TwoWay}" Margin="{Binding Indent, Mode=OneWay}" ToolTip="{Binding Name}">
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
                                                 <TextBlock Text="{Binding Detail}" FontSize="11" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}"/>
                                             </StackPanel>
                                         </CheckBox>
                                     </DataTemplate>
-                                </ListBox.ItemTemplate>
+                                </ListBox.Resources>
                             </ListBox>
                             <TextBlock x:Name="ListHint" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
                                        Margin="12" Foreground="{DynamicResource MutedBrush}" Text="No plan view matches."/>
@@ -213,8 +231,8 @@
                                 <TextBlock Text="3  3D views" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
                                 <Button x:Name="ResetButton" DockPanel.Dock="Right" Style="{DynamicResource BtnGhost}" Content="Reset table" Padding="10,4"
                                         ToolTip="Drop the changes made in the table, so every row follows the settings above again"/>
-                                <Button x:Name="OpenButton" DockPanel.Dock="Right" Style="{DynamicResource BtnGhost}" Content="Close and open" Padding="10,4" Margin="0,0,8,0"
-                                        ToolTip="Close this window and open the highlighted 3D view (created ones only)"/>
+                                <Button x:Name="OpenButton" DockPanel.Dock="Right" Style="{DynamicResource BtnGhost}" Content="Open views..." Padding="10,4" Margin="0,0,8,0"
+                                        ToolTip="Choose which of the 3D views made here to open in Revit"/>
                             </DockPanel>
                             <Grid ClipToBounds="True">
                                 <DataGrid x:Name="Table" Style="{DynamicResource ResizeGrid}"
