@@ -84,6 +84,12 @@ namespace RevoBIM.Tools.LegendScaler
             return Math.Min(X1, other.X1) - Math.Max(X0, other.X0) > gap && Math.Min(Y1, other.Y1) - Math.Max(Y0, other.Y0) > gap;
         }
 
+        /// <summary>To half a millimetre, wherever they are.</summary>
+        public bool SameSize(LsBox other)
+        {
+            return Math.Abs(Width - other.Width) < 0.5 / LsPlan.Mm && Math.Abs(Height - other.Height) < 0.5 / LsPlan.Mm;
+        }
+
         /// <summary>The box as it prints at a scale.</summary>
         public LsBox OnPaper(double scale)
         {

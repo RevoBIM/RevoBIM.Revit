@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using Autodesk.Revit.DB;
@@ -88,6 +89,12 @@ namespace RevoBIM.Tools.LegendScaler
         private readonly Dictionary<long, LsBox> probed = new Dictionary<long, LsBox>();
         /// <summary>Families whose insertion point can be read: which placement in their geometry it is, and the symbol's offset from it.</summary>
         private readonly Dictionary<long, KeyValuePair<int, LsPoint>> placed = new Dictionary<long, KeyValuePair<int, LsPoint>>();
+        /// <summary>Insertion points read at the new scale before anything moved. Good for the first move only.</summary>
+        private readonly Dictionary<long, LsPoint> justRead = new Dictionary<long, LsPoint>();
+        /// <summary>The box of each family at the end of the run.</summary>
+        private readonly Dictionary<long, LsBox> atEnd = new Dictionary<long, LsBox>();
+        private readonly Stopwatch clock = Stopwatch.StartNew();
+        private readonly List<string> laps = new List<string>();
         /// <summary>CAD types already given their new scale.</summary>
         private readonly HashSet<long> rescaled = new HashSet<long>();
         /// <summary>Viewports somebody else is using.</summary>
@@ -127,8 +134,11 @@ namespace RevoBIM.Tools.LegendScaler
                         Scale();
                         CloseGroups(opened);
                         HoldViewports(ports);
+                        Lap("groups and sheets");
                     }
                     whole.Assimilate();
+                    Lap("finish");
+                    log.Add("ms: " + string.Join(", ", laps));
                 }
                 catch (Exception problem)
                 {
@@ -170,6 +180,13 @@ namespace RevoBIM.Tools.LegendScaler
                     return false;
                 }
             }
+        }
+
+        /// <summary>Notes how long the part of the run that just ended took, for the log.</summary>
+        private void Lap(string what)
+        {
+            laps.Add(what + " " + clock.ElapsedMilliseconds);
+            clock.Restart();
         }
 
         private void Quiet(string what, Action call)
@@ -343,16 +360,19 @@ namespace RevoBIM.Tools.LegendScaler
 
         private void Scale()
         {
-            reading = LsReader.ReadItems(doc, view, log);
+            Lap("prepare");
+            reading = LsReader.ReadItems(doc, view, log, options.Redraw);
             plan = new LsPlan(reading.Items, oldScale, newScale, options.Resize, options.Redraw);
             log.Add("k = " + Num(plan.K) + ", fixed point " + Show(plan.Fixed) + ", " + plan.Pieces.Count + " piece(s)");
             Dictionary<long, double> widths = Of(LsKind.Text).ToDictionary(i => i.Key, i => ((TextNote)Get(i)).Width);
             List<long> order = DrawOrder();
+            Lap("read");
             Step("Scale and lay out", () =>
             {
                 if (options.FreeTemplate) view.ViewTemplateId = ElementId.InvalidElementId;
                 Probe();
-                view.Scale = newScale;
+                Lap("find symbols");
+                if (view.Scale != newScale) view.Scale = newScale;
                 SetName();
                 doc.Regenerate();
                 foreach (long key in probed.Keys.ToList()) probed[key] = LsReader.BoxIn(doc.GetElement(reading.Ids[key]), view);
@@ -360,21 +380,25 @@ namespace RevoBIM.Tools.LegendScaler
                 List<Action> locks = Unlock();
                 ResizeDrawn();
                 doc.Regenerate();
+                Lap("rescale");
                 Move();
                 doc.Regenerate();
                 Leaders();
                 TextWidths(widths);
                 doc.Regenerate();
+                Lap("move");
                 CheckPlaces();
                 Sizes();
+                Lap("check");
                 Restack(order);
                 foreach (Action relock in locks) Quiet("locking a dimension", relock);
                 foreach (long key in pinned) Quiet("pinning", () => doc.GetElement(reading.Ids[key]).Pinned = true);   // by key: a region may be a new element
             });
+            Lap("commit");
             CheckName();
             if (reading.Lost.Count > 0) Note(LsText.Count(reading.Lost.Count, "element is", "elements are") + " hidden in the view and stayed put");
             foreach (string words in kept) Note(words);
-            report.Overlaps = plan.NewOverlaps(reading.Items.Where(i => i.RealSize && !redrawn.Contains(i.Key)).ToDictionary(i => i.Key, i => LsReader.BoxIn(Get(i), view)));
+            report.Overlaps = plan.NewOverlaps(atEnd);
         }
 
         private List<long> Unpin()
@@ -428,11 +452,13 @@ namespace RevoBIM.Tools.LegendScaler
         {
             List<LsItem> items = reading.Items.Where(i => i.RealSize && i.Host == null && !plan.PieceOf.ContainsKey(i.Key)).ToList();
             if (items.Count == 0) return;
+            Dictionary<long, bool?> dotted = items.ToDictionary(i => i.Key, i => HasCalculationPoint(Get(i)));
             // the scale the view is still at, then the two probe scales
             var looks = new List<Dictionary<long, LsLook>> { Look(items) };
-            Dictionary<long, LsPins> pins = MeasurePins(items, () => looks.Add(Look(items)));
+            if (dotted.Values.All(d => d == true) && ReadDirectly(items, looks[0])) return;
+            Dictionary<long, LsPins> pins = MeasurePins(items, looks);
             items = items.Where(i => pins.ContainsKey(i.Key)).ToList();
-            List<LsFamily> families = items.Select(i => new LsFamily { Key = i.Key, Middle = i.Anchor, Pins = pins[i.Key], Dotted = HasCalculationPoint(Get(i)) }).ToList();
+            List<LsFamily> families = items.Select(i => new LsFamily { Key = i.Key, Middle = i.Anchor, Pins = pins[i.Key], Dotted = dotted[i.Key] }).ToList();
             var loose = new HashSet<long>(items.Where(i => i.Loose).Select(i => i.Key));
             for (int n = 0; n < items.Count; n++)
             {
@@ -447,23 +473,60 @@ namespace RevoBIM.Tools.LegendScaler
             {
                 LsFamily f = families[n];
                 items[n].Anchor = f.Held;
-                probed[f.Key] = null;
+                if (!placed.ContainsKey(f.Key)) probed[f.Key] = null;
                 log.Add("family " + f.Key + " \"" + Get(items[n]).Name + "\": pins x " + FromMiddle(f.Pins.X, f.Middle.X) + " y " + FromMiddle(f.Pins.Y, f.Middle.Y) +
                         ", insertion " + (f.Insertion == null ? "-" : FromMiddle(f.Insertion.Value, f.Middle)) + " (" + f.Source + "), calc point " +
                         (f.Dotted == null ? "?" : f.Dotted.Value ? "yes" : "no") + ", symbol off it " + (f.Off == null ? "-" : FromMiddle(f.Off.Value, new LsPoint(0, 0))) + ", held at " + FromMiddle(f.Held, f.Middle));
             }
         }
 
-        /// <summary>Each family's pins, from its box at the two probe scales.</summary>
-        private Dictionary<long, LsPins> MeasurePins(List<LsItem> items, Action atEach = null)
+        /// <summary>
+        /// The quick way, without the two probe scales, which take most of a run. A family with a calculation point is held at its
+        /// insertion point whatever its pins are, so when every family has one that can be read at the old scale and at the new,
+        /// there is nothing to probe for. False, with nothing noted, when any of them leaves room for doubt. Leaves the view at the
+        /// new scale.
+        /// </summary>
+        private bool ReadDirectly(List<LsItem> items, Dictionary<long, LsLook> before)
+        {
+            if (!items.All(i => IsPlain(before[i.Key]))) return false;
+            view.Scale = newScale;
+            doc.Regenerate();
+            Dictionary<long, LsLook> after = Look(items);
+            // a box of the same size at both scales shows nothing sized on paper: leave that one to the probe
+            if (!items.All(i => IsPlain(after[i.Key]) && !before[i.Key].Box.SameSize(after[i.Key].Box))) return false;
+            foreach (LsItem item in items)
+            {
+                LsLook was = before[item.Key], now = after[item.Key];
+                item.Anchor = was.Placements[0];
+                placed[item.Key] = new KeyValuePair<int, LsPoint>(0, new LsPoint(0, 0));
+                justRead[item.Key] = now.Placements[0];
+                log.Add("family " + item.Key + " \"" + Get(item).Name + "\": read directly, mm from the middle of its box: 1:" + was.Scale + " " +
+                        FromMiddle(was.Placements[0], was.Box.Centre) + " 1:" + now.Scale + " " + FromMiddle(now.Placements[0], now.Box.Centre));
+            }
+            return true;
+        }
+
+        /// <summary>One placement, and a believable one.</summary>
+        private static bool IsPlain(LsLook look)
+        {
+            return look.Box != null && look.Placements.Count == 1 && LsPins.Within(look.Box, look.Placements[0], look.Scale);
+        }
+
+        /// <summary>Each family's pins, from its box at the two probe scales. What else was seen there is added to <paramref name="looks"/>.</summary>
+        private Dictionary<long, LsPins> MeasurePins(List<LsItem> items, List<Dictionary<long, LsLook>> looks = null)
         {
             var seen = new List<Dictionary<long, LsBox>>();
             foreach (int scale in new[] { LsPins.ProbeLow, LsPins.ProbeHigh })
             {
                 view.Scale = scale;
                 doc.Regenerate();
-                seen.Add(items.ToDictionary(i => i.Key, i => LsReader.BoxIn(Get(i), view)));
-                if (atEach != null) atEach();
+                if (looks == null)
+                {
+                    seen.Add(items.ToDictionary(i => i.Key, i => LsReader.BoxIn(Get(i), view)));
+                    continue;
+                }
+                looks.Add(Look(items));
+                seen.Add(looks.Last().ToDictionary(l => l.Key, l => l.Value.Box));
             }
             return items.Where(i => seen[0][i.Key] != null && seen[1][i.Key] != null).ToDictionary(i => i.Key, i => LsPins.Of(seen[0][i.Key], seen[1][i.Key]));
         }
@@ -973,6 +1036,8 @@ namespace RevoBIM.Tools.LegendScaler
             KeyValuePair<int, LsPoint> held;
             if (placed.TryGetValue(item.Key, out held))
             {
+                LsPoint known;
+                if (justRead.TryGetValue(item.Key, out known)) return known + held.Value;
                 List<LsPoint> now = Placements(element);
                 if (held.Key < now.Count) return now[held.Key] + held.Value;
                 const string lost = "Some families could not be placed, so check each symbol against its text";
@@ -1010,6 +1075,7 @@ namespace RevoBIM.Tools.LegendScaler
             var gaps = new List<KeyValuePair<LsItem, LsPoint>>();
             foreach (LsItem item in reading.Items.Where(i => i.Kind != LsKind.Dim && !asOne.Contains(i.Key) && !redrawn.Contains(i.Key)))
                 Quiet("measuring " + item.Key, () => gaps.Add(new KeyValuePair<LsItem, LsPoint>(item, Gap(item))));
+            justRead.Clear();
             foreach (KeyValuePair<LsItem, LsPoint> one in gaps.Where(g => Size(g.Value) > 1e-9))
                 Quiet("moving " + one.Key.Kind + " " + one.Key.Key, () => Shift(one.Key, one.Value));
             doc.Regenerate();
@@ -1132,7 +1198,7 @@ namespace RevoBIM.Tools.LegendScaler
             double most = 0;
             foreach (LsItem item in reading.Items.Where(i => i.RealSize && !redrawn.Contains(i.Key)))
             {
-                LsBox box = LsReader.BoxIn(Get(item), view);
+                LsBox box = atEnd[item.Key] = LsReader.BoxIn(Get(item), view);
                 double was = Math.Max(item.Box.Width, item.Box.Height) / oldScale;
                 if (box == null || was <= 0)
                 {

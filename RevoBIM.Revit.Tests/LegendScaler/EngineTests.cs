@@ -28,6 +28,8 @@ namespace RevoBIM.Tests
             FireAlarmLegend();
             SwapKeepsTheMiddle();
             NoInsertionPoint();
+            ReadDirectly();
+            OverlapsAreMeasured();
             RegionCarriesEverything();
             PinsAndGroups();
             RegionInAGroup();
@@ -472,6 +474,57 @@ namespace RevoBIM.Tests
             lone.Placement = new[] { 77.0, 5.0 };
             LsReport report = scene.Go(5);
             Check.That("a far placement is not used: " + scene.Notes(report), report.Ok && scene.Log.Text().Contains("not used") && report.Notes.Any(n => n.StartsWith("The insertion point of 1 family")));
+        }
+
+        /// <summary>
+        /// A legend of nothing but families whose insertion point can be read is not measured at the probe scales. One doubtful
+        /// family and all of them are. Either way every symbol stays in its row, exactly where the long way puts it.
+        /// </summary>
+        private static void ReadDirectly()
+        {
+            foreach (int[] run in new[] { new[] { 100, 5 }, new[] { 5, 100 }, new[] { 50, 200 } })
+            {
+                List<double[]> direct = null;
+                foreach (string doubt in new[] { "", "far", "none", "undotted", "all real size", "off at one scale" })
+                {
+                    var scene = new Scene(run[0], false);
+                    foreach (Element e in scene.Doc.Elements.Values.Where(e => e is LegendComponent || e == scene.Item).ToList()) scene.Doc.Delete(e.Id);
+                    var rows = new List<TextNote>();
+                    List<Device> devices = new[] { 0, 8, 37, 110, 168 }.Select((dot, n) => Row(scene, new FamilySymbol(scene.Doc, F(127 + 100 * n), F(5), new[] { 0, F(dot) }, F(7), true), -8000.0 - 450 * n, rows, true)).ToList();
+                    if (doubt != "") devices.Add(Row(scene, new FamilySymbol(scene.Doc, F(120), doubt == "all real size" ? 0 : F(5), doubt == "undotted" ? null : new[] { 0.0, 0.0 }, doubt == "all real size" ? 0 : F(7), true), -11000, rows, true));
+                    foreach (Device d in devices)
+                    {
+                        d.Lean = d.Own.Paper > 0 ? F(1.9) : 0;
+                        d.KeepMiddle();
+                        d.Placement = new[] { 0.0, 0.0 };
+                    }
+                    if (doubt == "far") devices.Last().Placement = new[] { 77.0, 5.0 };
+                    if (doubt == "none") devices.Last().Placement = null;
+                    if (doubt == "off at one scale") devices.Last().Placement = new[] { F(300), 0 };   // outside the box at 1:5 and 1:50, inside at 1:100 and 1:200
+                    Func<List<double[]>> spots = () => Spots(scene, devices.Take(5).Select(d => d.Symbol).ToList(), rows);
+                    List<double[]> before = spots();
+                    LsReport report = scene.Go(run[1]);
+                    string what = "1:" + run[0] + " to 1:" + run[1] + ", " + (doubt == "" ? "no doubt" : "one doubtful: " + doubt), told = scene.Log.Text();
+                    Check.That(what + ": every symbol in its row " + report.Message, report.Ok && scene.View.Scale == run[1] && InLine(before, spots()));
+                    Check.Same(what + ": probed only when in doubt", doubt != "", told.Contains("1:12000"));
+                    Check.Same(what + ": read directly only when not", doubt == "", told.Contains("read directly"));
+                    Check.That(what + ": right the first time", !told.Contains("second pass"));
+                    Check.That(what + ": the time each part took is told", told.Contains("ms: prepare "));
+                    if (doubt == "") direct = spots();
+                    else Check.That(what + ": the same place either way", InLine(direct, spots()));
+                }
+            }
+        }
+
+        /// <summary>Whether a family touches its neighbour is judged by the size it really has now: this one's symbol has shrunk away from the text.</summary>
+        private static void OverlapsAreMeasured()
+        {
+            var scene = new Scene(100, false);
+            foreach (Element e in scene.Doc.Elements.Values.Where(e => e is LegendComponent || e == scene.Item).ToList()) scene.Doc.Delete(e.Id);
+            var small = new LegendComponent(scene.Doc, scene.View, At(-3000, -8000), F(100), F(100)) { Off = new[] { F(50), F(50) }, Paper = F(4) };
+            new TextNote(scene.Doc, scene.View, At(-1450, -7825), F(40), F(2.5));
+            LsReport report = scene.Go(5);
+            Check.That("a family that has shrunk clear of its text is not said to touch it", report.Ok && !report.Overlaps.Contains(small.Id.Value));
         }
 
         // ---------------------------------------------------------- what a region, a pin and a group keep

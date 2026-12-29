@@ -242,6 +242,7 @@ namespace RevoBIM.Tools.LegendScaler
             if (things == null) return;
             foreach (GeometryObject thing in things)
             {
+                if (drawing.Solid) return;   // nobody has a use for the rest
                 ElementId style = thing.GraphicsStyleId;
                 var instance = thing as GeometryInstance;
                 if (instance != null)
@@ -387,7 +388,8 @@ namespace RevoBIM.Tools.LegendScaler
             return element.Category.CategoryType == CategoryType.Model || element.Category.CategoryType == CategoryType.Annotation;
         }
 
-        public static LsReading ReadItems(Document doc, View view, LsLog log)
+        /// <summary><paramref name="flat"/>: also find which families are only lines. It goes through all their geometry, so only when that is wanted.</summary>
+        public static LsReading ReadItems(Document doc, View view, LsLog log, bool flat = true)
         {
             var reading = new LsReading();
             foreach (Element element in Collect(doc, view))
@@ -419,7 +421,7 @@ namespace RevoBIM.Tools.LegendScaler
                     reading.Lost.Add(key);
                 }
             }
-            FindFlat(doc, view, reading, log);
+            if (flat) FindFlat(doc, view, reading, log);
             return reading;
         }
 
