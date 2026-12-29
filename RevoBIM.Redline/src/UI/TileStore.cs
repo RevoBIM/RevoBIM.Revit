@@ -117,6 +117,9 @@ namespace RevoBIM.Redline.UI
             return Picture(new Raster(from.PixelWidth, from.PixelHeight, p));
         }
 
+        /// <summary>Part of a page, not kept here. Blocks.</summary>
+        public static BitmapSource Piece(IReviewDocument doc, int page, double scale, int x, int y, int width, int height, Paper paper, int level) { var plain = Picture(doc.Draw(page, 0, scale, x, y, width, height)); return paper == Paper.Original ? plain : Recolour(plain, paper, level); }
+
         /// <summary>A small picture of a whole page, not kept here. Blocks.</summary>
         public BitmapSource Small(IReviewDocument doc, int page, int turn, double longest, Paper paper, int level)
         {

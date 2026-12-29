@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0, 29 December 2026
+
+Screen snips, two-letter shortcuts and a folding side panel.
+
+- Snip the screen: Ctrl+Shift+F from anywhere in Windows, SN or the Snip button. Drag a box, then Edit in Redline, Copy or Save as. A small helper by the clock listens for the shortcut, also when Redline is closed. The shortcut can be changed or switched off in Settings.
+- A snip, or any picture that is opened or dropped in, becomes a tab with all the markup tools. Pull the orange handles on its edge, or press More canvas, for clear space round it. Save as makes a PNG, JPG or PDF; Copy picture (Ctrl+C) copies it with its markups. Snips are kept in Redline\Snips.
+- Two-letter shortcuts for every tool, as in Revit: MV Move, CC Copy, CA canvas dark or light, RC rev cloud and so on. They can be changed in Settings. The old one-letter keys are gone.
+- Hover over a tool for its name, its shortcut and what it does. Icons on every button at the top; the words go when there is no room.
+- Rev cloud draws a box and Polyline cloud goes round clicked corners. The arc radius is set in mm on paper.
+- The side panel slides away to a strip with its sections named down the side; click one to open it there.
+- Comments have a small picture each, groups fold, and they can be grouped by type or status and put in date or page order.
+- Redline can be chosen for PDF files in Windows. Windows leaves the choice to the user; Settings opens the right page.
+
 ## 0.4.0, 26 December 2026
 
 Drafting tools and a comments panel.

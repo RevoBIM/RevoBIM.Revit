@@ -1,18 +1,30 @@
-<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <TextBlock Text="Window colours" Style="{DynamicResource LabelStyle}"/>
-  <ComboBox x:Name="Theme" Margin="0,0,0,14"/>
-  <TextBlock Text="Paper on screen" Style="{DynamicResource LabelStyle}"/>
-  <ComboBox x:Name="Paper" Margin="0,0,0,14"/>
-  <TextBlock Text="Colours on dark paper" Style="{DynamicResource LabelStyle}"/>
-  <ComboBox x:Name="Invert" Margin="0,0,0,14"/>
-  <TextBlock Text="How dark the dark paper is" Style="{DynamicResource LabelStyle}"/>
-  <DockPanel Margin="0,0,0,14">
-    <Border x:Name="Swatch" DockPanel.Dock="Right" Width="96" Height="30" CornerRadius="5" BorderThickness="1" BorderBrush="{DynamicResource EdgeFill}" Margin="12,0,0,0"><TextBlock x:Name="Level" Foreground="White" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-    <Slider x:Name="Dark" Minimum="0" Maximum="80" SmallChange="1" LargeChange="6" Style="{DynamicResource SliderStyle}" VerticalAlignment="Center"/>
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="32"/><ColumnDefinition/></Grid.ColumnDefinitions>
+  <StackPanel>
+    <TextBlock Text="Window colours" Style="{DynamicResource LabelStyle}"/>
+    <ComboBox x:Name="Theme" Margin="0,0,0,14"/>
+    <TextBlock Text="Paper on screen" Style="{DynamicResource LabelStyle}"/>
+    <ComboBox x:Name="Paper" Margin="0,0,0,14"/>
+    <TextBlock Text="Colours on dark paper" Style="{DynamicResource LabelStyle}"/>
+    <ComboBox x:Name="Invert" Margin="0,0,0,14"/>
+    <TextBlock Text="How dark the dark paper is" Style="{DynamicResource LabelStyle}"/>
+    <DockPanel Margin="0,0,0,14">
+      <Border x:Name="Swatch" DockPanel.Dock="Right" Width="96" Height="30" CornerRadius="5" BorderThickness="1" BorderBrush="{DynamicResource EdgeFill}" Margin="12,0,0,0"><TextBlock x:Name="Level" Foreground="White" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+      <Slider x:Name="Dark" Minimum="0" Maximum="80" SmallChange="1" LargeChange="6" Style="{DynamicResource SliderStyle}" VerticalAlignment="Center"/>
+    </DockPanel>
+    <TextBlock Text="Your name on markups" Style="{DynamicResource LabelStyle}"/>
+    <TextBox x:Name="Author" MaxLines="1" MaxLength="80" Padding="8,5" Margin="0,0,0,14"/>
+    <TextBlock Text="Memory for finished tiles" Style="{DynamicResource LabelStyle}"/>
+    <ComboBox x:Name="Memory" ToolTip="More memory makes going back to a page or zoom you have already seen quicker."/>
+    <TextBlock Text="Windows" Style="{DynamicResource HeadingStyle}" Margin="0,24,0,10"/>
+    <CheckBox x:Name="Snip"><TextBlock Text="Snip the screen with a shortcut, also when Redline is closed" TextWrapping="Wrap" MaxWidth="330"/></CheckBox>
+    <DockPanel Margin="26,8,0,16"><TextBox x:Name="SnipKey" Width="150" IsReadOnly="True" Padding="8,5" HorizontalAlignment="Left" ToolTip="Click here, then press the keys you want"/><TextBlock Text="Click, then press the keys" FontSize="12" Foreground="{DynamicResource MutedFill}" VerticalAlignment="Center" Margin="10,0,0,0"/></DockPanel>
+    <TextBlock x:Name="PdfNow" TextWrapping="Wrap" Foreground="{DynamicResource TextFill}" FontSize="13" Margin="0,0,0,8"/>
+    <StackPanel x:Name="PdfButton" Orientation="Horizontal"/>
+  </StackPanel>
+  <DockPanel Grid.Column="2">
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6"><StackPanel x:Name="KeyButtons" DockPanel.Dock="Right"/><TextBlock Text="Keyboard shortcuts" Style="{DynamicResource HeadingStyle}"/></DockPanel>
+    <TextBlock x:Name="KeyNote" DockPanel.Dock="Top" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedFill}" Margin="0,0,0,10" MinHeight="32"/>
+    <ScrollViewer x:Name="KeyScroll" Height="505" VerticalScrollBarVisibility="Auto" Focusable="False"><StackPanel x:Name="KeyRows" Margin="0,0,6,0"/></ScrollViewer>
   </DockPanel>
-  <TextBlock Text="Your name on markups" Style="{DynamicResource LabelStyle}"/>
-  <TextBox x:Name="Author" MaxLines="1" MaxLength="80" Padding="8,5" Margin="0,0,0,14"/>
-  <TextBlock Text="Memory for finished tiles" Style="{DynamicResource LabelStyle}"/>
-  <ComboBox x:Name="Memory"/>
-  <TextBlock Text="More memory makes going back to a page or zoom you have already seen quicker." TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedFill}" Margin="0,6,0,0"/>
-</StackPanel>
+</Grid>

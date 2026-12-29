@@ -150,15 +150,18 @@ namespace RevoBIM.Redline.Core
             ours.Select(m => new Comment(m.Id, null, m.Page, m.Kind.ToString(), m.Author, m.Wordy ? m.Words : m.Comment, m.Made.ToLocalTime(), "", replies.TryGetValue(m.Id, out var r) ? r : []))
                 .Concat(others.Select(o => new Comment(null, o, o.Page, o.Kind, o.Author, o.Comment, o.When, o.Status, o.Replies))).ToList();
 
-        /// <param name="by">person, date or page. Inside a group the newest comes first, except by page.</param>
-        public static List<CommentGroup> Group(IEnumerable<Comment> all, string by, DateTime today)
+        /// <param name="by">person, date, page, kind or status.</param>
+        /// <param name="order">Inside a group: new or old first, or page.</param>
+        public static List<CommentGroup> Group(IEnumerable<Comment> all, string by, DateTime today, string order = "new")
         {
             static string Who(Comment c) => c.Author.Trim() == "" ? "No name" : c.Author.Trim();
             string Day(DateTime? d) => d is not { } x ? "No date" : x.Date == today.Date ? "Today" : x.Date == today.Date.AddDays(-1) ? "Yesterday" : x.ToString("d MMMM yyyy", CultureInfo.CurrentCulture);
-            var sorted = all.OrderByDescending(c => c.When ?? DateTime.MinValue).ToList(); return by switch
+            var sorted = (order == "old" ? all.OrderBy(c => c.When ?? DateTime.MaxValue) : order == "page" ? all.OrderBy(c => c.Page).ThenByDescending(c => c.When ?? DateTime.MinValue) : all.OrderByDescending(c => c.When ?? DateTime.MinValue)).ToList(); return by switch
             {
-                "date" => sorted.GroupBy(c => c.When?.Date).Select(g => new CommentGroup(Day(g.Key), g.ToList())).ToList(),
+                "date" => (order == "old" ? sorted.GroupBy(c => c.When?.Date).OrderBy(g => g.Key ?? DateTime.MaxValue) : sorted.GroupBy(c => c.When?.Date).OrderByDescending(g => g.Key ?? DateTime.MinValue)).Select(g => new CommentGroup(Day(g.Key), g.ToList())).ToList(),
                 "page" => sorted.GroupBy(c => c.Page).OrderBy(g => g.Key).Select(g => new CommentGroup("Page " + (g.Key + 1), g.ToList())).ToList(),
+                "kind" => sorted.GroupBy(c => c.Kind).OrderBy(g => g.Key).Select(g => new CommentGroup(g.Key, g.ToList())).ToList(),
+                "status" => sorted.GroupBy(c => c.Status).OrderBy(g => g.Key).Select(g => new CommentGroup(g.Key == "" ? "No status" : g.Key, g.ToList())).ToList(),
                 _ => sorted.GroupBy(Who, StringComparer.CurrentCultureIgnoreCase).OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase).Select(g => new CommentGroup(g.Key, g.ToList())).ToList(),
             };
         }

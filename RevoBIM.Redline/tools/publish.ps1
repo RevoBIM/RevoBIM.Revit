@@ -16,8 +16,14 @@ $out  = Join-Path $root 'publish'
 $app  = Join-Path $env:APPDATA 'RevoBIM\RedlineApp'
 
 $places = @($out); if ($Deploy) { $places += $app }
+$snipping = $false
 foreach ($place in $places) {
     $exe = Join-Path $place 'Redline.exe'
+    # The snipping helper is the same exe and holds its files open. Versions before 0.5 did not have it.
+    if ((Test-Path $exe) -and (Get-Item $exe).VersionInfo.FileMinorPart -ge 5) {
+        if ($place -eq $app) { $snipping = [bool](Get-CimInstance Win32_Process -Filter "Name='Redline.exe'" | Where-Object { $_.CommandLine -like '*--snip*' -and $_.ExecutablePath -eq $exe }) }
+        Start-Process $exe '--snip-stop' -Wait
+    }
     if (Get-Process Redline -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) { throw "RevoBIM Redline is open from $place. Close it, then run this again." }
 }
 
@@ -40,4 +46,5 @@ if ($Deploy) {
     New-Item -ItemType Directory -Force $app | Out-Null
     Copy-Item (Join-Path $out '*') $app -Recurse -Force
     Write-Host "Deployed -> $app"
+    if ($snipping) { Start-Process (Join-Path $app 'Redline.exe') '--snip'; Write-Host 'The snipping helper was started again' }
 }

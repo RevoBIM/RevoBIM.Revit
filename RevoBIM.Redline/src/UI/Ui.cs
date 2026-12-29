@@ -48,6 +48,21 @@ namespace RevoBIM.Redline.UI
             return t;
         }
 
+        /// <summary>An icon with a word beside it. Put changes the word.</summary>
+        public static StackPanel Face(string icon, string text)
+        {
+            var g = Glyph(icon); g.HorizontalAlignment = HorizontalAlignment.Center; g.VerticalAlignment = VerticalAlignment.Center; var p = new StackPanel { Orientation = Orientation.Horizontal, Children = { new Grid { Width = 16, Height = 16, Children = { g } } } };
+            if (text != "") p.Children.Add(new TextBlock { Text = text, Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }); return p;
+        }
+        public static TextBlock Word(this ContentControl b) => (TextBlock)((StackPanel)b.Content).Children[1];
+
+        /// <summary>The note over a button: its name, its keys on the right, and what it does.</summary>
+        public static StackPanel TipFor(string name, string keys, string words)
+        {
+            var top = new DockPanel(); if (keys != "") { var k = Text(keys, "BlueFill", 12.5); k.FontWeight = FontWeights.SemiBold; k.Margin = new Thickness(20, 0, 0, 0); DockPanel.SetDock(k, Dock.Right); top.Children.Add(k); }
+            var n = Text(name); n.FontWeight = FontWeights.SemiBold; top.Children.Add(n); var w = Text(words, "TextFill", 12); w.TextWrapping = TextWrapping.Wrap; w.MaxWidth = 300; w.HorizontalAlignment = HorizontalAlignment.Left; w.Margin = new Thickness(0, 4, 0, 1); return new StackPanel { Children = { top, w } };
+        }
+
         public static Button Button(object? content, string style, Action click, string? tip = null)
         {
             var b = new Button { Content = content, ToolTip = tip }; b.SetResourceReference(FrameworkElement.StyleProperty, style); b.Click += (s, e) => click();

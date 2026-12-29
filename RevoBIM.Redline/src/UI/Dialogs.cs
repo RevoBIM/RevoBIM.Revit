@@ -53,7 +53,7 @@ namespace RevoBIM.Redline.UI
     /// <summary>Every change shows at once in the window behind.</summary>
     sealed class SettingsWindow : Dialog
     {
-        public SettingsWindow(MainWindow owner, Settings settings) : base("Settings", "SettingsView.xaml", 460, owner, settings)
+        public SettingsWindow(MainWindow owner, Settings settings) : base("Settings", "SettingsView.xaml", 880, owner, settings)
         {
             void Choice(string name, string key, Action changed, params (string Value, string Text)[] options)
             {
@@ -67,9 +67,45 @@ namespace RevoBIM.Redline.UI
             var name = Body.Get<TextBox>("Author"); name.Text = settings["author"] is { Length: > 0 } a ? a : Environment.UserName; name.TextChanged += (s, e) => { settings["author"] = name.Text.Trim(); settings.Save(); };
             var dark = Body.Get<Slider>("Dark"); void Show() { var v = (byte)dark.Value; Body.Get<Border>("Swatch").Background = new SolidColorBrush(Color.FromRgb(v, v, v)); Body.Get<TextBlock>("Level").Text = $"{v}-{v}-{v}"; }
             dark.Value = int.Parse(settings["paper_level"]); Show(); dark.ValueChanged += (s, e) => { settings["paper_level"] = ((int)dark.Value).ToString(); Show(); owner.Repaper(); };
-            Note("Changes are kept as you make them."); var close = AddButton("Close", "BlueStyle", W.Close); close.IsDefault = close.IsCancel = true;
+            Note("Changes are kept as you make them."); ShortcutRows(owner.Letters); Links(owner, settings);
+            var close = AddButton("Close", "BlueStyle", W.Close); close.IsDefault = close.IsCancel = true;
+        }
+
+        void ShortcutRows(Shortcuts letters)
+        {
+            const string how = "Two letters, pressed one after the other over the drawing, as in Revit. Empty means none."; var rows = Body.Get<StackPanel>("KeyRows"); var note = Body.Get<TextBlock>("KeyNote"); note.Text = how; var boxes = new Dictionary<string, TextBox>(); var filling = false;
+            void Tell(string? wrong) { note.Text = wrong ?? how; note.SetResourceReference(TextBlock.ForegroundProperty, wrong == null ? "MutedFill" : "RedFill"); }
+            void Fill() { filling = true; foreach (var (id, b) in boxes) b.Text = letters[id]; filling = false; }
+            foreach (var c in Commands.All)
+            {
+                var box = new TextBox { Width = 58, MaxLength = 2, MaxLines = 1, Padding = new Thickness(6, 3, 6, 3), CharacterCasing = CharacterCasing.Upper, TextAlignment = TextAlignment.Center }; System.Windows.Automation.AutomationProperties.SetName(box, c.Name + " shortcut"); boxes[c.Id] = box;
+                box.TextChanged += (s, e) => { if (filling || box.Text.Length == 1) return; Tell(letters.Set(c.Id, box.Text)); }; box.GotKeyboardFocus += (s, e) => box.SelectAll(); box.LostKeyboardFocus += (s, e) => { if (box.Text != letters[c.Id]) Fill(); };
+                var row = new DockPanel { Margin = new Thickness(0, 0, 0, 4), ToolTip = Ui.TipFor(c.Name, c.Also, c.Tip) }; DockPanel.SetDock(box, Dock.Right); row.Children.Add(box); if (c.Also != "") { var also = Ui.Text(c.Also, "MutedFill", 12); also.Margin = new Thickness(0, 0, 12, 0); DockPanel.SetDock(also, Dock.Right); row.Children.Add(also); } row.Children.Add(Ui.Text(c.Name)); rows.Children.Add(row);
+            }
+            Fill(); var usual = Ui.Button("Put back the usual ones", "ButtonStyle", () => { letters.Usual(); Fill(); Tell(null); }); usual.Height = 26; usual.FontSize = 12; Body.Get<StackPanel>("KeyButtons").Children.Add(usual);
+        }
+
+        void Links(MainWindow owner, Settings settings)
+        {
+            var on = Body.Get<CheckBox>("Snip"); var key = Body.Get<TextBox>("SnipKey"); on.IsChecked = settings["snip"] == "1"; key.Text = settings["snip_key"]; key.IsEnabled = on.IsChecked == true;
+            void Use() { settings.Save(); owner.Retip(); var start = settings["snip"] == "1"; _ = Task.Run(() => { try { WindowsLinks.AtSignIn(start); Snipper.Follow(settings); } catch (Exception ex) { Log.Error("snipping", ex); } }); }
+            on.Click += (s, e) => { settings["snip"] = on.IsChecked == true ? "1" : "0"; key.IsEnabled = on.IsChecked == true; Use(); Note(on.IsChecked == true ? "Snipping is on, and starts when you sign in to Windows." : "Snipping is off."); };
+            key.PreviewKeyDown += (s, e) =>
+            {
+                var k = e.Key == Key.System ? e.SystemKey : e.Key; if (k is Key.Tab or Key.Escape) return; e.Handled = true; var m = Keyboard.Modifiers; var win = Keyboard.IsKeyDown(Key.LWin) || Keyboard.IsKeyDown(Key.RWin);
+                if (k is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin) return;
+                var text = (m.HasFlag(ModifierKeys.Control) ? "Ctrl+" : "") + (m.HasFlag(ModifierKeys.Shift) ? "Shift+" : "") + (m.HasFlag(ModifierKeys.Alt) ? "Alt+" : "") + (win ? "Win+" : "") + Keyboard_.Named(k);
+                if (HotKey.Read(text) is not { } hot) { Note(text + " can't be used. Try letters, numbers, F keys or PrtSc, with Ctrl, Alt or Win.", true); return; } if (hot.ToString() == settings["snip_key"]) return; if (!Snipper.Free(hot)) { Note($"{hot} is already used by another program.", true); return; }
+                settings["snip_key"] = key.Text = hot.ToString(); Use(); Note($"{hot} now snips the screen.");
+            };
+            if (settings["snip"] == "1" && Snipper.Waiting) Note($"{settings["snip_key"]} is used by another program, so it does not snip here yet. Free it there, or choose another.", true);
+            var now = Body.Get<TextBlock>("PdfNow"); void Show() => now.Text = WindowsLinks.OpensPdfs ? "PDFs open in Redline when you double-click them." : "PDFs open in another program when you double-click them. Only you can change that, in Windows Settings: choose Set default beside Redline.";
+            Show(); W.Activated += (s, e) => Show(); var b = Ui.Button("Open PDFs with Redline...", "ButtonStyle", () => { try { WindowsLinks.Choose(); } catch (Exception ex) { Log.Error("default app", ex); Note("Windows Settings did not open: " + ex.Message, true); } }); Body.Get<StackPanel>("PdfButton").Children.Add(b);
         }
     }
+
+    /// <summary>The list of two-letter shortcuts in Settings, and what Windows is told.</summary>
+    static class Keyboard_ { public static string Named(Key k) => k is >= Key.D0 and <= Key.D9 ? ((char)('0' + (k - Key.D0))).ToString() : k == Key.Snapshot ? "PrtSc" : k.ToString(); }
 
     sealed class PrintWindow : Dialog
     {

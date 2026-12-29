@@ -1,4 +1,4 @@
-﻿#ifndef MyAppVersion
+#ifndef MyAppVersion
   #define MyAppVersion "0.1.0"   ; overridden by build-installer.ps1 from the .csproj <Version>
 #endif
 
@@ -102,6 +102,8 @@ Name: "recipes"; Description: "Install the Revit Family Recipes app (family requ
 ; The Redline button in Revit opens this app. Unticking removes it; its settings are kept.
 Name: "redline"; Description: "Install RevoBIM Redline (look through PDF drawings, mark them up and print to scale)"; GroupDescription: "RevoBIM Windows apps"
 Name: "redline\desktop"; Description: "Desktop shortcut: RevoBIM Redline"
+Name: "redline\pdf"; Description: "Offer Redline for PDF files (Windows asks you to choose the default yourself)"
+Name: "redline\snip"; Description: "Snip the screen with Ctrl+Shift+F (starts with Windows, can be changed in Redline)"
 ; Ticked by default, with a Start menu shortcut each. The converter opens the viewer, so they go together. Unticking removes both.
 ; A silent install leaves them out with /TASKS="shortcuts,!ifcapps".
 Name: "ifcapps"; Description: "Install the RevoBIM IFC Converter (IFC to Revit) and RevoBIM Revit Viewer (3D) apps"; GroupDescription: "RevoBIM Windows apps"
@@ -201,6 +203,8 @@ Type: files; Name: "{app}\2027\*.pdb"; Components: r2027
 [UninstallRun]
 ; Night Shift's tasks in Windows Task Scheduler would go on starting an app that is no longer there.
 Filename: "{app}\NightShiftApp\RevoBIM.NightShift.exe"; Parameters: "--unschedule"; RunOnceId: "NightShiftTasks"; Flags: runhidden skipifdoesntexist
+; Redline: its snipping helper stops, and Windows forgets that it opens PDFs.
+Filename: "{app}\RedlineApp\Redline.exe"; Parameters: "--unregister"; RunOnceId: "RedlineLinks"; Flags: runhidden skipifdoesntexist
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\2023"
 Type: filesandordirs; Name: "{app}\2024"
@@ -411,7 +415,7 @@ var
   Rtf: AnsiString;
   ListTop, ListH: Integer;
 begin
-  ListH := ScaleY(220);  // two headings and nine rows: keyboard shortcuts; Family Catalogue app and its two shortcuts; Family Recipes; Redline and its desktop shortcut; IFC apps; Night Shift
+  ListH := ScaleY(262);  // two headings and eleven rows: keyboard shortcuts; Family Catalogue app and its two shortcuts; Family Recipes; Redline with its desktop shortcut, PDF files and snipping; IFC apps; Night Shift
   ListTop := WizardForm.TasksList.Top;
   Rich := TRichEditViewer.Create(WizardForm);
   Rich.Parent := WizardForm.TasksList.Parent;
@@ -535,6 +539,10 @@ begin
     Result := Result + NewLine + NewLine + 'RevoBIM Redline app, with Start menu and desktop shortcuts'
   else if WizardIsTaskSelected('redline') then
     Result := Result + NewLine + NewLine + 'RevoBIM Redline app, with a Start menu shortcut';
+  if WizardIsTaskSelected('redline\pdf') then
+    Result := Result + NewLine + Space + 'Offered by Windows for PDF files';
+  if WizardIsTaskSelected('redline\snip') then
+    Result := Result + NewLine + Space + 'Ctrl+Shift+F snips the screen';
   if WizardIsTaskSelected('ifcapps') then
     Result := Result + NewLine + NewLine + 'RevoBIM IFC Converter and RevoBIM Revit Viewer apps, with Start menu shortcuts';
   if WizardIsTaskSelected('nightshift') then
@@ -586,12 +594,49 @@ begin
   end;
 end;
 
+// Redline's snipping helper keeps its files open. Ask the installed one to stop (0.5 and later: an older one would take the
+// words for a file name). Unticked, it also takes back what it told Windows, while its exe is still there to do it.
+procedure ReleaseRedline();
+var
+  Exe, Say: String;
+  Major, Minor: Cardinal;
+  Code: Integer;
+begin
+  Exe := ExpandConstant('{app}\RedlineApp\Redline.exe');
+  if not FileExists(Exe) then Exit;
+  if not GetVersionNumbers(Exe, Major, Minor) then Exit;
+  if Major < 5 then Exit;  // 0.5 is 5 in the top number
+  if WizardIsTaskSelected('redline') then Say := '--snip-stop' else Say := '--unregister';
+  Exec(Exe, Say, '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+// Tell Windows what was ticked for Redline. None of this can undo an install.
+procedure LinkRedline();
+var
+  Exe: String;
+  Code: Integer;
+begin
+  Exe := ExpandConstant('{app}\RedlineApp\Redline.exe');
+  if not WizardIsTaskSelected('redline') then Exit;
+  if not FileExists(Exe) then Exit;
+  if WizardIsTaskSelected('redline\pdf') then
+    Exec(Exe, '--register', '', SW_HIDE, ewWaitUntilTerminated, Code)
+  else
+    Exec(Exe, '--unregister', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  if WizardIsTaskSelected('redline\snip') then
+    Exec(Exe, '--snip-on', '', SW_HIDE, ewWaitUntilTerminated, Code)
+  else
+    Exec(Exe, '--snip-off', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
 // Last line of defence (also covers silent installs): never write over a loaded DLL.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   if RevitRunning() then
-    Result := 'Revit is running. Close every Revit window, then run Setup again.';
+    Result := 'Revit is running. Close every Revit window, then run Setup again.'
+  else
+    ReleaseRedline();
 end;
 
 // ------------------------------------------------------------- manifests
@@ -702,5 +747,6 @@ begin
     if WizardIsComponentSelected('r2026') then WriteManifest('2026');
     if WizardIsComponentSelected('r2027') then WriteManifest('2027');
     if WizardIsTaskSelected('shortcuts') then SetKeyboardShortcuts();
+    LinkRedline();
   end;
 end;

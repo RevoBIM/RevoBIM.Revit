@@ -36,8 +36,10 @@
       <Grid Grid.Row="3">
         <Grid x:Name="Work">
           <Grid.ColumnDefinitions><ColumnDefinition x:Name="PagesColumn" Width="190" MinWidth="0" MaxWidth="600"/><ColumnDefinition Width="Auto"/><ColumnDefinition MinWidth="200"/><ColumnDefinition x:Name="InfoColumn" Width="0"/></Grid.ColumnDefinitions>
-          <DockPanel Background="{DynamicResource CardFill}">
-          <WrapPanel x:Name="SideTabs" DockPanel.Dock="Top" Margin="8,8,0,0"/>
+          <Grid ClipToBounds="True" Background="{DynamicResource CardFill}">
+          <Border x:Name="Rail" Background="{DynamicResource StripFill}" Visibility="Collapsed"><StackPanel x:Name="RailButtons" Margin="5,6,5,0"/></Border>
+          <DockPanel x:Name="SidePanel" Background="{DynamicResource CardFill}">
+          <DockPanel DockPanel.Dock="Top" Margin="8,8,4,0"><Border x:Name="SideFold" DockPanel.Dock="Right" VerticalAlignment="Top"/><WrapPanel x:Name="SideTabs"/></DockPanel>
           <Grid>
           <ListBox x:Name="Pages" Background="{DynamicResource CardFill}" BorderThickness="0" Foreground="{DynamicResource TextFill}" HorizontalContentAlignment="Center"
                    VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -82,14 +84,18 @@
                 <Border x:Name="B" CornerRadius="4" Padding="8,5" Margin="0,0,6,2" Background="Transparent" Cursor="Hand"><ContentPresenter/></Border>
                 <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource HoverFill}"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource SelectFill}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
               <ListBox.ItemTemplate><DataTemplate><DockPanel x:Name="Row">
+                <ToggleButton x:Name="Fold" IsChecked="{Binding IsOpen, Mode=TwoWay}" Focusable="False" VerticalAlignment="Top" Width="20" Height="20" Margin="-4,0,2,0" Cursor="Hand" ToolTip="Collapse or expand"><ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+                  <Border Background="Transparent"><Path x:Name="P" Data="M0,0 L4,4 L0,8" Stroke="{DynamicResource MutedFill}" StrokeThickness="1.6" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                  <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="P" Property="Data" Value="M0,0 L4,4 L8,0"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template></ToggleButton>
                 <CheckBox IsChecked="{Binding On, Mode=TwoWay}" Focusable="False" VerticalAlignment="Top" Margin="0,1,4,0" ToolTip="Show or hide"/>
+                <Border x:Name="Look" VerticalAlignment="Top" Width="78" Height="56" BorderThickness="1" BorderBrush="{DynamicResource EdgeFill}" Background="{DynamicResource FieldFill}" Margin="0,1,8,0"><Image Source="{Binding Picture}" Stretch="Uniform"/></Border>
                 <StackPanel x:Name="Said" ToolTip="{Binding Title}"><TextBlock x:Name="Title" Text="{Binding Title}" FontSize="12.5" Foreground="{DynamicResource TextFill}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="68"/><TextBlock Text="{Binding Below}" FontSize="11.5" Foreground="{DynamicResource MutedFill}" TextWrapping="Wrap"/>
                   <Border x:Name="Talk" BorderBrush="{DynamicResource EdgeFill}" BorderThickness="2,0,0,0" Padding="8,2,0,2" Margin="0,5,0,0"><TextBlock Text="{Binding Replies}" FontSize="12" Foreground="{DynamicResource TextFill}" TextWrapping="Wrap"/></Border></StackPanel></DockPanel>
                 <DataTemplate.Triggers>
                   <DataTrigger Binding="{Binding Replies}" Value=""><Setter TargetName="Talk" Property="Visibility" Value="Collapsed"/></DataTrigger>
-                  <DataTrigger Binding="{Binding IsGroup}" Value="True"><Setter TargetName="Title" Property="FontWeight" Value="SemiBold"/><Setter TargetName="Title" Property="Foreground" Value="{DynamicResource BlueFill}"/><Setter TargetName="Row" Property="Margin" Value="0,6,0,0"/></DataTrigger>
-                  <DataTrigger Binding="{Binding IsGroup}" Value="False"><Setter TargetName="Row" Property="Margin" Value="14,0,0,0"/></DataTrigger>
-                  <DataTrigger Binding="{Binding On}" Value="False"><Setter TargetName="Said" Property="Opacity" Value="0.5"/></DataTrigger>
+                  <DataTrigger Binding="{Binding IsGroup}" Value="True"><Setter TargetName="Look" Property="Visibility" Value="Collapsed"/><Setter TargetName="Title" Property="FontWeight" Value="SemiBold"/><Setter TargetName="Title" Property="Foreground" Value="{DynamicResource BlueFill}"/><Setter TargetName="Row" Property="Margin" Value="0,6,0,0"/></DataTrigger>
+                  <DataTrigger Binding="{Binding IsGroup}" Value="False"><Setter TargetName="Fold" Property="Visibility" Value="Collapsed"/><Setter TargetName="Row" Property="Margin" Value="6,0,0,0"/></DataTrigger>
+                  <DataTrigger Binding="{Binding On}" Value="False"><Setter TargetName="Said" Property="Opacity" Value="0.5"/><Setter TargetName="Look" Property="Opacity" Value="0.4"/></DataTrigger>
                 </DataTemplate.Triggers></DataTemplate></ListBox.ItemTemplate>
             </ListBox>
           </DockPanel>
@@ -104,6 +110,7 @@
           </DockPanel>
           </Grid>
           </DockPanel>
+          </Grid>
           <Border Grid.Column="3" Background="{DynamicResource CardFill}" BorderBrush="{DynamicResource EdgeFill}" BorderThickness="1,0,0,0"><ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"><StackPanel x:Name="InfoList" Margin="16,14"/></ScrollViewer></Border>
           <GridSplitter x:Name="Splitter" Grid.Column="1" Width="6" Background="{DynamicResource WindowFill}"/>
           <Border x:Name="CanvasHost" Grid.Column="2"/>

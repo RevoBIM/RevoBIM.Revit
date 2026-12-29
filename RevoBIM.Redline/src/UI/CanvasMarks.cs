@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using RevoBIM.Redline.Core;
 
 namespace RevoBIM.Redline.UI
@@ -30,6 +31,8 @@ namespace RevoBIM.Redline.UI
         /// <summary>Null is Select.</summary>
         public MarkKind? Tool { get => _tool; set { if (_modify != null) Stop(); if (value != null && Tab is { CanMark: false } t) { Told?.Invoke(t.Why); value = null; } Forget(); _tool = value; if (value != null) { if (_zoomWindow) { ZoomWindow = false; ZoomWindowEnded?.Invoke(); } if (Tab?.Picked.Count > 0) { Tab.Picked.Clear(); Picked?.Invoke(); } } Point_(); Refresh(); ToolChanged?.Invoke(); } }
         public bool KeepTool;
+        /// <summary>A cloud goes round corners that are clicked. Otherwise it is a box.</summary>
+        public bool CloudCorners;
         /// <summary>A new markup of a kind, in the colour and width in use.</summary>
         public Func<MarkKind, Markup> Template = k => new Markup { Kind = k };
         /// <summary>Asks for the words of a markup. It comes back through Write.</summary>
@@ -72,6 +75,17 @@ namespace RevoBIM.Redline.UI
             var brush = new SolidColorBrush(Color.FromArgb((byte)Math.Round(opacity * 255), (byte)r, (byte)g, (byte)b)); brush.Freeze(); return brush;
         }
 
+        /// <summary>A small picture for the comments list: a piece of the page, with one of our markups on it.</summary>
+        internal ImageSource Small(BitmapSource piece, Markup m, PageTransform turn, double scale, Point corner)
+        {
+            var v = new DrawingVisual(); using (var d = v.RenderOpen())
+            {
+                d.DrawImage(piece, new Rect(0, 0, piece.PixelWidth, piece.PixelHeight)); var o = turn.ToView(0, 0); var x = turn.ToView(1, 0); var y = turn.ToView(0, 1);
+                d.PushTransform(new MatrixTransform((x.X - o.X) * scale, (x.Y - o.Y) * scale, (y.X - o.X) * scale, (y.Y - o.Y) * scale, o.X * scale - corner.X, o.Y * scale - corner.Y)); Paint(d, m, Shape.Of(m, turn.Rotate)); d.Pop();
+            }
+            var b = new RenderTargetBitmap(piece.PixelWidth, piece.PixelHeight, 96, 96, PixelFormats.Pbgra32); b.Render(v); b.Freeze(); return b;
+        }
+
         void Paint(DrawingContext d, Markup m, Shape shape)
         {
             foreach (var f in shape.Figures)
@@ -110,7 +124,7 @@ namespace RevoBIM.Redline.UI
         Markup? One => Tab is { Picked.Count: 1 } t ? t.Marks.Now.FirstOrDefault(m => t.Picked.Contains(m.Id)) : null;
         int HandleAt(Point p) => One is { } m && m.Page == Tab!.Page ? Array.FindIndex(MarkEdit.Handles(m), h => (ToScreen(h) - p).Length <= Grab) : -1;
 
-        static bool ManyPoints(MarkKind k) => k is MarkKind.Polyline or MarkKind.Polygon or MarkKind.Cloud;
+        bool ManyPoints(MarkKind k) => k is MarkKind.Polyline or MarkKind.Polygon || k == MarkKind.Cloud && CloudCorners;
 
         /// <summary>The left button went down. False leaves it to pan.</summary>
         internal bool Press(Point p, int clicks)
@@ -133,7 +147,7 @@ namespace RevoBIM.Redline.UI
         /// <summary>With Shift, straight or square from the last point.</summary>
         Point Held(Point at)
         {
-            _track = null; if (_points.Count == 0 || _tool is not { } k || k is MarkKind.Pen or MarkKind.Text or MarkKind.Callout) return at; var box = k is MarkKind.Rectangle or MarkKind.Ellipse or MarkKind.Highlight || k == MarkKind.Cloud && _points.Count == 1 && _first && _down;
+            _track = null; if (_points.Count == 0 || _tool is not { } k || k is MarkKind.Pen or MarkKind.Text or MarkKind.Callout) return at; var box = k is MarkKind.Rectangle or MarkKind.Ellipse or MarkKind.Highlight || k == MarkKind.Cloud && !CloudCorners;
             return Keyboard.Modifiers == ModifierKeys.Shift ? MarkEdit.Straight(_points[^1], at, box) : box ? at : Guide(_points[^1], at);
         }
 
@@ -148,7 +162,7 @@ namespace RevoBIM.Redline.UI
                 else { to = Guide(_movedFrom, to); foreach (var m in t.Marks.Now) if (t.Picked.Contains(m.Id) && m.Page == t.Page) _changing[m.Id] = MarkEdit.Move(m, to - _movedFrom); }
                 Refresh(); return;
             }
-            if (_tool == null && !_zoomWindow) Cursor = HandleAt(p) >= 0 ? Cursors.Hand : Under_(p) != null ? Cursors.SizeAll : null;
+            if (_tool == null && !_zoomWindow) Cursor = GripAt(p) is { } g ? g.X == 0 ? Cursors.SizeNS : g.Y == 0 ? Cursors.SizeWE : g.X == g.Y ? Cursors.SizeNESW : Cursors.SizeNWSE : HandleAt(p) >= 0 ? Cursors.Hand : Under_(p) != null ? Cursors.SizeAll : null;
         }
 
         internal void Release(Point p)
@@ -157,7 +171,7 @@ namespace RevoBIM.Redline.UI
             if (_moving) { var next = _changing.Values.ToList(); var name = _handle >= 0 ? "Change shape" : "Move"; Let(); if (next.Count > 0) { t.Marks.Swap(name, next); Edited?.Invoke(); } Refresh(); return; }
             if (_points.Count == 0 || _tool is not { } tool) return; var still = (p - _pressed).Length < 4;
             if (tool == MarkKind.Pen) { Finish(); return; }
-            if (ManyPoints(tool)) { if (tool == MarkKind.Cloud && _first && !still) { var to = Held(ToPage(p)); _down = false; var r = new Rect(_points[0], to); _points.Clear(); _points.AddRange([r.TopLeft, r.TopRight, r.BottomRight, r.BottomLeft]); Finish(); } _down = false; return; }
+            if (ManyPoints(tool)) { _down = false; return; }
             if (_first && still && tool != MarkKind.Text) { _down = false; return; } // click, then click again, works as well as dragging
             _end = still && !_first ? _end : Held(ToPage(p)); if (still && _first) _end = _points[0]; Finish();
         }
@@ -169,9 +183,9 @@ namespace RevoBIM.Redline.UI
             if (ManyPoints(k))
             {
                 if (done) return _points.Count < (k == MarkKind.Polyline ? 2 : 3) ? null : m with { Points = _points.ToArray() };
-                if (k == MarkKind.Cloud && _points.Count == 1 && Mouse.LeftButton == MouseButtonState.Pressed) { var r = new Rect(a, _end); return r.Width < 1 || r.Height < 1 ? null : m with { Points = [r.TopLeft, r.TopRight, r.BottomRight, r.BottomLeft] }; }
-                return m with { Kind = MarkKind.Polyline, Points = [.. _points, _end] };
+                return m with { Kind = k == MarkKind.Cloud && _points.Count > 1 ? k : MarkKind.Polyline, Points = [.. _points, _end] };
             }
+            if (k == MarkKind.Cloud) { var r = new Rect(a, _end); return r.Width < 1 || r.Height < 1 ? null : m with { Points = [r.TopLeft, r.TopRight, r.BottomRight, r.BottomLeft] }; }
             if (k == MarkKind.Text) { var wide = Math.Abs((_end - a) * right); var tall = Math.Abs((_end - a) * down); var from = wide < m.Size * 2 ? a : (Point)(right * Math.Min((Vector)a * right, (Vector)_end * right) + down * Math.Min((Vector)a * down, (Vector)_end * down)); if (wide < m.Size * 2) wide = m.Size * 16; return m with { Points = [from, from + right * wide + down * Math.Max(tall, m.Size * 1.8)] }; }
             if (k == MarkKind.Callout) { var wide = m.Size * 14; var at = (a - _end) * right > 0 ? _end - right * wide : _end; return (a - _end).Length < 1 ? null : m with { Points = [a, at, at + right * wide + down * (m.Size * 1.8)] }; }
             if ((_end - a).Length * t.View.Zoom < 3 || m.Boxed && k != MarkKind.Highlight && (Math.Abs(_end.X - a.X) < 0.1 || Math.Abs(_end.Y - a.Y) < 0.1)) return null; return m with { Points = [a, _end] };

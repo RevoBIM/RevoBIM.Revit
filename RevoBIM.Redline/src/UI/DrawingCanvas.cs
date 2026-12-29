@@ -172,7 +172,7 @@ namespace RevoBIM.Redline.UI
                     if (t.Hits[i].Page == t.Page) foreach (var b in t.Hits[i].Boxes)
                     { var r = InPage(turn, b); var on = new Rect(x0 + r.X * v.Zoom - 1, y0 + r.Y * v.Zoom - 1, r.Width * v.Zoom + 2, r.Height * v.Zoom + 2); if (seen.IntersectsWith(on)) d.DrawRectangle(i == t.Hit ? now : found, i == t.Hit ? ring : null, on); }
             }
-            d.DrawRectangle(null, new Pen(Theme.Brush("EdgeFill"), 1), new Rect(x0, y0, v.PageWidth * v.Zoom, v.PageHeight * v.Zoom)); Handles(d, t, x0, y0);
+            d.DrawRectangle(null, new Pen(Theme.Brush("EdgeFill"), 1), new Rect(x0, y0, v.PageWidth * v.Zoom, v.PageHeight * v.Zoom)); Handles(d, t, x0, y0); Edges(d, t);
             if (_band is { } band) d.DrawRectangle(Theme.Brush("HoverFill"), new Pen(Theme.Brush("BlueFill"), 1.5), band);
         }
 
@@ -208,6 +208,7 @@ namespace RevoBIM.Redline.UI
             Focus(); if (Tab == null) return; var p = e.GetPosition(this);
             if (e.ChangedButton == MouseButton.Middle && e.ClickCount == 2) { Glide(v => v.SetFit(FitMode.Page)); return; }
             if (e.ChangedButton == MouseButton.Right && (Busy || Doing != null)) { Enter(); e.Handled = true; return; } // as Enter
+            if (e.ChangedButton == MouseButton.Left && !_zoomWindow && PressGrip(p)) { CaptureMouse(); e.Handled = true; return; }
             if (e.ChangedButton == MouseButton.Left && _zoomWindow) { _from = p; _band = new Rect(p, p); }
             else if (e.ChangedButton == MouseButton.Left && Press(p, e.ClickCount)) { }
             else if (e.ChangedButton is MouseButton.Left or MouseButton.Middle) { _grab = p; Cursor = Cursors.SizeAll; } else return;
@@ -217,17 +218,17 @@ namespace RevoBIM.Redline.UI
         protected override void OnMouseMove(MouseEventArgs e)
         {
             var p = e.GetPosition(this);
-            if (_grab is { } g) { _grab = p; Change(v => v.Pan(p.X - g.X, p.Y - g.Y)); } else if (_from is { } f) { _band = new Rect(f, p); Refresh(); } else Drag(p);
+            if (_grab is { } g) { _grab = p; Change(v => v.Pan(p.X - g.X, p.Y - g.Y)); } else if (_grip != null) DragGrip(p); else if (_from is { } f) { _band = new Rect(f, p); Refresh(); } else Drag(p);
         }
 
         protected override void OnMouseUp(MouseButtonEventArgs e)
         {
-            if (e.ChangedButton == MouseButton.Left) Release(e.GetPosition(this));
+            if (e.ChangedButton == MouseButton.Left && !ReleaseGrip()) Release(e.GetPosition(this));
             if (e.LeftButton == MouseButtonState.Pressed || e.MiddleButton == MouseButtonState.Pressed) return;
             var band = _band; ReleaseMouseCapture(); if (band is { Width: >= 4, Height: >= 4 } b) { Glide(v => v.ZoomTo(b)); ZoomWindow = false; ZoomWindowEnded?.Invoke(); }
         }
 
-        protected override void OnLostMouseCapture(MouseEventArgs e) { _grab = null; _from = null; _band = null; Let(); Point_(); Refresh(); }
+        protected override void OnLostMouseCapture(MouseEventArgs e) { _grab = null; _from = null; _band = null; _grip = null; _pull = null; Let(); Point_(); Refresh(); }
         void Point_() => Cursor = _zoomWindow || Tool != null || Doing != null ? Cursors.Cross : null;
     }
 }

@@ -41,6 +41,12 @@ Part of the `RevoBIM.Revit` repository, in its own folder `RevoBIM.Redline\`, li
 11. **Works offline.** No telemetry. No drawing content sent anywhere.
 12. **Every opened file is untrusted.** A corrupt file shows an error, never a crash.
 
+## Command line
+
+`Redline.exe <files>` opens PDFs and pictures. `--snip` runs the snipping helper (`--snip now` also takes one), `--snip-stop` ends it, `--snip-on` / `--snip-off` set it and its start with Windows, `--register` / `--unregister` tell Windows about PDF files. None of these opens the window. Before replacing an installed 0.5 or later, run `--snip-stop`: the helper keeps its files open.
+
+A new command goes in `Commands.All` (`src\Core\Shortcuts.cs`) with its two letters and tip, and in `MainWindow.Run`. Buttons get their note from `Tip(button, id)`, never a tooltip typed in place.
+
 ## House standards
 
 Details and colour values are in `SPEC.md` section 6. In short:

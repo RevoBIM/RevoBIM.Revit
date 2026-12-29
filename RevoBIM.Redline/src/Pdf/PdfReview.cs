@@ -8,7 +8,7 @@ using RevoBIM.Redline.Core;
 namespace RevoBIM.Redline.Pdf
 {
     /// <summary>A PDF as the rest of the app sees it.</summary>
-    public sealed class PdfReview : IReviewDocument, ITextSource, IDetails, ILayers, IMarkupStore
+    public sealed class PdfReview : IReviewDocument, ITextSource, IDetails, ILayers, IMarkupStore, ISnip
     {
         byte[] _bytes; byte[]? _plain; IReadOnlyCollection<int>? _shown; IReadOnlyCollection<(int, int)> _hidden = []; volatile PdfFile _file; volatile PdfPages? _pages; readonly Size[] _sizes; readonly Dictionary<int, (Rect Box, int Rotate)> _boxes = []; readonly object _swap = new(); bool _closed; volatile int _look;
         public string Path { get; private set; }
@@ -23,6 +23,19 @@ namespace RevoBIM.Redline.Pdf
             Path = path; _bytes = bytes; _file = new PdfFile(_bytes);
             try { _sizes = _file.Sizes(); if (_sizes.Length == 0) throw new InvalidDataException("This PDF has no pages."); } catch { _file.Dispose(); throw; }
             if (PdfPainter.Count > 0) _pages = new PdfPages(_bytes);
+            if (SnipPdf.Read(bytes) is { } snip && _file.OnPage(0, PdfFile.Box) is { Rotate: 0 } b) { Picture = snip.Picture; Dots = snip.Dots; Space = b.Box; }
+        }
+
+        public Rect? Picture { get; } public double Dots { get; } public Rect Space { get; private set; }
+
+        public void Resize(Rect space)
+        {
+            if (Picture == null) throw new InvalidOperationException("Only a snip's page can be made bigger.");
+            lock (_change)
+            {
+                var was = _plain; _plain = SnipPdf.Resize(_plain ?? _bytes, space);
+                try { Use(_shown == null ? Base() : PdfDetails.With(Base(), _shown), () => { Space = space; _sizes[0] = new Size(space.Width, space.Height); lock (_boxes) _boxes[0] = (space, 0); }); } catch { _plain = was; throw; }
+            }
         }
 
         public Size PageSize(int page) => _sizes[page];
@@ -114,13 +127,13 @@ namespace RevoBIM.Redline.Pdf
         public IReviewDocument With(IReadOnlyList<Markup> marks) { lock (_change) { var made = PdfMarks.With(Base(), marks); return new PdfReview(Path, _shown == null ? made : PdfDetails.With(made, _shown)); } }
 
         /// <summary>Draws from another copy of the same drawing from now on.</summary>
-        void Use(byte[] bytes)
+        void Use(byte[] bytes, Action? also = null)
         {
             var next = new PdfFile(bytes); PdfFile old; PdfPages? oldPages;
             lock (_swap)
             {
                 if (_closed || next.PageCount != PageCount) { next.Dispose(); ObjectDisposedException.ThrowIf(_closed, this); throw new InvalidDataException("The layers of this drawing can't be switched."); }
-                old = _file; oldPages = _pages; _file = next; if (oldPages != null) _pages = new PdfPages(bytes); _look++; // in this order: a tile for the new look must come from the new copy
+                old = _file; oldPages = _pages; _file = next; if (oldPages != null) _pages = new PdfPages(bytes); also?.Invoke(); _look++; // in this order: a tile for the new look must come from the new copy
             }
             old.Dispose(); oldPages?.Dispose();
         }

@@ -79,13 +79,14 @@ namespace RevoBIM.Redline.Tests
             var root = AppContext.BaseDirectory; while (!File.Exists(Path.Combine(root, "tests", "Bench.csproj"))) root = Path.GetDirectoryName(root.TrimEnd('\\'))!;
             var only = args.FirstOrDefault(a => a.StartsWith("only="))?[5..] ?? ""; var part = int.Parse(args.FirstOrDefault(a => a.StartsWith("part="))?[5..] ?? "0"); var samples = Path.Combine(root, "samples", "private"); var outDir = Path.Combine(samples, "out");
             if (args.Length == 0) return Checks.Run();
-            if (args.Contains("--selftest")) return Checks.Selftest(root);
+            if (args.Contains("--selftest")) return Checks.Selftest(root, only);
             if (args.Contains("print")) PrintProof.Run(samples, Path.Combine(outDir, "print"), only);
             if (args.Contains("panels")) Panels.Run(samples, Path.Combine(outDir, "panels"));
             if (args.Contains("window")) Tour.Run(samples, Path.Combine(outDir, "window"), only);
             if (args.Contains("speed")) Speed.Run(samples, only); if (args.Contains("tools")) Checks.MarkPictures(System.IO.Path.Combine(samples, "a1-set.pdf"), System.IO.Path.Combine(samples, "out", "tools")); if (args.Contains("saves")) Checks.RealSaves(samples, System.IO.Path.Combine(samples, "out", "saves")); if (args.Contains("engines")) Speed.Engines(samples, only);
             if (args.Contains("survey")) Survey.Run(samples, Path.Combine(outDir, "survey"));
             if (args.Contains("dark")) Prove.Dark(samples, Path.Combine(outDir, "dark"), only);
+            if (args.Contains("snips")) Checks.SnipPictures(samples, Path.Combine(outDir, "snips"));
             if (args.Contains("snip")) Prove.Snip(samples, Path.Combine(outDir, "snip"));
             if (args.Contains("marks")) Prove.Marks(samples, Path.Combine(outDir, "marks"));
             if (args.Contains("dwg")) Prove.Dwg(samples);

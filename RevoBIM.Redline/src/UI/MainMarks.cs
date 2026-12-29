@@ -18,40 +18,40 @@ namespace RevoBIM.Redline.UI
     /// <summary>The drawing tools: the strip beside the drawing, the bar above it, the list, saving.</summary>
     sealed partial class MainWindow
     {
-        static readonly (MarkKind? Kind, Key Key, string Name, string Icon, string Tip)[] Tools =
+        static readonly (string Id, MarkKind? Kind, string Icon)[] Tools =
         [
-            (null, Key.V, "Select", "M3,1 L3,13 L6,10 L8,14 L10,13 L8,9 L12,9 Z", "Select. Click picks, drag moves, the round handles change the shape. Ctrl-click adds."),
-            (MarkKind.Cloud, Key.C, "Cloud", "M4,11 A3,3 0 0 1 3,6 A3,3 0 0 1 7,3 A3,3 0 0 1 12,5 A3,3 0 0 1 12,11 Z", "Cloud. Drag a box, or click corners and double-click to finish."),
-            (MarkKind.Arrow, Key.A, "Arrow", "M2,13 L13,2 M7,2 H13 V8", "Arrow"),
-            (MarkKind.Callout, Key.Q, "Callout", "M5,1 H14 V8 H5 Z M5,6 L1,13", "Callout. Press on what it is about, drag to where the words go."),
-            (MarkKind.Text, Key.T, "Text", "M2,2 H13 M7.5,2 V13", "Text. Click or drag a box, then type."),
-            (MarkKind.Line, Key.L, "Line", "M2,13 L13,2", "Line"),
-            (MarkKind.Rectangle, Key.R, "Rectangle", "M2,3 H13 V12 H2 Z", "Rectangle"),
-            (MarkKind.Ellipse, Key.E, "Ellipse", "M1,7.5 A6.5,5 0 1 1 14,7.5 A6.5,5 0 1 1 1,7.5 Z", "Ellipse"),
-            (MarkKind.Polyline, Key.N, "Polyline", "M1,12 L5,4 L9,10 L14,2", "Polyline. Click each point, double-click to finish."),
-            (MarkKind.Polygon, Key.G, "Polygon", "M7,1 L14,6 L11,13 L3,13 L1,6 Z", "Polygon. Click each corner, double-click to finish."),
-            (MarkKind.Pen, Key.P, "Pen", "M1,10 C4,1 6,14 9,6 C10,3 12,5 14,4", "Pen. Draw freehand."),
-            (MarkKind.Highlight, Key.H, "Highlight", "M1,14 H14 M4,8 L10,1 L13,4 L7,11 H4 Z", "Highlight"),
+            ("select", null, "M3,1 L3,13 L6,10 L8,14 L10,13 L8,9 L12,9 Z"),
+            ("cloud", MarkKind.Cloud, "M4,11 A3,3 0 0 1 3,6 A3,3 0 0 1 7,3 A3,3 0 0 1 12,5 A3,3 0 0 1 12,11 Z"),
+            ("cloudline", MarkKind.Cloud, "M2,12 A2.6,2.6 0 0 1 2,7 A2.6,2.6 0 0 1 5,3 A2.6,2.6 0 0 1 10,2 A2.6,2.6 0 0 1 13.5,5.5 A2.6,2.6 0 0 1 11,9.5 L7,14 Z"),
+            ("arrow", MarkKind.Arrow, "M2,13 L13,2 M7,2 H13 V8"),
+            ("callout", MarkKind.Callout, "M5,1 H14 V8 H5 Z M5,6 L1,13"),
+            ("text", MarkKind.Text, "M2,2 H13 M7.5,2 V13"),
+            ("line", MarkKind.Line, "M2,13 L13,2"),
+            ("rectangle", MarkKind.Rectangle, "M2,3 H13 V12 H2 Z"),
+            ("ellipse", MarkKind.Ellipse, "M1,7.5 A6.5,5 0 1 1 14,7.5 A6.5,5 0 1 1 1,7.5 Z"),
+            ("polyline", MarkKind.Polyline, "M1,12 L5,4 L9,10 L14,2"),
+            ("polygon", MarkKind.Polygon, "M7,1 L14,6 L11,13 L3,13 L1,6 Z"),
+            ("pen", MarkKind.Pen, "M1,10 C4,1 6,14 9,6 C10,3 12,5 14,4"),
+            ("highlight", MarkKind.Highlight, "M1,14 H14 M4,8 L10,1 L13,4 L7,11 H4 Z"),
         ];
-        static readonly (Modify? Kind, Key Key, string Name, string Icon, string Tip)[] Drafting =
+        static readonly (string Id, Modify? Kind, string Icon)[] Drafting =
         [
-            (Modify.Move, Key.M, "Move", "M7.5,1 V14 M1,7.5 H14 M5.5,3 L7.5,1 L9.5,3 M5.5,12 L7.5,14 L9.5,12 M3,5.5 L1,7.5 L3,9.5 M12,5.5 L14,7.5 L12,9.5", "Move: pick, base point, second point (M)"),
-            (Modify.Copy, Key.C, "Copy", "M1,1 H10 V10 H1 Z M5,12 V14 H14 V5 H12", "Copy: pick, base point, then each place (Shift+C)"),
-            (Modify.Rotate, Key.R, "Rotate markup", "M12,4 A6,6 0 1 0 13.5,9 M12.5,0.5 V4.5 H8.5", "Rotate: pick, centre, then an angle (Shift+R)"),
-            (Modify.Scale, Key.S, "Scale", "M1,8 H7 V14 H1 Z M5,1 H14 V10 M8,7 L12,3 M9,3 H12 V6", "Scale: pick, base point, then type a scale (Shift+S)"),
-            (Modify.Mirror, Key.M, "Mirror", "M7.5,0 V3 M7.5,6 V9 M7.5,12 V15 M5,3 V12 H0.5 Z M10,3 V12 H14.5 Z", "Mirror: pick, then two points of the mirror line (Shift+M)"),
-            (Modify.Offset, Key.O, "Offset", "M1,14 V7 A6,6 0 0 1 7,1 H14 M6,14 V9 A3,3 0 0 1 9,6 H14", "Offset: click a markup, then where it goes, or type mm on paper (Shift+O)"),
-            (Modify.Trim, Key.T, "Trim", "M10,0 V15 M0,7.5 H6 M12.5,5.5 L15,9.5 M15,5.5 L12.5,9.5", "Trim: click the part to take out, between markups that cross (Shift+T)"),
-            (Modify.Extend, Key.E, "Extend", "M14,0 V15 M0,7.5 H11 M8,4.5 L11,7.5 L8,10.5", "Extend: click near an end to lengthen it to the next markup (Shift+E)"),
-            (null, Key.J, "Join", "M1,13 L7.5,4 L14,13 M9,2.5 A1.5,1.5 0 1 1 6,2.5 A1.5,1.5 0 1 1 9,2.5 Z", "Join: makes one polyline of picked lines whose ends touch (Shift+J)"),
+            ("move", Modify.Move, "M7.5,1 V14 M1,7.5 H14 M5.5,3 L7.5,1 L9.5,3 M5.5,12 L7.5,14 L9.5,12 M3,5.5 L1,7.5 L3,9.5 M12,5.5 L14,7.5 L12,9.5"),
+            ("copy", Modify.Copy, "M1,1 H10 V10 H1 Z M5,12 V14 H14 V5 H12"),
+            ("rotate", Modify.Rotate, "M12,4 A6,6 0 1 0 13.5,9 M12.5,0.5 V4.5 H8.5"),
+            ("scale", Modify.Scale, "M1,8 H7 V14 H1 Z M5,1 H14 V10 M8,7 L12,3 M9,3 H12 V6"),
+            ("mirror", Modify.Mirror, "M7.5,0 V3 M7.5,6 V9 M7.5,12 V15 M5,3 V12 H0.5 Z M10,3 V12 H14.5 Z"),
+            ("offset", Modify.Offset, "M1,14 V7 A6,6 0 0 1 7,1 H14 M6,14 V9 A3,3 0 0 1 9,6 H14"),
+            ("trim", Modify.Trim, "M10,0 V15 M0,7.5 H6 M12.5,5.5 L15,9.5 M15,5.5 L12.5,9.5"),
+            ("extend", Modify.Extend, "M14,0 V15 M0,7.5 H11 M8,4.5 L11,7.5 L8,10.5"),
+            ("join", null, "M1,13 L7.5,4 L14,13 M9,2.5 A1.5,1.5 0 1 1 6,2.5 A1.5,1.5 0 1 1 9,2.5 Z"),
         ];
         static readonly string[] Steps = ["90", "45", "30", "22.5", "15", "10", "5"];
         static readonly (string Name, string Hex)[] Colours = [("Red", "DC1F1F"), ("Orange", "E87A12"), ("Yellow", "FFD400"), ("Green", "2E9E45"), ("Blue", "1B72BE"), ("Purple", "8A3FC0"), ("Black", "000000")];
         static readonly double[] Widths = [0.5, 1, 2, 3, 5, 8], Sizes = [6, 8, 10, 14, 18, 24, 36, 48], Solid = [1, 0.75, 0.5, 0.4, 0.25];
-        const double Bumps = 0.6; // a cloud's bumps against the letter size
 
         readonly Dictionary<string, ToggleButton> _tools = []; readonly List<(ToggleButton Button, Rgb Colour)> _swatches = []; readonly ComboBox _width = new(), _solid = new(), _size = new(); readonly CheckBox _fill = new() { Content = "Fill" }, _keep = new() { Content = "Keep tool" };
-        readonly TextBox _comment = new() { Width = 190, MaxLines = 1, Padding = new Thickness(8, 4, 8, 4), Tag = "Comment", MaxLength = 4000 }; readonly System.Windows.Controls.Canvas _above = new() { ClipToBounds = true }; readonly DispatcherTimer _keeping = new() { Interval = TimeSpan.FromSeconds(4) };
+        readonly TextBox _comment = new() { Width = 190, MaxLines = 1, Padding = new Thickness(8, 4, 8, 4), Tag = "Comment", MaxLength = 4000 }; readonly TextBox _arc = new() { Width = 46, MaxLines = 1, MaxLength = 6, Height = 28, Padding = new Thickness(6, 4, 6, 4), TextAlignment = TextAlignment.Right }; readonly StackPanel _arcs = new() { Orientation = Orientation.Horizontal }, _snipBar = new() { Orientation = Orientation.Horizontal }; readonly System.Windows.Controls.Canvas _above = new() { ClipToBounds = true }; readonly DispatcherTimer _keeping = new() { Interval = TimeSpan.FromSeconds(4) };
         readonly ToggleButton _ortho = new() { Content = "Ortho" }, _polar = new() { Content = "Polar" }; readonly ComboBox _step = new() { Width = 74, Height = 24, FontSize = 12, Margin = new Thickness(0, 0, 14, 0), ToolTip = "The angles Polar holds to" }; readonly TextBlock _hint = Ui.Text("", "TextFill", 12.5); Button _save = null!, _saveAs = null!, _undo = null!, _redo = null!; Border _bar = null!, _toolStrip = null!; bool _showing, _shutting; string? _commentFor; static List<Markup> _copied = []; (TextBox Box, Markup Mark, DocTab Tab)? _entry;
         /// <summary>Asks whether to save. The bench answers for itself.</summary>
         internal Func<string, Answer>? AskSave { get; set; }
@@ -65,7 +65,7 @@ namespace RevoBIM.Redline.UI
 
         Markup Fresh(MarkKind k)
         {
-            var light = k == MarkKind.Highlight; var m = new Markup { Kind = k, Author = _settings["author"] is { Length: > 0 } a ? a : Environment.UserName, Colour = Colour(_settings[light ? "mark_light" : "mark_colour"]), Width = light ? 0 : k == MarkKind.Text ? 0 : Number("mark_width"), Opacity = light ? 0.4 : Number("mark_solid"), Size = Number("mark_size") * (k == MarkKind.Cloud ? Bumps : 1) };
+            var light = k == MarkKind.Highlight; var m = new Markup { Kind = k, Author = _settings["author"] is { Length: > 0 } a ? a : Environment.UserName, Colour = Colour(_settings[light ? "mark_light" : "mark_colour"]), Width = light ? 0 : k == MarkKind.Text ? 0 : Number("mark_width"), Opacity = light ? 0.4 : Number("mark_solid"), Size = k == MarkKind.Cloud ? Number("cloud_radius") * MarkModify.Mm : Number("mark_size") };
             return k == MarkKind.Callout || m.Fillable && _settings["mark_fill"] == "1" ? m with { Fill = Inside(m) } : m;
         }
 
@@ -82,20 +82,23 @@ namespace RevoBIM.Redline.UI
             static FrameworkElement Icon(string data) { var g = Ui.Glyph(data); g.HorizontalAlignment = HorizontalAlignment.Center; g.VerticalAlignment = VerticalAlignment.Center; return new Grid { Width = 28, Height = 26, Children = { g } }; }
             foreach (var t in Tools)
             {
-                var b = new ToggleButton { Content = Icon(t.Icon), ToolTip = $"{t.Tip} ({t.Key})", Width = 32, Height = 30, Padding = new Thickness(0), Margin = new Thickness(0, 0, 4, 4), Focusable = false }; System.Windows.Automation.AutomationProperties.SetName(b, t.Name);
-                b.SetResourceReference(FrameworkElement.StyleProperty, "ToolStyle"); b.Click += (s, e) => { Canvas.Tool = t.Kind; ShowTool(); Canvas.Focus(); }; tools.Children.Add(b); _tools[t.Name] = b;
+                var b = new ToggleButton { Content = Icon(t.Icon), Width = 32, Height = 30, Padding = new Thickness(0), Margin = new Thickness(0, 0, 4, 4), Focusable = false }; Tip(b, t.Id);
+                b.SetResourceReference(FrameworkElement.StyleProperty, "ToolStyle"); b.Click += (s, e) => { Run(t.Id); ShowTool(); Canvas.Focus(); }; tools.Children.Add(b); _tools[t.Id] = b;
             }
             foreach (var t in Drafting)
             {
-                var b = new ToggleButton { Content = Icon(t.Icon), ToolTip = t.Tip, Width = 32, Height = 30, Padding = new Thickness(0), Margin = new Thickness(0, 0, 4, 4), Focusable = false }; System.Windows.Automation.AutomationProperties.SetName(b, t.Name);
-                b.SetResourceReference(FrameworkElement.StyleProperty, "ToolStyle"); b.Click += (s, e) => { Draft(t.Kind); ShowTool(); Canvas.Focus(); }; drafting.Children.Add(b); _tools[t.Name] = b;
+                var b = new ToggleButton { Content = Icon(t.Icon), Width = 32, Height = 30, Padding = new Thickness(0), Margin = new Thickness(0, 0, 4, 4), Focusable = false }; Tip(b, t.Id);
+                b.SetResourceReference(FrameworkElement.StyleProperty, "ToolStyle"); b.Click += (s, e) => { Run(t.Id); ShowTool(); Canvas.Focus(); }; drafting.Children.Add(b); _tools[t.Id] = b;
             }
             Angles();
 
             void Add(FrameworkElement e, double after = 6) { e.Margin = new Thickness(0, 0, after, 4); e.VerticalAlignment = VerticalAlignment.Center; line.Children.Add(e); }
-            Button Do(string text, Action click, string tip) { var b = Ui.Button(text, "ButtonStyle", () => { FinishWords(true); click(); }, tip); b.Height = 28; b.FontSize = 12; return b; }
-            Add(_save = Do("Save", () => _ = Save(Tab), "Save the markups into this PDF (Ctrl+S). The file as it was is kept in " + Path.Combine(AppInfo.Home, "Redline", "Backups"))); Add(_saveAs = Do("Save as", () => _ = SaveAs(Tab), "Save a copy with the markups (Ctrl+Shift+S)"));
-            Add(_undo = Do("Undo", () => Back(true), "Ctrl+Z")); Add(_redo = Do("Redo", () => Back(false), "Ctrl+Y"), 14);
+            Button Do(string icon, string text, string id) { var b = Ui.Button(Ui.Face(icon, text), "ButtonStyle", () => { FinishWords(true); Run(id); }); b.Height = 28; b.FontSize = 12; b.Padding = new Thickness(9, 0, 9, 0); Tip(b, id); return b; }
+            Add(_save = Do("M1,1 H11 L14,4 V14 H1 Z M4,1 V5 H10 V1 M4,14 V9 H11 V14", "Save", "save")); Add(_saveAs = Do("M12,6 V3 L10,1 H1 V13 H6 M4,1 V4 H9 V1 M8,14 L8.5,11.5 L12.5,7.5 L14.5,9.5 L10.5,13.5 Z", "Save as", "saveas"));
+            Add(_undo = Do("M5,2 L1,6 L5,10 M1,6 H9 A4,4 0 0 1 9,14 H6", "Undo", "undo")); Add(_redo = Do("M10,2 L14,6 L10,10 M14,6 H6 A4,4 0 0 0 6,14 H9", "Redo", "redo"), 14);
+            foreach (var (icon, text, tip, click) in new (string, string, string, Action)[] { ("M5,5 H10 V10 H5 Z M1,4 V1 H4 M11,1 H14 V4 M14,11 V14 H11 M4,14 H1 V11", "More canvas", "Clear space all round the picture to write in. For one side, pull the orange handles on the edge of the page. Pull back in to take it away.", () => { if (Tab is { CanMark: true, Snip: { } s } t) { _ = More(t, s); } }), ("M1,1 H10 V10 H1 Z M5,12 V14 H14 V5 H12", "Copy picture", "Copies the picture with its markups, to paste in an email or a chat. Ctrl+C does the same when nothing is picked.", () => _ = CopyPicture()) })
+            { var b = Ui.Button(Ui.Face(icon, text), "ButtonStyle", () => { FinishWords(true); Commented(); click(); }); b.ToolTip = Ui.TipFor(text, "", tip); b.Height = 28; b.FontSize = 12; b.Padding = new Thickness(9, 0, 9, 0); b.Margin = new Thickness(0, 0, 6, 0); _snipBar.Children.Add(b); }
+            Add(_snipBar, 8);
             foreach (var (name, hex) in Colours)
             {
                 var dot = new Border { Width = 15, Height = 15, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#" + hex)) }; dot.SetResourceReference(Border.BorderBrushProperty, "MutedFill");
@@ -105,9 +108,9 @@ namespace RevoBIM.Redline.UI
             }
             void Combo(ComboBox c, double width, string tip, IEnumerable<string> items, Action<int> chosen) { c.Width = width; c.Height = 28; c.ToolTip = tip; foreach (var i in items) c.Items.Add(i); c.SelectionChanged += (s, e) => { if (!_showing && c.SelectedIndex >= 0) chosen(c.SelectedIndex); }; }
             Combo(_width, 78, "Line width, in points on the paper", Widths.Select(w => Say_(w) + " pt"), i => { _settings["mark_width"] = Say_(Widths[i]); Restyle("Change width", m => m.Kind is MarkKind.Highlight or MarkKind.Text ? m : m with { Width = Widths[i] }); });
-            Combo(_size, 86, "Letter height in points, and the size of a cloud's bumps", Sizes.Select(s => "Text " + Say_(s)), i => { _settings["mark_size"] = Say_(Sizes[i]); Restyle("Change size", m => m with { Size = Sizes[i] * (m.Kind == MarkKind.Cloud ? Bumps : 1) }); });
+            Combo(_size, 86, "Letter height in points", Sizes.Select(s => "Text " + Say_(s)), i => { _settings["mark_size"] = Say_(Sizes[i]); Restyle("Change size", m => m.Kind == MarkKind.Cloud ? m : m with { Size = Sizes[i] }); });
             Combo(_solid, 78, "How solid it is", Solid.Select(s => $"{s * 100:0}%"), i => { if (Canvas.Tool != MarkKind.Highlight && Chosen.All(m => m.Kind != MarkKind.Highlight)) _settings["mark_solid"] = Say_(Solid[i]); Restyle("Change opacity", m => m with { Opacity = Solid[i] }); });
-            _swatches[^1].Button.Margin = new Thickness(0, 0, 10, 4); Add(_width); Add(_size); Add(_solid, 10); _fill.ToolTip = "A pale tint inside shapes, white paper behind words"; _fill.Click += (s, e) => { var on = _fill.IsChecked == true; _settings["mark_fill"] = on ? "1" : "0"; Restyle("Change fill", m => m.Fillable ? m with { Fill = on ? Inside(m) : null } : m); }; Add(_fill, 10);
+            _swatches[^1].Button.Margin = new Thickness(0, 0, 10, 4); Add(_width); Add(_size); _arcs.Children.Add(Ui.Text("Arc radius", "TextFill", 12)); _arc.Margin = new Thickness(6, 0, 4, 0); _arcs.Children.Add(_arc); _arcs.Children.Add(Ui.Text("mm", "MutedFill", 12)); _arcs.ToolTip = Ui.TipFor("Arc radius", "", "The radius of a rev cloud's arcs, in mm on paper. Press Enter to use it. It is rounded a little so that a whole number of arcs fits each side."); _arc.LostKeyboardFocus += (s, e) => Arcs(); _arc.KeyDown += (s, e) => { if (e.Key == Key.Enter) { Arcs(); Canvas.Focus(); e.Handled = true; } }; Add(_arcs, 8); Add(_solid, 10); _fill.ToolTip = "A pale tint inside shapes, white paper behind words"; _fill.Click += (s, e) => { var on = _fill.IsChecked == true; _settings["mark_fill"] = on ? "1" : "0"; Restyle("Change fill", m => m.Fillable ? m with { Fill = on ? Inside(m) : null } : m); }; Add(_fill, 10);
             _keep.ToolTip = "Stay on the same tool after drawing"; _keep.IsChecked = Canvas.KeepTool = _settings["keep_tool"] == "1"; _keep.Click += (s, e) => { Canvas.KeepTool = _keep.IsChecked == true; _settings["keep_tool"] = Canvas.KeepTool ? "1" : "0"; }; Add(_keep, 10);
             _comment.ToolTip = "A note kept with the picked markup. Other PDF programs show it too."; _comment.LostKeyboardFocus += (s, e) => Commented(); _comment.KeyDown += (s, e) => { if (e.Key == Key.Enter) { Commented(); Canvas.Focus(); e.Handled = true; } }; Add(_comment, 0);
 
@@ -123,7 +126,14 @@ namespace RevoBIM.Redline.UI
             _settings.Save(); ShowPicked();
         }
 
-        void ShowTool() { foreach (var t in Tools) _tools[t.Name].IsChecked = Canvas.Tool == t.Kind && Canvas.Doing == null; foreach (var t in Drafting) _tools[t.Name].IsChecked = t.Kind != null && Canvas.Doing == t.Kind; ShowPicked(); }
+        /// <summary>Takes the arc radius that was typed, for the picked clouds and the next ones.</summary>
+        void Arcs()
+        {
+            if (_showing) return; if (!double.TryParse(_arc.Text.Replace(",", "."), NumberStyles.Float, CultureInfo.InvariantCulture, out var mm) || mm is < 0.5 or > 100) { Say("Arc radius: type 0.5 to 100 mm.", true); ShowPicked(); return; }
+            _settings["cloud_radius"] = Say_(mm); var size = Number("cloud_radius") * MarkModify.Mm; Restyle("Change arc radius", m => m.Kind == MarkKind.Cloud && Math.Abs(m.Size - size) > 0.01 ? m with { Size = size } : m);
+        }
+
+        void ShowTool() { foreach (var t in Tools) _tools[t.Id].IsChecked = Canvas.Tool == t.Kind && Canvas.Doing == null && (t.Kind != MarkKind.Cloud || Canvas.CloudCorners == (t.Id == "cloudline")); foreach (var t in Drafting) _tools[t.Id].IsChecked = t.Kind != null && Canvas.Doing == t.Kind; ShowPicked(); }
 
         void Draft(Modify? k) { FinishWords(true); if (k is not { } kind) Canvas.Join(); else if (Canvas.Doing == kind) Canvas.Stop(); else Canvas.Start(kind); }
 
@@ -145,8 +155,8 @@ namespace RevoBIM.Redline.UI
         void ShowPicked()
         {
             Commented(); var had = Chosen; var m = had.Count > 0 ? had[^1] : Fresh(Canvas.Tool ?? MarkKind.Cloud); _showing = true;
-            foreach (var (b, c) in _swatches) b.IsChecked = Hex(c) == Hex(m.Colour); _width.SelectedIndex = Array.FindIndex(Widths, w => Math.Abs(w - m.Width) < 0.01); var size = m.Kind == MarkKind.Cloud ? m.Size / Bumps : m.Size; _size.SelectedIndex = Array.FindIndex(Sizes, s => Math.Abs(s - size) < 0.01); _solid.SelectedIndex = Array.FindIndex(Solid, s => Math.Abs(s - m.Opacity) < 0.01);
-            _width.IsEnabled = m.Kind is not (MarkKind.Highlight or MarkKind.Text); _size.IsEnabled = m.Wordy || m.Kind == MarkKind.Cloud; _fill.IsEnabled = m.Fillable; _fill.IsChecked = m.Fill != null;
+            foreach (var (b, c) in _swatches) b.IsChecked = Hex(c) == Hex(m.Colour); _width.SelectedIndex = Array.FindIndex(Widths, w => Math.Abs(w - m.Width) < 0.01); _size.SelectedIndex = m.Kind == MarkKind.Cloud ? -1 : Array.FindIndex(Sizes, s => Math.Abs(s - m.Size) < 0.01); var arcs = m.Kind == MarkKind.Cloud; _arcs.Visibility = arcs ? Visibility.Visible : Visibility.Collapsed; _size.Visibility = arcs ? Visibility.Collapsed : Visibility.Visible; if (arcs) _arc.Text = Say_(m.Size / MarkModify.Mm); _solid.SelectedIndex = Array.FindIndex(Solid, s => Math.Abs(s - m.Opacity) < 0.01);
+            _width.IsEnabled = m.Kind is not (MarkKind.Highlight or MarkKind.Text); _size.IsEnabled = m.Wordy; _fill.IsEnabled = m.Fillable; _fill.IsChecked = m.Fill != null;
             var one = had.Count == 1 && !had[0].Wordy ? had[0] : null; _commentFor = one?.Id; _comment.Text = one?.Comment ?? ""; _comment.IsEnabled = one != null;
             var list = W.Get<ListBox>("MarkupRows"); list.SelectedItem = had.Count == 1 ? list.Items.Cast<CommentRow>().FirstOrDefault(r => r.Id == had[0].Id) : null; _showing = false;
         }
@@ -160,7 +170,7 @@ namespace RevoBIM.Redline.UI
         void MarksChanged()
         {
             if (Tab is { } t) { t.Picked.IntersectWith(t.Marks.Now.Select(m => m.Id)); if (!_keeping.IsEnabled) _keeping.Start(); }
-            ShowState(); MarkupList(); Canvas.Again();
+            ShowState(); MarkupList(); Canvas.Again(); if (Tab is { Snip: not null } g) _ = Grow(g);
         }
 
         internal void Refreshed() => MarksChanged();
@@ -168,7 +178,7 @@ namespace RevoBIM.Redline.UI
         void ShowState()
         {
             var t = Tab; _save.IsEnabled = t is { CanMark: true, Marks.Dirty: true, Saving: false }; _saveAs.IsEnabled = t is { CanMark: true, Saving: false }; _undo.IsEnabled = t?.Marks.CanUndo != null; _redo.IsEnabled = t?.Marks.CanRedo != null;
-            _undo.ToolTip = "Undo " + (t?.Marks.CanUndo?.ToLowerInvariant() ?? "") + " (Ctrl+Z)"; _redo.ToolTip = "Redo " + (t?.Marks.CanRedo?.ToLowerInvariant() ?? "") + " (Ctrl+Y)"; foreach (var b in _tools.Values) b.IsEnabled = t is { CanMark: true }; Tabs();
+            Tip(_undo, "undo", t?.Marks.CanUndo); Tip(_redo, "redo", t?.Marks.CanRedo); _snipBar.Visibility = t?.Snip != null ? Visibility.Visible : Visibility.Collapsed; foreach (var b in _tools.Values) b.IsEnabled = t is { CanMark: true }; Tabs();
         }
 
         internal void Back(bool undo) { if (Tab is not { } t || Canvas.Busy) { Canvas.StepBack(); return; } if (Canvas.Doing is Modify.Move or Modify.Rotate or Modify.Scale or Modify.Mirror) Canvas.Stop(); var did = undo ? t.Marks.Undo() : t.Marks.Redo(); if (did == null) return; MarksChanged(); ShowPicked(); Say((undo ? "Undone: " : "Done again: ") + did.ToLowerInvariant()); }
@@ -206,18 +216,16 @@ namespace RevoBIM.Redline.UI
             if (ctrl) switch (key)
             {
                 case Key.Z: Back(true); return true; case Key.Y: Back(false); return true;
-                case Key.C: if (Chosen.Count > 0) { _copied = Chosen; Say(_copied.Count == 1 ? "1 markup copied" : _copied.Count + " markups copied"); } return true;
+                case Key.C: if (Chosen.Count == 0 && t.Snip != null) _ = CopyPicture(); if (Chosen.Count > 0) { _copied = Chosen; Say(_copied.Count == 1 ? "1 markup copied" : _copied.Count + " markups copied"); } return true;
                 case Key.V: Paste(_copied); return true; case Key.D: Paste(Chosen); return true;
                 case Key.A: if (t.CanMark) { Canvas.Tool = null; Canvas.Pick(t.Marks.Now.Where(m => m.Page == t.Page && !t.HiddenOurs.Contains(m.Id)).Select(m => m.Id).ToArray()); } return true;
                 default: return false;
             }
             if (key == Key.Escape) { if (Canvas.ZoomWindow) return false; if (Canvas.Doing != null) Canvas.Stop(); else if (Canvas.Busy) Canvas.Forget(); else if (Canvas.Tool != null) Canvas.Tool = null; else if (t.Picked.Count > 0) Canvas.Pick(); else return false; return true; }
             if (mods is ModifierKeys.None or ModifierKeys.Shift && Canvas.Type(key, mods == ModifierKeys.Shift)) return true;
-            if (mods == ModifierKeys.Shift) { var i = Array.FindIndex(Drafting, x => x.Key == key && x.Kind != Modify.Move); if (i < 0) return false; Draft(Drafting[i].Kind); return true; }
             if (mods != ModifierKeys.None) return false;
-            if (key == Key.Delete || key == Key.Back) { if (Canvas.Doing != null) return true; if (Canvas.Busy) Canvas.StepBack(); else if (t.Picked.Count > 0) { t.Marks.Remove(t.Picked.ToList()); MarksChanged(); ShowPicked(); } return true; }
-            if (key is Key.Enter or Key.Space && (Canvas.Busy || Canvas.Doing != null)) { Canvas.Enter(); return true; } if (key == Key.M) { Draft(Modify.Move); return true; }
-            var at = Array.FindIndex(Tools, x => x.Key == key); if (at < 0) return false; Canvas.Tool = Tools[at].Kind; return true;
+            if (key == Key.Delete || key == Key.Back) { if (Canvas.Doing != null) return true; if (Canvas.Busy) Canvas.StepBack(); else Run("delete"); return true; }
+            if (key is Key.Enter or Key.Space && (Canvas.Busy || Canvas.Doing != null)) { Canvas.Enter(); return true; } return false;
         }
 
         internal void Paste(List<Markup> from)
@@ -233,7 +241,7 @@ namespace RevoBIM.Redline.UI
             if (t.Doc is not IMarkupStore store) return;
             try
             {
-                var clock = Stopwatch.StartNew(); var look = t.Doc.Look; var read = await Task.Run(store.ReadMarkups); t.Marks.Begin(read.Ours); t.Others = read.Others; t.Replies = read.Replies; t.CanMark = true; Log.Write($"markups of {Path.GetFileName(t.Doc.Path)}: {read.Ours.Count} of ours, {read.Others.Count} others, {clock.ElapsedMilliseconds} ms");
+                var clock = Stopwatch.StartNew(); var look = t.Doc.Look; var read = await Task.Run(store.ReadMarkups); t.Marks.Begin(read.Ours, t.Snip?.Space); t.Others = read.Others; t.Replies = read.Replies; t.CanMark = true; Log.Write($"markups of {Path.GetFileName(t.Doc.Path)}: {read.Ours.Count} of ours, {read.Others.Count} others, {clock.ElapsedMilliseconds} ms");
                 if (Recovery.Read(t.Doc.Path) is { } kept && !kept.Select(MarkJson.Write).SequenceEqual(read.Ours.Select(MarkJson.Write))) { t.Marks.Do("Put back unsaved markups", kept.Where(m => m.Page < t.Doc.PageCount)); t.Kept = t.Marks.Now; Say("Markups you had not saved last time were put back. Ctrl+Z takes them out again."); }
                 if (t == Tab) { ShowState(); MarkupList(); if (t.Doc.Look != look) { Canvas.Settle(); foreach (PageThumb p in _pages.Items) p.Again(); } Canvas.Again(); }
             }
@@ -251,11 +259,11 @@ namespace RevoBIM.Redline.UI
 
         internal async Task<bool> Save(DocTab? t, string? path = null)
         {
-            if (t is not { CanMark: true, Saving: false } || t.Doc is not IMarkupStore store || path == null && !t.Marks.Dirty) return t is { Marks.Dirty: false }; var from = t.Doc.Path; path ??= from; var list = t.Marks.Now; t.Saving = true; ShowState(); Say("Saving " + Path.GetFileName(path) + "...");
+            if (t is not { CanMark: true, Saving: false } || t.Doc is not IMarkupStore store || path == null && !t.Marks.Dirty) return t is { Marks.Dirty: false }; var from = t.Doc.Path; path ??= from; var list = t.Marks.Now; var space = t.Marks.Space; t.Saving = true; ShowState(); Say("Saving " + Path.GetFileName(path) + "...");
             try
             {
                 if (Open_.Any(o => o != t && string.Equals(o.Doc.Path, path, StringComparison.OrdinalIgnoreCase))) throw new IOException("That drawing is open in another tab.");
-                var clock = Stopwatch.StartNew(); await Task.Run(() => store.SaveMarkups(list, path)); t.Marks.Saved(list); Recovery.Forget(from); t.Kept = null; if (t.Marks.Dirty) _keeping.Start(); _settings.Used(path); _settings.Save(); if (t == Tab) W.Title = Path.GetFileName(path) + " - " + AppInfo.Name;
+                if (t.Snip is { } snip) { await Grow(t); if (snip.Space != space) throw new IOException("The canvas is still changing size. Try again."); } var clock = Stopwatch.StartNew(); await Task.Run(() => store.SaveMarkups(list, path)); t.Marks.Saved(list, space); Recovery.Forget(from); t.Kept = null; if (t.Marks.Dirty) _keeping.Start(); _settings.Used(path); _settings.Save(); if (t == Tab) W.Title = Path.GetFileName(path) + " - " + AppInfo.Name;
                 Say($"Saved {Path.GetFileName(path)}, {list.Count} markup{(list.Count == 1 ? "" : "s")}"); Log.Write($"saved {path}: {list.Count} markups, {clock.ElapsedMilliseconds} ms"); return true;
             }
             catch (Exception ex) { Log.Error("save " + path, ex); Say("Not saved: " + ex.Message, true); return false; }
@@ -264,7 +272,7 @@ namespace RevoBIM.Redline.UI
 
         Task<bool> SaveAs(DocTab? t)
         {
-            if (t is not { CanMark: true }) return Task.FromResult(false); var name = Path.GetFileNameWithoutExtension(t.Doc.Path); var d = new Microsoft.Win32.SaveFileDialog { Title = "Save a copy with the markups", Filter = "PDF drawings (*.pdf)|*.pdf", FileName = name + " - marked.pdf", InitialDirectory = Path.GetDirectoryName(t.Doc.Path) };
+            if (t is not { CanMark: true }) return Task.FromResult(false); if (t.Snip != null) return SaveSnip(t); var name = Path.GetFileNameWithoutExtension(t.Doc.Path); var d = new Microsoft.Win32.SaveFileDialog { Title = "Save a copy with the markups", Filter = "PDF drawings (*.pdf)|*.pdf", FileName = name + " - marked.pdf", InitialDirectory = Path.GetDirectoryName(t.Doc.Path) };
             return d.ShowDialog(W) == true ? Save(t, d.FileName) : Task.FromResult(false);
         }
 

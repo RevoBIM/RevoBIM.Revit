@@ -1,6 +1,6 @@
 # Progress
 
-**The markup tools of Phase 3 are built, with drafting tools and a comments panel: version 0.4.0, for Drew to try.** Drew asked for them, and for a faster canvas, before Phase 2 (saved dark copies), which has not been started. Phases 0 and 1 are done; see `PHASE0-REPORT.md`.
+**The markup tools of Phase 3 are built, with drafting tools and a comments panel, and so is a first part of the snipping in Phase 4: version 0.5.0, for Drew to try.** Drew asked for them, and for a faster canvas, before Phase 2 (saved dark copies), which has not been started. Phases 0 and 1 are done; see `PHASE0-REPORT.md`.
 
 ## Phase 3, part 1
 
@@ -8,9 +8,13 @@ Done: eleven tools, properties, undo, copy and paste, the Markups list, Save and
 
 0.4.0 adds the drafting tools, ortho and polar, typed lengths, and the Comments panel (reading replies and statuses, hiding, export).
 
-Not built: palette, stamps, symbols, measuring, writing replies and statuses, changing another program's markups, snapping to the ends of lines, trimming to the drawing's own lines.
+0.5.0 adds two-letter shortcuts, the folding side panel, clouds by arc radius, pictures and folding groups in Comments, screen snips (the hot key, a region, Edit, Copy, Save as, extra canvas) and the link to PDF files in Windows.
 
-Not tried: the frame rate on a lit screen (the screen was off when it was built, and Windows then shows 4 frames a second whatever the program; the app logs the real figure), changing one of our markups in PDF-XChange or Bluebeam, the tools by hand with a real mouse.
+Not built: window, full-screen and repeat snips, blur, numbered steps, reading words in a snip, palette, stamps, symbols, measuring, writing replies and statuses, changing another program's markups, snapping to the ends of lines, trimming to the drawing's own lines.
+
+Measured by Drew on 0.4.0: most moves 84 to 98 frames a second, two at 42 to 49; the slowest single frames took 34 to 245 ms.
+
+Not tried: snipping by hand, on two monitors with different scaling; choosing Redline for PDFs in Windows; changing one of our markups in PDF-XChange or Bluebeam, the tools by hand with a real mouse.
 
 ## Phase 1
 
@@ -19,6 +23,11 @@ Done: house window, theme, shrink, canvas, tiles, tabs, page strip, recent files
 Not tried: a paper print on a real printer, a real drawing with layers or bookmarks (the bench makes its own), the button inside Revit, the installer run through.
 
 ## Decisions
+
+- 29 December 2026: the snipping helper is the same exe started with `--snip`, with no WPF window, so it stays small and works with Redline closed. Anything that replaces the files asks it to stop first with `--snip-stop`. It is written from scratch; no Greenshot code, names or artwork.
+- A snip is a one-page PDF with the picture's own pixels, marked `/RevoBIMSnip`. Extra canvas is a bigger MediaBox, so the picture and markups never move. It is part of undo and is saved with the markups.
+- A snip shows in its own colours whatever the paper setting; CA changes only that tab.
+- Windows does not let a program make itself the default for PDFs. `--register` offers it, and the user confirms in Windows Settings.
 
 - 26 December 2026: typed lengths are mm on paper, and the prompt says so. Real sizes wait for a set scale (rule 3).
 - Hiding a comment never changes the file. Our own are left off the canvas; other programs' are taken out of the copy the page is drawn from, which draws the page again.

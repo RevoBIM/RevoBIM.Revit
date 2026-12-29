@@ -49,17 +49,21 @@ namespace RevoBIM.Redline.Core
     /// <summary>A drawing's markups, with undo. Dirty is worked out from the list itself, so undoing back to what was saved counts as saved.</summary>
     public sealed class MarkList
     {
-        readonly List<(IReadOnlyList<Markup> List, string Name)> _past = [], _future = []; IReadOnlyList<Markup> _saved = [];
+        readonly List<(IReadOnlyList<Markup> List, string Name, Rect? Space)> _past = [], _future = []; IReadOnlyList<Markup> _saved = []; Rect? _savedSpace;
+        /// <summary>The page's box, for a snip whose page can be made bigger. Undone and saved with the markups.</summary>
+        public Rect? Space { get; private set; }
         public IReadOnlyList<Markup> Now { get; private set; }
         public MarkList() => Now = _saved;
-        public bool Dirty => !ReferenceEquals(Now, _saved); public string? CanUndo => _past.Count > 0 ? _past[^1].Name : null; public string? CanRedo => _future.Count > 0 ? _future[^1].Name : null;
+        public bool Dirty => !ReferenceEquals(Now, _saved) || Space != _savedSpace; public string? CanUndo => _past.Count > 0 ? _past[^1].Name : null; public string? CanRedo => _future.Count > 0 ? _future[^1].Name : null;
 
-        public void Begin(IReadOnlyList<Markup> list) { Now = _saved = list; _past.Clear(); _future.Clear(); }
-        public void Do(string name, IEnumerable<Markup> next) { var list = next.ToList(); _past.Add((Now, name)); if (_past.Count > 300) _past.RemoveAt(0); _future.Clear(); Now = list; }
+        public void Begin(IReadOnlyList<Markup> list, Rect? space = null) { Now = _saved = list; Space = _savedSpace = space; _past.Clear(); _future.Clear(); }
+        public void Do(string name, IEnumerable<Markup> next) => Do(name, next.ToList(), Space);
+        public void Grow(string name, Rect space) => Do(name, Now, space);
+        void Do(string name, IReadOnlyList<Markup> list, Rect? space) { _past.Add((Now, name, Space)); Space = space; if (_past.Count > 300) _past.RemoveAt(0); _future.Clear(); Now = list; }
         public string? Undo() => Step(_past, _future);
         public string? Redo() => Step(_future, _past);
-        string? Step(List<(IReadOnlyList<Markup> List, string Name)> from, List<(IReadOnlyList<Markup> List, string Name)> to) { if (from.Count == 0) return null; var (list, name) = from[^1]; from.RemoveAt(from.Count - 1); to.Add((Now, name)); Now = list; return name; }
-        public void Saved(IReadOnlyList<Markup> list) => _saved = list;
+        string? Step(List<(IReadOnlyList<Markup> List, string Name, Rect? Space)> from, List<(IReadOnlyList<Markup> List, string Name, Rect? Space)> to) { if (from.Count == 0) return null; var (list, name, space) = from[^1]; from.RemoveAt(from.Count - 1); to.Add((Now, name, Space)); Now = list; Space = space; return name; }
+        public void Saved(IReadOnlyList<Markup> list, Rect? space = null) { _saved = list; _savedSpace = space; }
 
         public void Add(Markup m) => Do("Draw " + m.Kind.ToString().ToLowerInvariant(), Now.Append(m));
         public void Swap(string name, IReadOnlyCollection<Markup> changed) { var by = changed.ToDictionary(m => m.Id); Do(name, Now.Select(m => by.GetValueOrDefault(m.Id, m))); }

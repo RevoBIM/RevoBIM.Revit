@@ -43,7 +43,7 @@ namespace RevoBIM.Redline.Tests
             Group("markups", Markups);
             Group("snip", Snips);
             Group("view", Views); Group("settings", SettingsFile); Group("screen colours", Maps); Group("palettes", Palettes); Group("review", Reviews); Group("tiles", Tiles); Group("window", RealWindow); Group("reading", Reading); Group("print plan", Plans); Group("on paper", OnPaper); Group("over", Over);
-            Group("shapes", Shapes); Group("saving", Saving); Group("safe", Safe); Group("painters", Painters); Group("ways", Ways); Group("tools", ToolsInWindow); Group("drafting", Drafts); Group("comments", Talk); Group("drafting in the window", DraftsInWindow);
+            Group("shapes", Shapes); Group("saving", Saving); Group("safe", Safe); Group("painters", Painters); Group("ways", Ways); Group("tools", ToolsInWindow); Group("drafting", Drafts); Group("comments", Talk); Group("drafting in the window", DraftsInWindow); Group("letters", TwoLetters); Group("snip files", SnipFiles); Group("overlay", SnipOverlay); Group("Windows", Windows_); Group("new in the window", NewInWindow);
             Group("bad files", () =>
             {
                 var half = TinyPdf.Page("0 0 200 200", "0 g").Take(60).ToArray();
@@ -187,7 +187,7 @@ namespace RevoBIM.Redline.Tests
             (Hand, "&& !t.HiddenOurs.Contains(m.Id)).Select(m => _changing", ").Select(m => _changing", "a person can be switched off"),
             ("UI\\MainComments.cs", "{ _hide.Stop(); _hide.Start(); }", "{ }", "another program's can be switched off"),
             (Form_, "if (inside && f.Inside != null) return true;", "if (inside) return true;", "an empty box is picked by its edge only"),
-            (Form_, "Handles(m)[(handle + 2) % 4], to] };\n            if (m.Kind != MarkKind.Pen)", "Handles(m)[(handle + 1) % 4], to] };\n            if (m.Kind != MarkKind.Pen)", "a corner stretches against the opposite one"),
+            (Form_, "Handles(m)[(handle + 2) % 4], to] };\n            if (m.Kind == MarkKind.Cloud", "Handles(m)[(handle + 1) % 4], to] };\n            if (m.Kind == MarkKind.Cloud", "a corner stretches against the opposite one"),
             (Form_, "Math.PI / 4)) * Math.PI / 4", "Math.PI / 9)) * Math.PI / 9", "Shift gives 45 degree steps"),
             (Form_, "if (far > worst)", "if (far < worst)", "a pen line keeps only the points that matter"),
             (Form_, "722, 278, 500, 667", "722, 978, 500, 667", "the letter widths are right"),
@@ -218,7 +218,7 @@ namespace RevoBIM.Redline.Tests
             (More, "g.Elements.Remove(\"/Usage\");", "", "layers switch both ways"),
             (More, "fonts.RemoveWhere(Known);", "", "a font Windows has is no warning"),
             (More, "SelectMany(o => Inside(o, 0))", "OfType<PdfDictionary>()", "a missing font is a warning"),
-            (Review, "_pages = new PdfPages(bytes); _look++;", "_pages = new PdfPages(bytes);", "each switch is a new look"),
+            (Review, "_pages = new PdfPages(bytes); also?.Invoke(); _look++;", "_pages = new PdfPages(bytes);", "each switch is a new look"),
             ("Pdf\\Pdfium.cs", "Below(b, depth + 1, ref left)", "[]", "bookmarks keep their tree"),
             (Plan, "Math.Max(margin.Left, margin.Right)", "0", "fit stays inside the margins"),
             (Plan, "5000 / percent).ToString(", "50 * percent).ToString(", "the new scale is told"),
@@ -282,12 +282,38 @@ namespace RevoBIM.Redline.Tests
             ("UI\\MainWindow.cs", "{ _typed.Stop(); _ = Look(); };\n", "{ _typed.Stop(); };\n", "search fills the count"),
             ("UI\\DrawingCanvas.cs", "change(_goal); _settle.Stop(); _settle.Start();", "change(_goal);", "sharp tiles follow the wheel"),
             ("UI\\Ui.cs", "_window.Height = _header.ActualHeight; }", "}", "shrinking leaves the bar"),
+            ("Core\\Shortcuts.cs", "\"MV\"", "\"MO\"", "the letters asked for"),
+            ("Core\\Shortcuts.cs", "now - _when < Wait", "true", "the first letter is forgotten after a while"),
+            ("Core\\Shortcuts.cs", "c.Id != id && _keys[c.Id] == keys", "false", "letters in use are refused by name"),
+            ("Core\\Shortcuts.cs", "k == \"\" || used.Add(k) ? k : \"\"", "k", "a damaged list gives letters to one command only"),
+            ("Core\\Shortcuts.cs", "return k.Ctrl || k.Alt || k.Win", "return true || k.Alt || k.Win", "a hot key can't stop typing"),
+            ("Core\\MarkModify.cs", "order == \"old\" ? all.OrderBy(c => c.When ?? DateTime.MaxValue)", "order == \"older\" ? all.OrderBy(c => c.When ?? DateTime.MaxValue)", "oldest first"),
+            ("Core\\MarkShape.cs", "m.Kind == MarkKind.Cloud && IsBox(m.Points)", "m.Kind == MarkKind.Line && IsBox(m.Points)", "a box cloud stays a box"),
+            ("Core\\Snip.cs", "Math.Clamp(to.X, picture.Right,", "Math.Clamp(to.X, picture.Left,", "the canvas can't cut into the picture"),
+            ("Core\\Markup.cs", "|| Space != _savedSpace", "", "pulling makes room on that side"),
+            ("Pdf\\SnipPdf.cs", "for (var i = 2; File.Exists(to); i++)", "for (var i = 2; i < 2; i++)", "a second one doesn't write over the first"),
+            ("Pdf\\SnipPdf.cs", "for (var c = 2; c >= 0; c--)", "for (var c = 0; c < 3; c++)", "every pixel of a snip is kept"),
+            ("Pdf\\SnipPdf.cs", "File.Delete(picture); return to;", "{ } File.Delete(picture); return to;", "a picture from elsewhere is left where it is"),
+            ("Pdf\\PdfReview.cs", "_boxes[0] = (space, 0);", "_boxes[0] = (new Rect(space.Size), 0);", "markups go with the picture when the canvas grows"),
+            ("UI\\Snipper.cs", "Box, GraphicsUnit.Pixel); var dpi", "new Rectangle(Point.Empty, Box.Size), GraphicsUnit.Pixel); var dpi", "the box is cut out of the screen"),
+            ("UI\\WindowsLinks.cs", "k?.DeleteValue(Kind, false);", "k?.GetValue(Kind);", "nothing of ours is left"),
+            ("UI\\WindowsLinks.cs", "\\\" --snip\"", "\\\"\"", "snipping starts at sign in"),
+            ("UI\\MainCommands.cs", "case \"canvas\": SwapPaper(); break;", "", "CA makes the canvas dark"),
+            ("UI\\MainCommands.cs", "Words(Visibility.Collapsed);", "{ }", "the top bar fits a small window"),
+            ("UI\\MainMarks.cs", "k == MarkKind.Cloud ? Number(\"cloud_radius\") * MarkModify.Mm", "k == MarkKind.Cloud ? Number(\"mark_size\")", "a rev cloud has the arc radius that was set"),
+            ("UI\\CanvasMarks.cs", "Paint(d, m, Shape.Of(m, turn.Rotate)); d.Pop();", "d.Pop();", "a comment has a small picture with its markup in"),
+            ("UI\\MainComments.cs", "if (!open) continue;", "", "a group folds"),
+            ("UI\\MainPanels.cs", "() => { Side(name); Fold(false); }", "() => { Fold(false); }", "a name on the strip opens its section"),
+            ("UI\\MainPanels.cs", "shut ? Rail : Wide; _slideStart", "Wide; _slideStart", "the side panel folds to a strip"),
+            ("UI\\CanvasSpace.cs", "t.View.Pan(was.X - now.X, was.Y - now.Y);", "", "the picture stays still when pulled to the left"),
+            ("UI\\MainWindow.cs", "own ? own.Paper ?? \"original\" : _settings[\"paper\"]", "own ? _settings[\"paper\"] : _settings[\"paper\"]", "a snip has its own paper"),
             ("Pdf\\Pdfium.cs", "throw new InvalidDataException(Native.FPDF_GetLastError()", "throw new Exception(Native.FPDF_GetLastError()", "bad files"),
         ];
 
         /// <summary>Breaks the code one way at a time in a copy and makes sure the right check fails. Several copies are worked on at once.</summary>
-        public static int Selftest(string root)
+        public static int Selftest(string root, string only = "")
         {
+            var Breaks = Checks.Breaks.Where(b => only == "" || only.Split('|').Any(o => b.Check.Contains(o))).ToArray();
             var place = Path.Combine(Path.GetTempPath(), "redline-selftest-" + Guid.NewGuid().ToString("N")[..8]); var bad = new ConcurrentBag<string>(); var repo = Path.GetDirectoryName(root.TrimEnd('\\'))! + "/";
             static (int, string) Go(string exe, string args)
             {

@@ -140,10 +140,17 @@ namespace RevoBIM.Redline.Core
         {
             if (m.Kind == MarkKind.Callout) return handle == 0 ? m with { Points = [to, m.Points[1], m.Points[2]] } : m with { Points = [m.Points[0], Handles(m)[1 + (handle + 1) % 4], to] };
             if (m.Boxed) return m with { Points = [Handles(m)[(handle + 2) % 4], to] };
+            if (m.Kind == MarkKind.Cloud && IsBox(m.Points)) // stays a box
+            {
+                var p = m.Points.ToArray(); int next = (handle + 1) % 4, far = (handle + 2) % 4, last = (handle + 3) % 4; var across = Math.Abs(p[handle].Y - p[next].Y) < 0.01; p[handle] = to;
+                p[next] = across ? new Point(p[far].X, to.Y) : new Point(to.X, p[far].Y); p[last] = across ? new Point(to.X, p[far].Y) : new Point(p[far].X, to.Y); return m with { Points = p };
+            }
             if (m.Kind != MarkKind.Pen) { var p = m.Points.ToArray(); p[handle] = to; return m with { Points = p }; }
             Point from = Handles(m)[handle], still = Handles(m)[(handle + 2) % 4]; double kx = Math.Abs(from.X - still.X) < 1e-6 ? 1 : (to.X - still.X) / (from.X - still.X), ky = Math.Abs(from.Y - still.Y) < 1e-6 ? 1 : (to.Y - still.Y) / (from.Y - still.Y);
             return m with { Points = m.Points.Select(p => new Point(still.X + (p.X - still.X) * kx, still.Y + (p.Y - still.Y) * ky)).ToArray() };
         }
+
+        static bool IsBox(Point[] p) { if (p.Length != 4) return false; var r = Around(p); return r.Width > 0.01 && r.Height > 0.01 && p.All(q => (Math.Abs(q.X - r.Left) < 0.01 || Math.Abs(q.X - r.Right) < 0.01) && (Math.Abs(q.Y - r.Top) < 0.01 || Math.Abs(q.Y - r.Bottom) < 0.01)) && Math.Abs((p[2] - p[0]).X) > 0.01 && Math.Abs((p[2] - p[0]).Y) > 0.01; }
 
         /// <summary>With Shift: lines at 45 degree steps, boxes square.</summary>
         public static Point Straight(Point from, Point to, bool box)
